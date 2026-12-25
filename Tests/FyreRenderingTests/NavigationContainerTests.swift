@@ -119,9 +119,8 @@ struct NavigationContainerTests {
         session.navigate(to: Self.nextURL)
         #expect(await waitUntil { shown(in: window, size: size) != before })
         _ = await settledDrawing { shown(in: window, size: size) }
-        // As the back button does it.
-        session.navigation.path = []
-        #expect(await waitUntil { session.navigation.rootEntry?.id == session.navigation.activeCommittedEntryKey })
+        session.pressBackButton()
+        #expect(await waitUntil { session.isBackOnFirstPage })
         let after = try #require(await settledDrawing(expected: before) { shown(in: window, size: size) })
         expect(after, toLookLike: before)
         window.close()
@@ -303,8 +302,18 @@ private struct AppScreens<Screen: View>: View {
         NavigationStack(path: .constant([1])) { Text("App").navigationDestination(for: Int.self) { _ in screen } }
     }
 
+    @ViewBuilder
     private func column(@ViewBuilder detail: () -> some View) -> some View {
+        #if os(tvOS)
+        // SwiftUI closes an open sidebar there after some seconds, and the second window is drawn later than that.
+        NavigationSplitView(columnVisibility: .constant(.detailOnly), preferredCompactColumn: .constant(.detail)) {
+            Text("App")
+        } detail: {
+            detail()
+        }
+        #else
         NavigationSplitView(preferredCompactColumn: .constant(.detail)) { Text("App") } detail: { detail() }
+        #endif
     }
 }
 #endif

@@ -27,8 +27,8 @@ private enum SimulatedOpenFailureError: Error, LocalizedError {
 }
 
 /// Controllable mock host supporting suspension gates on `start()`, `createTab()`, and `shutdown()`,
-/// plus recording exact `goHistory(tabID:delta:isLeaving:)` deltas and optional dialog emission during `createTab()`.
-private final class GatedTestHost: FyreEngineHost, Sendable {
+/// plus recording exact `goHistory(tabID:delta:)` deltas and optional dialog emission during `createTab()`.
+private final class GatedTestHost: HostInFront, Sendable {
     private struct GateState: Sendable {
         var holdStart = false
         var startGate: CheckedContinuation<Void, Never>?
@@ -55,11 +55,6 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
 
     let inner = ProgrammaticMockHost()
     private let gate = Mutex(GateState())
-
-    var delegate: (any FyreHostDelegate)? {
-        get { inner.delegate }
-        set { inner.delegate = newValue }
-    }
 
     var openTabs: [FyreTabID] { inner.openTabs }
     var closedTabIDs: [FyreTabID] { gate.withLock { $0.closedTabIDs } }
@@ -249,31 +244,14 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-    func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append((tabID, delta)) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
-    func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
-    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
-    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
-    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
-    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
-    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
-    func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
-    func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
-    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
-    func flushStorage() async { await inner.flushStorage() }
-    func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
-    func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
 /// Wrapper around `LocalVMLMockHost` that records `goHistory` deltas and optionally holds or fails `createTab` for specific URLs.
-private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
+private final class RecordingLocalVMLHostWrapper: HostInFront, Sendable {
     private struct GateState: Sendable {
         var recordedHistoryDeltas: [Int] = []
         var holdURLPath: String?
@@ -290,11 +268,6 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
 
     let inner = LocalVMLMockHost()
     private let gate = Mutex(GateState())
-
-    var delegate: (any FyreHostDelegate)? {
-        get { inner.delegate }
-        set { inner.delegate = newValue }
-    }
 
     var recordedHistoryDeltas: [Int] { gate.withLock { $0.recordedHistoryDeltas } }
     var createTabAttempts: Int { gate.withLock { $0.createTabAttempts } }
@@ -338,7 +311,6 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
         gate.withLock { $0.failFirstCreateTabCount = count }
     }
 
-    func start() async throws { try await inner.start() }
     func shutdown() async {
         gate.withLock {
             $0.openTabIDs.removeAll()
@@ -394,20 +366,11 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-    func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append(delta) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
-    func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
-    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
-    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
-    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
-    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
-    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
-    func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
+
     func setVisibility(tabID: FyreTabID, visible: Bool) async {
         gate.withLock {
             $0.visibilityByTab[tabID] = visible
@@ -415,12 +378,6 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
         }
         await inner.setVisibility(tabID: tabID, visible: visible)
     }
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
-    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
-    func flushStorage() async { await inner.flushStorage() }
-    func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
-    func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
 @Observable

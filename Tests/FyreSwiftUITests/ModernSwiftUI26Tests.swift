@@ -11,7 +11,7 @@ struct ModernSwiftUI26Tests {
 
     // MARK: - Helpers
 
-    private func parseSingleViewModifier(_ source: String) -> (any RuntimeViewModifier)? {
+    private func parseSingleViewModifier(_ source: String) -> (any ViewModifier)? {
         let parsed = ModifierParser.parseStatic(source)
         guard parsed.issues.isEmpty, parsed.modifiers.count == 1 else {
             return nil

@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Types into the search field of a page, while an engine answers with new values of its attribute.
@@ -70,6 +70,9 @@ struct SearchTests {
         await page.compose("か")
         await page.answer("a")
         #expect(page.text == "abか")
+        #expect(page.isComposing)
+        await page.compose("かな", thenApply: "ab")
+        #expect(page.text == "abかな")
         #expect(page.isComposing)
         await page.close()
     }
@@ -395,6 +398,17 @@ private final class SearchPage {
     func compose(_ text: String) async {
         let end = NSRange(location: text.utf16.count, length: 0)
         editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    /// The same, and the page changes its attribute before anything shows.
+    func compose(_ text: String, thenApply answer: String) async {
+        let end = NSRange(location: text.utf16.count, length: 0)
+        editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
+        let change = host.emitOps(
+            tabID: session.id, ops: [.setAttribute(nodeID: Self.listID, name: "query", value: answer)]
+        )
+        session.store.apply(change)
         await settle()
     }
 

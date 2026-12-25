@@ -423,6 +423,8 @@ struct PageFontsTests {
         #expect(app.registry.registeredFontCount == 1)
         let name = tabs[0].coreTextName(of: "Brand")
         #expect(tabs[1].coreTextName(of: "Brand") == name)
+        // A view keeps its element until it goes. The closed tab has none any more.
+        let elements = tabs.map(\.session.store.root)
 
         await app.engine.closeTab(tabs[0].session)
         try await app.dropAnotherFont()
@@ -432,7 +434,7 @@ struct PageFontsTests {
         await app.engine.closeTab(tabs[1].session)
         #expect(await waitUntil { app.registry.registeredFontCount == 0 })
         #expect(await waitUntil { !FontApp.isInCoreText(name) })
-        #expect(tabs.map { $0.coreTextName(of: "Brand") } == [name, name])
+        #expect(zip(tabs, elements).map { $0.coreTextName(of: "Brand", on: $1) } == [name, name])
         await app.close()
     }
 
@@ -795,12 +797,12 @@ private struct FontTab {
     }
 
     /// What a text on the page gets for this name.
-    func font(_ family: String, weight: FyreFontWeight = .regular) -> FyreResolvedCustomFont {
-        let fonts = FyreControlHelpers.fonts(of: session.store.root, in: session, engine: nil)
+    func font(_ family: String, weight: FyreFontWeight = .regular, on element: FyreNode? = nil) -> FyreResolvedCustomFont {
+        let fonts = FyreControlHelpers.fonts(of: element ?? session.store.root, in: session, engine: nil)
         return fonts!.resolveCustomFont(family: family, weight: weight)
     }
 
-    func coreTextName(of family: String) -> String { font(family).coreTextName }
+    func coreTextName(of family: String, on element: FyreNode? = nil) -> String { font(family, on: element).coreTextName }
 
     /// How wide SwiftUI draws the letter in a stack with `bold()`.
     func widthInBoldStack(of family: String) -> Double? {

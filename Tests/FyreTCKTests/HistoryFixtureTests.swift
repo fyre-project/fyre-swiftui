@@ -9,12 +9,12 @@ import FyreTestSupport
 extension FyreTCKTests {
     // MARK: - Back, Forward and Reload
 
-    /// The commit comes before the navigation event, and SwiftUI can update in between.
+    /// The commit and the navigation event come one after the other, and SwiftUI can update in between.
     @Test("After back, forward and a reload, the page shows what the kit expects", arguments: [false, true])
     @MainActor
     func backAndForward(updatesInBetween: Bool) async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/back_and_forward.json")).objects("scenarios")
-        #expect(scenarios.count == 18)
+        #expect(scenarios.count == 20)
         for scenario in scenarios {
             let tab = try await HistoryTab(
                 dropsCoveredViews: scenario.bool("client_drops_covered_views"), updatesInBetween: updatesInBetween
@@ -33,10 +33,17 @@ extension FyreTCKTests {
 /// `<NavigationStack>` around everything keeps the views of a covered page.
 @MainActor
 private final class HistoryTab {
-    /// Which view of SwiftUI each element has, or had when it was last on the screen.
     @MainActor
     private final class Views {
-        var ofElements: [FyreNodeID: UUID] = [:]
+        /// Which view of SwiftUI each element has, or had when it was last on the screen.
+        private(set) var ofElements: [FyreNodeID: UUID] = [:]
+        /// Also those of the other entries of a page. They have the same elements.
+        private(set) var all: Set<UUID> = []
+
+        func note(_ view: UUID, of node: FyreNodeID) {
+            ofElements[node] = view
+            all.insert(view)
+        }
     }
 
     /// An element that says which view of SwiftUI it has.
@@ -47,7 +54,7 @@ private final class HistoryTab {
         @State private var id = UUID()
 
         var body: some View {
-            let _ = views.ofElements[node.id] = id
+            let _ = views.note(id, of: node.id)
             content
         }
     }
@@ -64,8 +71,6 @@ private final class HistoryTab {
     /// Also those of covered pages, which are in no window.
     private var knownScrollViews: [NSScrollView] = []
     private var knownRows: Set<FyreNodeID> = []
-    /// What the client has said about scroll views.
-    private var reports: [GeometrySnapshot.ScrollReport] = []
 
     init(dropsCoveredViews: Bool, updatesInBetween: Bool) async throws {
         self.dropsCoveredViews = dropsCoveredViews
@@ -86,9 +91,6 @@ private final class HistoryTab {
         // The navigation event always comes, however long SwiftUI takes for its update. Only shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(1) } }
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
-        session.geometry.onScrollReport.withLock { [weak self] in
-            $0 = { report in MainActor.assumeIsolated { self?.reports.append(report) } }
-        }
     }
 
     func close() async {
@@ -114,7 +116,7 @@ private final class HistoryTab {
         for scrollView in knownScrollViews { move(scrollView, to: scrollView.contentView.bounds.minY + 40) }
         await settle()
         let positions = Dictionary(uniqueKeysWithValues: knownScrollViews.map { ($0, $0.contentView.bounds.minY) })
-        let viewsBefore = Set(views.ofElements.values)
+        let viewsBefore = views.all
         let rowsBefore = knownRows
         let pagesBefore = session.navigation.path.count
         let fontEventsBefore = host.fontEvents.count
@@ -122,14 +124,19 @@ private final class HistoryTab {
         // The page before a reload is still on the screen until the new one is there, so nothing else drops it.
         let isReload = try events.last?.optional("entry_key") == session.navigation.activeCommittedEntryKey
         session.navigation.maxCoveredPages = dropsCoveredViews && isReload ? 0 : 16
-        let ops = try events[0].objects("ops").map { complete(try $0.renderOp()) }
-        session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: ops))
-        for font in events where font.has("family") {
-            session.receiveFontFace(try font.fontFace(tabID: session.id))
-        }
-        if let navigation = events.last, navigation.has("entry_key") {
-            if updatesInBetween { await settle() }
-            session.receiveNavigation(try navigation.navigationEvent(tabID: session.id))
+        var ops: [RenderOp] = []
+        for (number, event) in events.enumerated() {
+            if event.has("family") {
+                session.receiveFontFace(try event.fontFace(tabID: session.id))
+                continue
+            }
+            if updatesInBetween, number > 0 { await settle() }
+            if event.has("ops") {
+                ops = try event.objects("ops").map { complete(try $0.renderOp()) }
+                session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: ops))
+            } else {
+                session.receiveNavigation(try event.navigationEvent(tabID: session.id))
+            }
         }
         await settle()
         if dropsCoveredViews {
@@ -244,16 +251,16 @@ private final class HistoryTab {
     private func scroll(_ step: Fixture, _ expected: Fixture, place: Comment) async throws {
         let isList = step.has("comes_to_rest_at_row")
         let scrollView = try #require(scrollView(isList: isList), place)
-        reports = []
+        let reports = ScrollReports(to: session.geometry)
         let notifications = host.layoutUpdateCount
 
         let distance = try step.double("offset_y") - scrollView.contentView.bounds.minY
         await window.scroll(scrollView, by: Int32(distance))
         let expectedReports = try expected.get("reports", as: [Any].self).compactMap { $0 as? [String: Any] }.map(Fixture.init)
         let count = expectedReports.count
-        #expect(await waitUntil { self.reports.count >= count }, place)
+        #expect(await waitUntil { reports.all.count >= count }, place)
         await settle()
-        #expect(try reports == expectedReports.map { try $0.scrollReport() }, place)
+        #expect(try reports.all == expectedReports.map { try $0.scrollReport() }, place)
         #expect(await waitUntil { self.host.layoutUpdateCount > notifications }, place)
     }
 
@@ -310,7 +317,7 @@ private final class HistoryTab {
 }
 
 private extension Fixture {
-    func scrollReport() throws -> GeometrySnapshot.ScrollReport {
+    func scrollReport() throws -> ScrollReports.Report {
         if has("update_scroll") {
             let report = try object("update_scroll")
             return .position(

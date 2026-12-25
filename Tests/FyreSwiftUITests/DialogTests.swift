@@ -4,7 +4,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Shows `alert`, `confirm` and `prompt` of a script above whatever a page has open.
@@ -524,20 +524,29 @@ private final class WaitingHost: FyreEngineHost {
         state.withLock { $0.answersBeforeClosing = $0.answers }
     }
 
+    static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? { LocalVMLMockHost.address(address, relativeTo: page) }
+    func parse(_ vml: String, manifest: FyreDialectManifest) -> FyreSubtreeNode { FyreSubtreeNode(id: 1, kind: .document) }
     func start() async throws {}
     func shutdown() async {}
+    func setSites(_ sites: [String]) async {}
     func createTab(
         initialURL: URL?, profile: FyreClientProfile?, isScriptClosable: Bool, geometry: GeometrySnapshot
     ) async throws -> FyreTabID { 1 }
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {}
+    func goHistory(tabID: FyreTabID, delta: Int) async {}
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async {}
     func requestResync(tabID: FyreTabID) async {}
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {}
+    func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
+    func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async {}
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func respondToFile(id: UInt64, destination: URL?) async {}
     func retryFile(id: UInt64) async {}

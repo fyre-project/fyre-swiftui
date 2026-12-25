@@ -41,6 +41,36 @@ struct PageImagesTests {
         await app.close()
     }
 
+    /// A photo of 3 MB can take 50 MB in memory. So on a page with several of them, the loader only has room for one.
+    @Test("A page shows all images of the last page at once, also if the loader only has room for one of them")
+    func manyImages() async throws {
+        let files = [Self.logo: imageFile(width: 100), Self.other: imageFile(width: 200)]
+        let app = try await ImageApp(files: files, images: ["logo.png", "other.png"], maxEntries: 1)
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 200] })
+        for address in files.keys { app.server.hold(address) }
+        app.show(.nextPage)
+        #expect(await waitUntil { app.server.requests.count == 4 })
+        #expect(app.widths == ["a": 100, "b": 200])
+        for (address, file) in files { app.server.deliver(file, at: address) }
+        #expect(await waitUntil { app.loader.inFlightRequestCount == 0 })
+        #expect(app.shownWidths == [100, 200])
+        await app.close()
+    }
+
+    @Test("After a reload, an image that is in the address itself is still there, also if the loader has no room for it")
+    func imageInAddress() async throws {
+        let address = "data:image/png;base64,\(imageFile(width: 100).base64EncodedString())"
+        let app = try await ImageApp(files: [:], images: [address, address], maxEntries: 0)
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+        let start = app.session.pageFiles.start
+        app.show(.reload)
+        #expect(await waitUntil { app.session.pageFiles.start != start })
+        app.add("other.png")
+        #expect(await waitUntil { app.server.requests == [Self.other] })
+        #expect(app.shownWidths.isSubset(of: [100]))
+        await app.close()
+    }
+
     @Test("An image that has not changed is not decoded again")
     func sameImage() async throws {
         let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
@@ -131,10 +161,11 @@ private final class ImageApp {
     /// How wide the images of this page have been. While one loads, it is as wide as the control that turns.
     var shownWidths: Set<CGFloat> { record.shownWidths }
 
-    init(files: [String: Data]) async throws {
-        let images = ["a", "b"].map { name in
+    /// `images` are those on each of the two pages, and `maxEntries` is how many of them the loader has room for.
+    init(files: [String: Data], images: [String] = ["logo.png", "logo.png"], maxEntries: Int = 64) async throws {
+        let images = zip(["a", "b"], images).map { name, address in
             """
-            <AsyncImage name="\(name)" src="logo.png">
+            <AsyncImage name="\(name)" src="\(address)">
                 <Text template="phase.failure" style="frame(width: 300)">Gone</Text>
             </AsyncImage>
             """
@@ -152,7 +183,10 @@ private final class ImageApp {
             }
         }
         server = FileServer(files: files)
-        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(fetcher: server))
+        var configuration = FyreImageLoaderConfiguration.default
+        configuration.maxEntries = maxEntries
+        let loader = FyreImageLoader(fetcher: server, configuration: configuration)
+        engine = FyreEngine(host: host, registry: registry, imageLoader: loader)
         session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
     }

@@ -97,7 +97,7 @@ private struct OnKeyPressModifierBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private let events = FyreEventSender(isFromUser: true)
+    private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
         let send = events.send, isListening = events.nodeID != nil
@@ -116,7 +116,7 @@ private struct KeyPressReportBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private let events = FyreEventSender(isFromUser: true)
+    private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
         let send = events.send, isListening = events.nodeID != nil

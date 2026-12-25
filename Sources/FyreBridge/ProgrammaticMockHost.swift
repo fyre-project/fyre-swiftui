@@ -31,12 +31,14 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public enum NavigationAction: Sendable, Equatable {
         case navigate(url: URL)
         case reload
-        case goHistory(delta: Int, isLeaving: Bool)
+        case goHistory(delta: Int)
+        case returnToEntry(key: String, url: URL, left: [String])
+        case forgetEntry(key: String)
         case retry(isFromUser: Bool)
         case close(promptUnload: Bool)
 
-        public static let goBack = goHistory(delta: -1, isLeaving: true)
-        public static let goForward = goHistory(delta: 1, isLeaving: true)
+        public static let goBack = goHistory(delta: -1)
+        public static let goForward = goHistory(delta: 1)
     }
 
     public struct RecordedNavigation: Sendable, Equatable {
@@ -272,6 +274,15 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
 
     // MARK: - FyreEngineHost
 
+    public static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? {
+        FyreAddress(crane: address, relativeTo: page)
+    }
+
+    public func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode {
+        var firstID: FyreNodeID = 1
+        return try LocalVMLParser.parse(vml, manifest: manifest, startingNodeID: &firstID)
+    }
+
     public var delegate: (any FyreHostDelegate)? {
         get { eventRelay.delegate }
         set { eventRelay.delegate = newValue }
@@ -424,7 +435,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             return state.geometrySnapshots.updateValue(geometry, forKey: tabID)
         }
         withExtendedLifetime(replacedGeometry) {}
-        geometry.attach(to: handle, tabID: tabID)
+        CraneGeometry.follow(geometry, of: tabID, in: handle)
         return tabID
     }
 
@@ -455,8 +466,22 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
-    public func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
-        crane_mock_host_go_history(handle, tabID, Int64(delta), isLeaving)
+    public func goHistory(tabID: FyreTabID, delta: Int) async {
+        crane_mock_host_go_history(handle, tabID, Int64(delta))
+    }
+
+    public func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeStringList(left)
+        withCraneBytes(entryKey) { key in
+            withCraneBytes(url.absoluteString) { url in
+                withCraneBytes(encoder.bytes) { crane_mock_host_return_to_entry(handle, tabID, key, url, $0) }
+            }
+        }
+    }
+
+    public func forgetEntry(tabID: FyreTabID, entryKey: String) async {
+        withCraneBytes(entryKey) { crane_mock_host_forget_entry(handle, tabID, $0) }
     }
 
     public func requestResync(tabID: FyreTabID) async {
@@ -663,10 +688,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 return RecordedNavigation(tabID: item.tabID, action: .navigate(url: URL(string: urlStr) ?? Self.fallbackURL))
             case .reload:
                 return RecordedNavigation(tabID: item.tabID, action: .reload)
-            case let .goHistory(delta, isLeaving):
-                return RecordedNavigation(
-                    tabID: item.tabID, action: .goHistory(delta: Int(clamping: delta), isLeaving: isLeaving)
-                )
+            case let .goHistory(delta):
+                return RecordedNavigation(tabID: item.tabID, action: .goHistory(delta: Int(clamping: delta)))
+            case let .returnToEntry(key, urlStr, left):
+                let url = URL(string: urlStr) ?? Self.fallbackURL
+                return RecordedNavigation(tabID: item.tabID, action: .returnToEntry(key: key, url: url, left: left))
+            case let .forgetEntry(key):
+                return RecordedNavigation(tabID: item.tabID, action: .forgetEntry(key: key))
             case let .retry(isFromUser):
                 return RecordedNavigation(tabID: item.tabID, action: .retry(isFromUser: isFromUser))
             case let .close(promptUnload):

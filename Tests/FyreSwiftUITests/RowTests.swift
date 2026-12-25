@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// What the rows of a `<List>` can do, although the list only builds the ones near the screen.

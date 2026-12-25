@@ -90,8 +90,13 @@ extension HostedWindow {
     }
 
     /// The elements that VoiceOver finds in the toolbar.
-    public var toolbarAccessibilityElements: [AccessibilityElement] {
-        withAccessibility { (window.toolbar?.items ?? []).compactMap(\.view).flatMap(\.accessibilityElements) }
+    public var toolbarAccessibilityElements: [AccessibilityElement] { accessibilityElements { _ in true } }
+
+    /// The elements that VoiceOver finds in some items of the toolbar.
+    public func accessibilityElements(inToolbarItems isMeant: (NSToolbarItem) -> Bool) -> [AccessibilityElement] {
+        withAccessibility {
+            (window.toolbar?.items ?? []).filter(isMeant).compactMap(\.view).flatMap(\.accessibilityElements)
+        }
     }
 
     /// The element that VoiceOver finds under the pointer at a point in SwiftUI's global coordinates.

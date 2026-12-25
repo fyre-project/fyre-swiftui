@@ -158,8 +158,11 @@ public protocol FyreImageResourceFetcher: Sendable {
     /// `page` is the address of the page that shows the image. The address of the image has passed the check for it. Only
     /// the fetcher can refuse a server whose name leads into the network of the user, unless it is the one of the page.
     ///
-    /// Each page asks for its images, also for those that the client still has from the page before. So the fetcher should
-    /// have an HTTP cache. Like the client, it has to keep the files of each origin apart.
+    /// Each page asks for its images and 3D models, also for those that the client still has from the page before. So the
+    /// fetcher should have an HTTP cache. Like the client, it has to keep the files of each origin apart.
+    ///
+    /// An error means that no answer came, so the page keeps an image that it still has. If the server has no image, for example with
+    /// the status 404, return its answer, whatever is in it.
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
 }
 
@@ -182,7 +185,7 @@ public struct FyreFontFetchResponse: Sendable, Equatable {
 public protocol FyreFontResourceFetcher: Sendable {
     /// `page` is the address of the page that uses the font. As for an image, each page asks, and the fetcher refuses a
     /// server whose name leads into the network of the user, unless it is the one of the page, and keeps the files of each
-    /// origin apart.
+    /// origin apart. An error means that no answer came, and the answer of a server without the font is no error.
     func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
 }
 
@@ -336,8 +339,17 @@ public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvert
     }
 }
 
-/// Primary engine host abstraction bridging native UI sessions to either a real engine or mock host.
+/// An engine that runs the pages, as the client sees it.
+///
+/// The client calls these methods and gets the answers through ``delegate``, in the order in which they have happened. Whoever leaves out
+/// one of them gets an error from the compiler. Only DevTools and the fetchers are optional.
 public protocol FyreEngineHost: AnyObject, Sendable {
+    /// Reads an address as a browser does it, relative to `page` if it is not complete. Returns `nil` if it is not valid.
+    ///
+    /// There is one [URL Standard](https://url.spec.whatwg.org/), so every engine has to give the same answer, and which engine gives it
+    /// does not matter. The client asks from any thread, also before ``start()``, and refuses each address until there is an engine.
+    static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
+
     var delegate: (any FyreHostDelegate)? { get set }
 
     /// Optional host-supplied image resource fetcher (e.g. Crane's cookie-aware network stack).
@@ -345,6 +357,10 @@ public protocol FyreEngineHost: AnyObject, Sendable {
 
     /// Optional host-supplied remote font fetcher (e.g. Crane's cookie-aware network stack + WOFF2 decoder).
     var fontResourceFetcher: (any FyreFontResourceFetcher)? { get }
+
+    /// Reads a page that the app brings along, such as its screens for when there is no network. `manifest` says which elements have a
+    /// value, and in which attribute. The client calls this before ``start()``.
+    func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode
 
     func start() async throws
     func shutdown() async
@@ -359,7 +375,8 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     func setSites(_ sites: [String]) async
 
     /// Opens a tab whose first request already says what its window looks like. Without a profile, the tab gets
-    /// the default one. `isScriptClosable` says that a script can close it with `window.close()`.
+    /// the default one. `isScriptClosable` says that a script can close it with `window.close()`. `geometry` is empty, and the client
+    /// fills it from then on.
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
@@ -374,9 +391,14 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
     func retry(tabID: FyreTabID, isFromUser: Bool) async
-    /// Goes back or forward in the history, by one step or by several. `isLeaving` is false if the user only goes to another
-    /// stack that is still there, such as that of another tab, and true for every other way back.
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async
+    /// Goes back or forward in the history, by one step or by several, or as far as it can. The user leaves every page that a step
+    /// back goes over.
+    func goHistory(tabID: FyreTabID, delta: Int) async
+    /// Goes to a page that a stack of the client shows, wherever the engine keeps it. `left` has the keys of the pages that no stack
+    /// shows any more after that, because the user goes back from them. If the engine has the page no longer, it opens `url`.
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+    /// Says that no stack of the client shows this page any more, although the user has not gone back from it.
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async
     func requestResync(tabID: FyreTabID) async
 
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
@@ -404,8 +426,6 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Registers the complete dialect manifest (custom elements, control-state schemas,
     /// modifiers, native functions, and capability IDs) with the engine host.
     func registerDialectManifest(_ manifest: FyreDialectManifest) async throws
-    /// Queries the currently registered dialect manifest from the engine host, if supported.
-    func queryDialectManifest() async -> FyreDialectManifest?
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
     func flushStorage() async
 
@@ -421,8 +441,6 @@ public extension FyreEngineHost {
 
     func stopDevTools() async {}
 
-    func setSites(_ sites: [String]) async {}
-
     /// Opens a tab that only the user can close, with the default profile unless there is another one.
     func createTab(
         initialURL: URL?, profile: FyreClientProfile? = nil, geometry: GeometrySnapshot
@@ -434,18 +452,8 @@ public extension FyreEngineHost {
     func closeTab(_ tabID: FyreTabID) async { await closeTab(tabID, promptUnload: false) }
 
     /// The user goes one page back.
-    func goBack(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: -1, isLeaving: true) }
+    func goBack(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: -1) }
 
     /// The user goes one page forward.
-    func goForward(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: 1, isLeaving: true) }
-
-    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {}
-
-    func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
-
-    func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
-
-    func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {}
-
-    func queryDialectManifest() async -> FyreDialectManifest? { nil }
+    func goForward(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: 1) }
 }

@@ -1525,6 +1525,12 @@ extension ShowcaseFixtures {
                             </Label>
                         </NavigationLink>
 
+                        <NavigationLink id="nav-link-draft" destination="/navigation/draft" style="buttonStyle(.bordered)">
+                            <Label systemImage="questionmark.circle.fill">
+                                <Text>Page That Asks</Text>
+                            </Label>
+                        </NavigationLink>
+
                         <Text style="font(.caption).foregroundStyle(.secondary)">Frozen snapshots preserve outgoing views during stack transitions.</Text>
                     </VStack>
 

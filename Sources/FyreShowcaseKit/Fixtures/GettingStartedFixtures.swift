@@ -92,10 +92,12 @@ extension ShowcaseFixtures {
 
                 <Text style="font(.caption).foregroundStyle(.secondary)">Fetches raw SFNT (.ttf/.otf/.ttc) bytes via FyreFontResourceFetcher, persists them in Library/Caches, registers with CoreText, maps CSS family + weight/italic aliases, and swaps live with zero manual redraw.</Text>
 
+                <Group id="font-faces"></Group>
+
                 <VStack alignment="leading" spacing="8" style="padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.indigo.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))">
                     <Text id="font-editorial-sample" style="font(.custom(&quot;FyreEditorial&quot;, size: 26))">The quick brown fox jumps over the lazy dog.</Text>
                     <Text id="font-editorial-italic-sample" style="font(.custom(&quot;FyreEditorial&quot;, size: 17).italic()).foregroundStyle(.secondary)">Italic CSS alias resolved to its registered CoreText face.</Text>
-                    <Text id="font-typewriter-sample" style="font(.custom(&quot;FyreTypewriter&quot;, size: 18)).foregroundStyle(.indigo)">let swap = FyreFontRegistry.loadFont(.swap)</Text>
+                    <Text id="font-typewriter-sample" style="font(.custom(&quot;FyreTypewriter&quot;, size: 18)).foregroundStyle(.indigo)">&lt;FontFace family="FyreTypewriter"/&gt;</Text>
                     <Text style="font(.callout).foregroundStyle(.secondary)">
                         Inline spans swap too: <Text style="font(.custom(&quot;FyreEditorial&quot;, size: 18)).foregroundStyle(.primary)">FyreEditorial</Text> + <Text style="font(.custom(&quot;FyreTypewriter&quot;, size: 16)).foregroundStyle(.indigo)">FyreTypewriter</Text>.
                     </Text>

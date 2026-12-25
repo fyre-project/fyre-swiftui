@@ -116,6 +116,35 @@ struct WrongValueTests {
         await page.close()
     }
 
+    #if os(tvOS)
+    /// On an Apple TV, a picker has segments, and the first one is chosen as soon as they have the focus.
+    @Test("A wrong picker chooses nothing by itself, and its message stays until the user closes it")
+    func pickerWithSegments() async throws {
+        let page = try await Page("""
+        <WebForm action="/send" method="post"><VStack>
+            <TextField id="name" name="name" value="Ada" />
+            <Picker id="size" name="size" selection="" required="true">
+                <Text tag="s">Small</Text><Text tag="l">Large</Text>
+            </Picker>
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        // The user has not been at the picker.
+        #expect(await waitUntil { page.window.isFocused(in: 0) })
+        page.send()
+        let message = Page.text("valueMissing.selection")
+        #expect(await page.shows("size", message))
+        // The alert takes the focus from the field, and gives it back.
+        #expect(await waitUntil { !page.window.isFocused(in: 0) })
+        #expect(await page.shows("size", message))
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { page.window.isFocused(in: 0) })
+        #expect(page.edits.isEmpty, "\(page.edits)")
+        #expect(page.focusCount("size") == 0)
+        await page.close()
+    }
+    #endif
+
     // MARK: What the client cannot show
 
     @Test("A control that nobody can see is reported, and the next one shows its message", arguments: Unseen.here)
@@ -309,13 +338,15 @@ struct WrongValueTests {
         var isField: Bool { [.textField, .secureField, .textEditor].contains(self) }
 
         /// Whether the control can have the keyboard focus here. A switch of an iPad cannot, and a checkbox of a Mac
-        /// only with keyboard navigation.
+        /// only with keyboard navigation. A picker of an Apple TV gets none, or it would choose a value by itself.
         @MainActor
         var canHaveFocus: Bool {
             #if os(macOS)
             self != .toggle || NSApplication.shared.isFullKeyboardAccessEnabled
             #elseif os(iOS)
             self != .toggle
+            #elseif os(tvOS)
+            self != .picker
             #else
             true
             #endif
@@ -338,7 +369,7 @@ struct WrongValueTests {
             case .textEditor: #"<TextEditor id="wrong" name="a" required="true" style="frame(height: 80)" />"#
             case .toggle: #"<Toggle id="wrong" name="a" required="true">Terms</Toggle>"#
             case .picker:
-                #"<Picker id="wrong" name="a" selection="" required="true" style="pickerStyle(.segmented)">"#
+                #"<Picker id="wrong" name="a" selection="" required="true" style="pickerStyle(\#(Self.pickerStyle))">"#
                     + #"<Text tag="1">One</Text><Text tag="2">Two</Text></Picker>"#
             case .list:
                 #"<List id="wrong" name="a" selection="" required="true" style="frame(height: 200)">"#
@@ -354,28 +385,35 @@ struct WrongValueTests {
             }
         }
 
+        /// An Apple TV puts the focus on the segments when the page opens, and that alone chooses the first one.
+        private static var pickerStyle: String {
+            #if os(tvOS)
+            ".menu"
+            #else
+            ".segmented"
+            #endif
+        }
+
         @MainActor
         fileprivate func correct(_ page: Page) async throws {
             let window = page.window
             switch self {
             case .textField, .secureField: window.write("Ada", in: 0)
-            case .toggle:
-                #if os(tvOS)
-                // SwiftUI draws the switch of an Apple TV itself.
-                page.session.editControl(try #require(page.node("wrong")).id, state: .checked(true), isFinal: true)
-                #else
-                window.switchToggle()
-                #endif
+            #if os(tvOS)
+            // SwiftUI draws the switch and the menu of an Apple TV itself.
+            case .toggle, .picker:
+                let state = self == .toggle ? FyreControlState.checked(true) : .selection(values: ["2"])
+                page.session.editControl(try #require(page.node("wrong")).id, state: state, isFinal: true)
+            case .textEditor, .list, .slider, .stepper, .date, .color: break
+            #else
+            case .toggle: window.switchToggle()
             case .picker: window.choose(1)
-            #if !os(tvOS)
             case .textEditor: window.writeInEditor("Ada")
             case .list: window.selectRow(1)
             case .slider: window.slide(to: 3, of: 10)
             case .stepper: window.step(to: 2)
             case .date: window.pick(Date(timeIntervalSinceReferenceDate: 0), in: 0)
             case .color: window.pick(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
-            #else
-            case .textEditor, .list, .slider, .stepper, .date, .color: break
             #endif
             #if os(iOS) || os(visionOS)
             case .days: window.pickLastDay()

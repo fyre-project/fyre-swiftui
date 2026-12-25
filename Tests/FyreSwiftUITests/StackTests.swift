@@ -493,8 +493,8 @@ struct StackTests {
         await site.close()
     }
 
-    @Test("In a stack of the app, every page opens websites the way that the app has set around the FyreView")
-    func websiteInStackOfApp() async throws {
+    @Test("In a stack or a column of the app, every page opens websites the way that the app has set", arguments: PlaceInApp.allCases)
+    func websiteInApp(place: PlaceInApp) async throws {
         let app = App()
         let site = try await Site([
             "/": "<NavigationStack>\(Self.screen("First", linkTo: "/2"))</NavigationStack>",
@@ -505,7 +505,7 @@ struct StackTests {
                 return .handled
             })
             // Without the action around the stack, a mistake would open the browser of whoever works on this Mac.
-            return AnyView(AppScreens(app: app, place: .stack, page: page).environment(\.openURL, OpenURLAction { _ in .handled }))
+            return AnyView(AppScreens(app: app, place: place, page: page).environment(\.openURL, OpenURLAction { _ in .handled }))
         }
         app.path = ["fyre"]
         #expect(await waitUntil { site.fields == ["First"] })
@@ -719,16 +719,10 @@ private final class Site {
         return nil
     }
 
-    func goBack() async throws {
-        #expect(await waitUntil { hasBackButton })
-        let items = (window.window.toolbar?.items ?? []).filter { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
-        let button = items.compactMap(\.view).flatMap(\.accessibilityElements).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
-        _ = try #require(button).press()
-    }
+    func goBack() async throws { try await window.pressBack() }
 
-    var hasBackButton: Bool {
-        window.window.toolbar?.items.contains { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") } == true
-    }
+    var hasBackButton: Bool { window.backItem != nil }
+
     private func texts(in elements: [AccessibilityElement]) -> [String] {
         elements.flatMap(\.all).filter { $0.role == "AXStaticText" }.compactMap { $0.value ?? $0.label }
     }

@@ -129,6 +129,22 @@ final class TestTab {
 }
 
 extension HostedWindow {
+    /// The back button of a native stack.
+    var backItem: NSToolbarItem? { window.toolbar?.items.first(where: isBackItem) }
+
+    private func isBackItem(_ item: NSToolbarItem) -> Bool { item.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
+
+    /// Presses the back button. The item is there before its button is.
+    func pressBack() async throws {
+        var button: AccessibilityElement?
+        _ = await waitUntil {
+            button = accessibilityElements(inToolbarItems: isBackItem).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
+            return button != nil
+        }
+        // Before macOS 26, it says that nothing has happened, but it goes back.
+        _ = try #require(button).press()
+    }
+
     func all<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
         var found: [V] = []
         var views = [view ?? hosting]

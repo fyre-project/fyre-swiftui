@@ -15,6 +15,7 @@ public enum ShowcaseFixtures {
     public static let navigationSheetPath = "/navigation/sheet"
     public static let ordersPath = "/navigation/orders"
     public static let orderPath = "/navigation/order"
+    public static let draftPath = "/navigation/draft"
     public static let invoicePath = "/invoices/42.pdf"
     public static let missingRoutePath = "/missing-404"
     public static let lifecycleCachedPath = "/lifecycle/cached"
@@ -291,6 +292,7 @@ public enum ShowcaseFixtures {
         host.registerRoute(navigationSheetPath, vml: activeNavigationSheetVML)
         host.registerRoute(ordersPath, vml: ordersVML)
         host.registerRoute(orderPath, vml: orderVML)
+        host.registerRoute(draftPath, vml: draftVML)
         host.registerDynamicRoute(invoicePath) { _ in
             FyreRouteResponse(
                 contentType: "application/pdf",
@@ -317,17 +319,8 @@ public enum ShowcaseFixtures {
         case ShowcaseRoute.counter.rawValue:
             return activeCounterVML
         case ShowcaseRoute.deviceNative.rawValue:
-            let profile = FyreClientProfile.currentSystemDefault()
-            let header = profile.acceptHeaderValue
-            let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-                ?? FyreAcceptHeader(
-                    rawHeader: header,
-                    mediaType: FyreMediaType.swiftUIVML,
-                    quality: 1.0,
-                    parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                    profile: profile
-                )
-            return deviceNativeVML(acceptHeader: header, parsed: parsed)
+            let accept = FyreAcceptHeader(.currentSystemDefault())
+            return deviceNativeVML(acceptHeader: accept.rawHeader, parsed: accept)
         case ShowcaseRoute.typography.rawValue:
             return activeTypographyVML
         case ShowcaseRoute.vssStylesheets.rawValue:
@@ -360,6 +353,8 @@ public enum ShowcaseFixtures {
             return ordersVML
         case orderPath:
             return orderVML
+        case draftPath:
+            return draftVML
         case ShowcaseRoute.lifecycleAndPWA.rawValue:
             return activeLifecycleAndPWAVML
         case lifecycleCachedPath:
@@ -395,6 +390,7 @@ public enum ShowcaseFixtures {
             ("navigationSheet", navigationSheetVML),
             ("orders", ordersVML),
             ("order", orderVML),
+            ("draft", draftVML),
             ("resiliencyLabClean", resiliencyLabCleanVML),
             ("benchmark", benchmarkVML),
             ("lifecycleAndPWA", lifecycleAndPWAVML),

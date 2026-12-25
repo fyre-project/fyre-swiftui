@@ -28,7 +28,8 @@ final class FileTab {
 
     /// `first` is the answer to the first address. `onFile` is the function of the app.
     init(
-        first: FyreRouteResponse = .vml("<Text>Home</Text>"), onFile: (@MainActor (FyreFileOffer) -> FyreFileHandling)? = nil
+        first: FyreRouteResponse = .vml("<Text>Home</Text>"), isScriptClosable: Bool = false,
+        onFile: (@MainActor (FyreFileOffer) -> FyreFileHandling)? = nil
     ) async throws {
         host.registerDynamicRoute("/") { _ in first }
         host.registerRoute("/next", vml: "<Text>Next</Text>")
@@ -38,7 +39,7 @@ final class FileTab {
         }
         engine = FyreEngine(host: host)
         engine.onFile = onFile
-        session = try await engine.openTab(url: Self.home)
+        session = try await engine.openTab(url: Self.home, isScriptClosable: isScriptClosable)
         session.noteFyreViewMounted(true)
         session.sleep = { [weak self] _ in await withCheckedContinuation { self?.sleepers.append($0) } }
     }

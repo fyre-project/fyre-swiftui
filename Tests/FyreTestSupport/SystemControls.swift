@@ -40,6 +40,16 @@ extension HostedWindow {
     public func write(_ text: String, in index: Int, andStay stays: Bool = false) { write(text, in: field(index), andStay: stays) }
     public func writeInEditor(_ text: String) { write(text, in: editor, andStay: false) }
 
+    /// Replaces the text of the search in the toolbar.
+    public func writeInSearch(_ text: String) {
+        var views = [window.contentView?.superview].compactMap(\.self)
+        while let view = views.last, !(view is NSSearchField) {
+            views.removeLast()
+            views += view.subviews
+        }
+        write(text, in: views.last, andStay: false)
+    }
+
     private func write(_ text: String, in control: NSView?, andStay stays: Bool) {
         window.makeFirstResponder(control)
         guard let editor = window.firstResponder as? NSTextView else { return }
@@ -177,6 +187,11 @@ extension HostedWindow {
         editor.insertText(text)
         editor.resignFirstResponder()
         layout()
+    }
+
+    /// Replaces the text of the search in the navigation bar.
+    public func writeInSearch(_ text: String) {
+        if let field = control(UITextField.self, where: { $0 is UISearchTextField }) { write(text, in: field) }
     }
 
     public func switchToggle() { use(UISwitch.self) { $0.setOn(!$0.isOn, animated: false) } }

@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 import Synchronization
 import Testing

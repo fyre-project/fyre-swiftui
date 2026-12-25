@@ -20,7 +20,7 @@ public final class FyreNodeStore {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     /// Result of applying a ``RenderCommit`` batch.
-    public enum ApplyResult: Sendable, Equatable {
+    enum ApplyResult: Sendable, Equatable {
         /// All operations in the commit were validated and applied atomically.
         case applied
         /// A commit with this number, or a newer one, has already been applied. Nothing changes.
@@ -59,7 +59,7 @@ public final class FyreNodeStore {
 
     /// Optional geometry snapshot kept in sync on document reset and subtree removal.
     @ObservationIgnored
-    public weak var geometry: GeometrySnapshot?
+    weak var geometry: GeometrySnapshot?
 
     @ObservationIgnored
     private var nodesByID: [FyreNodeID: FyreNode] = [:]
@@ -91,7 +91,7 @@ public final class FyreNodeStore {
     private(set) var waitingValues: [FyreNodeID: (state: FyreControlState, revision: UInt64)] = [:]
 
     /// `secrets` say which attributes of the elements hold a password.
-    public init(geometry: GeometrySnapshot? = nil, secrets: FyreSecrets = FyreSecrets()) {
+    init(geometry: GeometrySnapshot? = nil, secrets: FyreSecrets = FyreSecrets()) {
         self.geometry = geometry
         self.secrets = secrets
     }
@@ -120,7 +120,7 @@ public final class FyreNodeStore {
     /// - Checks every operation before it applies the first one. If one of them is not possible, the result is
     ///   `.invalidBatch`, and nothing changes.
     @discardableResult
-    public func apply(_ commit: RenderCommit) -> ApplyResult {
+    func apply(_ commit: RenderCommit) -> ApplyResult {
         apply(commit) { $0() }
     }
 
@@ -201,7 +201,7 @@ public final class FyreNodeStore {
     }
 
     /// Clears all nodes, focus state, sequence tracking, and associated geometry.
-    public func reset() {
+    func reset() {
         root?.unlinkSubtreeIteratively()
         nodesByID.removeAll(keepingCapacity: false)
         waitingValues.removeAll()
@@ -249,7 +249,7 @@ public final class FyreNodeStore {
     }
 
     /// Reclaims excess hash-table buffer capacity after large tree shrinks or memory pressure.
-    public func shrinkIfNeeded() {
+    func shrinkIfNeeded() {
         guard nodesByID.capacity > max(64, nodesByID.count * 4) else { return }
         var compacted: [FyreNodeID: FyreNode] = [:]
         compacted.reserveCapacity(nodesByID.count)
@@ -419,6 +419,13 @@ public final class FyreNodeStore {
         noteFocus(nodeID)
         focusRequest = FocusRequest(nodeID: nodeID)
         if let node = nodeID.flatMap({ nodesByID[$0] }), !node.hasHadFocus { node.hasHadFocus = true }
+    }
+
+    /// A text control has a new view, and gets the focus and the cursor back that it had.
+    func returnFocus(to nodeID: FyreNodeID) {
+        guard let node = nodesByID[nodeID] else { return }
+        setFocus(nodeID)
+        node.isWaitingForFocus = true
     }
 
     /// The focus has moved, and not because the page wants it. So what the page has wanted before does not count any more.

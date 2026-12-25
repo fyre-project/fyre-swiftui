@@ -2,7 +2,7 @@
 import AppKit
 import Foundation
 
-/// Stands in for the clipboard until the test closes it. The clipboard of this Mac stays as it is.
+/// Stands in for the clipboard until the test closes it, so that the test can see what has been copied.
 ///
 /// Needs the ``Testing/Trait/oneAtATime`` trait.
 @MainActor

@@ -108,8 +108,6 @@ public final class FyreElementRegistry {
         "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
     ]
 
-    public typealias ViewBuilderClosure = @MainActor (FyreNode) -> AnyView
-    public typealias ThrowingViewBuilderClosure = @MainActor (FyreNode) throws -> AnyView
     public typealias ViewModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeViewModifier
     public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
@@ -127,11 +125,12 @@ public final class FyreElementRegistry {
     }
 
     private struct RegisteredFactory<Factory> {
-        let typeID: ObjectIdentifier
+        /// The type of a built-in modifier.
+        let typeID: ObjectIdentifier?
         let factory: Factory
     }
 
-    private var viewBuilders: [String: ThrowingViewBuilderClosure] = [:]
+    private var viewBuilders: [String: @MainActor (FyreNode) throws -> AnyView] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
     /// The elements that are always exactly one view.
@@ -186,18 +185,56 @@ public final class FyreElementRegistry {
 
     // MARK: - View Registration & Lookup
 
-    /// Registers a throwing view builder closure for an exact case-sensitive tag name.
+    /// Registers a view of the app for an exact case-sensitive tag name.
     ///
-    /// Rejects names that no page can write, and the 9 exact lowercase reserved VML envelope tags
-    /// (`reservedEnvelopeTags`), with diagnostic `FYRE-TAG-004`. PascalCase tags such as `<Link>` and `<Title>`
-    /// are fine.
-    /// Any error thrown during view construction is caught centrally by ``renderView(for:onError:)``
-    /// so malformed markup or add-on errors degrade gracefully without crashing the app.
-    public func registerThrowingView(
+    /// ```swift
+    /// registry.registerView("StarRating") { node in StarRating(node: node) }
+    /// ```
+    ///
+    /// The view reads its element, and tells the page what the user wants through ``FyreRenderContext``. If `make` throws an error, the
+    /// children of the element take its place, and the rest of the page stays as it is. Return a view of one type, and not an `AnyView`:
+    /// that can hold any number of views, so a `<List>` has to build every row with such an element at once to count its rows.
+    ///
+    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
+    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
+    ///
+    /// ```swift
+    /// registry.registerView(
+    ///     "StarRating",
+    ///     descriptor: FyreElementDescriptor(
+    ///         formRole: .control,
+    ///         controlStateSchema: .numeric,
+    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
+    ///         maxAttributes: ["max"],
+    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
+    ///     )
+    /// ) { node in StarRating(node: node) }
+    /// ```
+    ///
+    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
+    /// change with ``FyreRenderContext/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
+    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
+    /// what is typed there.
+    ///
+    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
+    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
+    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
+    ///
+    /// The names of the document itself, such as `body` and `link`, and those that no page can write are refused with `FYRE-TAG-004`.
+    public func registerView<V: View>(
         _ tagName: String,
-        contextSpecificModifiers: Bool = false,
         descriptor: FyreElementDescriptor? = nil,
-        builder: @escaping ThrowingViewBuilderClosure
+        _ make: @escaping @MainActor (FyreNode) throws -> V
+    ) {
+        registerView(tagName, contextSpecificModifiers: false, descriptor: descriptor, make)
+    }
+
+    /// `contextSpecificModifiers` says that the view applies the modifiers for a text, an image or a shape itself.
+    func registerView<V: View>(
+        _ tagName: String,
+        contextSpecificModifiers: Bool,
+        descriptor: FyreElementDescriptor? = nil,
+        _ make: @escaping @MainActor (FyreNode) throws -> V
     ) {
         if Self.reservedEnvelopeTags.contains(tagName) {
             FyreDiagnostics.emit(
@@ -217,7 +254,7 @@ public final class FyreElementRegistry {
             return
         }
         guard canRegister("element '<\(tagName)>'") else { return }
-        viewBuilders[tagName] = builder
+        viewBuilders[tagName] = { AnyView(try make($0)) }
         oneViewTags.remove(tagName)
         rowStyleTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
@@ -231,91 +268,9 @@ public final class FyreElementRegistry {
         } else {
             elementDescriptors.removeValue(forKey: tagName)
         }
-    }
-
-    /// Registers a typed throwing SwiftUI view factory for an exact case-sensitive tag name.
-    public func registerThrowingView<V: View>(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        _ make: @escaping @MainActor (FyreNode) throws -> V
-    ) {
-        registerThrowingView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            AnyView(try make(node))
-        }
-        noteOneView(V.self, for: tagName)
-    }
-
-    /// Registers a view builder closure for an exact case-sensitive tag name.
-    ///
-    /// Prefer ``registerView(_:contextSpecificModifiers:descriptor:_:)``. An `AnyView` can hold any number of views, so
-    /// a `<List>` has to build every row with such an element at once to count its rows.
-    public func registerView(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        builder: @escaping ViewBuilderClosure
-    ) {
-        registerThrowingView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            builder(node)
-        }
-    }
-
-    /// Registers a typed SwiftUI view factory for an exact case-sensitive tag name.
-    ///
-    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
-    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
-    ///
-    /// ```swift
-    /// registry.registerView(
-    ///     "StarRating",
-    ///     descriptor: FyreElementDescriptor(
-    ///         formRole: .control,
-    ///         controlStateSchema: .numeric,
-    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
-    ///         maxAttributes: ["max"],
-    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
-    ///     )
-    /// ) { node in StarRating(node: node) }
-    /// ```
-    ///
-    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
-    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
-    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
-    /// what is typed there.
-    ///
-    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
-    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
-    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
-    public func registerView<V: View>(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        _ make: @escaping @MainActor (FyreNode) -> V
-    ) {
-        registerView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            AnyView(make(node))
-        }
-        noteOneView(V.self, for: tagName)
-    }
-
-    private func noteOneView<V: View>(_ type: V.Type, for tagName: String) {
-        // A reserved tag, or one that came too late, has no builder.
-        guard viewBuilders[tagName] != nil, type.isOneView else { return }
+        guard V.isOneView else { return }
         oneViewTags.insert(tagName)
-        if type.hasRowStyle { rowStyleTags.insert(tagName) }
+        if V.hasRowStyle { rowStyleTags.insert(tagName) }
     }
 
     /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.
@@ -414,23 +369,85 @@ public final class FyreElementRegistry {
         contextSpecificModifierTags.contains(tagName)
     }
 
-    // MARK: - Modifier Registration & O(1) Resolution
+    // MARK: - Modifiers of the App
+
+    /// Registers a modifier of the app, which the styles of a page then use like one of SwiftUI.
+    ///
+    /// ```swift
+    /// registry.registerViewModifier("card") { arguments in
+    ///     Card(
+    ///         title: try arguments.value(at: 0),
+    ///         tint: try arguments.valueIfPresent("tint") ?? .blue,
+    ///         tone: try arguments.valueIfPresent("tone") ?? .calm // enum Tone: String { case calm, loud }
+    ///     )
+    /// }
+    /// ```
+    ///
+    /// The page writes `card("New", tint: .red)`. ``FyreArguments`` says what happens to arguments that are missing or wrong. `Card` is a
+    /// `ViewModifier` like any other, and finds its element with `@Environment(FyreNode.self)`. In a stylesheet, `@supports (card())`
+    /// is true, whatever the arguments are.
+    ///
+    /// If there already is a modifier with this name, the new one comes first, and the other one gets the arguments that it refuses.
+    public func registerViewModifier<Modifier: ViewModifier>(
+        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
+    ) {
+        guard canRegister("modifier '\(name)'") else { return }
+        add(name, to: &viewModifiers, Self.factory { AnyRuntimeViewModifier(try make($0)) }) { _ in true }
+    }
+
+    /// Registers a modifier for `<Text>` alone, which gives back a `Text`. So it also works for a part of a text.
+    ///
+    /// ```swift
+    /// registry.registerTextModifier("loud") { _ in { text in text.bold().foregroundStyle(.red) } }
+    /// ```
+    public func registerTextModifier(
+        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> @MainActor (SwiftUI.Text) -> SwiftUI.Text
+    ) {
+        guard canRegister("modifier '\(name)'") else { return }
+        add(name, to: &textModifiers, Self.factory { AnyRuntimeTextModifier(try make($0)) }) { _ in true }
+    }
+
+    /// Registers a modifier for `<Image>` alone, which gives back an `Image`.
+    public func registerImageModifier(
+        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> @MainActor (SwiftUI.Image) -> SwiftUI.Image
+    ) {
+        guard canRegister("modifier '\(name)'") else { return }
+        add(name, to: &imageModifiers, Self.factory { AnyRuntimeImageModifier(try make($0)) }) { _ in true }
+    }
+
+    /// Registers a modifier for shapes alone. If it gives back a shape, others such as `trim` and `fill` can follow.
+    ///
+    /// ```swift
+    /// registry.registerShapeModifier("half") { _ in { shape in shape.trim(from: 0, to: 0.5) } }
+    /// ```
+    public func registerShapeModifier(
+        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> @MainActor (any SwiftUI.Shape) -> any View
+    ) {
+        guard canRegister("modifier '\(name)'") else { return }
+        add(name, to: &shapeModifiers, Self.factory { AnyRuntimeShapeModifier(try make($0)) }) { _ in true }
+    }
+
+    private static func factory<Modifier>(
+        _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
+    ) -> @MainActor (ModifierCall) throws -> Modifier {
+        { call in
+            let arguments = FyreArguments(call)
+            let modifier = try make(arguments)
+            try arguments.checkAllRead()
+            return modifier
+        }
+    }
+
+    // MARK: - Built-In Modifiers
 
     /// Registers a generic ``RuntimeViewModifier`` indexed by its `baseName`.
     public func registerViewModifier<M: RuntimeViewModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        let typeID = ObjectIdentifier(type)
-        var list = viewModifiers[M.baseName] ?? []
-        list.removeAll { $0.typeID == typeID }
-        list.append(RegisteredFactory<ViewModifierFactory>(typeID: typeID) { syntax in
-            AnyRuntimeViewModifier(try M(syntax: syntax))
-        })
-        viewModifiers[M.baseName] = list
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &viewModifiers,
+            { AnyRuntimeViewModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
         attributeReferences.formUnion(M.attributeReferences.map { "\(M.baseName).\($0)" })
-        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
-            (try? M(syntax: syntax)) != nil
-        }
-        modifierGeneration &+= 1
     }
 
     /// Whether an argument takes the name of an attribute, not its value. `argument` is its label, or its index.
@@ -441,61 +458,50 @@ public final class FyreElementRegistry {
     /// Registers a ``RuntimeTextModifier`` indexed by its `baseName`.
     public func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        let typeID = ObjectIdentifier(type)
-        var list = textModifiers[M.baseName] ?? []
-        list.removeAll { $0.typeID == typeID }
-        list.append(RegisteredFactory<TextModifierFactory>(typeID: typeID) { syntax in
-            AnyRuntimeTextModifier(try M(syntax: syntax))
-        })
-        textModifiers[M.baseName] = list
-        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
-            (try? M(syntax: syntax)) != nil
-        }
-        modifierGeneration &+= 1
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &textModifiers,
+            { AnyRuntimeTextModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
     }
 
     /// Registers a ``RuntimeImageModifier`` indexed by its `baseName`.
     public func registerImageModifier<M: RuntimeImageModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        let typeID = ObjectIdentifier(type)
-        var list = imageModifiers[M.baseName] ?? []
-        list.removeAll { $0.typeID == typeID }
-        list.append(RegisteredFactory<ImageModifierFactory>(typeID: typeID) { syntax in
-            AnyRuntimeImageModifier(try M(syntax: syntax))
-        })
-        imageModifiers[M.baseName] = list
-        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
-            (try? M(syntax: syntax)) != nil
-        }
-        modifierGeneration &+= 1
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &imageModifiers,
+            { AnyRuntimeImageModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
     }
 
     /// Registers a ``RuntimeShapeModifier`` indexed by its `baseName`.
     public func registerShapeModifier<M: RuntimeShapeModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        let typeID = ObjectIdentifier(type)
-        var list = shapeModifiers[M.baseName] ?? []
-        list.removeAll { $0.typeID == typeID }
-        list.append(RegisteredFactory<ShapeModifierFactory>(typeID: typeID) { syntax in
-            AnyRuntimeShapeModifier(try M(syntax: syntax))
-        })
-        shapeModifiers[M.baseName] = list
-        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
-            (try? M(syntax: syntax)) != nil
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &shapeModifiers,
+            { AnyRuntimeShapeModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
+    }
+
+    /// Adds a modifier in front of the others with its name, and takes away the one of the same type.
+    ///
+    /// The engine asks `isSupported` for `@supports`, on a thread of its own.
+    private func add<Factory>(
+        _ name: String,
+        of typeID: ObjectIdentifier? = nil,
+        to factories: inout [String: [RegisteredFactory<Factory>]],
+        _ factory: Factory,
+        isSupported: @escaping OffMainSyntaxValidator
+    ) {
+        if let typeID {
+            factories[name]?.removeAll { $0.typeID == typeID }
+            syntaxValidators[name]?.removeAll { $0.typeID == typeID }
         }
+        factories[name, default: []].append(RegisteredFactory(typeID: typeID, factory: factory))
+        syntaxValidators[name, default: []].append(RegisteredFactory(typeID: typeID, factory: isSupported))
         modifierGeneration &+= 1
     }
 
-    private func registerSyntaxValidator(
-        name: String,
-        typeID: ObjectIdentifier,
-        validator: @escaping OffMainSyntaxValidator
-    ) {
-        var list = syntaxValidators[name] ?? []
-        list.removeAll { $0.typeID == typeID }
-        list.append(RegisteredFactory<OffMainSyntaxValidator>(typeID: typeID, factory: validator))
-        syntaxValidators[name] = list
-    }
+    // MARK: - Modifier Resolution
 
     /// Resolves a view modifier in O(1) by its `baseName`, preferring later registrations
     /// so custom overrides take precedence over built-ins.
@@ -709,29 +715,10 @@ public final class FyreElementRegistry {
     /// `"tabViewStyle(.sidebarAdaptable)"`) is supported by this registry and natively available
     /// on the current OS/platform.
     public func supportsModifierSignature(_ query: String) -> Bool {
-        supportsModifierSignature(
+        Self.supportsModifierSignature(
             query,
+            validatorsByName: syntaxValidators.mapValues { $0.map(\.factory) },
             nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable
-        )
-    }
-
-    internal func supportsModifierSignature(
-        _ query: String,
-        nativeLiquidGlassAvailable: Bool
-    ) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        let parsed = ModifierSyntaxParser.parseChains(from: trimmed, maxModifiers: 1)
-        guard parsed.issues.isEmpty, !parsed.wasTruncated, parsed.calls.count == 1 else {
-            return false
-        }
-        let call = parsed.calls[0]
-        guard ParsedModifier(call, registry: self).didResolve else {
-            return false
-        }
-        return Self.isModifierSignatureAvailableOnCurrentPlatform(
-            call,
-            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
         )
     }
 
@@ -762,23 +749,8 @@ public final class FyreElementRegistry {
             dialect: "swiftui",
             supportedElements: elements,
             supportedModifiers: modifiers,
-            supportsModifierSignature: { [weak self] query in
-                if Thread.isMainThread {
-                    return MainActor.assumeIsolated {
-                        if let self {
-                            return self.supportsModifierSignature(
-                                query,
-                                nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
-                            )
-                        }
-                        return Self.evaluateOffMainModifierSignature(
-                            query,
-                            validatorsByName: validatorsSnapshot,
-                            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
-                        )
-                    }
-                }
-                return Self.evaluateOffMainModifierSignature(
+            supportsModifierSignature: { query in
+                Self.supportsModifierSignature(
                     query,
                     validatorsByName: validatorsSnapshot,
                     nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
@@ -873,7 +845,7 @@ public final class FyreElementRegistry {
         return false
     }
 
-    private nonisolated static func evaluateOffMainModifierSignature(
+    private nonisolated static func supportsModifierSignature(
         _ query: String,
         validatorsByName: [String: [OffMainSyntaxValidator]],
         nativeLiquidGlassAvailable: Bool

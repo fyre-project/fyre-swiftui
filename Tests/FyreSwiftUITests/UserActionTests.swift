@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import AuthenticationServices
 import SwiftUI
 import Testing
 import FyreBridge
@@ -160,6 +161,139 @@ struct UserActionTests {
         await page.settle()
         page.leave()
         let expected = ["focus 10", "a", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    // MARK: Pressing something else
+
+    /// In a browser, a click takes the focus from the field. Here the user stays in it.
+    @Test("Before the user presses something else, the edit of the field ends, and they can go on typing", arguments: [
+        "button", "shortcut", "VoiceOver", "link", "toggle", "stepper", "picker", "slider", "sign in", "tap", "tap around the field",
+    ])
+    func pressesSomethingElse(target: String) async throws {
+        let id: FyreNodeID = 20
+        let (other, heard) = switch target {
+        case "button", "VoiceOver": (element("Button", id: id, text: "Send"), "activate")
+        case "shortcut": (element("Button", id: id, style: "keyboardShortcut(.defaultAction)", text: "Send"), "activate")
+        case "link": (element("NavigationLink", id: id, attributes: ["value": "orders"], text: "Orders"), "activate")
+        case "toggle": (element("Toggle", id: id, text: "On"), "true final")
+        case "stepper": (element("Stepper", id: id, state: number(1), text: "Count"), "2.0 final")
+        case "picker": (picker(id: id), "two final")
+        case "slider": (slider(at: 0, id: id), "100.0 final")
+        case "sign in": (element("SignInWithAppleButton", id: id), "failure 20")
+        case "tap": (element("Text", id: id, style: "onTapGesture(perform: tapped)", text: "Tap"), "tapped 20 user")
+        default: (element("Text", id: id, text: "Tap"), "tapped 2 user")
+        }
+        let isAround = target == "tap around the field"
+        let page = try await Page(element("TextField"), other, rootStyle: isAround ? "onTapGesture(perform: tapped)" : "")
+        await page.focus()
+        await page.type("a")
+        switch target {
+        case "shortcut": page.window.pressShortcut(.return)
+        case "VoiceOver", "toggle":
+            let role = target == "toggle" ? "AXCheckBox" : "AXButton"
+            #expect(page.window.accessibilityElements.flatMap(\.all).first { $0.role == role }?.press() == true)
+        case "stepper":
+            let stepper = try #require(page.view(NSStepper.self))
+            stepper.doubleValue += stepper.increment
+            stepper.sendAction(stepper.action, to: stepper.target)
+        case "picker":
+            let segments = try #require(page.view(NSSegmentedControl.self))
+            segments.selectedSegment = 1
+            segments.sendAction(segments.action, to: segments.target)
+        case "slider": try await page.drag(id, from: 0.99, to: [])
+        default: #expect(await page.window.click(id, in: page.session))
+        }
+        await page.type("b")
+        page.leave()
+        let expected = ["focus 10", "a", "a final", heard, "ab", "ab final", "blur"]
+        // A slider also says where the thumb is before it is let go.
+        let messages = await page.messages { $0.last == "blur" }.filter { Double($0) == nil }
+        #expect(messages == expected)
+        await page.close()
+    }
+
+    @Test("The edit of a field in a sheet ends before the page hears that the user has closed it")
+    func closesSheet() async throws {
+        let page = try await Page(element(
+            "VStack", attributes: ["open": "true"], style: "sheet(isPresented: attr(open), content: :content)",
+            children: [element("TextField", id: 20, attributes: ["template": "content"], style: "frame(width: 200)")]
+        ))
+        func field() -> NSTextField? { Page.view(NSTextField.self, in: page.window.window.sheets.first?.contentView) }
+        #expect(await waitUntil { field() != nil })
+        let sheet = try #require(page.window.window.sheets.first)
+        sheet.makeFirstResponder(field())
+        #expect(await waitUntil { page.session.pendingFocusNodeID == 20 })
+        (sheet.firstResponder as? NSTextView)?.insertText("a", replacementRange: NSRange(location: 0, length: 0))
+        await page.settle()
+        sheet.cancelOperation(nil)
+        let messages = await page.messages { $0.contains("dismiss 10 user") }.filter { $0 != "blur" }
+        #expect(messages == ["focus 20", "a", "a final", "dismiss 10 user"])
+        await page.close()
+    }
+
+    @Test("A link ends the edit of the field, also one that leads out of the app", arguments: ["NavigationLink", "Link", "Text"])
+    func followsLink(tag: String) async throws {
+        let address = "https://other.example/"
+        let link = tag == "Text"
+            ? element(tag, id: 20, attributes: ["markdown": "[Other](\(address))"])
+            : element(tag, id: 20, attributes: ["destination": address], text: "Other")
+        let log = Log()
+        let openURL = OpenURLAction { url in
+            log.entries.append(url.absoluteString)
+            return .handled
+        }
+        let page = try await Page(element("TextField"), link, openURL: openURL)
+        await page.focus()
+        await page.type("a")
+        if tag == "Text" {
+            let text = try #require(page.session.store.node(for: 20))
+            TextView.linkAction(for: text, session: page.session, openURL: openURL)(try #require(URL(string: address)))
+        } else {
+            let button = page.window.accessibilityElements.flatMap(\.all).first { ["AXButton", "AXLink"].contains($0.role) }
+            #expect(button?.press() == true)
+        }
+        let expected = ["focus 10", "a", "a final"]
+        #expect(await page.messages(until: expected) == expected)
+        #expect(log.entries == [address])
+        await page.close()
+    }
+
+    /// No key takes the focus from the field, not even in a browser.
+    @Test("A key that the page listens for ends no edit")
+    func listensForKey() async throws {
+        let page = try await Page(element("TextField"), rootStyle: "onKeyPress(.return, action: pressed)")
+        await page.focus()
+        await page.type("a")
+        await page.press(.return)
+        await page.type("b")
+        page.leave()
+        let expected = ["focus 10", "a", "pressed 2 user", "ab", "ab final", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("A word that an input method composes goes on when the user presses a button", arguments: ["TextField", "TextEditor"])
+    func pressesInTheMiddleOfAWord(control: String) async throws {
+        let page = try await Page(element(control), element("Button", id: 20, text: "Send"))
+        await page.focus()
+        let editor = try #require(page.window.window.firstResponder as? NSTextView)
+        let atTheCursor = NSRange(location: NSNotFound, length: 0)
+        func compose(_ word: String) async {
+            editor.setMarkedText(word, selectedRange: NSRange(location: word.utf16.count, length: 0), replacementRange: atTheCursor)
+            await page.settle()
+        }
+        await compose("に")
+        #expect(await page.window.click(20, in: page.session))
+        await page.settle()
+        #expect(editor.hasMarkedText() && editor.string == "に")
+        // The page has the word as the user sees it.
+        await compose("にほ")
+        editor.insertText("日本", replacementRange: atTheCursor)
+        await page.settle()
+        page.leave()
+        let expected = ["focus 10", "に", "に final", "activate", "にほ", "日本", "日本 final", "blur"]
         #expect(await page.messages(until: expected) == expected)
         await page.close()
     }
@@ -332,7 +466,7 @@ struct UserActionTests {
         let page = try await Page(element(
             "NavigationStack",
             children: [element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q))")]
-        ))
+        ), width: Page.widthForSearch)
         #expect(await waitUntil { page.view(NSSearchField.self) != nil })
         let field = try #require(page.view(NSSearchField.self))
         page.window.window.makeFirstResponder(field)
@@ -349,7 +483,7 @@ struct UserActionTests {
     func submitsSearch() async throws {
         let page = try await Page(element("NavigationStack", children: [
             element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q)).onSubmit(of: .search, action: searched)")
-        ]))
+        ]), width: Page.widthForSearch)
         #expect(await waitUntil { page.view(NSSearchField.self) != nil })
         page.window.window.makeFirstResponder(page.view(NSSearchField.self))
         await page.type("a")
@@ -474,14 +608,14 @@ struct UserActionTests {
         .numeric(value: value, min: nil, max: nil, step: nil)
     }
 
-    private func slider(at value: Double) -> FyreSubtreeNode {
-        element("Slider", state: .numeric(value: value, min: 0, max: 100, step: nil), style: "frame(width: 200)")
+    private func slider(at value: Double, id: FyreNodeID = Page.controlID) -> FyreSubtreeNode {
+        element("Slider", id: id, state: .numeric(value: value, min: 0, max: 100, step: nil), style: "frame(width: 200)")
     }
 
-    private func picker() -> FyreSubtreeNode {
-        element("Picker", state: .selection(values: ["one"]), style: "pickerStyle(.segmented)", children: [
-            element("Text", id: 20, attributes: ["tag": "one"], text: "One"),
-            element("Text", id: 22, attributes: ["tag": "two"], text: "Two"),
+    private func picker(id: FyreNodeID = Page.controlID) -> FyreSubtreeNode {
+        element("Picker", id: id, state: .selection(values: ["one"]), style: "pickerStyle(.segmented)", children: [
+            element("Text", id: 30, attributes: ["tag": "one"], text: "One"),
+            element("Text", id: 32, attributes: ["tag": "two"], text: "Two"),
         ])
     }
 
@@ -524,8 +658,21 @@ private final class Page {
     private let engine: FyreEngine
     private var changes = 0
 
+    /// In a narrower window, a search field on macOS 15 is only an icon. It grows when the user goes there, and loses keys until
+    /// then.
+    static let widthForSearch: CGFloat = 700
+
+    /// An ordinary button in place of the one of Apple. The user cancels at once.
+    private static let appleSignIn = AppleSignIn { _, onRequest, onCompletion in
+        AnyView(SwiftUI.Button("Sign in") {
+            onRequest(ASAuthorizationAppleIDProvider().createRequest())
+            onCompletion(.failure(ASAuthorizationError(.canceled)))
+        })
+    }
+
     init(
-        _ elements: FyreSubtreeNode..., rootStyle: String = "", register: (FyreElementRegistry) -> Void = { _ in }
+        _ elements: FyreSubtreeNode..., rootStyle: String = "", width: CGFloat = 400,
+        openURL: OpenURLAction = OpenURLAction { _ in .handled }, register: (FyreElementRegistry) -> Void = { _ in }
     ) async throws {
         let registry = FyreElementRegistry.standard()
         register(registry)
@@ -545,7 +692,13 @@ private final class Page {
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
         ])
-        window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: 400, height: 400))
+        window = HostedWindow(
+            AnyView(
+                FyreView(session: session).allowsWindowActivationEvents()
+                    .environment(\.openURL, openURL).environment(\.appleSignIn, Self.appleSignIn)
+            ),
+            size: CGSize(width: width, height: 400)
+        )
         let session = session, window = window
         #expect(await waitUntil { window.hasAppeared && session.geometry.layoutBox(for: Self.markerID) != nil })
     }
@@ -556,8 +709,10 @@ private final class Page {
     }
 
     /// The first view of this type, also in the toolbar.
-    func view<View: NSView>(_ type: View.Type) -> View? {
-        var views = [window.window.contentView?.superview ?? window.hosting]
+    func view<View: NSView>(_ type: View.Type) -> View? { Self.view(type, in: window.window.contentView?.superview ?? window.hosting) }
+
+    static func view<View: NSView>(_ type: View.Type, in view: NSView?) -> View? {
+        var views = [view].compactMap(\.self)
         while !views.isEmpty {
             let view = views.removeFirst()
             if let view = view as? View { return view }
@@ -582,8 +737,8 @@ private final class Page {
     }
 
     /// Presses the mouse on a slider, moves it and lets it go. The places are fractions of its width.
-    func drag(from start: CGFloat, to places: [CGFloat]) async throws {
-        let box = try #require(await waitUntilStill { self.session.geometry.layoutBox(for: Self.controlID) })
+    func drag(_ id: FyreNodeID = Page.controlID, from start: CGFloat, to places: [CGFloat]) async throws {
+        let box = try #require(await waitUntilStill { self.session.geometry.layoutBox(for: id) })
         let titleBarHeight = window.window.frame.height - window.window.contentLayoutRect.height
         let top = window.hosting.bounds.height + titleBarHeight - session.originInWindow.y
         let points = ([start] + places).map {

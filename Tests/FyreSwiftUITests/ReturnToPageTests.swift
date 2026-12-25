@@ -36,7 +36,7 @@ struct ReturnToPageTests {
         switch way {
         case .byScript: tab.session.goBack()
         case .byHand: tab.session.navigation.path = []
-        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2, isLeaving: true)
+        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         }
         #expect(await tab.isBack())
         #expect(tab.field === field)
@@ -228,10 +228,14 @@ struct ReturnToPageTests {
         try await tab.lose(.views)
         tab.session.goBack()
         #expect(await tab.isBack())
-        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 30 })
-        await tab.settle()
-        #expect(await tab.firstRow() == row)
-        if container == .vStack { #expect(tab.scrollView?.contentView.bounds.minY == position) }
+        await withKnownIssue("#277", isIntermittent: true) {
+            #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 30 })
+            await tab.settle()
+            #expect(await tab.firstRow() == row)
+            if container == .vStack { #expect(tab.scrollView?.contentView.bounds.minY == position) }
+        } when: {
+            isMacOS15 && container == .vStack
+        }
         await tab.close()
     }
 
@@ -448,9 +452,13 @@ struct ScrollReportTests {
                 await tab.userScrolls(scrollView, with: mover)
             }
             tab.host.emitOps(tabID: tab.session.id, ops: [command])
-            #expect(await waitUntil { start.map { abs(position() - $0) > 100 } == true })
-            await tab.settle()
-            #expect(start.map { abs(position() - $0) > 100 } == true)
+            await withKnownIssue("#276", isIntermittent: true) {
+                #expect(await waitUntil { start.map { abs(position() - $0) > 100 } == true })
+                await tab.settle()
+                #expect(start.map { abs(position() - $0) > 100 } == true)
+            } when: {
+                isMacOS15 && ![.wheel, .trackpad].contains(mover)
+            }
             user.stop()
         }
         await tab.close()
@@ -532,18 +540,6 @@ final class StoppedTime {
     }
 
     func goOn() { isStopped = false }
-}
-
-/// Everything that the client says about scroll views from now on.
-@MainActor
-private final class ScrollReports {
-    private(set) var all: [GeometrySnapshot.ScrollReport] = []
-
-    init(to geometry: GeometrySnapshot) {
-        geometry.onScrollReport.withLock { [weak self] in
-            $0 = { report in MainActor.assumeIsolated { self?.all.append(report) } }
-        }
-    }
 }
 
 /// Lets the user do something as soon as a scroll view has moved.

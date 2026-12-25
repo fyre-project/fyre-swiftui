@@ -28,6 +28,9 @@ private final class ForgetfulHost: FyreEngineHost {
     var requests: [FyreClientProfile?] { state.withLock { $0.requests } }
     var refreshRates: [Double] { state.withLock { $0.refreshRates } }
 
+    static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? { LocalVMLMockHost.address(address, relativeTo: page) }
+    func parse(_ vml: String, manifest: FyreDialectManifest) -> FyreSubtreeNode { FyreSubtreeNode(id: 1, kind: .document) }
+
     func start() async throws { state.withLock { $0.isRunning = true } }
     func shutdown() async { state.withLock { $0 = State() } }
 
@@ -51,7 +54,9 @@ private final class ForgetfulHost: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {}
+    func goHistory(tabID: FyreTabID, delta: Int) async {}
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async {}
     func requestResync(tabID: FyreTabID) async {}
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
@@ -63,7 +68,11 @@ private final class ForgetfulHost: FyreEngineHost {
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {
         state.withLock { $0.refreshRates.append(metrics.refreshRateHz) }
     }
+    func setSites(_ sites: [String]) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
+    func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async {}
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
     func flushStorage() async {}
     func registerCapability(_ provider: any FyreCapabilityProvider) async {}

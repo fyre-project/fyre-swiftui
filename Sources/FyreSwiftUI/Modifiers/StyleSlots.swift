@@ -69,7 +69,7 @@ private final class StyleSlots {
     }
 
     private static func emptySlot(
-        for modifier: any RuntimeViewModifier,
+        for modifier: any ViewModifier,
         from spareSlots: [any StyleSlot]
     ) -> any StyleSlot {
         // Styles rarely add these two later, and a flexible frame takes as much time as all spare slots together.
@@ -121,7 +121,7 @@ private protocol StyleSlot: ViewModifier {
     var kind: StyleSlotKind { get }
 
     /// Returns `false` if `modifier` is of another kind, or if there is no room for it next to what is there.
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool
+    mutating func take(_ modifier: any ViewModifier) -> Bool
 }
 
 /// The place of a modifier that has no value that changes nothing. When it goes, the slot has to go too.
@@ -130,7 +130,7 @@ private struct FixedSlot: StyleSlot {
     private(set) var isInUse = false
     private var modifier: AnyRuntimeViewModifier
 
-    init(_ modifier: any RuntimeViewModifier) {
+    init(_ modifier: any ViewModifier) {
         self.modifier = AnyRuntimeViewModifier(modifier)
     }
 
@@ -138,7 +138,7 @@ private struct FixedSlot: StyleSlot {
         modifier.apply(to: content)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard !isInUse, type(of: modifier) == type(of: self.modifier.modifier) else { return false }
         self.modifier = AnyRuntimeViewModifier(modifier)
         isInUse = true
@@ -159,7 +159,7 @@ private struct EnvironmentSlot: StyleSlot {
         }
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         switch modifier {
         case .font(let font) as FontModifier:
             changes.append { $0.font = font }
@@ -201,7 +201,7 @@ private struct ForegroundSlot: StyleSlot {
             .transformEnvironment(\.self) { outer.values = $0 }
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard style == nil else { return false }
         switch modifier {
         case .foregroundStyleWithAnyShapeStyle(let style) as ForegroundStyleModifier:
@@ -229,7 +229,7 @@ private struct TintSlot: StyleSlot {
             .transformEnvironment(\.self) { outer.values = $0 }
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard style == nil else { return false }
         switch modifier {
         case .tintWithAnyShapeStyleOptional(let style?) as TintModifier:
@@ -255,7 +255,7 @@ private struct PaddingSlot: StyleSlot {
         content.modifier(layout)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         switch modifier {
         case .paddingWithSwiftUICoreEdgeInsets(let insets) as PaddingModifier:
             return add(insets)
@@ -300,7 +300,7 @@ private struct FrameSlot: StyleSlot {
         content.frame(width: frame?.width, height: frame?.height, alignment: frame?.alignment ?? .center)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard frame == nil else { return false }
         switch modifier {
         case .frame as FrameModifier:
@@ -335,7 +335,7 @@ private struct FlexibleFrameSlot: StyleSlot {
         )
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         // swiftlint:disable:next line_length
         guard !isInUse, case let .frameWithCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalSwiftUICoreAlignment(
             minWidth, idealWidth, maxWidth, minHeight, idealHeight, maxHeight, alignment
@@ -358,7 +358,7 @@ private struct ClipSlot: StyleSlot {
         content.clipShape(shape ?? AnyShape(Path(CGRect.infinite)), style: fill)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard shape == nil else { return false }
         switch modifier {
         case .clipShape(let shape, let fill) as ClipShapeModifier:
@@ -403,7 +403,7 @@ struct StyleEffect: StyleSlot, GeometryEffect {
         scale.effectValue(size: size).concatenating(rotation.effectValue(size: size))
     }
 
-    static func takes(_ modifier: any RuntimeViewModifier) -> Bool {
+    static func takes(_ modifier: any ViewModifier) -> Bool {
         if let scale = modifier as? ScaleEffectModifier { return !scale.isInDepth }
         return modifier is RotationEffectModifier
     }
@@ -413,7 +413,7 @@ struct StyleEffect: StyleSlot, GeometryEffect {
         modifierNames.contains(where: style.mentions)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         switch modifier {
         case let modifier as ScaleEffectModifier where !hasScale && !hasRotation:
             switch modifier {
@@ -447,7 +447,7 @@ private struct OpacitySlot: StyleSlot {
         content.opacity(opacity ?? 1)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard opacity == nil, case .opacity(let opacity) = modifier as? OpacityModifier else { return false }
         self.opacity = opacity
         return true
@@ -467,7 +467,7 @@ private struct BackgroundViewSlot: StyleSlot {
         }
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard background == nil else { return false }
         switch modifier {
         case .backgroundWithViewSwiftUICoreAlignment(
@@ -494,7 +494,7 @@ private struct BackgroundSlot: StyleSlot {
         content.background(style ?? AnyShapeStyle(.clear), ignoresSafeAreaEdges: edges)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard style == nil else { return false }
         switch modifier {
         case .backgroundWithSwiftUICoreEdgeSet(let edges) as BackgroundModifier:
@@ -520,7 +520,7 @@ private struct BackgroundShapeSlot: StyleSlot {
         content.background(style ?? AnyShapeStyle(.clear), in: shape, fillStyle: fill)
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard style == nil else { return false }
         switch modifier {
         case .backgroundWithAnyShapeSwiftUICoreFillStyle(let shape, let fill) as BackgroundModifier:
@@ -553,7 +553,7 @@ private struct OverlaySlot: StyleSlot {
         }
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard modifier is BorderModifier || (modifier as? OverlayModifier)?.isAlignedToText == false else {
             return false
         }
@@ -587,7 +587,7 @@ private struct ShadowSlot: StyleSlot {
         )
     }
 
-    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+    mutating func take(_ modifier: any ViewModifier) -> Bool {
         guard shadow == nil, case let .shadow(color, radius, x, y) = modifier as? ShadowModifier else { return false }
         shadow = (color, radius, x, y)
         return true

@@ -96,10 +96,7 @@ private struct FocusedBoolBody<Content: View>: View {
                             activeSession.setFocus(activeNode.id)
                         }
                     } else {
-                        // Only clear session focus if this node still owns pending focus.
-                        if activeSession.pendingFocusNodeID == activeNode.id {
-                            activeSession.setFocus(nil)
-                        }
+                        activeSession.loseFocus(activeNode.id) { isFocused }
                     }
                     binding.report(
                         newValue, insteadOf: binding.value(on: activeNode), to: activeNode, in: activeSession, isFromUser: false
@@ -174,10 +171,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                             activeSession.setFocus(activeNode.id)
                         }
                     } else {
-                        // Only clear focus if this node still owns pending focus.
-                        if activeSession.pendingFocusNodeID == activeNode.id {
-                            activeSession.setFocus(nil)
-                        }
+                        activeSession.loseFocus(activeNode.id) { focusedField == equals }
                     }
                     binding.reportFocus($focusedField, equals: equals, to: activeNode, in: activeSession)
                 }

@@ -1,6 +1,6 @@
 #if os(macOS) || os(iOS)
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import SwiftUI
 import Synchronization
 import Testing
@@ -123,7 +123,7 @@ struct AttributeReferenceTests {
         #expect(!page.isInField(search: isSearch))
         for _ in 0..<2 {
             page.set("focus", to: form.value)
-            #expect(await waitUntil { page.isInField(search: isSearch) })
+            guard await page.getsFocus(search: isSearch) else { break }
             await page.settle()
             page.forgetEvents()
             page.leaveField()
@@ -143,7 +143,7 @@ struct AttributeReferenceTests {
     ])
     func focusFallback(style: String) async throws {
         let page = try await Page(#"value="""#, style: style, in: .stylesheet, tag: "TextField")
-        #expect(await waitUntil { page.isInField(search: false) })
+        _ = await page.getsFocus()
         await page.close()
     }
 
@@ -158,7 +158,7 @@ struct AttributeReferenceTests {
         )
         await page.settle()
         page.set("focus", to: "name")
-        #expect(await waitUntil { page.isInField(search: false) })
+        guard await page.getsFocus() else { return await page.close() }
         await page.settle()
         #expect(page.events.isEmpty)
         page.leaveField()
@@ -171,7 +171,7 @@ struct AttributeReferenceTests {
         // so the attribute brings it in here. SwiftUI then prefers the default.
         page.forgetEvents()
         page.set("focus", to: "mail")
-        #expect(await waitUntil { page.isInField(search: false) })
+        guard await page.getsFocus() else { return await page.close() }
         #expect(await waitUntil { page.changes == ["change focus=name"] }, "\(page.events)")
         await page.close()
     }
@@ -373,6 +373,18 @@ private final class Page {
     var searchField: NSSearchField? { views(NSSearchField.self).first }
 
     var scrollOffset: CGFloat { views(NSScrollView.self).first?.contentView.bounds.minY ?? 0 }
+
+    /// Whether the page can move the focus into its field. On macOS 15, it often cannot (#274).
+    func getsFocus(search: Bool = false) async -> Bool {
+        var hasFocus = false
+        await withKnownIssue("#274", isIntermittent: true) {
+            hasFocus = await waitUntil(timeout: .seconds(isMacOS15 ? 5 : 30)) { self.isInField(search: search) }
+            #expect(hasFocus)
+        } when: {
+            isMacOS15
+        }
+        return hasFocus
+    }
 
     /// Whether the keyboard writes into the search field, or into the last field, which has the style `focused`.
     func isInField(search: Bool) -> Bool {

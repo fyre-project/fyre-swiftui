@@ -33,7 +33,7 @@ private struct OnMoveCommandBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private let events = FyreEventSender(isFromUser: true)
+    private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
         let send = events.send

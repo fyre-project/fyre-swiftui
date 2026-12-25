@@ -11,28 +11,15 @@ import CoreMotion
 /// Packaged as a separate SwiftPM library (`FyreMotion`) so apps that do not use motion
 /// sensors never link `CoreMotion`.
 public final class FyreMotionProvider: FyreMotionCapability, Sendable {
-    public let capabilityID: String
-    public let sampleTimeout: Duration
-
+    public let capabilityID = FyreCapabilityID.motion
     private let customHandler: (@Sendable () async throws -> FyreDeviceMotionSnapshot)?
 
-    public init(
-        capabilityID: String = FyreCapabilityID.motion,
-        sampleTimeout: Duration = .seconds(2)
-    ) {
-        self.capabilityID = capabilityID
-        self.sampleTimeout = sampleTimeout
+    public init() {
         self.customHandler = nil
     }
 
-    /// Creates a provider backed by a custom sampler (for deterministic unit tests).
-    public init(
-        capabilityID: String = FyreCapabilityID.motion,
-        sampleTimeout: Duration = .seconds(2),
-        sample: @escaping @Sendable () async throws -> FyreDeviceMotionSnapshot
-    ) {
-        self.capabilityID = capabilityID
-        self.sampleTimeout = sampleTimeout
+    /// The tests say how the device moves.
+    init(sample: @escaping @Sendable () async throws -> FyreDeviceMotionSnapshot) {
         self.customHandler = sample
     }
 
@@ -51,7 +38,7 @@ public final class FyreMotionProvider: FyreMotionCapability, Sendable {
             return try await customHandler()
         }
         #if canImport(CoreMotion) && (os(iOS) || os(watchOS))
-        if let sample = await CoreMotionOneShotSampler.sample(timeout: sampleTimeout) {
+        if let sample = await CoreMotionOneShotSampler.sample(timeout: .seconds(2)) {
             return sample
         }
         #endif

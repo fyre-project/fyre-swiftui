@@ -274,7 +274,8 @@ struct Phase2ImageLoaderTests {
         #expect(loader.cachedEntryCount == 2)
         #expect(loader.cachedImage(from: urlA, for: nil) != nil)
         #expect(loader.cachedImage(from: urlC, for: nil) != nil)
-        #expect(loader.cachedImage(from: urlB, for: nil) == nil)
+        // The last task that has the image can end a moment later.
+        #expect(await waitUntil { loader.cachedImage(from: urlB, for: nil) == nil })
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
@@ -386,12 +387,12 @@ struct Phase2ImageLoaderTests {
             let imageConfig = URLSessionConfiguration.ephemeral
             let imageFetcher = FyreDefaultImageFetcher(configuration: imageConfig)
             weakImageFetcher = imageFetcher
-            weakImageClient = imageFetcher.debugStreamingClientForTesting
+            weakImageClient = imageFetcher.files
 
             let fontConfig = URLSessionConfiguration.ephemeral
             let fontFetcher = FyreDefaultFontFetcher(configuration: fontConfig)
             weakFontFetcher = fontFetcher
-            weakFontClient = fontFetcher.debugStreamingClientForTesting
+            weakFontClient = fontFetcher.files
 
             #expect(weakImageFetcher != nil)
             #expect(weakImageClient != nil)
@@ -1002,7 +1003,7 @@ struct Phase2FontRegistryTests {
 
         #if !os(tvOS)
         // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .typography
         await controller.ensureStartedAndOpenActive()
         let typoSession = try #require(controller.sessionsByRoute[.typography])
@@ -1010,13 +1011,10 @@ struct Phase2FontRegistryTests {
         let loadBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-font-load-editorial", in: root))
         typoSession.activate(loadBtn.id)
 
-        let editorialLoaded = await waitUntil {
-            controller.engine.fontRegistry.isRegistered(familyName: "FyreEditorial")
-        }
-        #expect(editorialLoaded == true)
+        #expect(await waitUntil {
+            typoSession.pageFiles.fonts?.resolveCustomFont(family: "FyreEditorial").matchedAlias == true
+        })
         #expect(typoSession.debugDiagnostics.isEmpty)
-
-        controller.engine.fontRegistry.unregisterAll()
         await controller.shutdown()
         #endif
     }

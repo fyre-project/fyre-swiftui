@@ -190,7 +190,7 @@ struct ModifierParserTests {
 
         let result = parsed.applyToText(SwiftUI.Text("Hello"))
 
-        #expect(result.viewModifiers.modifiers.map { type(of: $0.modifier).baseName } == ["padding", "opacity"])
+        #expect(result.viewModifiers.modifiers.map { "\(type(of: $0.modifier))" } == ["PaddingModifier", "OpacityModifier"])
     }
 
     @Test("applyToText leaves viewModifiers empty when all modifiers are text-compatible")
@@ -227,7 +227,7 @@ struct ModifierParserTests {
 
         let split = parser.parse("padding(4).resizable().opacity(0.5)").splitImageAndViewModifiers()
         #expect(split.imageModifiers.count == 1)
-        #expect(split.viewModifiers.modifiers.map { type(of: $0.modifier).baseName } == ["padding", "opacity"])
+        #expect(split.viewModifiers.modifiers.map { "\(type(of: $0.modifier))" } == ["PaddingModifier", "OpacityModifier"])
     }
 
     @Test("applyToShape chains shape modifiers through fill/stroke into generic view modifiers")

@@ -29,7 +29,7 @@ private final class AtomicCounter: Sendable {
 
 /// Async mock host with controllable suspension gates for testing startup coalescing
 /// and mid-flight `openTab` cancellation / shutdown cleanup.
-private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
+private final class SlowAsyncMockHost: HostInFront, Sendable {
     private struct GateState: Sendable {
         var startCalls: Int = 0
         var startGate: CheckedContinuation<Void, Never>?
@@ -46,13 +46,8 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         var onRegisterCapability: (@MainActor @Sendable () -> Void)?
     }
 
-    private let inner = ProgrammaticMockHost()
+    let inner = ProgrammaticMockHost()
     private let gate = Mutex<GateState>(GateState())
-
-    var delegate: (any FyreHostDelegate)? {
-        get { inner.delegate }
-        set { inner.delegate = newValue }
-    }
 
     var startCallCount: Int { gate.withLock { $0.startCalls } }
     var openTabs: [FyreTabID] { inner.openTabs }
@@ -162,10 +157,6 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         try await inner.start()
     }
 
-    func shutdown() async {
-        await inner.shutdown()
-    }
-
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
@@ -201,30 +192,10 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-    func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
-    }
-    func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
-    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
-    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
-    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
-    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
-    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
-    func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
-    func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
-    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async { await inner.setClientProfile(profile, tabID: tabID) }
-    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
-    func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async {
         await gate.withLock { $0.onRegisterCapability.take() }?()
         await inner.registerCapability(provider)
     }
-    func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
 @MainActor
@@ -602,17 +573,21 @@ struct FyreEngineAndSessionTests {
         #expect(session.store.node(for: 16)?.controlState == multiDateState)
         #expect(session.store.node(for: 17)?.controlState == colorState)
 
-        #expect(await waitUntil { host.recordedInputs.count == 8 } == true)
-        let recordedEvents = Set(host.recordedInputs.map { String(describing: $0) })
-        #expect(recordedEvents.count == 8)
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .activate(nodeID: 10))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 11, state: textState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 12, state: checkedState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 13, state: numericState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 14, state: selectionState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 15, state: dateState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 16, state: multiDateState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 17, state: colorState, editRevision: 1))))
+        let expected: [FyreInputEvent] = [
+            .activate(nodeID: 10),
+            .editControl(nodeID: 11, state: textState, editRevision: 1),
+            // As in a browser, the edit of a text ends when the user goes to another control.
+            .editControl(nodeID: 11, state: textState, editRevision: 2, isFinal: true),
+            .editControl(nodeID: 12, state: checkedState, editRevision: 1),
+            .editControl(nodeID: 13, state: numericState, editRevision: 1),
+            .editControl(nodeID: 14, state: selectionState, editRevision: 1),
+            .editControl(nodeID: 15, state: dateState, editRevision: 1),
+            .editControl(nodeID: 16, state: multiDateState, editRevision: 1),
+            .editControl(nodeID: 17, state: colorState, editRevision: 1),
+        ]
+        #expect(await waitUntil { host.recordedInputs.count >= expected.count })
+        #expect(host.recordedInputs.map(\.event) == expected)
+        #expect(host.recordedInputs.allSatisfy { $0.tabID == session.id })
 
         await engine.shutdown()
     }
@@ -758,6 +733,35 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { session.navigation.rootEntry?.id == "k0" } == true)
         #expect(session.lastNavigationError == nil)
 
+        await engine.shutdown()
+    }
+
+    @Test("A tab says which page the user sees, and whether there is a way back")
+    func pageOnTop() async throws {
+        func vml(_ title: String) -> String {
+            "<vml><head><title>\(title)</title></head><body><NavigationStack><Text>\(title)</Text></NavigationStack></body></vml>"
+        }
+        let host = LocalVMLMockHost()
+        let home = URL(string: "https://app.example/")!, help = URL(string: "https://app.example/help")!
+        host.registerRoute("/", vml: vml("Home"))
+        host.registerRoute("/help", vml: vml("Help"))
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        #expect(session.url == nil && session.title == nil && !session.canGoBack)
+
+        session.navigate(to: home)
+        #expect(await waitUntil { session.url == home })
+        #expect(session.title == "Home" && !session.canGoBack)
+        session.navigate(to: help)
+        #expect(await waitUntil { session.url == help })
+        #expect(session.title == "Help" && session.canGoBack)
+        session.goBack()
+        #expect(await waitUntil { session.url == home })
+        #expect(session.title == "Home" && !session.canGoBack)
+
+        _ = host.loadVML(vml("Sheet"), into: session.id, url: help, presentationHint: .sheet)
+        #expect(await waitUntil { session.title == "Sheet" })
+        #expect(session.url == help && session.canGoBack)
         await engine.shutdown()
     }
 

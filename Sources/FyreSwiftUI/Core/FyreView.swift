@@ -55,7 +55,7 @@ private final class OwnedSessionBox {
         }
         if let engine, let sessionToClose {
             Task { @MainActor in
-                await engine.closeTab(sessionToClose)
+                await engine.endTab(sessionToClose, promptUnload: true)
             }
         }
     }
@@ -73,6 +73,7 @@ public struct FyreView: View {
 
     private let engine: FyreEngine
     private let initialURL: URL?
+    private let isScriptClosable: Bool
     private let externalSession: FyreTabSession?
     private let loadingIndicatorDelay: Duration
     private let explicitReachability: FyreReachabilityMonitor?
@@ -112,9 +113,13 @@ public struct FyreView: View {
     /// `loadingIndicatorDelay` suppresses transient Frame-0 spinner flashes for fast local,
     /// cached, or preloaded documents while still showing a `ProgressView` if initial loading
     /// takes noticeable time.
+    ///
+    /// `isScriptClosable` lets the page close its window, or the sheet of the app around it, with `window.close()`. For a window
+    /// that a script has opened, use ``init(window:engine:loadingIndicatorDelay:reachability:deepLinkConfiguration:autoReloadOnReconnect:)``.
     public init(
         url: URL?,
         engine: FyreEngine,
+        isScriptClosable: Bool = false,
         loadingIndicatorDelay: Duration = .milliseconds(150),
         reachability: FyreReachabilityMonitor? = nil,
         deepLinkConfiguration: FyreDeepLinkConfiguration? = nil,
@@ -122,11 +127,33 @@ public struct FyreView: View {
     ) {
         self.engine = engine
         self.initialURL = url
+        self.isScriptClosable = isScriptClosable
         self.externalSession = nil
         self.loadingIndicatorDelay = loadingIndicatorDelay
         self.explicitReachability = reachability
         self.deepLinkConfiguration = deepLinkConfiguration
         self.autoReloadOnReconnect = autoReloadOnReconnect
+    }
+
+    /// Shows the page of a window that a script has opened with `window.open`. The script can also close it.
+    ///
+    /// ```swift
+    /// WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
+    ///     if let request { FyreView(window: request, engine: engine) }
+    /// }
+    /// ```
+    public init(
+        window request: FyreWindowOpenRequest,
+        engine: FyreEngine,
+        loadingIndicatorDelay: Duration = .milliseconds(150),
+        reachability: FyreReachabilityMonitor? = nil,
+        deepLinkConfiguration: FyreDeepLinkConfiguration? = nil,
+        autoReloadOnReconnect: Bool = false
+    ) {
+        self.init(
+            url: request.url, engine: engine, isScriptClosable: true, loadingIndicatorDelay: loadingIndicatorDelay,
+            reachability: reachability, deepLinkConfiguration: deepLinkConfiguration, autoReloadOnReconnect: autoReloadOnReconnect
+        )
     }
 
     /// Creates a `FyreView` bound to an existing, caller-managed ``FyreTabSession``.
@@ -138,6 +165,7 @@ public struct FyreView: View {
     ) {
         self.engine = session.engine
         self.initialURL = nil
+        self.isScriptClosable = false
         self.externalSession = session
         self.loadingIndicatorDelay = .milliseconds(150)
         self.explicitReachability = reachability
@@ -305,6 +333,7 @@ public struct FyreView: View {
         }
         #endif
         .modifier(FyreDialogPresenter(session: session, isPage: true))
+        .modifier(FyreSurroundings(session: session, item: item))
         .modifier(FyreOutsideAddressModifier(session: session))
         #if DEBUG
         .overlay {
@@ -352,7 +381,7 @@ public struct FyreView: View {
         }
 
         do {
-            let opened = try await engine.openTab(url: url) { windowProfile }
+            let opened = try await engine.openTab(url: url, isScriptClosable: isScriptClosable) { windowProfile }
             guard !Task.isCancelled, openGeneration == generation else {
                 let engineToClose = engine
                 Task { @MainActor in
@@ -1027,12 +1056,13 @@ struct FyreDialogPresenter: ViewModifier {
         if request.id == FyreWrongValues.dialogID, case .alert(let message) = request.kind {
             return SwiftUI.Text(verbatim: message)
         }
-        if let site = site(of: request) { return SwiftUI.Text(verbatim: site) }
+        // The page has not chosen the words of this question, so its site does not matter.
+        if request.kind != .leavePage, let site = site(of: request) { return SwiftUI.Text(verbatim: site) }
         return switch request.kind {
         case .alert: SwiftUI.Text(verbatim: word(.ofClient("Alert")))
         case .confirm: SwiftUI.Text(verbatim: word(.ofClient("Confirm")))
         case .prompt: SwiftUI.Text(verbatim: word(.ofClient("Prompt")))
-        case .leavePage: SwiftUI.Text(verbatim: "")
+        case .leavePage: SwiftUI.Text(verbatim: word(.ofClient("Leave this page?")))
         case .sendAgain: SwiftUI.Text(verbatim: word(.ofClient("Send the form again?")))
         }
     }
@@ -1046,7 +1076,7 @@ struct FyreDialogPresenter: ViewModifier {
         case .alert(let message), .confirm(let message), .prompt(let message, _):
             return SwiftUI.Text(verbatim: message)
         case .leavePage:
-            return SwiftUI.Text(verbatim: "")
+            return SwiftUI.Text(verbatim: word(.ofClient("Changes may be lost, and uploads may stop.")))
         case .sendAgain:
             let reason = word(.ofClient("""
             To show this page again, the form has to be sent a second time. \
@@ -1084,7 +1114,12 @@ struct FyreDialogPresenter: ViewModifier {
             }
 
         case .leavePage:
-            SwiftUI.EmptyView()
+            SwiftUI.Button(word(.ofClient("Stay")), role: .cancel) {
+                session.respondToDialog(requestID: request.id, response: .dismissed)
+            }
+            SwiftUI.Button(word(.ofClient("Leave")), role: .destructive) {
+                session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
+            }
 
         case .sendAgain:
             SwiftUI.Button(word(.ofClient("Cancel")), role: .cancel) {

@@ -96,8 +96,8 @@ private struct SearchFocusedBoolBody<Content: View>: View {
 
                     if newValue {
                         activeSession.setFocus(activeNode.id)
-                    } else if activeSession.pendingFocusNodeID == activeNode.id {
-                        activeSession.setFocus(nil)
+                    } else {
+                        activeSession.loseFocus(activeNode.id) { isSearchFocused }
                     }
 
                     binding.report(
@@ -156,8 +156,8 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
 
                     if newValue == equals {
                         activeSession.setFocus(activeNode.id)
-                    } else if activeSession.pendingFocusNodeID == activeNode.id {
-                        activeSession.setFocus(nil)
+                    } else {
+                        activeSession.loseFocus(activeNode.id) { focusedField == equals }
                     }
 
                     binding.reportFocus($focusedField, equals: equals, to: activeNode, in: activeSession)

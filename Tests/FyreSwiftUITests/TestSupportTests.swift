@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 import Testing
-import FyreSwiftUI
+import FyreBridge
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// The helpers the other tests rely on, to pass on a busy machine and to leave each other alone.
@@ -55,6 +56,28 @@ struct TestSupportTests {
     }
 
     #if os(macOS)
+    @Test("What an engine saves in a test goes into a folder of this test run, and not into those of the user")
+    func filesOfTheUserStayAsTheyAre() throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let temporary = FileManager.default.temporaryDirectory.path
+        for folder in [try #require(engine.lifecycleTemplates.cacheDirectory), URL.cachesDirectory] {
+            #expect(folder.path.hasPrefix(temporary), "\(folder.path)")
+        }
+    }
+
+    @Test("No test reaches a pasteboard that all apps share, so what the user has copied stays there")
+    func pasteboardsOfTheUserStayAsTheyAre() {
+        for name in [.general, .drag, .find, .font, .ruler] as [NSPasteboard.Name] {
+            #expect(NSPasteboard(name: name).name != name)
+        }
+        let own = NSPasteboard.general.name
+        #expect(own != .general)
+        let clipboard = Clipboard()
+        #expect(![own, .general].contains(NSPasteboard.general.name))
+        clipboard.close()
+        #expect(NSPasteboard.general.name == own)
+    }
+
     @Test("A hosted window appears, redraws, and receives clicks without a pumped run loop")
     func hostedWindowIsLive() async {
         let model = ClickModel()

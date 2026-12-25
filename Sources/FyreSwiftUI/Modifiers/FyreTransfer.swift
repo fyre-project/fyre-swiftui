@@ -218,7 +218,7 @@ struct FyreTransferElement {
     func offer(_ payloads: [FyreTransferPayload], as event: String) -> (() -> [NSItemProvider])? {
         if isFrozen || payloads.isEmpty { return nil }
         return {
-            session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true)
+            session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true, isPress: false)
             return payloads.map(\.itemProvider)
         }
     }
@@ -228,13 +228,13 @@ struct FyreTransferElement {
         guard !isFrozen, session.pageFiles === files, let json = try? FyrePageJSON.text(detail) else { return }
         // A wrong control has its files now.
         session.wrongValues.end()
-        session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true)
+        session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true, isPress: false)
     }
 
     /// Tells the page whether a dialog has done its work. The error itself can name a folder.
     func send(success: Bool, as event: String) {
         guard !isFrozen, session.pageFiles === files else { return }
-        session.dispatchCustomEvent(node.id, name: event, detail: ["success": success], isFromUser: true)
+        session.dispatchCustomEvent(node.id, name: event, detail: ["success": success], isFromUser: true, isPress: false)
     }
 
     /// Whether a modifier or an element may open a dialog for files. That takes an app that has not left out the file picker.

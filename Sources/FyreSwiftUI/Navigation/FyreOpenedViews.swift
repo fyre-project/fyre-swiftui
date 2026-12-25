@@ -122,7 +122,10 @@ extension FyreTabSession {
         }
         guard left.count < path.count else { return }
         switch stackID {
-        case .element(let id): perform(navigation.goBack(inInnerStack: id, to: left.count))
+        case .element(let id):
+            // The page in another stack stays, so the step begins at the one in this stack.
+            useInnerStack(id)
+            perform(navigation.goBack(inInnerStack: id, to: left.count))
         case .client, .app: goBack(from: path[left.count].entry)
         }
     }
@@ -159,6 +162,7 @@ extension FyreTabSession {
 
     /// The user has tapped a `<NavigationLink>` that has its destination inside.
     func openLink(_ id: FyreOpenedView.ID, in stackID: FyreStackID) {
+        finishTyping()
         var stack = [store.root].compactMap(\.self)
         while let node = stack.popLast() {
             guard node.viewID != id.nodeID else {

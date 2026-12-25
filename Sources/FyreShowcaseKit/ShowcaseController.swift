@@ -24,13 +24,10 @@ private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendab
             case "/typewriter.ttf":
                 candidates = ["AmericanTypewriter", "Chalkduster", "CourierNewPSMT", "Menlo-Regular"]
             default:
-                throw FyreFontRegistrationError.invalidHTTPStatus(404)
+                candidates = []
             }
             guard let data = Self.loadInstalledFontBytes(candidates: candidates) else {
-                throw FyreFontRegistrationError.invalidFontData
-            }
-            if data.count > maxBytes {
-                throw FyreFontRegistrationError.dataTooLarge(limitBytes: maxBytes)
+                return FyreFontFetchResponse(data: Data(), statusCode: 404)
             }
             return FyreFontFetchResponse(data: data, statusCode: 200)
         }
@@ -285,6 +282,7 @@ public final class ShowcaseController {
 
     // Typography Remote Font state
     @ObservationIgnored private var customFontURLText: String = ""
+    @ObservationIgnored private var fontLoadStart = ContinuousClock.now
 
     // View Style Sheets (VSS) state
     @ObservationIgnored private var vssIsCompact: Bool = false
@@ -298,7 +296,8 @@ public final class ShowcaseController {
 
     // Device Native (Accept-negotiated) state
     @ObservationIgnored private let deviceNativeStateBox = DeviceNativeStateBox()
-    @ObservationIgnored private var lastRenderedDeviceNativeProfile: FyreClientProfile?
+    /// What the last page has been made for, if the showcase has sent it itself. Otherwise the tab has asked for it.
+    @ObservationIgnored private var deviceNativeAcceptHeader: String?
     @ObservationIgnored public var onOpenVisionVolume: (@MainActor () -> Void)?
     @ObservationIgnored public var onToggleVisionImmersive: (@MainActor () -> Void)?
 
@@ -323,11 +322,9 @@ public final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
-    /// - Parameter usesDiskCache: Whether offline screens are kept on disk for the next launch.
-    public init(usesDiskCache: Bool = true) {
+    public init() {
         let localHost = LocalVMLMockHost()
-        let fontFetcher = ShowcaseFontResourceFetcher()
-        localHost.fontResourceFetcher = fontFetcher
+        localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
         ShowcaseFixtures.registerAllRoutes(on: localHost)
 
         let stateBox = self.deviceNativeStateBox
@@ -340,25 +337,12 @@ public final class ShowcaseController {
         }
 
         let registry = FyreElementRegistry.standard()
-        registry.registerThrowingView("SimulatedCrashView") { _ -> AnyView in
+        registry.registerView("SimulatedCrashView") { _ -> AnyView in
             throw SimulatedShowcaseViewError()
         }
 
-        let bundledLifecycleTemplates = (try? FyreLifecycleTemplateSet(
-            vml: ShowcaseFixtures.bundledLifecycleVML,
-            source: .bundled
-        )) ?? FyreLifecycleTemplateSet()
-
         self.host = localHost
-        self.engine = FyreEngine(
-            host: localHost,
-            registry: registry,
-            fontRegistry: FyreFontRegistry(fetcher: fontFetcher),
-            lifecycleTemplateStore: FyreLifecycleTemplateStore(
-                bundledTemplates: bundledLifecycleTemplates,
-                cacheDirectory: usesDiskCache ? FyreLifecycleTemplateStore.defaultCacheDirectory() : nil
-            )
-        )
+        self.engine = FyreEngine(host: localHost, registry: registry, bundledTemplates: ShowcaseFixtures.bundledLifecycleVML)
 
         if let initialRoute = Self.routeFromLaunchArguments() {
             self.selectedRoute = initialRoute
@@ -437,26 +421,6 @@ public final class ShowcaseController {
     }
 
     // MARK: - Lifecycle & PWA Simulator
-
-    /// Canonical origin key used to scope persisted `<head>` lifecycle templates for `/lifecycle`.
-    public var lifecycleOriginKey: String {
-        FyreLifecycleTemplateStore.originKey(for: ShowcaseRoute.lifecycleAndPWA.url) ?? "https://showcase.fyre.local"
-    }
-
-    /// Human-readable label for the highest-priority template tier currently active for `/lifecycle`.
-    public var activeLifecycleTemplateTierLabel: String {
-        _ = engine.lifecycleTemplates.revision
-        switch engine.lifecycleTemplates.template(for: .disconnected, origin: lifecycleOriginKey)?.source {
-        case .liveRemoteHead:
-            return "Remote <head> (Tier 1)"
-        case .cachedRemoteHead:
-            return "Disk Cache (Tier 2)"
-        case .bundled:
-            return "App-Bundled (Tier 3)"
-        case .builtIn, nil:
-            return "Built-in (Tier 4)"
-        }
-    }
 
     /// Human-readable label for the live connection state of the `/lifecycle` tab session.
     public var activeLifecycleConnectionStateLabel: String {
@@ -567,10 +531,10 @@ public final class ShowcaseController {
         }
     }
 
-    /// Clears live and on-disk `<head>` lifecycle templates for the showcase origin,
+    /// Clears live and on-disk `<head>` lifecycle templates,
     /// falling back immediately to Tier 3 App-Bundled templates.
     public func clearLifecycleHeadCache() {
-        engine.lifecycleTemplates.clearCachedTemplates(forOrigin: lifecycleOriginKey)
+        engine.clearSavedScreens()
     }
 
     /// Returns the live VML source displayed by the VML Source Inspector for `route`.
@@ -584,22 +548,12 @@ public final class ShowcaseController {
         }
         if route == .deviceNative {
             let profile = session?.clientProfile ?? host.currentClientProfile
-            let header = profile.acceptHeaderValue
-            let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-                ?? FyreAcceptHeader(
-                    rawHeader: header,
-                    mediaType: FyreMediaType.swiftUIVML,
-                    quality: 1.0,
-                    parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                    profile: profile
-                )
-            let state = deviceNativeStateBox.read()
-            return ShowcaseFixtures.deviceNativeVML(acceptHeader: header, parsed: parsed, state: state)
+            let accept = FyreAcceptHeader(profile)
+            return ShowcaseFixtures.deviceNativeVML(
+                acceptHeader: accept.rawHeader, parsed: accept, state: deviceNativeStateBox.read()
+            )
         }
-        let activeURL = session?.navigation.activeSheet?.url
-            ?? session?.navigation.path.last?.url
-            ?? session?.navigation.rootEntry?.url
-        return ShowcaseFixtures.vmlSource(for: activeURL, fallback: route)
+        return ShowcaseFixtures.vmlSource(for: session?.url, fallback: route)
     }
 
     // MARK: - Engine & Session Lifecycle
@@ -845,10 +799,9 @@ public final class ShowcaseController {
             benchmarkBurstCount = 0
         case .deviceNative:
             deviceNativeStateBox.mutate { $0 = DeviceNativeShowcaseState() }
-            lastRenderedDeviceNativeProfile = nil
+            deviceNativeAcceptHeader = nil
         case .typography:
             customFontURLText = ""
-            engine.fontRegistry.unregisterAll()
         case .vssStylesheets:
             resetVSSState()
         case .lifecycleAndPWA:
@@ -1019,16 +972,9 @@ public final class ShowcaseController {
 
         switch event {
         case let .activate(nodeID):
-            guard let element = session.store.node(for: nodeID) else {
-                FyreDiagnostics.emit(
-                    code: .evt002,
-                    message: "Activation event targeted stale or unknown node #\(nodeID) not found in the active document.",
-                    hint: "Ensure the tapped control belongs to the currently active VML document.",
-                    session: session
-                )
-                return
-            }
-            guard let elementID = element.explicitID ?? element.attributes["id"] else {
+            guard let element = session.store.node(for: nodeID),
+                  let elementID = element.explicitID ?? element.attributes["id"]
+            else {
                 return
             }
             await handleActivation(elementID: elementID, tabID: tabID, session: session)
@@ -1107,124 +1053,34 @@ public final class ShowcaseController {
 
         // MARK: Screen 2 — Typography Remote @font-face
         case "btn-font-load-editorial":
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreEditorial",
-                        sourceURL: URL(string: "https://fonts.fyre.local/editorial.ttf"),
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                    FyreFontFaceDescriptor(
-                        family: "FyreEditorial",
-                        sourceURL: URL(string: "https://fonts.fyre.local/editorial-italic.ttf"),
-                        weight: .regular,
-                        style: .italic,
-                        display: .swap
-                    ),
-                ],
-                label: "FyreEditorial",
-                tabID: tabID,
-                session: session
-            )
+            await loadFont(family: "FyreEditorial", files: [
+                .normal: "https://fonts.fyre.local/editorial.ttf",
+                .italic: "https://fonts.fyre.local/editorial-italic.ttf",
+            ], tabID: tabID, session: session)
 
         case "btn-font-load-typewriter":
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreTypewriter",
-                        sourceURL: URL(string: "https://fonts.fyre.local/typewriter.ttf"),
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                ],
-                label: "FyreTypewriter",
-                tabID: tabID,
-                session: session
+            await loadFont(
+                family: "FyreTypewriter", files: [.normal: "https://fonts.fyre.local/typewriter.ttf"], tabID: tabID, session: session
             )
 
         case "btn-font-load-playfair":
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreRemoteCustom",
-                        sourceURL: URL(string: "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"),
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                ],
-                label: "Playfair Display (HTTPS)",
-                tabID: tabID,
-                session: session
-            )
+            await loadGoogleFont("playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf", tabID: tabID, session: session)
 
         case "btn-font-load-jetbrains":
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreRemoteCustom",
-                        sourceURL: URL(string: "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf"),
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                ],
-                label: "JetBrains Mono (HTTPS)",
-                tabID: tabID,
-                session: session
-            )
+            await loadGoogleFont("jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf", tabID: tabID, session: session)
 
         case "btn-font-load-pacifico":
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreRemoteCustom",
-                        sourceURL: URL(string: "https://raw.githubusercontent.com/google/fonts/main/ofl/pacifico/Pacifico-Regular.ttf"),
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                ],
-                label: "Pacifico (HTTPS)",
-                tabID: tabID,
-                session: session
-            )
+            await loadGoogleFont("pacifico/Pacifico-Regular.ttf", tabID: tabID, session: session)
 
         case "btn-font-load-url":
-            let raw = customFontURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let url = URL(string: raw),
-                  url.scheme?.lowercased() == "https" else {
-                await updateRemoteFontStatus(
-                    badge: "invalid url",
-                    status: "Enter a valid https:// URL pointing to a raw .ttf, .otf, or .ttc file.",
-                    tabID: tabID,
-                    session: session
-                )
-                break
-            }
-            await loadShowcaseRemoteFonts(
-                descriptors: [
-                    FyreFontFaceDescriptor(
-                        family: "FyreRemoteCustom",
-                        sourceURL: url,
-                        weight: .regular,
-                        style: .normal,
-                        display: .swap
-                    ),
-                ],
-                label: "FyreRemoteCustom",
-                tabID: tabID,
-                session: session
-            )
+            let address = customFontURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+            await loadFont(family: "FyreRemoteCustom", files: [.normal: address], tabID: tabID, session: session)
 
         case "btn-font-reset":
-            engine.fontRegistry.unregisterAll()
+            await removeFonts(tabID: tabID, session: session)
             await updateRemoteFontStatus(
                 badge: "fallback",
-                status: "Unregistered custom fonts — views swapped back to system fallback.",
+                status: "Took the <FontFace> elements away — views swapped back to system fallback.",
                 tabID: tabID,
                 session: session
             )
@@ -1737,6 +1593,9 @@ public final class ShowcaseController {
         var ops: [RenderOp] = []
 
         switch (elementID, controlState) {
+        case ("nav-draft-text", _), ("nav-draft-copy", _):
+            host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
+
         // MARK: Screen 3 — Buttons disabled toggle
         case ("toggle-buttons-disabled", .checked(let isDisabled)):
             let style = "buttonStyle(.borderedProminent).disabled(\(isDisabled ? "true" : "false"))"
@@ -1922,18 +1781,12 @@ public final class ShowcaseController {
             ) {
                 ops.append(pickerOp)
             }
-            let cardStyle = ShowcaseFixtures.iosEditableCardStyle(accentHex: accentHex)
-            if let cardNode = elementNode(withElementID: "dn-ios-card", tabID: tabID, session: session) {
-                ops.append(.setAttribute(nodeID: cardNode.id, name: "style", value: cardStyle))
-                if cardNode.resolvedStyleStatements != nil {
-                    ops.append(.setResolvedStyles(nodeID: cardNode.id, statements: [cardStyle]))
-                }
-            }
-            let headerStyle = ShowcaseFixtures.iosEditableCardHeaderStyle(accentHex: accentHex)
-            if let headerNode = elementNode(withElementID: "dn-ios-card-header", tabID: tabID, session: session) {
-                ops.append(.setAttribute(nodeID: headerNode.id, name: "style", value: headerStyle))
-                if headerNode.resolvedStyleStatements != nil {
-                    ops.append(.setResolvedStyles(nodeID: headerNode.id, statements: [headerStyle]))
+            for (elementID, style) in [
+                ("dn-ios-card", ShowcaseFixtures.iosEditableCardStyle(accentHex: accentHex)),
+                ("dn-ios-card-header", ShowcaseFixtures.iosEditableCardHeaderStyle(accentHex: accentHex)),
+            ] {
+                if let op = attributeUpdateOp(elementID: elementID, name: "style", value: style, tabID: tabID, session: session) {
+                    ops.append(op)
                 }
             }
 
@@ -1969,27 +1822,21 @@ public final class ShowcaseController {
         }
     }
 
+    /// The engine also names the profile with which a tab opens. The page has been made for that already, and a second one would
+    /// throw away what the user has just chosen.
     private func handleClientProfileUpdated(tabID: FyreTabID) async {
-        guard let session = sessionsByRoute[.deviceNative],
-              session.id == tabID,
-              lastRenderedDeviceNativeProfile != session.clientProfile else { return }
+        guard let session = sessionsByRoute[.deviceNative], session.id == tabID else { return }
+        let header = deviceNativeAcceptHeader ?? host.lastRequestAcceptHeader(for: tabID)
+        guard header != FyreAcceptHeader(session.clientProfile).rawHeader else { return }
         await reloadDeviceNativeTab(tabID: tabID, session: session)
     }
 
     private func reloadDeviceNativeTab(tabID: FyreTabID, session: FyreTabSession) async {
-        let profile = session.clientProfile
-        lastRenderedDeviceNativeProfile = profile
-        let header = profile.acceptHeaderValue
-        let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-            ?? FyreAcceptHeader(
-                rawHeader: header,
-                mediaType: FyreMediaType.swiftUIVML,
-                quality: 1.0,
-                parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                profile: profile
-            )
-        let state = deviceNativeStateBox.read()
-        let vml = ShowcaseFixtures.deviceNativeVML(acceptHeader: header, parsed: parsed, state: state)
+        let accept = FyreAcceptHeader(session.clientProfile)
+        deviceNativeAcceptHeader = accept.rawHeader
+        let vml = ShowcaseFixtures.deviceNativeVML(
+            acceptHeader: accept.rawHeader, parsed: accept, state: deviceNativeStateBox.read()
+        )
         let rootID = await loadAndMeasureVML(
             vml,
             into: tabID,
@@ -2031,6 +1878,9 @@ public final class ShowcaseController {
             let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any]
             guard let row = detail?["value"] as? String else { return }
             await showLayoutRow(row, tabID: tabID, session: session)
+
+        case (let id, "load") where id.hasPrefix("font-face-"), (let id, "error") where id.hasPrefix("font-face-"):
+            await reportFont(name, detailJSON: detailJSON, tabID: tabID, session: session)
 
         case ("btn-system-rename", "rename"):
             await updateText(elementID: "buttons-system-status", text: "Rename", tabID: tabID, session: session)
@@ -2136,38 +1986,50 @@ public final class ShowcaseController {
 
     // MARK: - Typography Remote Font Helpers
 
-    private func loadShowcaseRemoteFonts(
-        descriptors: [FyreFontFaceDescriptor],
-        label: String,
-        tabID: FyreTabID,
-        session: FyreTabSession
-    ) async {
-        let startNanos = DispatchTime.now().uptimeNanoseconds
-        var loadedNames: [String] = []
+    private func loadGoogleFont(_ file: String, tabID: FyreTabID, session: FyreTabSession) async {
+        let address = "https://raw.githubusercontent.com/google/fonts/main/ofl/\(file)"
+        await loadFont(family: "FyreRemoteCustom", files: [.normal: address], tabID: tabID, session: session)
+    }
 
-        do {
-            for descriptor in descriptors {
-                let registered = try await engine.fontRegistry.loadFont(descriptor)
-                if let psName = registered.postScriptNames.first ?? registered.familyNames.first {
-                    loadedNames.append(psName)
-                }
-            }
-            let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds &- startNanos) / 1_000_000.0
-            let facesSummary = loadedNames.isEmpty ? label : loadedNames.joined(separator: ", ")
-            await updateRemoteFontStatus(
-                badge: "loaded",
-                status: String(format: "Registered %@ -> [%@] in %.2f ms (swapped live).", label, facesSummary, elapsedMs),
-                tabID: tabID,
-                session: session
-            )
-        } catch {
-            await updateRemoteFontStatus(
-                badge: "error",
-                status: "Failed to load \(label): \(error.localizedDescription)",
-                tabID: tabID,
-                session: session
-            )
+    /// Puts a `<FontFace>` for each file on the page, as a script would. The page hears `load` or `error` from it.
+    private func loadFont(family: String, files: [FyreFontStyle: String], tabID: FyreTabID, session: FyreTabSession) async {
+        await removeFonts(of: family, tabID: tabID, session: session)
+        guard let list = elementNode(withElementID: "font-faces", tabID: tabID, session: session) else { return }
+        let ops: [RenderOp] = files.sorted { $0.key.rawValue > $1.key.rawValue }.compactMap { style, address in
+            guard let id = host.allocateNodeID(in: tabID) else { return nil }
+            return .insertSubtree(parentID: list.id, previousSiblingID: nil, node: FyreSubtreeNode(
+                id: id,
+                kind: .element,
+                tagName: "FontFace",
+                attributes: ["id": "font-face-\(id)", "family": family, "fontStyle": style.rawValue, "src": address]
+            ))
         }
+        fontLoadStart = .now
+        await updateRemoteFontStatus(badge: "loading", status: "Loading \(family)", tabID: tabID, session: session)
+        _ = await emitAndMeasureOps(ops, tabID: tabID, session: session, signpostBenchmark: false)
+    }
+
+    /// Without its element, a font goes, too.
+    private func removeFonts(of family: String? = nil, tabID: FyreTabID, session: FyreTabSession) async {
+        let elements = elementNode(withElementID: "font-faces", tabID: tabID, session: session)?.children ?? []
+        let ops = elements.filter { family == nil || $0.attributes["family"] == family }.map { RenderOp.removeNode(nodeID: $0.id) }
+        guard !ops.isEmpty else { return }
+        _ = await emitAndMeasureOps(ops, tabID: tabID, session: session, signpostBenchmark: false)
+    }
+
+    /// What a `<FontFace>` has said about its file.
+    private func reportFont(_ event: String, detailJSON: String?, tabID: FyreTabID, session: FyreTabSession) async {
+        let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: String]
+        let family = detail?["family"] ?? ""
+        let duration = fontLoadStart.duration(to: .now).formatted(.units(allowed: [.milliseconds]))
+        await updateRemoteFontStatus(
+            badge: event == "load" ? "loaded" : "error",
+            status: event == "load"
+                ? "\(family) is \(detail?["postScriptName"] ?? "") after \(duration) (swapped live)."
+                : "Failed to load \(family): \(detail?["message"] ?? "")",
+            tabID: tabID,
+            session: session
+        )
     }
 
     private func updateRemoteFontStatus(

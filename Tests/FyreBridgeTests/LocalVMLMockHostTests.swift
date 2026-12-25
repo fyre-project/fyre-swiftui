@@ -706,7 +706,7 @@ struct LocalVMLMockHostTests {
         #expect(textEl.children.first?.textValue == "Home")
     }
 
-    @Test("Atomic goHistory(tabID:delta:isLeaving:) jumps multi-step and preserves sheet/fullScreenCover hints")
+    @Test("Atomic goHistory(tabID:delta:) jumps multi-step and preserves sheet/fullScreenCover hints")
     func atomicGoHistoryAndModalHintPreservation() async throws {
         let host = LocalVMLMockHost()
         let delegate = RecordingDelegate()
@@ -727,7 +727,7 @@ struct LocalVMLMockHostTests {
         let navsBefore = delegate.navigations.count
 
         // Jump back 2 steps atomically from index 3 -> index 1 (.push hint suppressed to nil).
-        await host.goHistory(tabID: tabID, delta: -2, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: -2)
         #expect(delegate.commits.count == commitsBefore + 1)
         #expect(delegate.navigations.count == navsBefore + 1)
         #expect(host.currentURL(for: tabID) == url1)
@@ -746,14 +746,19 @@ struct LocalVMLMockHostTests {
         #expect(delegate.navigations.last?.entryIndex == 3)
         #expect(delegate.navigations.last?.presentationHint == .fullScreenCover)
 
-        // Zero and out-of-bounds/overflow deltas are safe no-ops.
-        let countAfterModal = delegate.commits.count
-        await host.goHistory(tabID: tabID, delta: 0, isLeaving: true)
-        await host.goHistory(tabID: tabID, delta: -100, isLeaving: true)
-        await host.goHistory(tabID: tabID, delta: Int.min, isLeaving: true)
-        await host.goHistory(tabID: tabID, delta: Int.max, isLeaving: true)
-        #expect(delegate.commits.count == countAfterModal)
-        #expect(host.currentURL(for: tabID) == url3)
+        // A step that is too long goes as far as it can. If that is nowhere, the engine names the page that stays.
+        let navsAfterModal = delegate.navigations.count
+        await host.goHistory(tabID: tabID, delta: 0)
+        #expect(delegate.navigations.count == navsAfterModal)
+        for (delta, url, index, staysThere) in [(-100, url0, 0, false), (Int.min, url0, 0, true), (100, url3, 3, false), (Int.max, url3, 3, true)] {
+            let commitsBefore = delegate.commits.count
+            await host.goHistory(tabID: tabID, delta: delta)
+            #expect(host.currentURL(for: tabID) == url)
+            #expect(delegate.navigations.last?.entryIndex == index)
+            #expect(delegate.navigations.last?.kind == (staysThere ? .sameDocumentTraverse : .committed))
+            #expect(delegate.commits.count == commitsBefore + (staysThere ? 0 : 1))
+        }
+        #expect(delegate.navigations.count == navsAfterModal + 4)
     }
 
     @Test("Deep 2,000-level tree mutation, resync, and FyreSubtreeNode equality avoid stack overflow")
@@ -897,7 +902,9 @@ struct LocalVMLMockHostTests {
         await host.reload(tabID: tabID)
         await host.goBack(tabID: tabID)
         await host.goForward(tabID: tabID)
-        await host.goHistory(tabID: tabID, delta: -1, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: -1)
+        await host.returnToEntry(tabID: tabID, entryKey: "entry-1", url: guardedURL, left: ["entry-2"])
+        await host.forgetEntry(tabID: tabID, entryKey: "entry-1")
 
         #expect(delegate.commits.count == commitsBeforeClose)
         #expect(delegate.navigations.count == navsBeforeClose)
@@ -1693,6 +1700,38 @@ struct LocalVMLMockHostTests {
         #expect(host.allocateNodeID(in: tabID) == nil)
         await host.shutdown()
         #expect(host.allocateNodeID(in: tabID) == nil)
+    }
+
+    @Test("A tab stays open while its page asks the user, and as long as the user wants to stay")
+    func tabThatAsksBeforeItCloses() async throws {
+        let host = LocalVMLMockHost()
+        let delegate = RecordingDelegate()
+        host.delegate = delegate
+        host.registerRoute("/", vml: "<Text>Draft</Text>")
+        let inputs = Mutex(0)
+        host.onInput { _, _, _ in inputs.withLock { $0 += 1 } }
+        let geometry = GeometrySnapshot()
+        let tabID = try await host.createTab(initialURL: URL(string: "https://app.example/"), geometry: geometry)
+        host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
+        func pressKey() async {
+            let key = FyreInputEvent.key(nodeID: nil, key: "a", code: "KeyA", isDown: true, modifiers: [])
+            await host.dispatchInput(tabID: tabID, event: key)
+        }
+        await pressKey()
+
+        await host.closeTab(tabID, promptUnload: true)
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 2 && host.geometrySnapshot(for: tabID) === geometry)
+        await host.respondToDialog(requestID: try #require(delegate.dialogs.last).id, response: .dismissed)
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 3 && host.geometrySnapshot(for: tabID) === geometry)
+
+        await host.closeTab(tabID, promptUnload: true)
+        await host.respondToDialog(requestID: try #require(delegate.dialogs.last).id, response: .accepted(text: nil))
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 3 && host.geometrySnapshot(for: tabID) == nil)
+        #expect(delegate.dialogs.map(\.kind) == [.leavePage, .leavePage])
+        await host.shutdown()
     }
 
     @Test("FyreClientProfile.detectedTargetPlatform never blocks on DispatchQueue.main.sync from off-main threads")

@@ -502,7 +502,7 @@ private final class PointerPage {
     init(size: CGSize = size, _ vml: String, needsPointer: Bool = true, inFront: some View = EmptyView()) async throws {
         let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
         engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
-            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
+            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline, host: host, registry: .standard()), cacheDirectory: nil
         ))
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
         window = HostedWindow(AnyView(FyreView(session: session).overlay { inFront }), size: size)

@@ -6,7 +6,7 @@ Minimal SwiftPM / SwiftUI starter template showing how to embed **FyreSwiftUI** 
 
 - **Booting `FyreEngine` & mounting `FyreView`** in under 40 lines ([FyreStarterApp.swift](Sources/FyreStarterApp.swift)), passing app-bundled lifecycle templates and a `FyreReachabilityMonitor`.
 - **VML §3.1/§3.3 `<vml><head><body>` envelope & lifecycle templates** ([StarterRoutes.swift](Sources/StarterRoutes.swift)):
-  - App-bundled `launch`, `connecting`, `disconnected`, and `error` fallbacks (`StarterRoutes.bundledLifecycleVML`) passed to `FyreEngine(host:bundledLifecycleTemplates:)`.
+  - App-bundled `launch`, `connecting`, `disconnected`, and `error` fallbacks (`StarterRoutes.bundledLifecycleVML`) passed to `FyreEngine(host:bundledTemplates:)`.
   - Server-delivered `<head>` templates on `/` (`disconnected` with `presentation="overlay"` and `error` with `presentation="replace"` + `<Text context="errorMessage">`) that override and cache per-origin once connected, alongside declarative `<FontFace>` in `<head>`.
 - **PWA-aware reachability & offline-cached routes**: `FyreReachabilityMonitor` wired into `FyreView(url:engine:reachability:)` alongside offline-cached `/` and RFC 9110 `Accept`-negotiated `/profile` routes (`registerOfflineCachedRoute` / `registerDynamicOfflineCachedRoute`).
 - **Interactive button & text input handling** via `LocalVMLMockHost.onInput` emitting atomic `RenderOp.setText` diffs without re-parsing the view tree.

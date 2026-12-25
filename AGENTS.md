@@ -17,7 +17,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
-| `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Uses only public API. |
+| `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. |
 
@@ -80,7 +80,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
 - **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
-- **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy. The trait also takes away the mark for files from the internet, because macOS writes each one into a list of the user, and a `HostedWindow` opens no preview of a file. It refuses every dialog for files, too, unless the test answers it with `answerPanels`.
+- **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy. The process also has a home folder of its own, so an engine in a test does not find what the user or another test has saved. It also has pasteboards of its own, on an iPhone, an iPad and a Vision Pro as well, so what the user has copied stays there. To see what a test copies, use `Clipboard`. The trait takes away the mark for files from the internet, because macOS writes each one into a list of the user, and a `HostedWindow` opens no preview of a file. It refuses every dialog for files, too, unless the test answers it with `answerPanels`.
 - **Never show a test the photos of whoever runs it.** With an `EmptyPhotoPicker`, SwiftUI's photo picker opens without them, and the test says what the user chooses.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
 - **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
@@ -88,7 +88,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
-- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
+- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Run them only in simulators, because they write to the real pasteboard of the device. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
 - **Time limits only run in `scripts/benchmark.sh`** (the `.benchmark` trait). To catch work that grows too fast with its input, limit its `processorTime` instead.
 
 ## Code Style & Concurrency Guidelines
@@ -213,6 +213,7 @@ The engine has one history, as a browser. The client shows every page of it in a
 - **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
 - **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children. `FyreNodeStore` decides that once, when the stack comes. A message that a script puts next to it changes nothing, or whoever is typing would lose the keyboard.
 - **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+- **`FyreLeaving`** waits for the engine while a page can ask before the user leaves it, and brings a page back that the user has left too early. `FyreHold` keeps the native stack or sheet where it is meanwhile, and `FyreSurroundings` does the same for what the app has around the tab, with `FyreWindowGuard` for the windows of a Mac. While no page can ask, none of them does anything, so that every way back stays native.
 - **`PageBody`** puts the elements at the top of a page one below the other, in a `VStack`. SwiftUI does that by itself almost everywhere, but not for a pushed page on a Mac, nor for a sheet on a watch. So everything that covers the screen needs its own.
 
 After a change to any of them, run `StackHistoryTests`: a hundred users who do whatever comes to their mind, and a simple model that says what they have to see.
@@ -255,11 +256,13 @@ public protocol RuntimeShapeModifier {
 }
 ```
 
+An app does not see these protocols. It registers any `ViewModifier` with a closure that reads `FyreArguments`, and its modifiers report the same errors as ours.
+
 ### Adding a New Modifier
 
 1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable).
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
-3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
+3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
 5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
 6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
@@ -347,7 +350,7 @@ Anyone who gets a system log can read what is `.public` in it. Mark everything t
 
 A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
 
-Only the fetcher knows how long a file is good for. So each page asks for its images and fonts again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun.
+Only the fetcher knows how long a file is good for. So each page asks for its images, fonts and models again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun, and `FyreFileVersion` which file is still there, so that the server does not send the same one again.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 

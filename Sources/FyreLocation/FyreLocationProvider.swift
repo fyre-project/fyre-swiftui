@@ -13,18 +13,13 @@ import CoreLocation
 /// It only works in an app whose `Info.plist` says why it wants to know the location, in
 /// `NSLocationWhenInUseUsageDescription`.
 public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
-    public let capabilityID: String
+    public let capabilityID = FyreCapabilityID.geolocation
     public let isAvailable: Bool
-    /// How long to wait for a position once the user has allowed it, if the page does not say.
-    public let timeout: Duration
-
+    private let timeout: Duration
     private let customRequestHandler: (@Sendable () async throws -> FyreGeolocationCoordinates)?
 
-    public init(
-        capabilityID: String = FyreCapabilityID.geolocation,
-        timeout: Duration = .seconds(15)
-    ) {
-        self.capabilityID = capabilityID
+    /// `timeout` is how long to wait for a position once the user has allowed it, if the page does not say.
+    public init(timeout: Duration = .seconds(15)) {
         #if canImport(CoreLocation)
         // Without this text, the system never asks the user.
         self.isAvailable = Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil
@@ -35,15 +30,10 @@ public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
         self.customRequestHandler = nil
     }
 
-    /// Creates a provider backed by a custom handler (for deterministic unit tests).
-    public init(
-        capabilityID: String = FyreCapabilityID.geolocation,
-        timeout: Duration = .seconds(15),
-        requestPosition: @escaping @Sendable () async throws -> FyreGeolocationCoordinates
-    ) {
-        self.capabilityID = capabilityID
+    /// The tests say where the device is.
+    init(requestPosition: @escaping @Sendable () async throws -> FyreGeolocationCoordinates) {
         self.isAvailable = true
-        self.timeout = timeout
+        self.timeout = .seconds(15)
         self.customRequestHandler = requestPosition
     }
 

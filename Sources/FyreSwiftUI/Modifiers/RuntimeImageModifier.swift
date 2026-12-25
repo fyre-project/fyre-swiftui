@@ -24,6 +24,11 @@ public struct AnyRuntimeImageModifier: @unchecked Sendable {
         }
     }
 
+    /// A modifier of the app.
+    init(_ body: @escaping @MainActor (SwiftUI.Image) -> SwiftUI.Image) {
+        _imageBody = body
+    }
+
     public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         _imageBody(content)
     }

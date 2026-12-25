@@ -42,10 +42,15 @@ struct PageTextSelection: DynamicProperty {
 
     /// Lets the control select something that the user has not selected.
     func show(_ selection: Any?) {
+        prepare(selection)
+        revision += 1
+    }
+
+    /// The same for a control that is just built with a new text.
+    func prepare(_ selection: Any?) {
         box.selection = selection
         box.isFromPage = true
         box.isWaiting = true
-        revision += 1
     }
 
     /// Forgets a selection in a text that the control does not have any more.

@@ -154,6 +154,7 @@ struct TextView: View {
         let page = FyreControlHelpers.pageURL(of: node, in: session)
         return OpenURLAction { url in
             if let url = FyreNode.sanitizedURL(from: url.absoluteString, relativeTo: page, context: .link) {
+                session?.finishTyping(before: node.id)
                 openURL(url)
                 return .handled
             }

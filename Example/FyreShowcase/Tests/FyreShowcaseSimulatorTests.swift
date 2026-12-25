@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 #elseif os(watchOS)
 @testable import FyreShowcaseWatch
@@ -381,7 +381,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("ShowcaseRootView mounts, renders live frames, and navigates routes with zero unexpected diagnostics")
     func showcaseRootViewMountsAndSwitchesRoutesCleanly() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         #if os(watchOS)
         // watchOS launches lazily without eagerly opening 500-node /benchmark
         await controller.ensureStarted()
@@ -483,7 +483,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Interactive VML inputs, navigation/sheet/skipped-index pop, dialogs, and shutdown -> restart recovery work on simulator")
     func interactiveFlowsAndShutdownRestartRecovery() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpenActive()
 
         // 1. Counter tap interaction
@@ -547,10 +547,18 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 6. Platform-Specific Shell & UX Regressions
 
+    #if os(iOS) || os(visionOS)
+    @Test("No test reaches the pasteboard that all apps share, so what the user has copied stays there")
+    func pasteboardOfTheUserStaysAsItIs() {
+        #expect(UIPasteboard.general.name != .general)
+        #expect(UIPasteboard(name: .general, create: false)?.name != .general)
+    }
+    #endif
+
     #if os(iOS)
     @Test("iOS ShowcaseRootView preserves activeSession identity across .compact <-> .regular horizontalSizeClass transitions")
     func iosSizeClassTransitionPreservesSessionIdentity() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpenActive()
         let state = SizeClassHarnessState()
         let initialSession = try #require(controller.activeSession)
@@ -614,7 +622,7 @@ struct FyreShowcaseSimulatorTests {
         #expect(mediaFocusableCards >= 2)
 
         // Confirm tapping btn-tv-col-select-row-table updates col-card-row-table visual highlight style
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpenActive()
         await controller.ensureSession(for: .collections)
         let colSession = try #require(controller.sessionsByRoute[.collections])
@@ -634,7 +642,7 @@ struct FyreShowcaseSimulatorTests {
     #if os(watchOS)
     @Test("watchOS ShowcaseRootView mounts navigation modal demo cleanly without lingering sessions")
     func watchOSNavigationModalDemoMountsCleanly() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .navigation
         await controller.ensureStarted()
         await controller.ensureSession(for: .navigation)
@@ -654,7 +662,7 @@ struct FyreShowcaseSimulatorTests {
     #if os(visionOS)
     @Test("visionOS ShowcaseRootView presents VML sheet without colliding with side-panel inspector")
     func visionOSNonCollidingSheetAndInspector() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .navigation
         await controller.ensureStartedAndOpenActive()
         await controller.ensureSession(for: .navigation)
@@ -944,7 +952,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
     func deviceNativeNegotiatesAndRendersPlatformViews() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpen(.deviceNative)
 
@@ -1017,7 +1025,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Remote @font-face registration succeeds on target CoreText/libGSFont without duplicate-name failure")
     func remoteFontRegistrationSucceedsOnTargetPlatform() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         try await controller.engine.start()
         controller.engine.fontRegistry.unregisterAll()
 
@@ -1119,6 +1127,44 @@ struct PageFocusTests {
             #expect(await waitUntil { window.fieldWithFocus === fields[0] })
         }
         // The page hears what the user does, and nothing of its own.
+        session.dispatchCustomEvent(1, name: "last")
+        #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 1, name: "last", detailJSON: nil) })
+        let moves = host.recordedInputs.compactMap { if case .focus(let nodeID) = $0.event { .some(nodeID) } else { nil } }
+        #expect(moves == [next, next, next])
+        await engine.shutdown()
+    }
+
+    @Test("The page hears that the user has left a field, however soon after the page has focused it", arguments: [3, nil])
+    func userIsQuicker(next: FyreNodeID?) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, children: children)
+        }
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                element(10, "VStack", [
+                    element(2, "TextField"), element(3, "TextField"),
+                    element(4, "Button", [FyreSubtreeNode(id: 5, kind: .text, textValue: "Save")]),
+                ]),
+            ])),
+            .setFocus(nodeID: 2),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 600))
+        defer { window.close() }
+        for _ in 0..<3 {
+            // SwiftUI tells a view that it has the focus only when it updates the view the next time.
+            let hasLeft = await react(
+                to: { window.fields.count == 2 && window.fieldWithFocus === window.fields[0] },
+                with: { window.userGoes(to: next == nil ? nil : window.fields[1]) }
+            )
+            #expect(hasLeft)
+            #expect(await waitUntil { session.pendingFocusNodeID == next })
+            #expect(window.fieldWithFocus === (next == nil ? nil : window.fields[1]))
+            host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
+        }
+        // The page hears each move of the user once.
         session.dispatchCustomEvent(1, name: "last")
         #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 1, name: "last", detailJSON: nil) })
         let moves = host.recordedInputs.compactMap { if case .focus(let nodeID) = $0.event { .some(nodeID) } else { nil } }
@@ -1467,6 +1513,27 @@ struct GeometryChange3DTests {
     }
 }
 
+/// Boxes in the USDZ format.
+private enum Box {
+    static let cube = data("""
+    UEsDBBQAAAAAAAAAIQDldAFcdgAAAHYAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
+    dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
+    IHNpemUgPSAwLjEKfQpQSwECFAAUAAAAAAAAACEA5XQBXHYAAAB2AAAACAAAAAAAAAAAAAAAAAAAAAAAYm94LnVzZGFQSwUGAAAAAAEAAQA2AAAA
+    tgAAAAAA
+    """)
+
+    /// Twice as wide as it is high.
+    static let wide = data("""
+    UEsDBBQAAAAAAAAAIQBBdkHh0QAAANEAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
+    dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
+    IHNpemUgPSAwLjEKICAgIGRvdWJsZTMgeGZvcm1PcDpzY2FsZSA9ICgyLCAxLCAxKQogICAgdW5pZm9ybSB0b2tlbltdIHhmb3JtT3BPcmRlciA9
+    IFsieGZvcm1PcDpzY2FsZSJdCn0KUEsBAhQAFAAAAAAAAAAhAEF2QeHRAAAA0QAAAAgAAAAAAAAAAAAAAAAAAAAAAGJveC51c2RhUEsFBgAAAAAB
+    AAEANgAAABEBAAAAAA==
+    """)
+
+    private static func data(_ text: String) -> Data { Data(base64Encoded: text, options: .ignoreUnknownCharacters) ?? Data() }
+}
+
 /// Has one model, and remembers who has asked for what.
 private final class ModelServer: FyreImageResourceFetcher {
     private let requested = Mutex<[String]>([])
@@ -1475,17 +1542,8 @@ private final class ModelServer: FyreImageResourceFetcher {
 
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         requested.withLock { $0.append("\(page?.path() ?? "") \(url.path())") }
-        // A box in the USDZ format.
-        let box = """
-        UEsDBBQAAAAAAAAAIQDldAFcdgAAAHYAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
-        dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
-        IHNpemUgPSAwLjEKfQpQSwECFAAUAAAAAAAAACEA5XQBXHYAAAB2AAAACAAAAAAAAAAAAAAAAAAAAAAAYm94LnVzZGFQSwUGAAAAAAEAAQA2AAAA
-        tgAAAAAA
-        """
-        guard url.lastPathComponent == "box.usdz", let data = Data(base64Encoded: box, options: .ignoreUnknownCharacters) else {
-            throw FyreImageLoadError.invalidHTTPStatus(404)
-        }
-        return FyreImageFetchResponse(data: data)
+        guard url.lastPathComponent == "box.usdz" else { throw FyreImageLoadError.invalidHTTPStatus(404) }
+        return FyreImageFetchResponse(data: Box.cube)
     }
 }
 
@@ -1521,6 +1579,113 @@ struct Model3DTests {
         #expect(isDone, "\(phases)")
         #expect(phases.contains("Failed") == (name != "box.usdz"))
         #expect(server.requests == ["/shop /\(name)"])
+        await engine.shutdown()
+    }
+
+    @Test("Each page asks for its model once, shows the old one until then, and a new one everywhere", arguments: [false, true])
+    func changedModel(isNextPage: Bool) async throws {
+        let app = try await ModelApp()
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+
+        app.server.hold(ModelApp.address)
+        let names = isNextPage ? ["c", "d"] : ["a", "b"]
+        try app.open(isNextPage ? "second" : "first", with: names)
+        #expect(await waitUntil { app.server.requests.count == 2 })
+        #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "cube" } })
+        app.server.deliver(Box.wide, at: ModelApp.address)
+        #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "wide" } })
+        #expect(app.server.requests.count == 2)
+        // The page before keeps its own.
+        #expect(app.shown["a"] == (isNextPage ? "cube" : "wide"))
+        await app.close()
+    }
+
+    @Test("A model stays while its file is the same or the server does not answer, and goes when the file is gone")
+    func sameModel() async throws {
+        let app = try await ModelApp()
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 2 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 3 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.shown == ["a": "failed", "b": "failed"] })
+        #expect(app.server.requests.count == 4)
+        #expect(app.history == ["a": ["loading", "cube", "failed"], "b": ["loading", "cube", "failed"]])
+        await app.close()
+    }
+}
+
+/// An app whose pages all show the same model. The test is the server.
+@MainActor
+private final class ModelApp {
+    static let address = "https://app.example/box.usdz"
+
+    @MainActor
+    private final class Record {
+        var history: [String: [String]] = [:]
+    }
+
+    let server = FileServer(files: [ModelApp.address: Box.cube])
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private let window: HostedWindow<FyreView>
+    private let record = Record()
+    private var nextID: FyreNodeID = 1
+
+    /// What each element has shown, by its name.
+    var history: [String: [String]] { record.history }
+    var shown: [String: String] { history.compactMapValues(\.last) }
+    var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
+
+    /// Opens the page "first" with the elements "a" and "b".
+    init() async throws {
+        let standard = FyreElementRegistry.standard()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Model3D", descriptor: standard.elementDescriptor(for: "Model3D")) { [record] node in
+            standard.renderView(for: node).onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                guard let name = node.attributeValue(for: "name"), size.height > 0 else { return }
+                let shown = switch (size.width / size.height * 2).rounded() {
+                case 1: "loading"
+                case 2: "cube"
+                case 4: "wide"
+                case 6: "failed"
+                default: "\(size)"
+                }
+                if record.history[name]?.last != shown { record.history[name, default: []].append(shown) }
+            }
+        }
+        host.imageResourceFetcher = server
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        try open("first", with: ["a", "b"])
+    }
+
+    /// Opens a page, or loads it again. Its elements have these names.
+    func open(_ page: String, with names: [String]) throws {
+        let models = names.map { name in
+            """
+            <Model3D name="\(name)" src="box.usdz">
+                <Color template="phase.empty" style="frame(width: 10, height: 20)" />
+                <Color template="phase.failure" style="frame(width: 30, height: 10)" />
+            </Model3D>
+            """
+        }
+        let vml = "<vml><body><NavigationStack><VStack>\(models.joined())</VStack></NavigationStack></body></vml>"
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
+        let url = URL(string: "https://app.example/\(page)")!
+        host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: url, root: root))])
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .committed, url: url, entryIndex: page == "first" ? 0 : 1, entryKey: page
+        ))
+    }
+
+    func close() async {
+        window.close()
         await engine.shutdown()
     }
 }

@@ -3,9 +3,9 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
-import FyreLocation
-import FyreMotion
-import FyreNotifications
+@testable import FyreLocation
+@testable import FyreMotion
+@testable import FyreNotifications
 import FyreTestSupport
 
 extension FyreTCKTests {
@@ -106,16 +106,22 @@ extension FyreTCKTests {
         let scenarios = try Fixture(contentsOf: Self.fixtures("calls/cancelled_requests.json")).objects("scenarios")
         #expect(scenarios.count == 8)
         for scenario in scenarios {
-            // The client does not know yet that the calls of a covered page go on (#224).
-            if try scenario.string("id") == "a_page_that_covers_the_old_one" { continue }
             let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host)
+            let location = SlowLocation()
+            let registry = FyreElementRegistry.standard()
+            registry.registerCapability(FyreLocationProvider(requestPosition: location.position))
+            let engine = FyreEngine(host: host, registry: registry)
             let session = try await engine.openTab(url: URL(string: "https://app.example/"))
             session.dialogPromotionDelay = .zero
             let picker = engine.filePickerCoordinator
             let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "body")
             host.emitOps(tabID: session.id, ops: [.resetDocument(root: page)])
             #expect(await waitUntil { session.hasRenderedBody })
+            /// The call for the file picker, and the one for the location.
+            var pick: UInt64?, locate: UInt64?
+            func openCalls() -> [UInt64] {
+                [picker.activeRequest == nil ? nil : pick, location.isSearching ? locate : nil].compactMap(\.self)
+            }
             var answers = 0
             for (index, step) in try scenario.objects("steps").enumerated() {
                 let place: Comment = "\(try scenario.string("id")), step \(index + 1)"
@@ -132,11 +138,13 @@ extension FyreTCKTests {
                             id: try event.number("id"), tabID: session.id, kind: .confirm(message: "Sure?")
                         ))
                     case 9:
-                        host.emitCall(FyreCall(
+                        let call = FyreCall(
                             id: try event.number("id"), tabID: session.id, origin: "https://app.example",
                             url: URL(string: "https://app.example/")!, hasUserActivation: true,
                             target: try event.string("target"), method: try event.string("method"), argumentJSON: "{}"
-                        ))
+                        )
+                        if call.target == FyreCapabilityID.filePicker { pick = call.id } else { locate = call.id }
+                        host.emitCall(call)
                     case let kind:
                         #expect(kind == 11, place)
                         var encoder = CraneWireEncoder()
@@ -148,6 +156,7 @@ extension FyreTCKTests {
                         host.emitEvent(kind: UInt32(kind), tabID: session.id, payload: Data(encoder.bytes))
                     }
                 } else if step.has("work_finishes_for_call") {
+                    if try step.number("work_finishes_for_call") == locate { location.find() }
                     if let request = picker.activeRequest { picker.completeRequest(id: request.id, with: .success(.cancelled)) }
                 } else {
                     #expect(try step.bool("user_answers_the_dialog"), place)
@@ -156,10 +165,8 @@ extension FyreTCKTests {
 
                 let expected = try step.object("expected")
                 let dialog = try expected.optional("dialog_shown", as: NSNumber.self)?.uint64Value
-                let hasCall = try !expected.get("open_calls", as: [NSNumber].self).isEmpty
-                #expect(await waitUntil {
-                    session.activeDialog?.id == dialog && (picker.activeRequest != nil) == hasCall
-                }, place)
+                let calls = try expected.get("open_calls", as: [NSNumber].self).map(\.uint64Value)
+                #expect(await waitUntil { session.activeDialog?.id == dialog && openCalls() == calls }, place)
                 // An answer leaves the client before this event does.
                 let events = host.recordedInputs.count
                 session.dispatchCustomEvent(1, name: "last")
@@ -173,6 +180,11 @@ extension FyreTCKTests {
                     let isCall = try sent.string("kind") == "call"
                     let id = isCall ? host.recordedCallResponses.last?.callID : host.recordedDialogResponses.last?.requestID
                     #expect(try id == sent.number("id"), place)
+                    if isCall, step.has("receives") {
+                        // The client has closed the file picker, as if the user had cancelled it.
+                        let answer = FyreCallResponse.value(json: #"{"cancelled":true,"files":[]}"#)
+                        #expect(host.recordedCallResponses.last?.response == answer, place)
+                    }
                 }
             }
             await engine.shutdown()
@@ -293,6 +305,24 @@ extension FyreTCKTests {
         let post = try await answer(notifications, "post", #"{"id":"n1","title":"Hi","body":"World"}"#)
         #expect(try post.bool("delivered"))
         #expect(try post.string("id") == "n1")
+    }
+}
+
+/// Finds the position only when the test wants it.
+private final class SlowLocation: Sendable {
+    private let found = AsyncStream<Void>.makeStream()
+    private let searches = Atomic(0)
+
+    var isSearching: Bool { searches.load(ordering: .relaxed) > 0 }
+
+    func find() { found.continuation.yield() }
+
+    @Sendable
+    func position() async -> FyreGeolocationCoordinates {
+        searches.add(1, ordering: .relaxed)
+        defer { searches.subtract(1, ordering: .relaxed) }
+        for await _ in found.stream { break }
+        return FyreGeolocationCoordinates(latitude: 52.5, longitude: 13.4, accuracy: 12.5)
     }
 }
 

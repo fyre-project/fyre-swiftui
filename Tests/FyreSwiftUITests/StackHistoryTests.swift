@@ -18,12 +18,52 @@ struct StackHistoryTests {
         var random = SplitMix64(state: seed)
         let user = try await User()
         for _ in 0..<25 {
-            let step = user.model.possibleSteps.randomElement(using: &random)!
+            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
+    @Test("It is also right when a script does several things before the client hears of the first one", arguments: seeds.prefix(100))
+    func severalAtOnce(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User()
+        for _ in 0..<12 {
+            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
+            await user.takeAtOnce(user.model.movesOfScript(using: &random))
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
+    private func check(_ user: User) async throws {
+        let expected = user.model.screen
+        let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
+        try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
+        try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
+    }
+
+    @Test("A user who stays on a page that asks finds every stack as it was", arguments: 1...60 as ClosedRange<UInt64>)
+    func pagesThatAsk(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User()
+        for _ in 0..<25 {
+            let before = user.model
+            let changes = [Step.change(isKnown: true), .change(isKnown: false), .change(isKnown: false)]
+            let step = (before.possibleSteps + changes).randomElement(using: &random)!
             user.take(step)
-            let expected = user.model.screen
-            let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
-            try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
-            try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
+            if case .change(isKnown: true) = step {
+                #expect(await waitUntil { user.session.navigation.entryThatCanAsk != nil })
+            }
+            // Only the engine knows whether somebody has to be asked.
+            _ = await waitUntil(timeout: .seconds(2)) {
+                user.session.activeDialog != nil || user.isAtRest && user.screen == user.model.screen
+            }
+            if user.session.activeDialog != nil {
+                await user.answer(isLeaving: .random(using: &random), before: before)
+            }
+            try await check(user)
         }
         await user.engine.shutdown()
     }
@@ -66,6 +106,17 @@ private enum Step: CustomStringConvertible {
     /// The server answers with another page in place of this one.
     case replace(hasTabs: Bool)
     case popToRoot
+    /// The user types something, and from now on the page asks before the user leaves it. The client can still have to hear that.
+    case change(isKnown: Bool)
+    case answer(isLeaving: Bool)
+
+    /// Whether the engine can do it without the client.
+    var isOfScript: Bool {
+        switch self {
+        case .open, .replace, .popToRoot, .go(steps: -1): true
+        case .back, .choose, .go, .change, .answer: false
+        }
+    }
 
     var description: String {
         switch self {
@@ -75,6 +126,8 @@ private enum Step: CustomStringConvertible {
         case .go(let steps): "go(\(steps))"
         case .replace(let hasTabs): hasTabs ? "replace" : "replacePlain"
         case .popToRoot: "popToRoot"
+        case .change(let isKnown): isKnown ? "change" : "changeNow"
+        case .answer(let isLeaving): isLeaving ? "leave" : "stay"
         }
     }
 }
@@ -158,6 +211,16 @@ private struct Model {
         return steps
     }
 
+    /// What a script can do next, one after the other.
+    func movesOfScript(using random: inout some RandomNumberGenerator) -> [Step] {
+        var model = self
+        return (0..<Int.random(in: 2...4, using: &random)).map { _ in
+            let move = model.possibleSteps.filter(\.isOfScript).randomElement(using: &random)!
+            _ = model.take(move)
+            return move
+        }
+    }
+
     /// Returns the number of the new page, if there is one.
     mutating func take(_ step: Step) -> Int? {
         pages[front]!.tab = top.tab
@@ -198,6 +261,8 @@ private struct Model {
             history = [number]
             index = 0
             return number
+        case .change, .answer:
+            return nil
         }
     }
 
@@ -306,7 +371,7 @@ private final class User {
     let engine: FyreEngine
     let session: FyreTabSession
     private(set) var model = Model()
-    private(set) var steps: [Step] = []
+    private(set) var steps: [String] = []
     /// The files and fonts of each page, by its number.
     private var files: [Int: FyrePageFiles] = [:]
 
@@ -371,11 +436,15 @@ private final class User {
         return session.page(for: entry).innerStack(stack.viewID)
     }
 
-    func take(_ step: Step) {
-        steps.append(step)
-        let navigation = session.navigation
-        let stack = chosenTab.map { page.innerStacks()[$0] }
+    /// The stack in the chosen tab.
+    private var stack: FyreNode? { chosenTab.map { page.innerStacks()[$0] } }
+
+    private func useStack() {
         session.lastUsedNode = stack.flatMap(shown)?.children.first ?? page.root?.children.first
+    }
+
+    /// Takes the step in the model. Returns the number of the new page, if there is one, which the server then has, too.
+    private func takeInModel(_ step: Step) -> Int? {
         let number = model.take(step)
         if let number {
             let hasTabs = switch step {
@@ -384,6 +453,32 @@ private final class User {
             }
             host.registerRoute(Self.url(of: number).path(), vml: Self.markup(of: number, hasTabs: hasTabs))
         }
+        return number
+    }
+
+    /// The engine does all this and does not wait for the client.
+    func takeAtOnce(_ moves: [Step]) async {
+        steps.append("at once \(moves)")
+        useStack()
+        for move in moves {
+            let number = takeInModel(move)
+            switch move {
+            case .open(let hasTabs): load(number!, hasTabs: hasTabs, as: nil)
+            case .replace(let hasTabs): load(number!, hasTabs: hasTabs, as: .replace)
+            case .popToRoot: load(number!, hasTabs: true, as: .popToRoot)
+            case .go: await host.goBack(tabID: session.id)
+            // No script does these.
+            case .back, .choose, .change, .answer: break
+            }
+        }
+    }
+
+    func take(_ step: Step) {
+        steps.append("\(step)")
+        let navigation = session.navigation
+        let stack = stack
+        useStack()
+        let number = takeInModel(step)
         switch step {
         case .open:
             session.navigate(to: Self.url(of: number!))
@@ -402,10 +497,27 @@ private final class User {
             load(number!, hasTabs: hasTabs, as: .replace)
         case .popToRoot:
             load(number!, hasTabs: true, as: .popToRoot)
+        case .change:
+            host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: session.id)
+            session.dispatchCustomEvent(session.store.root!.id, name: "typed", isFromUser: true)
+        case .answer(let isLeaving):
+            session.respondToDialog(isLeaving ? .accepted(text: nil) : .dismissed)
         }
     }
 
-    private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint) {
+    /// Answers the question of a page. A user who stays has to see what was there `before`, and types on. Until then, a server or a
+    /// script could not lead out of the page, and nobody would be asked.
+    func answer(isLeaving: Bool, before: Model) async {
+        if !isLeaving { model = before }
+        take(.answer(isLeaving: isLeaving))
+        guard !isLeaving, let page = session.store.root else { return }
+        // The answer does not wait in the queue of the client, so the next event could be faster.
+        #expect(await waitUntil { self.session.dialogAnswers.isEmpty })
+        session.dispatchCustomEvent(page.id, name: "typed", isFromUser: true)
+        await host.catchUp(with: session)
+    }
+
+    private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint?) {
         _ = host.loadVML(Self.markup(of: number, hasTabs: hasTabs), into: session.id, url: Self.url(of: number), presentationHint: hint)
     }
 }

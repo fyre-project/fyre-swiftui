@@ -172,8 +172,10 @@ struct LifecycleScreenInputTests {
 
     @Test("A tap does nothing before there is a tab either")
     func dropsTapsWithoutTab() async throws {
-        let templates = try FyreLifecycleTemplateSet(vml: "<VStack template=\"launch\"><Button>Details</Button></VStack>")
         let host = ProgrammaticMockHost()
+        let templates = try FyreLifecycleTemplateSet(
+            vml: "<VStack template=\"launch\"><Button>Details</Button></VStack>", host: host, registry: .standard()
+        )
         let engine = FyreEngine(host: host)
         let view = FyreLifecycleTemplateView(
             template: try #require(templates[.launch]),
@@ -249,7 +251,7 @@ private final class Screen {
             host: host,
             registry: registry,
             lifecycleTemplateStore: FyreLifecycleTemplateStore(
-                bundledTemplates: try FyreLifecycleTemplateSet(vml: template),
+                bundledTemplates: try FyreLifecycleTemplateSet(vml: template, host: host, registry: registry),
                 cacheDirectory: nil
             )
         )

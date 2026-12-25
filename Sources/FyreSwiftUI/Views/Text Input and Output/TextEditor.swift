@@ -37,6 +37,7 @@ struct TextEditor: View {
         var isUsed = false
         /// How often the editor had to update although its text is the same.
         var updates = 0
+        var pageText: FyrePageText?
 
         init(node: FyreNode) {
             self.node = node
@@ -88,8 +89,8 @@ struct TextEditor: View {
     private var textBinding: Binding<String> {
         Binding(
             get: {
-                // Reading the text of the page here, too, would let SwiftUI update the editor as soon as that changes. The draft
-                // would still be the old one, and SwiftUI would take back the word that the user has just composed.
+                // Reading the text of the page here, too, would let SwiftUI update the editor as soon as that changes, and once more
+                // when the draft has it.
                 draftState.draftText ?? currentText
             },
             set: { newValue in
@@ -217,6 +218,18 @@ struct TextEditor: View {
         element.node = newNode
         element.isFrozen = isFrozen
         draftState.start(with: currentText)
+        let pageText = FyrePageText(currentText, of: node)
+        if pageText.isEdit(since: element.pageText) { takeWord() }
+        element.pageText = pageText
+    }
+
+    /// On a Mac, the page knows a word before SwiftUI hands it over. The editor needs it at once: if SwiftUI updates the editor
+    /// in the same moment, because of its color for example, it writes the text again that the editor was built with.
+    private func takeWord() {
+        // A rich text editor hands over its words before they are finished.
+        guard isFocused, !isRichEditor, draftState.takeWord(in: currentText) else { return }
+        let end = currentText.utf16.count
+        selection.prepare(TextSelection(node.selectedPositions ?? end..<end, in: currentText))
     }
 
     var body: some View {
@@ -257,13 +270,8 @@ struct TextEditor: View {
                         activeSession.setFocus(node.id)
                     }
                 } else {
-                    let targetNodeID = node.id
-                    activeSession.finishTextEdit(targetNodeID)
-                    Task { @MainActor in
-                        if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
-                            activeSession.setFocus(nil)
-                        }
-                    }
+                    activeSession.finishTextEdit(node.id)
+                    activeSession.loseFocus(node.id) { isFocused }
                 }
             }
             .modifier(FyrePageFocus(

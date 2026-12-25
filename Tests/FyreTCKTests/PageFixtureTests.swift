@@ -235,10 +235,10 @@ extension FyreTCKTests {
             case "Circle": continue
             default: rest = parsed.allAsViewModifiers.modifiers
             }
-            let names = rest.map { type(of: $0.modifier).baseName }
+            let names = rest.map { (type(of: $0.modifier) as? any RuntimeViewModifier.Type)?.baseName }
             #expect(names == styles.suffix(names.count).map { String($0.prefix { $0 != "(" }) }, "\(id) #\(element)")
         }
-        func modifier(of element: String) -> (any RuntimeViewModifier)? {
+        func modifier(of element: String) -> (any ViewModifier)? {
             parser.parse(statements: page.styles[element] ?? []).modifiers.first?.viewModifier?.modifier
         }
         for (element, text) in try expected.optional("text_arguments_by_id", as: [String: String].self) ?? [:] {

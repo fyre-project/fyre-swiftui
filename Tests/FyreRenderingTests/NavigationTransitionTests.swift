@@ -215,11 +215,11 @@ struct NavigationTransitionTests {
             let photo = try #require(stack.topViewController)
             close()
             let hasClosed = await waitUntil {
-                stack.viewControllers.count == 1 && photo.view.window == nil && !session.hasMountedDestination
+                stack.viewControllers.count == 1 && photo.view.window == nil && !session.showsNextPage
             }
             try #require(hasClosed)
         }
-        #expect(session.debugDiagnostics.map(\.message).isEmpty)
+        #expect(session.reports.isEmpty)
         try #require(!cards.isEmpty)
         return cards
     }

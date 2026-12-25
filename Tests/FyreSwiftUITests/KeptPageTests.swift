@@ -735,6 +735,28 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    // MARK: - Pages that are gone
+
+    /// `GonePageTests` looks at what is left of a page. Here somebody can still see it for a moment (#296).
+    @Test("A page on a sheet that closes keeps its elements until they have left the screen")
+    func pageOnClosingSheet() async throws {
+        let tab = try await TestTab(.plain("<Text>Home</Text>"))
+        try tab.show(.plain("<VStack><Text>Title</Text><TextField /></VStack>"), key: "form", index: 1, hint: .sheet)
+        #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        await tab.settle()
+        let root = try #require(tab.session.store.root)
+        let elements = Array(root.nodesOfPage.values)
+        func isVisible() -> Bool { elements.contains(where: \.isOnScreen) }
+        #expect(isVisible())
+
+        // Nobody can come back to the form, but the sheet needs a moment to close.
+        try tab.show(.plain("<Text>Done</Text>"), key: "done", index: 1, hint: .popToRoot)
+        #expect(await waitUntil { root.children.isEmpty })
+        #expect(!isVisible())
+        #expect(tab.session.navigation.activeSheet == nil)
+        await tab.close()
+    }
+
     // MARK: - Failures
 
     @Test("When going back fails, the page is there again and can be used")
