@@ -122,6 +122,7 @@ final class PagePointer {
         if let location {
             // Before the first look, the views do not know where they are. They call `lookAgain()` when they do.
             session.measurement.wantsProxies = true
+            session.measurement.updateRows()
             elements = self.elements(at: location, in: session)
         }
         session.pointer(self, isOver: elements, hasMoved: location != lastLocation)

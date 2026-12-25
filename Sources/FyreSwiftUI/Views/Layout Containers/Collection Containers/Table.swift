@@ -304,6 +304,10 @@ private struct FyreTableCellView: View {
     var body: some View {
         // On a Mac, SwiftUI takes the environment away from cells that no row needs, and draws them once more.
         if fyreContext.node != nil, cells.indices.contains(columnIndex) {
+            #if os(macOS)
+            // It has to be there before the elements in the cell look for it.
+            let measuredRow = tableScroll.flatMap { fyreContext.session?.measurement.row(for: row, in: $0) }
+            #endif
             NodeView(node: cells[columnIndex])
                 .modifier(FyreAccessibilityBridgeModifier(
                     node: row,
@@ -313,8 +317,8 @@ private struct FyreTableCellView: View {
                 ))
                 #if os(macOS)
                 .background {
-                    if isFirst, let tableScroll {
-                        FyreTableScrollFinder(tableScroll: tableScroll, row: row)
+                    if isFirst, let tableScroll, let measuredRow {
+                        FyreTableScrollFinder(tableScroll: tableScroll, row: measuredRow)
                     }
                 }
                 #endif

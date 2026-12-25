@@ -490,6 +490,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
             if let session {
                 ViewTracker(
                     measurement: session.measurement,
+                    row: node.enclosingMeasuredRow,
                     onMove: { report($0, to: session) },
                     onAppear: { report($0, to: session) },
                     onDisappear: { _ in viewDisappeared(from: session) }
@@ -520,6 +521,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
             node.renderStates.append(box)
         }
         node.lastReportedIsRendered = true
+        node.enclosingMeasuredRow.map(session.measurement.noteShown)
         guard let frame = box.frame else { return }
         session.enqueueGeometryUpdate(
             node: node,

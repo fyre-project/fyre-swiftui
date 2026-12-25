@@ -440,9 +440,9 @@ public final class FyreNode: Identifiable {
     var renderStates: [NodeGeometryTrackingModifier.RenderStateBox] = []
 
     #if os(macOS)
-    /// Is inside the AppKit view of this row of a table.
+    /// If this is a `<TableRow>` that has been on the screen.
     @ObservationIgnored
-    weak var tableRowFinder: FyreTableScrollFinder.FinderView?
+    var measuredRow: MeasuredRow?
     #endif
 
     /// Pre-order DFS paint position within the live document tree (maintained by ``FyreNodeStore``).
@@ -725,17 +725,17 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    /// Whether this element is in a row of a table on a Mac that has a view, but has left the screen.
-    var isInRowOffScreen: Bool {
+    /// The row of a table on a Mac that this element is in.
+    var enclosingMeasuredRow: MeasuredRow? {
         #if os(macOS)
-        guard FyreTableScrollFinder.FinderView.isInUse else { return false }
+        guard MeasuredRow.isInUse else { return nil }
         var next: FyreNode? = self
         while let node = next {
-            if let finder = node.tableRowFinder { return !finder.isRowNeeded }
+            if let row = node.measuredRow { return row }
             next = node.parent
         }
         #endif
-        return false
+        return nil
     }
 
     /// The box around everything on the screen that this element shows.
