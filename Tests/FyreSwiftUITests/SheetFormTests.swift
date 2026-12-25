@@ -62,7 +62,8 @@ struct SheetFormTests {
             SwiftUI.NavigationSplitView {
                 SwiftUI.List { Text("a") }.toolbar(removing: isRemoved ? .sidebarToggle : nil)
             } detail: {
-                Text("b")
+                // A button of its own, so that the window has a toolbar without the one of the sidebar.
+                Text("b").toolbar { SwiftUI.Button("Mark") {} }
             },
             size: Self.size
         )
@@ -74,9 +75,13 @@ struct SheetFormTests {
         let list = FyreSubtreeNode(id: 3, kind: .element, tagName: "List", attributes: ["template": "sidebar", "style": style], children: [
             FyreSubtreeNode(id: 4, kind: .element, tagName: "Text", children: [FyreSubtreeNode(id: 5, kind: .text, textValue: "a")]),
         ])
-        let detail = FyreSubtreeNode(id: 6, kind: .element, tagName: "Text", attributes: ["template": "detail"], children: [
-            FyreSubtreeNode(id: 7, kind: .text, textValue: "b"),
+        let mark = FyreSubtreeNode(id: 8, kind: .element, tagName: "Button", attributes: ["template": "mark"], children: [
+            FyreSubtreeNode(id: 9, kind: .text, textValue: "Mark"),
         ])
+        let detail = FyreSubtreeNode(
+            id: 6, kind: .element, tagName: "Text", attributes: ["template": "detail", "style": "toolbar(content: :mark)"],
+            children: [FyreSubtreeNode(id: 7, kind: .text, textValue: "b"), mark]
+        )
         let page = try await Page(
             FyreSubtreeNode(id: 2, kind: .element, tagName: "NavigationSplitView", children: [list, detail]), size: Self.size
         )
