@@ -3,67 +3,103 @@ import FyreBridge
 
 /// Loads the 3D models of a page. RealityKit gets a file, because it would load from every address by itself, also from
 /// one in the network of the user.
+///
+/// As with images, each page asks for its models again, and shows those that are still there in the meantime. They are large,
+/// so the loader itself keeps none.
 @MainActor
 final class FyreModelLoader {
     /// The scan of one object in full detail has about 100 MB, as Apple says about Object Capture.
     nonisolated static let maxBytes = 200 * 1024 * 1024
 
-    private struct Shown {
+    private struct Entry {
+        /// The last model from an address, for as long as somebody shows it.
         weak var model: FyreModel?
+        /// When the server was asked last, and has answered or not.
+        var time = ContinuousClock.now
+        /// The download that elements wait for at the moment.
+        weak var download: Download?
+    }
+
+    /// Ends when nobody waits for it any more.
+    private final class Download: Sendable {
+        let task: Task<FyreModel, any Error>
+
+        init(_ task: Task<FyreModel, any Error>) { self.task = task }
+
+        deinit { task.cancel() }
     }
 
     private let fetcher: any FyreImageResourceFetcher
-    /// Elements that show the same model on pages of the same origin share it.
-    private var models: [FyreDownload: Shown] = [:]
+    /// Elements on pages of the same origin share their models.
+    private var entries: [FyreDownload: Entry] = [:]
 
     init(fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher(configuration: .fyreModelDownloads)) {
         self.fetcher = fetcher
     }
 
-    /// Starts to load a model. `page` is the address of the page that shows it.
-    func model(at url: URL, for page: URL?) -> FyreModel {
-        let download = FyreDownload(url, for: page)
-        if let model = models[download]?.model { return model }
-        models = models.filter { $0.value.model != nil }
-        let model = FyreModel(url: url, page: page, fetcher: fetcher)
-        models[download] = Shown(model: model)
-        return model
+    /// How many models are on their way.
+    var downloadCount: Int { entries.values.count { $0.download != nil } }
+
+    /// The model from an address, if an element on a page of the same origin still shows it.
+    func modelInUse(from url: URL, for page: URL?) -> FyreModel? { entries[FyreDownload(url, for: page)]?.model }
+
+    /// Loads a model for `page`, which has begun at `start`. For it, the server has to have answered since then.
+    ///
+    /// Elements that ask at the same time share the download.
+    func loadModel(from url: URL, for page: URL?, since start: ContinuousClock.Instant? = nil) async throws -> FyreModel {
+        let address = FyreDownload(url, for: page)
+        let entry = entries[address]
+        if let entry, let model = entry.model, entry.time >= start ?? entry.time { return model }
+        let download = entry?.download ?? startDownload(from: address, on: page)
+        defer { withExtendedLifetime(download) {} }
+        return try await download.task.valueUnlessCancelled
+    }
+
+    private func startDownload(from address: FyreDownload, on page: URL?) -> Download {
+        let old = entries[address]?.model
+        let download = Download(Task.detached(priority: .userInitiated) { [weak self, fetcher] in
+            do {
+                let maxBytes = Self.maxBytes
+                let data = try await fetcher.fetchImageData(from: address.url, for: page, maxBytes: maxBytes).data
+                guard data.count <= maxBytes else { throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes) }
+                let model = if let old, old.holds(data) { old } else { try FyreModel(data, from: address.url) }
+                await self?.finish(address, with: Entry(model: model))
+                return model
+            } catch {
+                // Without an answer, the old model stays.
+                await self?.finish(address, with: error.isAnswer ? nil : Entry(model: old))
+                throw error
+            }
+        })
+        entries = entries.filter { $0.value.model != nil || $0.value.download != nil }
+        entries[address, default: Entry()].download = download
+        return download
+    }
+
+    private func finish(_ address: FyreDownload, with entry: Entry?) {
+        // Nobody waits for a download that is cancelled, and a newer one may run.
+        if !Task.isCancelled { entries[address] = entry }
     }
 
     /// Forgets what nobody shows at the moment.
     func clearCache() { (fetcher as? FyreDefaultImageFetcher)?.clearCache() }
 }
 
-/// A model that elements show. When the last one lets go of it, the download ends and the file goes away.
+/// The file of a model that elements show. It goes away when the last one lets go of it.
 final class FyreModel: Sendable {
-    private let file: URL
-    private let download: Task<Void, any Error>
+    let file: URL
 
-    fileprivate init(url: URL, page: URL?, fetcher: any FyreImageResourceFetcher) {
+    fileprivate init(_ data: Data, from address: URL) throws {
         // RealityKit goes by the end of the name. Nothing else of the address gets into it.
-        let ending = url.pathExtension.lowercased() == "reality" ? "reality" : "usdz"
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(ending)")
-        self.file = file
-        download = Task.detached(priority: .userInitiated) {
-            let maxBytes = FyreModelLoader.maxBytes
-            let data = try await fetcher.fetchImageData(from: url, for: page, maxBytes: maxBytes).data
-            guard data.count <= maxBytes else { throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes) }
-            try data.write(to: file)
-            // Then `deinit` has come too early to remove the file.
-            if Task.isCancelled { try? FileManager.default.removeItem(at: file) }
-        }
+        let ending = address.pathExtension.lowercased() == "reality" ? "reality" : "usdz"
+        file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(ending)")
+        try data.write(to: file)
     }
 
-    deinit {
-        download.cancel()
-        try? FileManager.default.removeItem(at: file)
-    }
+    deinit { try? FileManager.default.removeItem(at: file) }
 
-    /// The file, once it is there. It stays for as long as somebody holds the model.
-    func load() async throws -> URL {
-        try await download.valueUnlessCancelled
-        return file
-    }
+    /// Whether the server has sent the same file again.
+    fileprivate func holds(_ data: Data) -> Bool { (try? Data(contentsOf: file, options: .alwaysMapped)) == data }
 }
 
 extension URLSessionConfiguration {

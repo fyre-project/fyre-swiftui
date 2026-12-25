@@ -469,6 +469,7 @@ struct Model3D: View {
             DownloadedModel3D(
                 url: url,
                 page: page,
+                pageStart: FyreControlHelpers.files(of: node, in: activeSession)?.start,
                 loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
                 onFailure: { report($0, of: url) },
                 content: renderPhase
@@ -539,51 +540,68 @@ struct Model3D: View {
     }
 }
 
-/// Shows a model as soon as the client has its file.
+/// Shows a model as soon as the client has its file. Each page asks for it again, and shows the one from before until then.
 @MainActor
 private struct DownloadedModel3D<Content: View>: View {
     let url: URL
     let page: URL?
+    let pageStart: ContinuousClock.Instant?
     let loader: FyreModelLoader
     let onFailure: (any Error) -> Void
     @ViewBuilder let content: (Model3DPhase) -> Content
 
-    @State private var download: (model: FyreModel, file: URL)?
-    @State private var error: (any Error)?
-    /// Whether RealityKit has opened the file, or could not do it.
-    @State private var isOpen = false
+    @State private var answer: (pageStart: ContinuousClock.Instant?, result: Result<FyreModel, any Error>)?
+    /// The last model that RealityKit has opened, or could not open.
+    @State private var opened: FyreModel?
+
+    /// The model from this address, also if it is older than the page.
+    private var model: FyreModel? {
+        if case .success(let model) = answer?.result { model } else { loader.modelInUse(from: url, for: page) }
+    }
+
+    /// The model, and until RealityKit has opened it also the one before.
+    private var models: [FyreModel] {
+        (opened === model ? [model] : [opened, model]).compactMap(\.self)
+    }
+
+    private var error: (any Error)? {
+        if let answer, answer.pageStart == pageStart, case .failure(let error) = answer.result { error } else { nil }
+    }
 
     var body: some View {
         SwiftUI.ZStack {
             if let error {
                 content(.failure(error))
-            } else if !isOpen {
-                // The same view waits for the file and for RealityKit.
-                content(.empty)
-            }
-            if let download {
-                RealityKit.Model3D(url: download.file) { phase in
-                    if case .empty = phase {
-                        SwiftUI.EmptyView()
-                    } else {
-                        content(phase).onAppear { isOpen = true }
+            } else {
+                if opened == nil {
+                    // The same view waits for the file and for RealityKit.
+                    content(.empty)
+                }
+                ForEach(models, id: \.file) { model in
+                    RealityKit.Model3D(url: model.file) { phase in
+                        if case .empty = phase {
+                            SwiftUI.EmptyView()
+                        } else {
+                            content(phase).onAppear { opened = model }
+                        }
                     }
                 }
             }
         }
-        .task { await load() }
+        .task(every: pageStart) { await load() }
     }
 
     private func load() async {
-        guard download == nil else { return }
-        error = nil
-        let model = loader.model(at: url, for: page)
+        // The view has only been away.
+        if let answer, answer.pageStart == pageStart, case .success = answer.result { return }
         do {
-            download = (model, try await model.load())
-        } catch is CancellationError {
-            return
+            let model = try await loader.loadModel(from: url, for: page, since: pageStart)
+            guard !Task.isCancelled else { return }
+            answer = (pageStart, .success(model))
         } catch {
-            self.error = error
+            guard !Task.isCancelled, error.isAnswer || model == nil else { return }
+            answer = (pageStart, .failure(error))
+            opened = nil
             onFailure(error)
         }
     }

@@ -1455,6 +1455,27 @@ struct GeometryChange3DTests {
     }
 }
 
+/// Boxes in the USDZ format.
+private enum Box {
+    static let cube = data("""
+    UEsDBBQAAAAAAAAAIQDldAFcdgAAAHYAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
+    dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
+    IHNpemUgPSAwLjEKfQpQSwECFAAUAAAAAAAAACEA5XQBXHYAAAB2AAAACAAAAAAAAAAAAAAAAAAAAAAAYm94LnVzZGFQSwUGAAAAAAEAAQA2AAAA
+    tgAAAAAA
+    """)
+
+    /// Twice as wide as it is high.
+    static let wide = data("""
+    UEsDBBQAAAAAAAAAIQBBdkHh0QAAANEAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
+    dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
+    IHNpemUgPSAwLjEKICAgIGRvdWJsZTMgeGZvcm1PcDpzY2FsZSA9ICgyLCAxLCAxKQogICAgdW5pZm9ybSB0b2tlbltdIHhmb3JtT3BPcmRlciA9
+    IFsieGZvcm1PcDpzY2FsZSJdCn0KUEsBAhQAFAAAAAAAAAAhAEF2QeHRAAAA0QAAAAgAAAAAAAAAAAAAAAAAAAAAAGJveC51c2RhUEsFBgAAAAAB
+    AAEANgAAABEBAAAAAA==
+    """)
+
+    private static func data(_ text: String) -> Data { Data(base64Encoded: text, options: .ignoreUnknownCharacters) ?? Data() }
+}
+
 /// Has one model, and remembers who has asked for what.
 private final class ModelServer: FyreImageResourceFetcher {
     private let requested = Mutex<[String]>([])
@@ -1463,17 +1484,8 @@ private final class ModelServer: FyreImageResourceFetcher {
 
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         requested.withLock { $0.append("\(page?.path() ?? "") \(url.path())") }
-        // A box in the USDZ format.
-        let box = """
-        UEsDBBQAAAAAAAAAIQDldAFcdgAAAHYAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
-        dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
-        IHNpemUgPSAwLjEKfQpQSwECFAAUAAAAAAAAACEA5XQBXHYAAAB2AAAACAAAAAAAAAAAAAAAAAAAAAAAYm94LnVzZGFQSwUGAAAAAAEAAQA2AAAA
-        tgAAAAAA
-        """
-        guard url.lastPathComponent == "box.usdz", let data = Data(base64Encoded: box, options: .ignoreUnknownCharacters) else {
-            throw FyreImageLoadError.invalidHTTPStatus(404)
-        }
-        return FyreImageFetchResponse(data: data)
+        guard url.lastPathComponent == "box.usdz" else { throw FyreImageLoadError.invalidHTTPStatus(404) }
+        return FyreImageFetchResponse(data: Box.cube)
     }
 }
 
@@ -1509,6 +1521,113 @@ struct Model3DTests {
         #expect(isDone, "\(phases)")
         #expect(phases.contains("Failed") == (name != "box.usdz"))
         #expect(server.requests == ["/shop /\(name)"])
+        await engine.shutdown()
+    }
+
+    @Test("Each page asks for its model once, shows the old one until then, and a new one everywhere", arguments: [false, true])
+    func changedModel(isNextPage: Bool) async throws {
+        let app = try await ModelApp()
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+
+        app.server.hold(ModelApp.address)
+        let names = isNextPage ? ["c", "d"] : ["a", "b"]
+        try app.open(isNextPage ? "second" : "first", with: names)
+        #expect(await waitUntil { app.server.requests.count == 2 })
+        #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "cube" } })
+        app.server.deliver(Box.wide, at: ModelApp.address)
+        #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "wide" } })
+        #expect(app.server.requests.count == 2)
+        // The page before keeps its own.
+        #expect(app.shown["a"] == (isNextPage ? "cube" : "wide"))
+        await app.close()
+    }
+
+    @Test("A model stays while its file is the same or the server does not answer, and goes when the file is gone")
+    func sameModel() async throws {
+        let app = try await ModelApp()
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 2 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 3 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.shown == ["a": "failed", "b": "failed"] })
+        #expect(app.server.requests.count == 4)
+        #expect(app.history == ["a": ["loading", "cube", "failed"], "b": ["loading", "cube", "failed"]])
+        await app.close()
+    }
+}
+
+/// An app whose pages all show the same model. The test is the server.
+@MainActor
+private final class ModelApp {
+    static let address = "https://app.example/box.usdz"
+
+    @MainActor
+    private final class Record {
+        var history: [String: [String]] = [:]
+    }
+
+    let server = FileServer(files: [ModelApp.address: Box.cube])
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private let window: HostedWindow<FyreView>
+    private let record = Record()
+    private var nextID: FyreNodeID = 1
+
+    /// What each element has shown, by its name.
+    var history: [String: [String]] { record.history }
+    var shown: [String: String] { history.compactMapValues(\.last) }
+    var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
+
+    /// Opens the page "first" with the elements "a" and "b".
+    init() async throws {
+        let standard = FyreElementRegistry.standard()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Model3D", descriptor: standard.elementDescriptor(for: "Model3D")) { [record] node in
+            standard.renderView(for: node).onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                guard let name = node.attributeValue(for: "name"), size.height > 0 else { return }
+                let shown = switch (size.width / size.height * 2).rounded() {
+                case 1: "loading"
+                case 2: "cube"
+                case 4: "wide"
+                case 6: "failed"
+                default: "\(size)"
+                }
+                if record.history[name]?.last != shown { record.history[name, default: []].append(shown) }
+            }
+        }
+        host.imageResourceFetcher = server
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        try open("first", with: ["a", "b"])
+    }
+
+    /// Opens a page, or loads it again. Its elements have these names.
+    func open(_ page: String, with names: [String]) throws {
+        let models = names.map { name in
+            """
+            <Model3D name="\(name)" src="box.usdz">
+                <Color template="phase.empty" style="frame(width: 10, height: 20)" />
+                <Color template="phase.failure" style="frame(width: 30, height: 10)" />
+            </Model3D>
+            """
+        }
+        let vml = "<vml><body><NavigationStack><VStack>\(models.joined())</VStack></NavigationStack></body></vml>"
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
+        let url = URL(string: "https://app.example/\(page)")!
+        host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: url, root: root))])
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .committed, url: url, entryIndex: page == "first" ? 0 : 1, entryKey: page
+        ))
+    }
+
+    func close() async {
+        window.close()
         await engine.shutdown()
     }
 }
