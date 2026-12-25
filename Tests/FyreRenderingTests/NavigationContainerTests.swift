@@ -200,6 +200,38 @@ struct NavigationContainerTests {
         expect(actual, toLookLike: expected)
     }
 
+    @Test("A view that a link opens gets the look of texts and controls from around the stack, as in SwiftUI, and nothing else")
+    func viewOfLink() async throws {
+        let expected = try await drawing(size: size) { isPushed in
+            NavigationStack {
+                Text("First").navigationDestination(isPresented: isPushed) {
+                    VStack {
+                        Text("Text")
+                        Button("Button") {}
+                        Label("Label", systemImage: "star")
+                    }
+                }
+            }
+            .underline().buttonStyle(.plain).labelStyle(.iconOnly)
+        }
+        let session = try await openTab(with: """
+        <NavigationStack style="underline().buttonStyle(.plain).labelStyle(.iconOnly).padding(30).background(.yellow)">
+            <NavigationLink id="link">
+                <Text>First</Text>
+                <VStack template="destination">
+                    <Text>Text</Text>
+                    <Button>Button</Button>
+                    <Label systemImage="star">Label</Label>
+                </VStack>
+            </NavigationLink>
+        </NavigationStack>
+        """, then: "")
+        let window = HostedWindow(FyreView(session: session), size: size)
+        let actual = try await drawing(in: window, size: size) { session.openLink("link") }
+        expect(actual, toLookLike: expected)
+        await session.engine.shutdown()
+    }
+
     @Test("Several elements at the top of a page are one below the other, wherever an app shows it", arguments: PlaceInApp.allCases)
     func severalElementsInApp(place: PlaceInApp) async throws {
         let size = CGSize(width: 500, height: 240)

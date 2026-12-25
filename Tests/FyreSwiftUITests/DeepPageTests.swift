@@ -95,6 +95,24 @@ struct DeepPageTests {
         await page.close()
     }
 
+    @Test("The styles around a `<NavigationStack>` leave room for a deep view that opens in it")
+    func drawsDeepViewInStyledStack() async throws {
+        let slot = FyreSubtreeNode(
+            id: 10, kind: .element, tagName: "VStack", attributes: ["template": "slot"],
+            children: Page.nest(48, "VStack", style: Self.style, around: [Page.text, Page.field])
+        )
+        let opener = FyreSubtreeNode(
+            id: 11, kind: .element, tagName: "VStack", attributes: ["open": "true"],
+            resolvedStyleStatements: ["navigationDestination(isPresented: attr(open), destination: :slot)"], children: [slot]
+        )
+        let stack = FyreSubtreeNode(id: 12, kind: .element, tagName: "NavigationStack", children: [opener])
+        // With one more of them, the page is too deep.
+        let page = try await Page(Page.nest(13, "Group", style: ["font(.title)"], firstID: 3_000, around: [stack]))
+        #expect(await waitUntil { page.showsText })
+        #expect(page.stack.bytes < 1_000_000)
+        await page.close()
+    }
+
     @Test("A page that gets long styles later needs no more of the stack, and is there again without them", arguments: [
         false, true,
     ], [nil, ".default"])
