@@ -216,9 +216,6 @@ public final class FyreReachabilityMonitor {
     @ObservationIgnored
     private var latestProviderSnapshot: FyreReachabilitySnapshot
 
-    @ObservationIgnored
-    private var reconnectObservers: [UUID: @MainActor () -> Void] = [:]
-
     /// It begins with ``start()``, or as soon as a ``FyreView`` that has it is on the screen. Until then, the device counts as connected.
     public convenience init() {
         self.init(provider: FyreNWPathReachabilityProvider())
@@ -304,19 +301,6 @@ public final class FyreReachabilityMonitor {
         providerToStop?.stop()
     }
 
-    /// Registers an additional observer invoked alongside ``onReconnect`` on `false -> true` transitions.
-    @discardableResult
-    public func addReconnectObserver(_ observer: @escaping @MainActor () -> Void) -> UUID {
-        let token = UUID()
-        reconnectObservers[token] = observer
-        return token
-    }
-
-    /// Removes a previously registered reconnect observer.
-    public func removeReconnectObserver(_ token: UUID) {
-        reconnectObservers.removeValue(forKey: token)
-    }
-
     // MARK: - Thread-Safe FIFO Provider Delivery
 
     private nonisolated func enqueueProviderSnapshot(
@@ -397,10 +381,6 @@ public final class FyreReachabilityMonitor {
         if !wasConnected && snapshot.isConnected {
             reconnectRevision &+= 1
             onReconnect?()
-            let tokens = Array(reconnectObservers.keys)
-            for token in tokens {
-                reconnectObservers[token]?()
-            }
         }
     }
 }

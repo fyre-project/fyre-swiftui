@@ -1937,44 +1937,6 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a ``FyreFontFacePayload`` into bytes (`CRANE_EVENT_FONT_FACE`).
-    public static func encodeFontFacePayload(_ payload: FyreFontFacePayload) -> Data {
-        var encoder = CraneWireEncoder(capacity: 128)
-        encoder.writeFontFacePayload(payload)
-        return Data(encoder.bytes)
-    }
-
-    /// Decodes a standalone ``FyreFontFacePayload`` (raw binary `font_bytes`,
-    /// strict UTF-8 on `family`/`src_url`, exact buffer consumption).
-    public static func decodeFontFacePayload(_ data: Data) throws -> FyreFontFacePayload {
-        try data.withUnsafeBytes { rawBuffer in
-            let typed = rawBuffer.bindMemory(to: UInt8.self)
-            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            try decoder.checkFrameBudget()
-            let payload = try decoder.readFontFacePayload()
-            try decoder.ensureFullyConsumed()
-            return payload
-        }
-    }
-
-    /// Encodes physical TRBL ``FyreCSSEnv`` into 40 bytes.
-    public static func encodeCSSEnv(_ env: FyreCSSEnv) -> Data {
-        var encoder = CraneWireEncoder(capacity: 40)
-        encoder.writeCSSEnv(env)
-        return Data(encoder.bytes)
-    }
-
-    /// Decodes standalone 40-byte physical TRBL ``FyreCSSEnv``.
-    public static func decodeCSSEnv(_ data: Data) throws -> FyreCSSEnv {
-        try data.withUnsafeBytes { rawBuffer in
-            let typed = rawBuffer.bindMemory(to: UInt8.self)
-            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            let env = try decoder.readCSSEnv()
-            try decoder.ensureFullyConsumed()
-            return env
-        }
-    }
-
     /// Encodes a ``FyreDialectManifest`` into framed bytes.
     public static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
         var encoder = CraneWireEncoder(capacity: 1024)
