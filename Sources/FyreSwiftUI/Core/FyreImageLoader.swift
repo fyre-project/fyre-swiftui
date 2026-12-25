@@ -69,7 +69,8 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
     var maxEntries: Int
     var maxMemoryBytes: Int
     var maxDownloadBytes: Int
-    var maxPixelDimension: Int
+    /// An image with more pixels is decoded smaller.
+    var maxPixels: Int
 
     static var `default`: FyreImageLoaderConfiguration {
         #if os(watchOS)
@@ -77,14 +78,14 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
             maxEntries: 16,
             maxMemoryBytes: 16 * 1024 * 1024,
             maxDownloadBytes: 8 * 1024 * 1024,
-            maxPixelDimension: 1024
+            maxPixels: 1024 * 1024
         )
         #else
         return FyreImageLoaderConfiguration(
             maxEntries: 64,
             maxMemoryBytes: 64 * 1024 * 1024,
             maxDownloadBytes: 20 * 1024 * 1024,
-            maxPixelDimension: 4096
+            maxPixels: 4096 * 4096
         )
         #endif
     }
@@ -93,12 +94,12 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
         maxEntries: Int,
         maxMemoryBytes: Int,
         maxDownloadBytes: Int,
-        maxPixelDimension: Int
+        maxPixels: Int
     ) {
         self.maxEntries = max(0, maxEntries)
         self.maxMemoryBytes = max(0, maxMemoryBytes)
         self.maxDownloadBytes = max(1, maxDownloadBytes)
-        self.maxPixelDimension = max(1, maxPixelDimension)
+        self.maxPixels = max(1, maxPixels)
     }
 }
 
@@ -403,7 +404,7 @@ final class FyreImageLoader: Sendable {
                     } else {
                         try FyreImageFile.decode(
                             data, from: download, for: pixels, replacing: old?.image,
-                            mayBeKept: version.mayBeKept, maxSide: config.maxPixelDimension
+                            mayBeKept: version.mayBeKept, maxPixels: config.maxPixels
                         )
                     }
                     self?.completeInFlight(download, entryID: entryID, image: image, version: version)

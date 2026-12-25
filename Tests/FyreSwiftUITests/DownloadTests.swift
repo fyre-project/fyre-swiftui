@@ -559,7 +559,7 @@ struct DownloadsOfSitesTests {
         let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
         defer { server.stop() }
         let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
-            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixelDimension: 100
+            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixels: 10_000
         ))
         let urls = ["a", "b"].map { server.url.appending(path: $0) }
         var images: [FyreDecodedImage] = []

@@ -42,9 +42,8 @@ final class FyreImageFile: Sendable {
     }
 
     private static let smallestSide: CGFloat = 200
-
-    /// Larger images could take gigabytes of memory while they are decoded.
-    static let maxSide = 4096
+    /// Not every graphics chip draws an image with a longer side.
+    private static let longestSide: CGFloat = 8192
 
     /// Where the file is from. `nil` for an address that holds the image itself, because it is as large as that.
     let download: FyreDownload?
@@ -57,7 +56,7 @@ final class FyreImageFile: Sendable {
     let isSmall: Bool
 
     private let isUpright: Bool
-    private let maxDecodedSide: Int
+    private let maxPixels: Int
     /// Empty for a small image, because nobody needs the file again.
     private let data: Data
     private let decoded = Mutex<[Int: Decoded]>([:])
@@ -65,28 +64,29 @@ final class FyreImageFile: Sendable {
     /// How large the file is that stays here.
     var byteCount: Int { data.count }
 
-    private init(_ data: Data, from download: FyreDownload?, mayBeKept: Bool, maxDecodedSide: Int) throws {
+    private init(_ data: Data, from download: FyreDownload?, mayBeKept: Bool, maxPixels: Int) throws {
         guard !data.isEmpty else { throw FyreImageLoadError.emptyResponse }
         guard let source = Self.source(of: data),
-              (CGImageSourceGetType(source) as String?)?.lowercased().contains("svg") == false,
+              let type = (CGImageSourceGetType(source) as String?)?.lowercased(), !type.contains("svg"),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { throw FyreImageLoadError.decodeFailed }
         func number(_ key: CFString) -> Int { (properties[key] as? NSNumber)?.intValue ?? 0 }
         let size = (number(kCGImagePropertyPixelWidth), number(kCGImagePropertyPixelHeight))
-        guard min(size.0, size.1) > 0, max(size.0, size.1) <= max(Self.maxSide, maxDecodedSide) else {
-            throw FyreImageLoadError.decodeFailed
-        }
+        let (pixels, isTooLarge) = size.0.multipliedReportingOverflow(by: size.1)
+        // A panorama from an iPhone has 63 megapixels. A GIF or a WebP file has to be in memory as a whole, also for a smaller image.
+        let limit = type.contains("gif") || type.contains("webp") ? 4096 * 4096 : 8192 * 8192
+        guard min(size.0, size.1) > 0, !isTooLarge, pixels <= limit else { throw FyreImageLoadError.decodeFailed }
         self.download = download?.url.isDataURL == true ? nil : download
         let orientation = number(kCGImagePropertyOrientation)
         isUpright = orientation <= 1
         // From 5 on, the photo lies on its side.
         (width, height) = orientation > 4 ? (size.1, size.0) : size
         isSmall = CGFloat(max(width, height)) < 2 * Self.smallestSide
-        self.maxDecodedSide = max(1, min(maxDecodedSide, Self.maxSide))
+        self.maxPixels = maxPixels
         self.data = if isSmall { Data() } else if mayBeKept { data.onDisk } else { data }
     }
 
-    /// Reads an image for a view that has `pixels` on the screen, or with all of its pixels. No side of it gets longer than `maxSide`.
+    /// Reads an image for a view that has `pixels` on the screen, or with all of its pixels, but with no more than `maxPixels`.
     ///
     /// An image that takes the place of `old` is not halved more often than that one. So it is as sharp from the start.
     static func decode(
@@ -95,21 +95,29 @@ final class FyreImageFile: Sendable {
         for pixels: CGSize? = nil,
         replacing old: FyreDecodedImage? = nil,
         mayBeKept: Bool = true,
-        maxSide: Int = FyreImageLoaderConfiguration.default.maxPixelDimension
+        maxPixels: Int = FyreImageLoaderConfiguration.default.maxPixels
     ) throws -> FyreDecodedImage {
-        let file = try FyreImageFile(data, from: download, mayBeKept: mayBeKept, maxDecodedSide: maxSide)
-        return try file.decode(file.isSmall ? data : file.data, halved: min(file.halvings(for: pixels), old?.halvings ?? .max))
+        let file = try FyreImageFile(data, from: download, mayBeKept: mayBeKept, maxPixels: maxPixels)
+        let halvings = max(file.fewestHalvings, min(file.halvings(for: pixels), old?.halvings ?? .max))
+        return try file.decode(file.isSmall ? data : file.data, halved: halvings)
     }
 
     /// How often the client can halve the number of pixels for a view that has `pixels` on the screen.
     ///
     /// With such steps, a window that somebody resizes does not decode its images all the time.
     func halvings(for pixels: CGSize?) -> Int {
-        guard let pixels, !isSmall else { return 0 }
+        var halvings = fewestHalvings
+        guard let pixels, !isSmall else { return halvings }
         // With fewer than 1.4 pixels for each one on the screen, an image looks soft.
         let needed = 1.4 * max(pixels.width / CGFloat(width), pixels.height / CGFloat(height)) * side(halved: 0)
-        var halvings = 0
         while side(halved: halvings + 1) >= max(needed, Self.smallestSide) { halvings += 1 }
+        return halvings
+    }
+
+    /// How often the client halves the number of pixels at least.
+    private var fewestHalvings: Int {
+        var halvings = 0
+        while (width * height) >> halvings > maxPixels || side(halved: halvings) > Self.longestSide { halvings += 1 }
         return halvings
     }
 
@@ -144,14 +152,13 @@ final class FyreImageFile: Sendable {
         var image: CGImage?
         defer { decoded.withLock { $0[halvings] = Decoded(image: image) } }
         guard let source = Self.source(of: data) else { throw FyreImageLoadError.decodeFailed }
-        let side = Int(side(halved: halvings).rounded(.up))
-        image = if halvings == 0, isUpright, side <= maxDecodedSide {
+        image = if halvings == 0, isUpright {
             CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         } else {
             CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: min(side, maxDecodedSide),
+                kCGImageSourceThumbnailMaxPixelSize: Int(side(halved: halvings).rounded(.up)),
                 kCGImageSourceShouldCacheImmediately: true,
             ] as CFDictionary)
         }
