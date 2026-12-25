@@ -58,7 +58,7 @@ struct WrongValueTests {
             page.report([("wrong", text)])
         }
         #expect(await page.shows("wrong", text))
-        if kind.isField { #expect(await waitUntil { page.focusCount("wrong") == 1 }) }
+        if kind.isField { #expect(await waitUntil { page.focusCount("wrong") == 1 }, "\(page.inputs)") }
         if !kind.canHaveFocus {
             await page.settle()
             #expect(page.focusCount("wrong") == 0)
@@ -80,7 +80,7 @@ struct WrongValueTests {
         """)
         page.report([("mail", "No mail")])
         #expect(await page.shows("mail", "No mail"))
-        #expect(await waitUntil { page.focusCount("mail") == 1 })
+        #expect(await waitUntil { page.focusCount("mail") == 1 }, "\(page.inputs)")
         #if !os(tvOS)
         // The user leaves the field.
         page.window.focus(in: 0)

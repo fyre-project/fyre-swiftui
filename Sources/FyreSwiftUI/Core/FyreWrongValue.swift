@@ -156,12 +156,25 @@ final class FyreWrongValues {
         node.wrongValue = FyreWrongValue(message: message)
         control = node
         #if os(tvOS) || os(watchOS)
-        // The control takes the focus first, and has it again after the alert.
-        await session.sleep(.milliseconds(100))
+        await giveFocus(to: node, message)
         guard !Task.isCancelled else { return }
         session.receiveDialog(FyreDialogRequest(id: Self.dialogID, tabID: session.id, kind: .alert(message: message)))
         #endif
     }
+
+    #if os(tvOS) || os(watchOS)
+    /// Waits until the control has the focus, before the alert takes it for a while.
+    ///
+    /// The focus moves a moment after the view asks for it, and only to what is on the screen by then.
+    private func giveFocus(to node: FyreNode, _ message: String) async {
+        for step in 1..<20 where !Task.isCancelled && session.pendingFocusNodeID != node.id {
+            await session.sleep(.milliseconds(50))
+            guard !Task.isCancelled, step.isMultiple(of: 5), session.pendingFocusNodeID != node.id else { continue }
+            // A new one, so that the view asks for the focus once more.
+            node.wrongValue = FyreWrongValue(message: message)
+        }
+    }
+    #endif
 
     #if os(iOS)
     /// The keyboard of a field covers a part of the page, and not every list scrolls to the field then.
