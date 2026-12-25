@@ -27,7 +27,7 @@ struct DownloadTests {
                     .fetchFontData(from: url, for: page, maxBytes: 100)
             case .model:
                 let fetcher = FyreDefaultImageFetcher(configuration: .fyreModelDownloads, names: lookup)
-                _ = try await FyreModelLoader(fetcher: fetcher).model(at: url, for: page).load()
+                _ = try await FyreModelLoader(fetcher: fetcher).loadModel(from: url, for: page)
             }
         }
 
@@ -140,10 +140,11 @@ struct DownloadTests {
         defer { server.stop() }
         let url = try #require(URL(string: server.url.absoluteString + "/" + address))
         let loader = FyreModelLoader()
-        var models = [loader.model(at: url, for: server.url), loader.model(at: url, for: server.url)]
-
-        let file = try await models[0].load()
-        #expect(try await models[1].load() == file)
+        var models = [
+            try await loader.loadModel(from: url, for: server.url), try await loader.loadModel(from: url, for: server.url),
+        ]
+        let file = models[0].file
+        #expect(models[1].file == file)
         #expect(server.paths.count == 1)
         #expect(file.pathExtension == ending)
         #expect(UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil)
@@ -153,21 +154,75 @@ struct DownloadTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
         models.removeLast()
         #expect(await waitUntil { !FileManager.default.fileExists(atPath: file.path) })
-        #expect(try await loader.model(at: url, for: server.url).load() != file)
+        #expect(try await loader.loadModel(from: url, for: server.url).file != file)
         #expect(server.paths.count == 2)
     }
 
-    @Test("The download of a model ends when nobody shows it any more")
-    func modelNobodyShows() async throws {
+    @Test("The download of a model ends when nobody waits for it any more")
+    func modelNobodyWaitsFor() async throws {
         let fetcher = SlowFetcher()
         let loader = FyreModelLoader(fetcher: fetcher)
         let url = try #require(URL(string: "https://app.example/chair.usdz"))
-        var models = [loader.model(at: url, for: nil), loader.model(at: url, for: nil)]
+        let waiting = (1...2).map { _ in Task { try await loader.loadModel(from: url, for: nil) } }
         #expect(await waitUntil { fetcher.limits == [FyreModelLoader.maxBytes] })
-        models.removeLast()
+        waiting[0].cancel()
+        _ = await waiting[0].result
         #expect(!fetcher.isCancelled)
-        models.removeLast()
+        waiting[1].cancel()
         #expect(await waitUntil { fetcher.isCancelled })
+    }
+
+    @Test("Each page asks for a model once, and keeps the one of the page before if its file is the same or nobody answers")
+    func modelOfNextPage() async throws {
+        let address = "https://app.example/chair.usdz"
+        let url = try #require(URL(string: address))
+        let page = URL(string: "https://app.example/")
+        let server = FileServer(files: [address: Data("Chair".utf8)])
+        let loader = FyreModelLoader(fetcher: server)
+        let model = try await loader.loadModel(from: url, for: page)
+
+        for count in 2...3 {
+            let start = ContinuousClock.now
+            #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
+            #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
+            #expect(server.requests.count == count)
+        }
+
+        server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: address)
+        let start = ContinuousClock.now
+        await #expect(throws: FyreImageLoadError.transportFailed("No connection")) {
+            try await loader.loadModel(from: url, for: page, since: start)
+        }
+        #expect(loader.modelInUse(from: url, for: page) === model)
+        #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
+        #expect(server.requests.count == 4)
+    }
+
+    @Test("Until the server has answered, a page has the model of the page before, and then the new one or none")
+    func changedModel() async throws {
+        let address = "https://app.example/chair.usdz"
+        let url = try #require(URL(string: address))
+        let page = URL(string: "https://app.example/")
+        let server = FileServer(files: [address: Data("Chair".utf8)])
+        let loader = FyreModelLoader(fetcher: server)
+        let model = try await loader.loadModel(from: url, for: page)
+
+        server.hold(address)
+        let loading = Task { try await loader.loadModel(from: url, for: page, since: .now) }
+        #expect(await waitUntil { server.requests.count == 2 })
+        #expect(loader.modelInUse(from: url, for: page) === model)
+        server.deliver(Data("Table".utf8), at: address)
+        let newModel = try await loading.value
+        #expect(loader.modelInUse(from: url, for: page) === newModel)
+        #expect(try String(contentsOf: newModel.file, encoding: .utf8) == "Table")
+        #expect(try String(contentsOf: model.file, encoding: .utf8) == "Chair")
+
+        server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: address)
+        await #expect(throws: FyreImageLoadError.invalidHTTPStatus(404)) {
+            try await loader.loadModel(from: url, for: page, since: .now)
+        }
+        #expect(loader.modelInUse(from: url, for: page) == nil)
+        withExtendedLifetime((model, newModel)) {}
     }
 
     @Test("All images from one server share a question about its name")
@@ -240,11 +295,7 @@ struct DownloadsOfSitesTests {
                 }
             case .model:
                 let loader = FyreModelLoader(fetcher: images)
-                load = { url, page in
-                    let model = loader.model(at: url, for: page)
-                    _ = try await model.load()
-                    return model
-                }
+                load = { try await loader.loadModel(from: $0, for: $1) }
             }
         }
 
@@ -283,9 +334,8 @@ struct DownloadsOfSitesTests {
             case .font:
                 return try await FyreDefaultFontFetcher().fetchFontData(from: server.url, for: page, maxBytes: 10_000).data
             case .model:
-                let model = models.model(at: server.url, for: page)
-                let file = try await model.load()
-                return try withExtendedLifetime(model) { try Data(contentsOf: file) }
+                let model = try await models.loadModel(from: server.url, for: page)
+                return try withExtendedLifetime(model) { try Data(contentsOf: model.file) }
             }
         }
         // The system saves a file a moment after it has come.

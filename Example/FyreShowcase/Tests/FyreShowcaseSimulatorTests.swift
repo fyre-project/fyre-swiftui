@@ -1513,6 +1513,23 @@ struct Model3DTests {
         #expect(app.shown["a"] == (isNextPage ? "cube" : "wide"))
         await app.close()
     }
+
+    @Test("A model stays while its file is the same or the server does not answer, and goes when the file is gone")
+    func sameModel() async throws {
+        let app = try await ModelApp()
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 2 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.server.requests.count == 3 && !app.isLoading })
+        app.server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: ModelApp.address)
+        try app.open("first", with: ["a", "b"])
+        #expect(await waitUntil { app.shown == ["a": "failed", "b": "failed"] })
+        #expect(app.server.requests.count == 4)
+        #expect(app.history == ["a": ["loading", "cube", "failed"], "b": ["loading", "cube", "failed"]])
+        await app.close()
+    }
 }
 
 /// An app whose pages all show the same model. The test is the server.
@@ -1536,6 +1553,7 @@ private final class ModelApp {
     /// What each element has shown, by its name.
     var history: [String: [String]] { record.history }
     var shown: [String: String] { history.compactMapValues(\.last) }
+    var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
 
     /// Opens the page "first" with the elements "a" and "b".
     init() async throws {

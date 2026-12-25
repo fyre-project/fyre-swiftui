@@ -347,7 +347,7 @@ Anyone who gets a system log can read what is `.public` in it. Mark everything t
 
 A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
 
-Only the fetcher knows how long a file is good for. So each page asks for its images and fonts again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun.
+Only the fetcher knows how long a file is good for. So each page asks for its images, fonts and models again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 
