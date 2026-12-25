@@ -18,6 +18,7 @@ enum PresentationDetentsModifier: @unchecked Sendable {
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 extension PresentationDetentsModifier: RuntimeViewModifier {
     static var baseName: String { "presentationDetents" }
+    static var attributeReferences: [String] { ["selection"] }
 
     init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["selection"], maxUnlabeled: 1, modifier: "PresentationDetentsModifier")

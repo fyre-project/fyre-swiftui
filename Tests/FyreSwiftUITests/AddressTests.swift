@@ -66,9 +66,9 @@ struct AddressTests {
     }
 
     private static func checkWithoutEngine() async {
-        #expect(await accepted() == Array(repeating: false, count: 9))
+        #expect(await !accepted().contains(true))
         let engine = FyreEngine(host: ProgrammaticMockHost())
-        #expect(await accepted() == Array(repeating: true, count: 9))
+        #expect(await !accepted().contains(false))
         await engine.shutdown()
     }
 

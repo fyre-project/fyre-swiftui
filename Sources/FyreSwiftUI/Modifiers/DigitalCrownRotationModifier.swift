@@ -43,8 +43,10 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
         try syntax.validateArguments(
             allowedLabels: isDetent ? labels.union(["detent"]) : labels, maxUnlabeled: isDetent ? 0 : 1, modifier: modifier
         )
-        let value = isDetent ? syntax.argument(named: "detent") : syntax.unlabeledArgument(at: 0)
-        guard let reference = value.flatMap({ NodeAttributeReference<Double>(syntax: $0.expression) }) else {
+        let reference = isDetent
+            ? syntax.argument(named: "detent").flatMap { NodeAttributeReference<Double>(syntax: $0.expression) }
+            : syntax.unlabeledArgument(at: 0).flatMap { NodeAttributeReference<Double>(syntax: $0.expression) }
+        guard let reference else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "detent")
         }
         guard isDetent || syntax.arguments.count > 1 else {
