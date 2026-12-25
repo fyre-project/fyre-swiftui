@@ -24,21 +24,49 @@ struct ClientCatalogTests {
     @Test("Every text that the code asks for is in the catalog")
     func everyText() throws {
         let catalog = try Catalog.read()
-        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL
-        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        var keys: Set<String> = []
-        for case let file as URL in files where file.pathExtension == "swift" {
-            keys.formUnion(Self.keys(in: try String(contentsOf: file, encoding: .utf8)))
-        }
+        let keys = Set(try Self.sources().flatMap { Self.keys(in: $0.code) })
         #expect(keys.contains("Send the form again?"))
         for key in keys.sorted() {
             #expect(catalog[key] != nil, "\(key) has no translations")
         }
     }
 
-    /// Where a value goes, such as `%@` or `{min}`.
+    @Test("Every text of the client is in the language of the app")
+    func inTheLanguageOfTheApp() throws {
+        // `SwiftUI.Text` takes the language of the page, and `String(localized:)` that of the process. These views are
+        // outside of every page, so there the language of the environment is that of the app.
+        let outsidePages: Set = [
+            "FyreStartupLifecycleContentView", "FyreRootDocumentView", "FyreNavigationErrorOverlay",
+            "FyreOfflineBannerView", "FyreStartupOfflineBannerView",
+        ]
+        for file in try Self.sources() {
+            var type = ""
+            for line in file.code.split(separator: "\n") {
+                if let declaration = line.firstMatch(of: /^(?:[@\w]+ )*(?:struct|class|enum|actor|extension) (\w+)/) {
+                    type = String(declaration.output.1)
+                }
+                guard line.contains(".ofClient(") || line.contains("String(localized:") else { continue }
+                // `word` is a helper for `String(_:in:)`.
+                let hasAppLocale = line.contains(/[^a-zA-Z]word\(| in: [\w.?]*appLocale/)
+                #expect(hasAppLocale || outsidePages.contains(type), "\(file.name): \(line)")
+            }
+        }
+    }
+
+    /// The Swift files of the package.
+    private static func sources() throws -> [(name: String, code: String)] {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        var found: [(name: String, code: String)] = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            found.append((file.lastPathComponent, try String(contentsOf: file, encoding: .utf8)))
+        }
+        return found
+    }
+
+    /// Where a value goes, such as `%@` or `{min}`. A translation with two values says which is which, as in `%1$@`.
     private static func places(in text: String) -> [String] {
-        text.matches(of: /%@|\{[a-z]+\}/).map { String($0.output) }.sorted()
+        text.matches(of: /%(?:[0-9]+\$)?@|\{[a-z]+\}/).map { String($0.output).replacing(/[0-9]+\$/, with: "") }.sorted()
     }
 
     /// The keys that the code asks for with `.ofClient`, each as the catalog writes it.

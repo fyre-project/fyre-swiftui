@@ -28,13 +28,7 @@ struct ClientTextTests {
         ("en", "de", "Confirm", ["OK", "Cancel"]), ("de", "en", "Bestätigung", ["OK", "Abbrechen"]),
     ])
     func dialogInSheet(language: String, pageLanguage: String, title: String, buttons: [String]) async throws {
-        let app = try await App(["/": """
-        <body lang="\(pageLanguage)">
-            <VStack style="sheet(isPresented: attr(open), content: :content)" open="true">
-                <Text>Page</Text><Text template="content">Sheet</Text>
-            </VStack>
-        </body>
-        """], language: language)
+        let app = try await App(["/": Self.sheet(pageLanguage: pageLanguage)], language: language)
         #expect(await waitUntil { app.window.window.attachedSheet != nil })
         try await app.answer(.confirm(message: "Hello"), title: title, buttons: buttons)
         await app.close()
@@ -107,6 +101,59 @@ struct ClientTextTests {
         await app.close()
     }
 
+    @Test("The cards of files are in the language of the app, also in a sheet of a page in another language")
+    func fileCards() async throws {
+        let app = try await App(["/": Self.sheet(pageLanguage: "en")], language: "de")
+        #expect(await waitUntil { app.window.window.attachedSheet != nil })
+        try app.file(.loading, name: "")
+        try app.file(.brokenOff)
+        try app.file(.notWritten)
+        try app.file(.waiting)
+        try app.file(.waiting, isAttachment: true)
+        let german = Locale(identifier: "de")
+        let amount = [4, 8].map { Int64($0).formatted(.byteCount(style: .file, spellsOutZero: false).locale(german)) }
+        await app.shows(
+            "Datei.pdf", "\(amount[0]) von \(amount[1])", "Die Verbindung wurde unterbrochen.", "Erneut versuchen",
+            "Die Datei konnte nicht gesichert werden. Vielleicht ist nicht genug Platz.", "Öffnen", "Sichern", "Abbrechen"
+        )
+        await app.close()
+    }
+
+    @Test("A file instead of the first page is announced in the language of the app")
+    func fileInsteadOfPage() async throws {
+        let app = try await App([:], language: "de")
+        app.host.registerDynamicRoute("/file") { _ in .file("%PDF", ending: .moreFollows) }
+        app.session.navigate(to: App.address("/file"))
+        await app.shows("Diese Adresse führt zu einer Datei.")
+        await app.close()
+    }
+
+    @Test("VoiceOver hears of a wrong value in the language of the app, also on a page in another language")
+    func wrongValue() async throws {
+        let app = try await App(["/": """
+        <body lang="en">
+            <WebForm action="/send" method="post"><VStack>
+                <TextField name="mail" required="true">Mail</TextField><Button type="submit">Send</Button>
+            </VStack></WebForm>
+        </body>
+        """], language: "de")
+        await app.shows("Send")
+        let send = try #require(app.elements.first { $0.label == "Send" })
+        _ = send.press()
+        #expect(await waitUntil { app.elements.flatMap(\.customContent).contains { $0.hasPrefix("Ungültige Eingabe: ") } })
+        await app.close()
+    }
+
+    private static func sheet(pageLanguage: String) -> String {
+        """
+        <body lang="\(pageLanguage)">
+            <VStack style="sheet(isPresented: attr(open), content: :content)" open="true">
+                <Text>Page</Text><Text template="content" style="frame(width: 500, height: 500)">Sheet</Text>
+            </VStack>
+        </body>
+        """
+    }
+
     /// Stacks inside tabs have no back button of their own, so the client adds one.
     private static func tabs(_ content: String) -> String {
         "<TabView><Tab title=\"Inbox\" value=\"inbox\"><NavigationStack>\(content)</NavigationStack></Tab></TabView>"
@@ -139,15 +186,33 @@ private final class App {
 
     static func address(_ path: String) -> URL { URL(string: "https://app.example\(path)")! }
 
-    /// What VoiceOver finds in the window and in its toolbar.
-    private var words: [String] {
-        (window.accessibilityElements + window.toolbarAccessibilityElements).flatMap(\.all)
-            .flatMap { [$0.label, $0.value].compactMap(\.self) }
+    /// What VoiceOver finds in the window, in its sheets and in its toolbar.
+    var elements: [AccessibilityElement] {
+        (window.accessibilityElements + window.sheetAccessibilityElements + window.toolbarAccessibilityElements)
+            .flatMap(\.all)
     }
 
+    private var words: [String] { elements.flatMap { [$0.label, $0.value].compactMap(\.self) } }
+
+    /// A card of a file says all of its texts as one.
     func shows(_ texts: String..., sourceLocation: SourceLocation = #_sourceLocation) async {
-        let areShown = await waitUntil { Set(self.words).isSuperset(of: texts) }
+        let areShown = await waitUntil {
+            let words = self.words
+            return texts.allSatisfy { text in words.contains { $0.contains(text) } }
+        }
         #expect(areShown, "\(words)", sourceLocation: sourceLocation)
+    }
+
+    /// A server answers with a file of 8 bytes, of which 4 are there, and it gets into this state.
+    func file(_ state: FyreServerFile.State, name: String = "a.pdf", isAttachment: Bool = false) throws {
+        session.receiveFile(FyreFileOffer(
+            id: UInt64(session.serverFiles.count + 1), tabID: session.id, url: Self.address("/file"), name: name,
+            mimeType: "application/pdf", size: 8, isAttachment: isAttachment
+        ))
+        let file = try #require(session.serverFiles.last)
+        file.received = 4
+        file.state = state
+        file.isVisible = true
     }
 
     /// The texts and the buttons of the alert that says `message`.
