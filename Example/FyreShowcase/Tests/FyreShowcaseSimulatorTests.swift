@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 #elseif os(watchOS)
 @testable import FyreShowcaseWatch
@@ -534,6 +534,14 @@ struct FyreShowcaseSimulatorTests {
     }
 
     // MARK: 6. Platform-Specific Shell & UX Regressions
+
+    #if os(iOS) || os(visionOS)
+    @Test("No test reaches the pasteboard that all apps share, so what the user has copied stays there")
+    func pasteboardOfTheUserStaysAsItIs() {
+        #expect(UIPasteboard.general.name != .general)
+        #expect(UIPasteboard(name: .general, create: false)?.name != .general)
+    }
+    #endif
 
     #if os(iOS)
     @Test("iOS ShowcaseRootView preserves activeSession identity across .compact <-> .regular horizontalSizeClass transitions")

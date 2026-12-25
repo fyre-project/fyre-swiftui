@@ -39,6 +39,8 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         // macOS keeps a list of all files with this mark for whoever works on this Mac.
         FyreFileMark.action.withLock { $0 = { _, _ in } }
         #endif
+        #elseif os(iOS) || os(visionOS)
+        OwnPasteboards.use()
         #endif
         _ = Self.hasEngine
         // A test takes part in the turn of its suite.
