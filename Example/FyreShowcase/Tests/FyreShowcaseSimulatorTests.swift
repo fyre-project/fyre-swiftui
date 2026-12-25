@@ -1121,6 +1121,29 @@ struct FyreShowcaseSimulatorTests {
         }
     }
 
+    @Test("A page gets each weight of a variable font on this system", arguments: [true, false])
+    func weightsOfVariableFont(hasNamedWeights: Bool) async throws {
+        let page = FyrePageFonts(FyreFontRegistry())
+        for weight in FyreFontWeight.allCases {
+            page.receive(FyreFontFacePayload(
+                tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", weight: weight),
+                data: BoxFont.variableFile(hasNamedWeights: hasNamedWeights)
+            ), for: URL(string: "https://app.example/"))
+        }
+        /// In tenths of the size of the font, because SwiftUI rounds up.
+        func width(_ weight: FyreFontWeight, isBold: Bool = false) -> Int? {
+            let name = page.resolveCustomFont(family: "Brand", weight: weight).coreTextName
+            let text = SwiftUI.Text("A").font(.custom(name, fixedSize: 100))
+            return ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage.map { $0.width / 10 }
+        }
+        func widths() -> [Int?] { FyreFontWeight.allCases.map { width($0) } }
+        let expected = FyreFontWeight.allCases.map { 6 + $0.rawValue / 100 }
+        // The rules come one after the other.
+        _ = await waitUntil(timeout: .seconds(5)) { widths() == expected }
+        #expect(widths() == expected)
+        #expect(width(.regular, isBold: true) == 13)
+    }
+
     @Test("A text in a bold stack that waits for its font shows nothing on this system, and takes the space of the regular one")
     func textThatWaitsForItsFont() async throws {
         let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])

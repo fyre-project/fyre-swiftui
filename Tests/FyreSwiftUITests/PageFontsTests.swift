@@ -470,6 +470,39 @@ struct PageFontsTests {
         await app.close()
     }
 
+    /// Such as with `font-weight: 100 900`. For that, the engine says 400.
+    @Test("With one rule for a variable file, each text gets the same weight as in SwiftUI", arguments: [true, false])
+    func variableFile(hasNamedWeights: Bool) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.variableFile(hasNamedWeights: hasNamedWeights)])
+        // SwiftUI never looks again for a name that it knows.
+        let ownName = hasNamedWeights ? "Boxvary" : "Boxaxis"
+        try app.registry.registerFont(data: BoxFont.variableFile(named: ownName, hasNamedWeights: hasNamedWeights))
+        defer { app.registry.unregisterAll() }
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        #expect(await waitUntil { tab.width(of: "Brand") == 1000 })
+        func widths(_ name: String) -> [Int?] {
+            let stack = SwiftUI.HStack { SwiftUI.Text("A").font(.custom(name, fixedSize: 100)) }
+            let weights = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black] as [SwiftUI.Font.Weight]
+            return weights.map { ImageRenderer(content: stack.fontWeight($0)).cgImage?.width }
+                + [ImageRenderer(content: stack.bold()).cgImage?.width]
+        }
+        #expect(widths(tab.coreTextName(of: "Brand")) == widths("\(ownName)-Regular"))
+        await app.close()
+    }
+
+    @Test("A rule gets exactly its weight from a variable file", arguments: [true, false])
+    func weightsOfRules(hasNamedWeights: Bool) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.variableFile(hasNamedWeights: hasNamedWeights)])
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        let weights = FyreFontWeight.allCases
+        for weight in weights { tab.name("Brand", Self.regular, weight: weight) }
+        #expect(await waitUntil { weights.allSatisfy { tab.width(of: "Brand", weight: $0) == Double(600 + $0.rawValue) } })
+        await app.close()
+    }
+
     enum Arrival: CaseIterable {
         case regularFirst, boldFirst, together
     }

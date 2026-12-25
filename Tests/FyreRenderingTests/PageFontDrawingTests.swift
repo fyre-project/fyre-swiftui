@@ -178,6 +178,38 @@ struct PageFontDrawingTests {
         }
     }
 
+    @Test("A variable font of a page has the same weights as in SwiftUI")
+    func variableFont() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <vml>
+            <head><style>@font-face { font-family: "Brand"; src: url("/brand.ttf"); font-weight: 100 900; }</style></head>
+            <body><VStack style='font(.custom("Brand", size: 30))'>
+                <Text style="background(.blue)">A</Text>
+                <HStack style="fontWeight(.medium)"><Text style="background(.blue)">A</Text></HStack>
+                <Text style="bold().background(.blue)">A</Text>
+            </VStack></body>
+        </vml>
+        """)
+        let server = FileServer(files: ["https://app.example/brand.ttf": BoxFont.variableFile()])
+        let engine = FyreEngine(host: host, fontRegistry: FyreFontRegistry(fetcher: server))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+
+        // SwiftUI finds this one by the name in the file.
+        let ownFonts = FyreFontRegistry()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.registerFont(data: BoxFont.variableFile(named: "Boxvary"))
+        #expect(try await Self.does(page, lookLike: SwiftUI.VStack {
+            SwiftUI.Text("A").background(.blue)
+            SwiftUI.HStack { SwiftUI.Text("A").background(.blue) }.fontWeight(.medium)
+            SwiftUI.Text("A").bold().background(.blue)
+        }.font(.custom("Boxvary-Regular", size: 30))))
+        await engine.shutdown()
+    }
+
     // MARK: - Text That Something Else Makes Bold or Italic
 
     /// Fonts of the page, and fonts that the app loads itself.
