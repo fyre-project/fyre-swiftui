@@ -25,7 +25,8 @@ struct LeavingTests {
         #expect(tab.textsOfDialog.contains(question), "\(tab.textsOfDialog)")
         tab.pressInDialog(stay)
         #expect(await waitUntil { tab.dialog == nil })
-        #expect(await tab.isUntouched(field, scrollView))
+        #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
+        #expect(tab.field === field && tab.scrollView === scrollView)
 
         // The next time, the page asks again.
         try await tab.window.pressBack()
@@ -255,7 +256,9 @@ struct LeavingTests {
             try #require(await waitUntil { tab.hasButton(button) })
             tab.pressInDialog(button)
             #expect(await waitUntil { tab.dialog == nil })
-            if !isLeaving { #expect(await tab.isUntouched(field, scrollView)) }
+            if isLeaving { break }
+            #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
+            #expect(tab.field === field && tab.scrollView === scrollView)
         }
         #expect(await waitUntil { tab.field == nil && tab.app.showsPage != isFirst })
         #expect((tab.engine.session(for: tab.session.id) == nil) == isFirst)
@@ -424,7 +427,7 @@ struct LeavingTests {
             tab.event(.sameDocumentTraverse, key: "form", index: 1)
             #expect(await waitUntil { tab.window.window.sheets.isEmpty })
         }
-        #expect(await waitUntil { tab.isFilledIn })
+        #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
         #expect(!tab.session.page(for: tab.session.navigation.topEntry).isFrozen)
 
         // The user can go on, and go back.
@@ -494,6 +497,27 @@ private final class Clock {
     func end() { isOver = true }
 }
 
+/// A form as the user sees it. Without the focus, there is no cursor.
+private struct Look: Equatable {
+    /// How the user has left the form.
+    static let filledIn = Look(text: "Ada", cursor: 1, scrolled: 120)
+
+    var text: String?
+    var cursor: Int?
+    var scrolled: Int?
+}
+
+extension Look {
+    @MainActor
+    fileprivate init(_ field: NSTextField?, _ scrollView: NSScrollView?) {
+        self.init(
+            text: field?.stringValue,
+            cursor: field?.currentEditor()?.selectedRange.location,
+            scrolled: scrollView.map { Int($0.contentView.bounds.minY.rounded()) }
+        )
+    }
+}
+
 extension TestTab {
     fileprivate var field: NSTextField? { window.all(NSTextField.self).first(where: \.isEditable) }
     private var scrollView: NSScrollView? { scrollViews.first { ($0.documentView?.frame.height ?? 0) > $0.frame.height } }
@@ -513,10 +537,10 @@ extension TestTab {
         return field?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
     }
 
-    fileprivate var isFilledIn: Bool {
+    /// What the user sees in the form now.
+    fileprivate var look: Look {
         window.layout()
-        return field?.stringValue == "Ada" && field?.currentEditor()?.selectedRange.location == 1
-            && scrollView?.contentView.bounds.minY == 120
+        return Look(field, scrollView)
     }
 
     fileprivate func type(_ text: String) throws {
@@ -680,11 +704,10 @@ private final class AskingTab {
         event.map(NSApplication.shared.sendEvent)
     }
 
-    /// Whether these are still the views of the page, with the cursor and the scroll position where the user has left them.
-    func isUntouched(_ field: NSTextField, _ scrollView: NSScrollView) async -> Bool {
-        await settle()
-        return self.field === field && field.stringValue == "Ada" && field.currentEditor()?.selectedRange.location == 1
-            && self.scrollView === scrollView && scrollView.contentView.bounds.minY == 120
+    /// What the user sees in the form now.
+    var look: Look {
+        window.layout()
+        return Look(field, scrollView)
     }
 
     func settle() async {

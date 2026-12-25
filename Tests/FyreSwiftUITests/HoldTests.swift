@@ -36,7 +36,10 @@ struct HoldTests {
             #expect(page.stack?.topViewController === controller && page.session.navigation.path.count == 1)
             page.session.respondToDialog(isLeaving ? .accepted(text: nil) : .dismissed)
             #expect(await waitUntil { page.window.hosting.presentedViewController == nil })
-            #expect(isLeaving || page.field === field && page.isFilledIn)
+            if isLeaving { break }
+            // The keyboard comes back a moment after the alert has gone.
+            #expect(await waitUntil { page.look == .filledIn }, "\(page.look)")
+            #expect(page.field === field)
         }
         #expect(await waitUntil { page.session.pageURL == HeldPage.start && page.stack?.viewControllers.count == 1 })
         await page.close()
@@ -63,7 +66,7 @@ struct HoldTests {
         #expect(await waitUntil { page.question != nil })
         #expect(page.session.navigation.path.count == 1)
         page.session.respondToDialog(.dismissed)
-        #expect(await waitUntil { page.window.hosting.presentedViewController == nil && page.isFilledIn })
+        #expect(await waitUntil { page.window.hosting.presentedViewController == nil && page.look == .filledIn }, "\(page.look)")
         await page.close()
     }
 
@@ -173,7 +176,7 @@ private final class HeldPage {
         if isListening { host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: session.id) }
         guard isTouched else { return }
         fillIn()
-        #expect(await waitUntil { self.isFilledIn && self.knowsWhatUserHasDone })
+        #expect(await waitUntil { self.look == .filledIn && self.knowsWhatUserHasDone }, "\(self.look)")
     }
 
     func close() async {
@@ -232,11 +235,26 @@ private final class HeldPage {
         return field?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
     }
 
-    var isFilledIn: Bool {
+    struct Look: Equatable {
+        /// How the user has left the form.
+        static let filledIn = Look(text: "Ada", hasFocus: true, cursor: 1, scrolled: 60)
+
+        var text: String?
+        var hasFocus = false
+        var cursor: Int?
+        var scrolled: Int?
+    }
+
+    /// What the user sees in the form now.
+    var look: Look {
         window.layout()
-        guard let field, let cursor = field.selectedTextRange?.start, let scrollView = field.scrollView else { return false }
-        return field.text == "Ada" && field.isFirstResponder && field.offset(from: field.beginningOfDocument, to: cursor) == 1
-            && abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 60) < 1
+        guard let field else { return Look() }
+        return Look(
+            text: field.text,
+            hasFocus: field.isFirstResponder,
+            cursor: field.selectedTextRange.map { field.offset(from: field.beginningOfDocument, to: $0.start) },
+            scrolled: field.scrollView.map { Int(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) }
+        )
     }
 }
 
