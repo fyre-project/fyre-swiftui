@@ -216,7 +216,7 @@ struct CoverageTests {
         "defaultSectionExpansion": "defaultSectionExpansion(.automatic)", "help": #"help("x")"#,
         "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
-        "visibilityPriority": "visibilityPriority(.high)",
+        "visibilityPriority": "visibilityPriority(.automatic)",
     ]
 
     @Test("Each modifier of a tab, a toolbar item, and a table row or column is taken, or the list says why", arguments: [
