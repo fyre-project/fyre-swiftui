@@ -50,7 +50,7 @@ private struct Rows: SwiftUI.View {
 }
 
 @MainActor
-@Suite("Probe long page", .oneAtATime, .enabled(if: ["cost", "profile", "runs"].contains(mode)))
+@Suite("Probe long page", .oneAtATime, .enabled(if: mode.hasPrefix("cost") || ["profile", "runs"].contains(mode)))
 struct ProbeLongPageTests {
     private typealias Page = (engine: FyreEngine, session: FyreTabSession, host: ProgrammaticMockHost)
 
@@ -120,6 +120,16 @@ struct ProbeLongPageTests {
             _ = await waitUntil { page.session.store.lastSequence >= commit.sequence }
         }, isThere: { page.session.hasRenderedBody })
         await page.engine.shutdown()
+    }
+
+    /// What each part of a text costs, several times one after the other.
+    @Test(.enabled(if: mode.hasPrefix("cost-")))
+    func costOfParts() async throws {
+        say("\(mode), \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        for round in 0..<4 {
+            await time("round \(round), 2000 texts in plain SwiftUI", Rows(rows: (0..<2_000).map(Row.init)))
+            await time("round \(round), 2000 texts of a page, \(mode)", try await Self.open(Self.texts(2_000)), text: 1_010)
+        }
     }
 
     @Test(.enabled(if: mode == "cost"))

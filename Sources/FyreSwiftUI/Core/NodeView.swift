@@ -36,6 +36,20 @@ extension View {
     }
 }
 
+/// For a probe that is never merged: PROBE_MODE=cost-nostyle-notrack leaves these parts out of each `<Text>`.
+@MainActor
+enum ProbeParts {
+    private static let off = Set((ProcessInfo.processInfo.environment["PROBE_MODE"] ?? "").split(separator: "-").map(String.init))
+    static func has(_ part: String, _ node: FyreNode) -> Bool { node.tagName != "Text" || !off.contains("no" + part) }
+}
+
+extension View {
+    @MainActor @ViewBuilder
+    func probe(_ part: String, _ node: FyreNode, _ modifier: some ViewModifier) -> some View {
+        if ProbeParts.has(part, node) { self.modifier(modifier) } else { self }
+    }
+}
+
 /// Renders a single ``FyreNode``, and holds nothing else.
 ///
 /// When a container changes, SwiftUI gets a new `NodeView` for each element in it, and runs those that are not the same as before.
@@ -255,7 +269,7 @@ struct NodeContent: View {
                 ),
                 registry: registry
             )
-            .modifier(
+            .probe("bridge", node,
                 FyreAccessibilityBridgeModifier(
                     node: node,
                     isFrozenSnapshot: isFrozenSnapshot,
@@ -266,7 +280,7 @@ struct NodeContent: View {
                 content
             } else {
                 content
-                    .modifier(
+                    .probe("track", node,
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
@@ -353,10 +367,12 @@ struct NodeContent: View {
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
+            } else if !ProbeParts.has("env", node) {
+                rendered.probe("style", node, style)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(style)
+                    .probe("style", node, style)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)

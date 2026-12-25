@@ -121,8 +121,8 @@ struct TextView: View {
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
-            .modifier(viewModifiers.on(node))
-            .modifier(PageLinks(node: node, session: context.session))
+            .probe("style", node, viewModifiers.on(node))
+            .probe("links", node, PageLinks(node: node, session: context.session))
     }
 
     /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
