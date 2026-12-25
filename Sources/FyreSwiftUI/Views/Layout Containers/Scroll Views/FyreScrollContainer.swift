@@ -21,10 +21,12 @@ struct FyreScrollContainer: ViewModifier {
 
     /// Does not update the view, because it changes at every step of a scroll.
     private final class Movement {
+        enum Mover { case user, pageOrClient }
+
         var position: Position?
         var phase = ScrollPhase.idle
-        /// Whether the page or the client moves the view, and not the user.
-        var isByPage = false
+        /// Who moves the view, until it comes to rest.
+        var mover: Mover?
         /// The ``FyreNode/viewID`` of the element that the user can scroll here, and the last command before that. If the
         /// user comes back to the element later, it is where the user has left it.
         var viewID: FyreNodeID?
@@ -164,18 +166,40 @@ struct FyreScrollContainer: ViewModifier {
         case .animating:
             return false
         default:
-            // SwiftUI names no phase for a list and for a tap on the status bar. Nothing else moves a view of the same size,
-            // unless a new layout has left it behind the end of its content.
-            guard !movement.isByPage, old.isScrolled(toX: old.offsetX, y: old.offsetY) else { return false }
-            old.offsetX = position.metrics.offsetX
-            old.offsetY = position.metrics.offsetY
-            return old == position.metrics
+            // SwiftUI names no phase for a list and for a tap on the status bar. There, the first step says who it is.
+            if hasUserJustScrolled {
+                movement.mover = .user
+            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY) {
+                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content.
+                old.offsetX = position.metrics.offsetX
+                old.offsetY = position.metrics.offsetY
+                if old == position.metrics { movement.mover = .user }
+            }
+            return movement.mover == .user
         }
+    }
+
+    /// On a Mac, the size of a list does not show this. The list learns on the way how high its rows are, and so gets longer or shorter in
+    /// the same step. When the page changes a row, AppKit does both, too.
+    private var hasUserJustScrolled: Bool {
+        #if os(macOS)
+        liveSession?.keyboard.lastScroll.map { $0.duration(to: .now) < .milliseconds(500) } ?? false
+        #else
+        false
+        #endif
+    }
+
+    /// Who moves the view from now on. What the user has done before does not count any more.
+    private func setMover(_ mover: Movement.Mover?) {
+        movement.mover = mover
+        #if os(macOS)
+        liveSession?.keyboard.lastScroll = nil
+        #endif
     }
 
     /// The page or the client is going to scroll.
     private func scrollByPage() {
-        movement.isByPage = true
+        setMover(.pageOrClient)
         waitForRest(.milliseconds(100))
     }
 
@@ -189,7 +213,7 @@ struct FyreScrollContainer: ViewModifier {
         movement.rest = Task {
             await session.sleep(duration)
             guard !Task.isCancelled else { return }
-            movement.isByPage = false
+            setMover(nil)
             guard node.hasRows, node.firstRow == nil, movement.position?.isAtStart == false,
                   session.store.node(for: node.id) === node else { return }
             await session.measure()
