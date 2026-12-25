@@ -5,7 +5,10 @@
 
 import SwiftUI
 
-/// The `<body>` of a page. It is no view of its own: it shows its children, in its language and writing direction.
+/// The `<body>` of a page: its children, one below the other, in its language and writing direction.
+///
+/// SwiftUI arranges several views on a screen like that by itself. But on a Mac, it puts those of a pushed page on top of each
+/// other, and on a watch, a sheet only shows the first one. So everything that covers the screen has a `VStack`.
 struct PageBody: View {
     let node: FyreNode
 
@@ -16,7 +19,7 @@ struct PageBody: View {
         let direction: LayoutDirection? = node.attributeValue(
             for: "dir", expected: "\"ltr\" or \"rtl\"", session: session
         ) { ["ltr": .leftToRight, "rtl": .rightToLeft][$0] }
-        node.childrenViews()
+        SwiftUI.VStack { node.childrenViews() }
             .transformEnvironment(\.locale) { if let locale { $0 = locale } }
             .transformEnvironment(\.layoutDirection) { if let direction { $0 = direction } }
     }
