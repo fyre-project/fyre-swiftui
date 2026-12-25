@@ -58,26 +58,29 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     @ViewBuilder let root: Root
     @ViewBuilder let page: (NavigationCoordinator.StackEntry) -> Page
 
-    var body: some View {
-        // Read here, so that SwiftUI follows it.
-        let _ = session.stackItems(in: id)
-        let items = Binding(
+    private var items: Binding<[FyreStackItem]> {
+        Binding(
             get: { session.stackItems(in: id) },
             set: { session.setStackItems($0, in: id) }
         )
-        SwiftUI.NavigationStack(path: items) {
-            inThisStack(root)
-                .navigationDestination(for: FyreStackItem.self) { item in
-                    inThisStack(
-                        SwiftUI.Group {
-                            switch item {
-                            case .page(let entry): page(entry)
-                            case .view(let id): FyreOpenedViewContent(id: id, session: session)
+    }
+
+    var body: some View {
+        FollowsTab(items) { items in
+            SwiftUI.NavigationStack(path: items) {
+                inThisStack(root)
+                    .navigationDestination(for: FyreStackItem.self) { item in
+                        inThisStack(
+                            SwiftUI.Group {
+                                switch item {
+                                case .page(let entry): page(entry)
+                                case .view(let id): FyreOpenedViewContent(id: id, session: session)
+                                }
                             }
-                        }
-                        .modifier(NotesDestination(session: session, item: item))
-                    )
-                }
+                            .modifier(NotesDestination(session: session, item: item))
+                        )
+                    }
+            }
         }
     }
 
