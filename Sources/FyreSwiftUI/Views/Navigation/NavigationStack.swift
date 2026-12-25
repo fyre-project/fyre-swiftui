@@ -222,7 +222,7 @@ struct FyreNavigationModalContentView: View {
                 modalAccessibilityFocus = focusID
             }
         }
-        .onChange(of: session.store.focusedNodeID) { _, newFocus in
+        .onEveryChange(of: session.store.focusedNodeID) { _, newFocus in
             guard isTop, session.activeDialog == nil else { return }
             if modalAccessibilityFocus != newFocus {
                 modalAccessibilityFocus = newFocus

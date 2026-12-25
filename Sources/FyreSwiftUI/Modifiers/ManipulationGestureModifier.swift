@@ -63,8 +63,8 @@ private struct ManipulationGestureBody<Content: View>: View {
                 last = phase
                 send(eventName, detail)
             }
-            .onChange(of: state.transform) { session?.manipulations[name] = state }
-            .onChange(of: state.isActive) { session?.manipulations[name] = state }
+            .onEveryChange(of: state.transform) { session?.manipulations[name] = state }
+            .onEveryChange(of: state.isActive) { session?.manipulations[name] = state }
     }
 }
 #endif

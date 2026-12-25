@@ -143,7 +143,7 @@ extension View {
     /// while nothing has the focus.
     func connect<Value: Equatable>(_ focus: Binding<Value>, with page: Binding<Value>, nowhere: Value) -> some View {
         self
-            .onChange(of: focus.wrappedValue) { _, newValue in
+            .onEveryChange(of: focus.wrappedValue) { _, newValue in
                 if newValue == nowhere {
                     page.wrappedValue = newValue
                 } else {
@@ -152,7 +152,7 @@ extension View {
                 }
             }
             .onAppear { if page.wrappedValue != nowhere { focus.wrappedValue = page.wrappedValue } }
-            .onChange(of: page.wrappedValue) { focus.wrappedValue = page.wrappedValue }
+            .onEveryChange(of: page.wrappedValue) { focus.wrappedValue = page.wrappedValue }
     }
 }
 

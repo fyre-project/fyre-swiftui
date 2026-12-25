@@ -80,7 +80,7 @@ private struct PhotosPickerModifierBody<Content: View>: View {
                     matching: modifier.filter,
                     preferredItemEncoding: modifier.preferredItemEncoding
                 )
-                .onChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
+                .onEveryChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
                     choice.start(with: isOpen ? photosOfPage : nil)
                 }
             }

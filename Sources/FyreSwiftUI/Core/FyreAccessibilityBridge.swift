@@ -474,7 +474,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
                         )
                     }
                 }
-                .onChange(of: liveText) { _, newValue in
+                .onEveryChange(of: liveText) { _, newValue in
                     guard !newValue.isEmpty, newValue != lastAnnouncedLiveText else { return }
                     lastAnnouncedLiveText = newValue
                     FyreAccessibilityAnnouncementDispatcher.announce(
