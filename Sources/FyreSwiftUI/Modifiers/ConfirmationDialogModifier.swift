@@ -118,6 +118,7 @@ private struct ConfirmationDialogModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .fyreItemEnvironment()
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let titleVisibility, let actions, let message):
@@ -132,12 +133,14 @@ private struct ConfirmationDialogModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .fyreItemEnvironment()
                     } message: {
                         message
                             .environment(activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .fyreItemEnvironment()
                     }
                 }
             }

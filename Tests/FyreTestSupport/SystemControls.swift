@@ -190,5 +190,67 @@ extension HostedWindow {
         list.delegate?.collectionView?(list, didSelectItemAt: path)
     }
     #endif
+
+    #if os(iOS)
+    /// The buttons of the dialog in front of the view.
+    public var buttonsOfDialog: [String] {
+        (hosting.presentedViewController as? UIAlertController)?.actions.compactMap(\.title) ?? []
+    }
+
+    public var messageOfDialog: String? { (hosting.presentedViewController as? UIAlertController)?.message }
+
+    /// Opens a `Menu` as a tap does, and closes it again. Returns what was in it.
+    public func openMenu() async -> [String] {
+        guard let button = control(UIButton.self, where: { $0.menu != nil }) else { return [] }
+        button.performPrimaryAction()
+        var items: [String] = []
+        _ = await waitUntil {
+            button.contextMenuInteraction?.updateVisibleMenu { menu in
+                items = menu.children.map(\.title)
+                return menu
+            }
+            return !items.isEmpty
+        }
+        button.contextMenuInteraction?.dismissMenu()
+        return items
+    }
+
+    /// What is in the menu of the title.
+    public var titleMenu: [String] {
+        var controllers: [UIViewController] = [hosting]
+        while let controller = controllers.popLast() {
+            if let menu = controller.navigationItem.titleMenuProvider?([]) { return menu.children.map(\.title) }
+            controllers += controller.children
+        }
+        return []
+    }
+
+    /// What is in the menu that a long touch in the middle of the view opens. UIKit tells it only itself, so this asks in private.
+    public var contextMenu: [String] {
+        let provider = NSSelectorFromString("actionProvider")
+        typealias Provider = @convention(block) (NSArray) -> UIMenu?
+        layout()
+        var views: [UIView] = [hosting.view]
+        while let view = views.popLast() {
+            views += view.subviews
+            for case let interaction as UIContextMenuInteraction in view.interactions {
+                let center = window.convert(CGPoint(x: window.bounds.midX, y: window.bounds.midY), to: view)
+                let configuration = interaction.delegate?.contextMenuInteraction(interaction, configurationForMenuAtLocation: center)
+                guard let configuration, configuration.responds(to: provider),
+                      let block = configuration.perform(provider)?.takeUnretainedValue() else { continue }
+                return unsafeBitCast(block, to: Provider.self)([])?.children.map(\.title) ?? []
+            }
+        }
+        return []
+    }
+
+    /// The buttons that a swipe over the first row brings out. They are private in UIKit, too.
+    public var swipeActions: [String] {
+        let actions = NSSelectorFromString("_trailingSwipeActionsConfigurationForIndexPath:")
+        guard let layout = control(UICollectionView.self)?.collectionViewLayout, layout.responds(to: actions) else { return [] }
+        let configuration = layout.perform(actions, with: IndexPath(item: 0, section: 0))?.takeUnretainedValue()
+        return (configuration as? UISwipeActionsConfiguration)?.actions.compactMap(\.title) ?? []
+    }
+    #endif
 }
 #endif

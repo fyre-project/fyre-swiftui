@@ -53,7 +53,7 @@ private struct StableMenu: View {
             ForEach(FyreNode.disambiguatedChildren(buckets.content)) { item in
                 NodeView(node: item.node)
             }
-            .environment(\.fyreIsInMenu, true)
+            .fyreItemEnvironment()
         } label: {
             if !buckets.label.isEmpty {
                 ControlLabel(children: FyreNode.disambiguatedChildren(buckets.label))

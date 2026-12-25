@@ -22,7 +22,7 @@ extension ToolbarOverflowMenuModifier: RuntimeViewModifier {
         switch self {
         case .toolbarOverflowMenu(let slot):
             content.modifier(FyreSlotModifier(slot: slot) { content, shown in
-                AnyView(content.toolbarOverflowMenu { shown })
+                AnyView(content.toolbarOverflowMenu { shown.fyreItemEnvironment() })
             })
         }
     }

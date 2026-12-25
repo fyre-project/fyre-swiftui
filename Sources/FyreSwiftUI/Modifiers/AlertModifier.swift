@@ -114,6 +114,7 @@ private struct AlertModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .fyreItemEnvironment()
                     }
                 }
             }

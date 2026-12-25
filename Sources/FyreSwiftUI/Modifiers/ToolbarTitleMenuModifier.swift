@@ -67,6 +67,7 @@ private struct ToolbarTitleMenuHost<Content: View>: View {
             menuContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
+                .fyreItemEnvironment()
         }
     }
 }
