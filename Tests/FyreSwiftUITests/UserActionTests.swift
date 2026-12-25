@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import AuthenticationServices
 import SwiftUI
 import Testing
 import FyreBridge
@@ -168,7 +169,7 @@ struct UserActionTests {
 
     /// In a browser, a click takes the focus from the field. Here the user stays in it.
     @Test("Before the user presses something else, the edit of the field ends, and they can go on typing", arguments: [
-        "button", "shortcut", "VoiceOver", "link", "toggle", "stepper", "picker", "slider", "tap", "tap around the field",
+        "button", "shortcut", "VoiceOver", "link", "toggle", "stepper", "picker", "slider", "sign in", "tap", "tap around the field",
     ])
     func pressesSomethingElse(target: String) async throws {
         let id: FyreNodeID = 20
@@ -180,6 +181,7 @@ struct UserActionTests {
         case "stepper": (element("Stepper", id: id, state: number(1), text: "Count"), "2.0 final")
         case "picker": (picker(id: id), "two final")
         case "slider": (slider(at: 0, id: id), "100.0 final")
+        case "sign in": (element("SignInWithAppleButton", id: id), "failure 20")
         case "tap": (element("Text", id: id, style: "onTapGesture(perform: tapped)", text: "Tap"), "tapped 20 user")
         default: (element("Text", id: id, text: "Tap"), "tapped 2 user")
         }
@@ -660,6 +662,14 @@ private final class Page {
     /// then.
     static let widthForSearch: CGFloat = 700
 
+    /// An ordinary button in place of the one of Apple. The user cancels at once.
+    private static let appleSignIn = AppleSignIn { _, onRequest, onCompletion in
+        AnyView(SwiftUI.Button("Sign in") {
+            onRequest(ASAuthorizationAppleIDProvider().createRequest())
+            onCompletion(.failure(ASAuthorizationError(.canceled)))
+        })
+    }
+
     init(
         _ elements: FyreSubtreeNode..., rootStyle: String = "", width: CGFloat = 400,
         openURL: OpenURLAction = OpenURLAction { _ in .handled }, register: (FyreElementRegistry) -> Void = { _ in }
@@ -683,7 +693,10 @@ private final class Page {
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
         ])
         window = HostedWindow(
-            AnyView(FyreView(session: session).allowsWindowActivationEvents().environment(\.openURL, openURL)),
+            AnyView(
+                FyreView(session: session).allowsWindowActivationEvents()
+                    .environment(\.openURL, openURL).environment(\.appleSignIn, Self.appleSignIn)
+            ),
             size: CGSize(width: width, height: 400)
         )
         let session = session, window = window
