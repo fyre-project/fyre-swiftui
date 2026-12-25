@@ -338,7 +338,7 @@ struct WrongValueTests {
             case .textEditor: #"<TextEditor id="wrong" name="a" required="true" style="frame(height: 80)" />"#
             case .toggle: #"<Toggle id="wrong" name="a" required="true">Terms</Toggle>"#
             case .picker:
-                #"<Picker id="wrong" name="a" selection="" required="true" style="pickerStyle(.segmented)">"#
+                #"<Picker id="wrong" name="a" selection="" required="true" style="pickerStyle(\#(Self.pickerStyle))">"#
                     + #"<Text tag="1">One</Text><Text tag="2">Two</Text></Picker>"#
             case .list:
                 #"<List id="wrong" name="a" selection="" required="true" style="frame(height: 200)">"#
@@ -354,28 +354,35 @@ struct WrongValueTests {
             }
         }
 
+        /// An Apple TV puts the focus on the segments when the page opens, and that alone chooses the first one.
+        private static var pickerStyle: String {
+            #if os(tvOS)
+            ".menu"
+            #else
+            ".segmented"
+            #endif
+        }
+
         @MainActor
         fileprivate func correct(_ page: Page) async throws {
             let window = page.window
             switch self {
             case .textField, .secureField: window.write("Ada", in: 0)
-            case .toggle:
-                #if os(tvOS)
-                // SwiftUI draws the switch of an Apple TV itself.
-                page.session.editControl(try #require(page.node("wrong")).id, state: .checked(true), isFinal: true)
-                #else
-                window.switchToggle()
-                #endif
+            #if os(tvOS)
+            // SwiftUI draws the switch and the menu of an Apple TV itself.
+            case .toggle, .picker:
+                let state = self == .toggle ? FyreControlState.checked(true) : .selection(values: ["2"])
+                page.session.editControl(try #require(page.node("wrong")).id, state: state, isFinal: true)
+            case .textEditor, .list, .slider, .stepper, .date, .color: break
+            #else
+            case .toggle: window.switchToggle()
             case .picker: window.choose(1)
-            #if !os(tvOS)
             case .textEditor: window.writeInEditor("Ada")
             case .list: window.selectRow(1)
             case .slider: window.slide(to: 3, of: 10)
             case .stepper: window.step(to: 2)
             case .date: window.pick(Date(timeIntervalSinceReferenceDate: 0), in: 0)
             case .color: window.pick(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
-            #else
-            case .textEditor, .list, .slider, .stepper, .date, .color: break
             #endif
             #if os(iOS) || os(visionOS)
             case .days: window.pickLastDay()
