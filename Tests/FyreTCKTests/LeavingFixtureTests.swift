@@ -39,8 +39,8 @@ private final class LeavingTab {
     /// What the user has to see.
     private var index = 0
     private var url: URL
-    /// Whether the user is back on a page, and the engine still waits for the script of the one that they have left.
-    private var isAheadOfEngine = false
+    /// What the engine still has when the client is ahead of it.
+    private var pageOfEngine: (index: Int, url: URL)?
     private var isAsked = false
     private var hasFailed = false
     /// The entry of the page that can ask.
@@ -136,10 +136,14 @@ private final class LeavingTab {
             let message = try event.object("client_gets")
             switch try message.int("event_kind") {
             case 2:
-                (index, url) = (try message.int("entry_index"), try message.url("url"))
-                (isAheadOfEngine, hasFailed) = (false, false)
-            case 3: isAsked = true
-            case 5: hasFailed = true
+                (index, url, hasFailed) = (try message.int("entry_index"), try message.url("url"), false)
+                pageOfEngine = nil
+            case 3:
+                isAsked = true
+                comeBack()
+            case 5:
+                hasFailed = true
+                comeBack()
             case 11: isAsked = false
             case 15: asker = try message.entry("entry_index")
             case 16: isClosed = true
@@ -158,13 +162,17 @@ private final class LeavingTab {
         await settle()
         #expect(session.navigation.entryThatCanAsk == asker, place)
         #expect(showsItsPage, "\(place): \(session.navigation.activeURL?.absoluteString ?? "nothing")")
-        if !isAheadOfEngine {
-            #expect(session.pageURL == url, place)
-            entries[url] = session.navigation.topEntry
-            #expect(!session.page(for: session.navigation.topEntry).isFrozen, place)
-        }
+        #expect(session.pageURL == pageOfEngine?.url ?? url, place)
+        entries[url] = session.navigation.topEntry
+        #expect(session.page(for: session.navigation.topEntry).isFrozen == (pageOfEngine != nil), place)
         #expect(session.activeDialog?.kind == (isAsked ? .leavePage : nil), place)
         #expect((session.lastNavigationError != nil) == hasFailed, place)
+    }
+
+    /// If the client is ahead of the engine, it shows the page again that the user has left.
+    private func comeBack() {
+        if let pageOfEngine { (index, url) = pageOfEngine }
+        pageOfEngine = nil
     }
 
     private func user(_ step: Fixture, place: Comment) async throws {
@@ -189,11 +197,10 @@ private final class LeavingTab {
             session.setStackItems(session.stackItems(in: stack).dropLast(try step.int("by")), in: stack)
             // The engine has had no time to answer yet.
             #expect(try showsItsPage == step.bool("client_waits"), place)
-            if try !step.bool("client_waits") {
-                isAheadOfEngine = true
-                index -= try step.int("by")
-                url = entries.first { $0.value.entryIndex == index }?.key ?? url
-            }
+            guard try !step.bool("client_waits") else { break }
+            pageOfEngine = pageOfEngine ?? (index, url)
+            index -= try step.int("by")
+            url = entries.values.first { $0.entryIndex == index }?.url ?? url
         case "goes_to_another_stack": session.returnToEntry(try #require(entries[try step.url("url")]))
         case "reloads": session.reload()
         case "types": await touch()
