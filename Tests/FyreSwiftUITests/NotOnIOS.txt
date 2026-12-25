@@ -1,0 +1,2 @@
+# Test files that no test target of the Xcode project names for iOS, so their tests do not run there. A new test file
+# goes into Example/FyreShowcase/project.yml, or here under the reason why not.
