@@ -54,7 +54,10 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     /// A tab that opens without a view looks at the windows of the app. So a window must not stay for the next test.
     @MainActor
     private func closeWindows(leftBy test: Test) async {
-        var windows: [NSWindow] { NSApplication.shared.windows.filter(\.isVisible) }
+        // On macOS 15, the system offers passwords next to a login form, and leaves that window open for a while.
+        var windows: [NSWindow] {
+            NSApplication.shared.windows.filter { $0.isVisible && "\(type(of: $0))" != "SPRoundedWindow" }
+        }
         // A sheet, a menu or a popover may still be on its way out.
         guard await !waitUntil(timeout: .seconds(5), condition: { windows.isEmpty }) else { return }
         let names = windows.map { "\(type(of: $0)) (\(Int($0.frame.width)) x \(Int($0.frame.height)))" }.joined(separator: ", ")

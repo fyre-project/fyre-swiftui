@@ -145,6 +145,28 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.coveredPage(for: "k2") == nil)
     }
 
+    @Test("Of several pages of one document, the one that the user goes to is there again, or else the last one")
+    func pagesOfOneDocument() throws {
+        let coordinator = NavigationCoordinator()
+        let pages = ["Home", "First state", "Second state"].map { makeRootNode(id: 1, label: $0) }
+        coordinator.handleNavigationEvent(
+            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: nil
+        )
+        for (index, page) in pages.enumerated() {
+            // The page after them is another document.
+            let event = try makeEvent(
+                kind: index == 2 ? .committed : .sameDocumentPush,
+                path: "/\(index + 1)",
+                entryIndex: index + 1,
+                entryKey: "k\(index + 1)"
+            )
+            coordinator.handleNavigationEvent(event, currentRoot: page)
+        }
+        #expect(coordinator.coveredRoot(1) === pages[2])
+        coordinator.handleUserPop(newPathCount: 1) { _ in }
+        #expect(coordinator.coveredRoot(1) === pages[1])
+    }
+
     // MARK: - Replace
 
     @Test(".sameDocumentReplace replaces rootEntry without growing path when path is empty")

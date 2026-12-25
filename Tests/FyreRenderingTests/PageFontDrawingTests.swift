@@ -20,10 +20,10 @@ struct PageFontDrawingTests {
             <Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text>
         </VStack>
         """)
-        let server = FontServer(files: [
+        let server = FileServer(files: [
             "https://app.example/wide.ttf": BoxFont.file(), "https://app.example/thin.ttf": BoxFont.file(width: 500),
         ])
-        let fonts = FyreFontRegistry(fetcher: server, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let fonts = FyreFontRegistry(fetcher: server)
         let engine = FyreEngine(host: host, fontRegistry: fonts)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
@@ -36,13 +36,8 @@ struct PageFontDrawingTests {
         defer { ownFonts.unregisterAll() }
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide"))
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 500))
-        /// Whether the page looks like a text in this font now.
         func shows(_ font: String) async throws -> Bool {
-            let other = Self.window(VStack { Text("A").font(.custom(font, size: 40)).background(.blue) })
-            defer { other.close() }
-            let expected = try #require(await settledDrawing { other.hasAppeared ? other.draw() : nil })
-            let drawing = await settledDrawing(expected: expected) { page.hasAppeared ? page.draw() : nil }
-            return drawing?.looksLike(expected) == true
+            try await Self.does(page, lookLike: VStack { Text("A").font(.custom(font, size: 40)).background(.blue) })
         }
         func set(_ name: String, to value: String) {
             host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: element.id, name: name, value: value)])
@@ -60,11 +55,53 @@ struct PageFontDrawingTests {
         await engine.shutdown()
     }
 
+    @Test("A text that only a stack makes bold changes on the screen when the bold font of its page comes")
+    func boldFontThatComesLater() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <HStack style="bold()">
+            <FontFace family="Brand" src="regular.ttf"/>
+            <FontFace family="Brand" weight="bold" src="bold.ttf"/>
+            <Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text>
+        </HStack>
+        """)
+        let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
+        let engine = FyreEngine(host: host, fontRegistry: FyreFontRegistry(fetcher: server))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+
+        // An app that has the bold font only for the second family.
+        let ownFonts = FyreFontRegistry()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 1000))
+        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
+        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
+        func shows(_ font: String) async throws -> Bool {
+            try await Self.does(page, lookLike: HStack { Text("A").font(.custom(font, size: 40)).background(.blue) }.bold())
+        }
+
+        #expect(try await shows("Boxthin"))
+        server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
+        #expect(try await shows("Boxwide"))
+        await engine.shutdown()
+    }
+
+    /// Whether a page looks like this view now, or soon.
+    private static func does(_ page: HostedWindow<some View>, lookLike view: some View) async throws -> Bool {
+        let other = window(view)
+        defer { other.close() }
+        let expected = try #require(await settledDrawing { other.hasAppeared ? other.draw() : nil })
+        let drawing = await settledDrawing(expected: expected) { page.hasAppeared ? page.draw() : nil }
+        return drawing?.looksLike(expected) == true
+    }
+
     private static func window(_ view: some View) -> HostedWindow<some View> {
         let window = HostedWindow(
             view.frame(maxWidth: .infinity, maxHeight: .infinity), size: CGSize(width: 200, height: 120)
         )
-        window.hosting.safeAreaRegions = []
+        window.ignoreSafeArea()
         return window
     }
 }

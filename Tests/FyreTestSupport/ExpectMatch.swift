@@ -9,15 +9,19 @@ import FyreSwiftUI
 ///
 /// Each of them gets a window of `size`. If they differ, both drawings are attached to the test.
 /// `swift test --attachments-path <folder>` saves them, if the folder exists.
+///
+/// `patience` says how long `expected` has to stay the same before it counts as finished.
 @MainActor
 public func expectMatch(
     _ view: some View,
     size: CGSize = CGSize(width: 320, height: 240),
+    patience: Duration = .milliseconds(100),
     sourceLocation: SourceLocation = #_sourceLocation,
     @ViewBuilder expected: () -> some View
 ) async {
     for (mode, colorScheme) in [("light", ColorScheme.light), ("dark", .dark)] {
-        guard let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme), !expected.isBlank,
+        guard let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme, patience: patience),
+              !expected.isBlank,
               let actual = await drawing(of: view, size: size, colorScheme: colorScheme, expected: expected)
         else {
             Issue.record("There is nothing to compare in \(mode) mode", sourceLocation: sourceLocation)
@@ -44,6 +48,7 @@ public func expectMatch(
     _ vml: String,
     registry: FyreElementRegistry = .standard(),
     size: CGSize = CGSize(width: 320, height: 240),
+    patience: Duration = .milliseconds(100),
     sourceLocation: SourceLocation = #_sourceLocation,
     @ViewBuilder expected: () -> some View
 ) async throws {
@@ -53,7 +58,9 @@ public func expectMatch(
     let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
     let hasLoaded = await waitUntil { session.hasRenderedBody }
     #expect(hasLoaded, sourceLocation: sourceLocation)
-    await expectMatch(FyreView(session: session), size: size, sourceLocation: sourceLocation, expected: expected)
+    await expectMatch(
+        FyreView(session: session), size: size, patience: patience, sourceLocation: sourceLocation, expected: expected
+    )
     await engine.shutdown()
 }
 
@@ -61,8 +68,12 @@ public func expectMatch(
 ///
 /// A drawing that looks like `expected` has to stay that way for a moment. One that does not yet gets more time, and
 /// one in a single color gets the most: on a slow machine, a window stays empty for a while.
+///
+/// `patience` says how long a drawing has to stay the same if nothing is expected.
 @MainActor
-public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Drawing?) async -> Drawing? {
+public func settledDrawing(
+    expected: Drawing? = nil, patience shortest: Duration = .milliseconds(100), draw: @MainActor () -> Drawing?
+) async -> Drawing? {
     #if os(tvOS)
     // For some seconds after the start of an app, an Apple TV leaves room for colors that are brighter than any it can show.
     // White is darker until then.
@@ -85,7 +96,7 @@ public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Draw
             .seconds(15)
         } else {
             switch expected.map(drawing.looksLike) {
-            case nil: .milliseconds(100)
+            case nil: shortest
             case true?: .milliseconds(250)
             case false?: .seconds(1)
             }
@@ -100,7 +111,8 @@ private func drawing(
     of view: some View,
     size: CGSize,
     colorScheme: ColorScheme,
-    expected: Drawing? = nil
+    expected: Drawing? = nil,
+    patience: Duration = .milliseconds(100)
 ) async -> Drawing? {
     let window = HostedWindow(
         view
@@ -114,13 +126,12 @@ private func drawing(
         colorScheme: colorScheme
     )
     defer { window.close() }
-    // The space that an iPhone keeps clear for its status bar would take up a whole small window.
-    window.hosting.safeAreaRegions = []
+    window.ignoreSafeArea()
     #if os(tvOS)
     // Sooner or later the first button would get the focus, and grow.
     window.window.isUserInteractionEnabled = false
     #endif
-    return await settledDrawing(expected: expected) {
+    return await settledDrawing(expected: expected, patience: patience) {
         guard window.hasAppeared else { return nil }
         #if os(macOS)
         // SwiftUI gives the first text control of a new window the focus, a page does not. macOS 27.0 draws the cursor.

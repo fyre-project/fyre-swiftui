@@ -44,15 +44,16 @@ struct Picker: View {
         FyreControlHelpers.isDisabled(node)
     }
 
-    private var selectedValue: String {
-        if case let .selection(values) = node.controlState { values.first ?? "" } else { "" }
+    /// `nil` if nothing is selected. A choice can have an empty value.
+    private var selectedValue: String? {
+        if case let .selection(values) = node.controlState { values.first } else { nil }
     }
 
-    private var selection: Binding<String> {
+    private var selection: Binding<String?> {
         Binding(
             get: { selectedValue },
             set: { newValue in
-                guard !isDisabled, newValue != selectedValue else { return }
+                guard !isDisabled, let newValue, newValue != selectedValue else { return }
                 FyreControlHelpers.editControl(
                     node,
                     state: .selection(values: [newValue]),

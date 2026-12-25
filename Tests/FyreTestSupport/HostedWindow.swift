@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Testing
 
 /// A SwiftUI view in a real window that nobody sees.
 ///
@@ -23,6 +24,8 @@ public final class HostedWindow<Content: View> {
         _ = isSilent
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
+        // The content does not change the size of the window. Before macOS 26, a `NavigationStack` makes it as small as itself.
+        hosting.sizingOptions = []
         window = InvisibleWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
             styleMask: [.titled, .closable, .resizable],
@@ -38,6 +41,8 @@ public final class HostedWindow<Content: View> {
 
     /// Lays out and draws whatever has changed.
     public func layout() {
+        // Before macOS 26, SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
+        if #unavailable(macOS 26) { hosting.needsLayout = true }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
     }
@@ -68,6 +73,11 @@ public final class HostedWindow<Content: View> {
         }
     }
 
+    /// Presses the keys of a shortcut. The app asks its windows for that before the view with the keyboard focus gets a key.
+    public func pressShortcut(_ key: KeyEquivalent) {
+        if let event = keyEvent(.keyDown, typing: String(key.character), in: window) { window.performKeyEquivalent(with: event) }
+    }
+
     /// Sends one event of the keyboard as the system does: the app sees it first, and then the view with the keyboard
     /// focus in this window, or in a sheet of it. `keyCode` says where the key is, such as `kVK_ANSI_C`.
     ///
@@ -85,6 +95,9 @@ public final class HostedWindow<Content: View> {
             type, typing: characters, keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, in: window
         )
         guard let event else { return }
+        // A field also looks at the current event of the app, for example to press the default button with Return.
+        NSApplication.shared.postEvent(event, atStart: true)
+        _ = NSApplication.shared.nextEvent(matching: .init(type: type), until: nil, inMode: .default, dequeue: true)
         NSApplication.shared.sendEvent(event)
         // The app passes a letter on only to a window that really has the keyboard focus.
         window.sendEvent(event)
@@ -152,8 +165,31 @@ public final class HostedWindow<Content: View> {
         return areas
     }
 
-    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad.
-    public func scroll(_ scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
+    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad. Waits until the view has moved, if
+    /// it can move there.
+    public func scroll(
+        _ scrollView: NSScrollView,
+        by distance: Int32,
+        isTouching: Bool = false,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        let clip = scrollView.contentView
+        let start = clip.bounds.origin
+        let goal = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: CGFloat(distance))).origin
+        turnWheel(of: scrollView, by: distance, isTouching: isTouching)
+        layout()
+        guard goal != start else { return }
+        let hasMoved = await waitUntil {
+            guard clip.bounds.origin == start else { return true }
+            // On a busy Mac, AppKit can end a turn of the wheel before the view has moved. An event that scrolls by nothing puts
+            // the end off.
+            if !isTouching { turnWheel(of: scrollView, by: 0) }
+            return false
+        }
+        #expect(hasMoved, "The wheel has not moved the view", sourceLocation: sourceLocation)
+    }
+
+    private func turnWheel(of scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
         let event = CGEvent(
             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -distance, wheel2: 0, wheel3: 0
         )
@@ -161,7 +197,6 @@ public final class HostedWindow<Content: View> {
             event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(NSEvent.Phase.began.rawValue))
         }
         if let event = event.flatMap(NSEvent.init) { scrollView.scrollWheel(with: event) }
-        layout()
     }
 
     public func close() {
@@ -173,21 +208,49 @@ public final class HostedWindow<Content: View> {
         window.contentView?.bounds.height ?? window.contentLayoutRect.height
     }
 
-    private func click(_ point: NSPoint) {
-        for (index, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
-            let event = NSEvent.mouseEvent(
+    private func click(_ point: NSPoint) { drag(from: point, along: []) }
+
+    /// Presses the mouse at a point of the window, moves it to others, and lets it go at the last one.
+    public func drag(from start: NSPoint, along path: [NSPoint]) {
+        func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
                 with: type,
                 location: point,
                 modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber,
                 context: nil,
-                eventNumber: index + 1,
+                eventNumber: 1,
                 clickCount: 1,
-                pressure: type == .leftMouseDown ? 1 : 0
+                pressure: type == .leftMouseUp ? 0 : 1
             )
-            if let event { window.sendEvent(event) }
         }
+        // Many controls wait for the next events themselves while the mouse is down, before macOS 26 also every button. So
+        // these are there before.
+        let moves = path.map { event(.leftMouseDragged, at: $0) }
+        for event in (moves + [event(.leftMouseUp, at: path.last ?? start)]).compactMap(\.self) {
+            NSApplication.shared.postEvent(event, atStart: false)
+        }
+        event(.leftMouseDown, at: start).map(window.sendEvent)
+        // All others get them from the window.
+        while let event = NSApplication.shared.nextEvent(
+            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
+        ) {
+            window.sendEvent(event)
+        }
+    }
+}
+
+/// Waits until AppKit has laid out all windows. It does that once in each frame, and never for a view that nobody can see.
+@MainActor
+func endOfFrame() async {
+    func needsLayout(_ view: NSView) -> Bool {
+        !view.isHidden && (view.needsLayout || view.subviews.contains(where: needsLayout))
+    }
+    for _ in 1...10 {
+        let views = (NSApp?.windows ?? []).filter(\.isVisible).compactMap { $0.contentView?.superview }
+        guard views.contains(where: needsLayout) else { return }
+        try? await Task.sleep(for: .milliseconds(5))
     }
 }
 
@@ -335,4 +398,21 @@ private final class PointerTouch: UITouch {
     override var timestamp: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
 #endif
+#endif
+
+#if !os(watchOS)
+extension HostedWindow {
+    /// Lets the view use the whole window. What an iPhone keeps clear for its status bar would take up all of a small one.
+    public func ignoreSafeArea() {
+        #if os(macOS)
+        hosting.safeAreaRegions = []
+        #else
+        // A stack has controllers of its own, which only take this from the one around them.
+        let space = window.safeAreaInsets
+        hosting.additionalSafeAreaInsets = UIEdgeInsets(
+            top: -space.top, left: -space.left, bottom: -space.bottom, right: -space.right
+        )
+        #endif
+    }
+}
 #endif

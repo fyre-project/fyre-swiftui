@@ -111,6 +111,8 @@ private struct PhotosPickerModifierBody<Content: View>: View {
 @MainActor
 @Observable
 final class PhotoChoice {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// What is selected in the open picker. A page often answers late. If its answer changed the open picker, SwiftUI would
     /// drop what the user has tapped since, or close the picker.
     private var selected: [PhotosPickerItem]?

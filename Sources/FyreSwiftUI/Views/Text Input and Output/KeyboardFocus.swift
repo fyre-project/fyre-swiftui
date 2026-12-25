@@ -96,7 +96,7 @@ enum KeyboardFocus {
             with: .keyDown,
             location: .zero,
             modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
+            timestamp: 0,
             windowNumber: window.windowNumber,
             context: nil,
             characters: "\r",

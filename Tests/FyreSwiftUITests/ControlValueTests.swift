@@ -265,6 +265,15 @@ struct ControlValueTests {
         await page.close()
     }
 
+    @Test("Without a selection, a picker only shows a choice with an empty `tag`", arguments: [
+        ("<Text>Ant</Text><Image systemName='star' />", -1), ("<Text>Ant</Text><Text tag=''>None</Text>", 1),
+    ])
+    func noChoice(choices: String, selected: Int) async throws {
+        let page = try await ControlPage("<Picker selection='' style='pickerStyle(.segmented)'>\(choices)</Picker>")
+        #expect(page.view(NSSegmentedControl.self)?.selectedSegment == selected)
+        await page.close()
+    }
+
     @Test("The page gets the selected rows in their order, by their `tag` or else their `id`", arguments: [
         """
         <List selection="[]">

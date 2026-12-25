@@ -1,0 +1,186 @@
+#if !os(watchOS)
+import Foundation
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+#if SWIFT_PACKAGE
+import FyreTestSupport
+#endif
+
+/// Which images a page shows, and when it asks the server for them.
+@MainActor
+@Suite("Images of a page", .oneAtATime)
+struct PageImagesTests {
+    private static let logo = "https://app.example/logo.png"
+    private static let other = "https://app.example/other.png"
+
+    enum Change: CaseIterable {
+        case reload, nextPage
+    }
+
+    @Test("A page shows an image of the last page at once, asks for it once, and shows a new one everywhere", arguments: Change.allCases)
+    func changedImage(change: Change) async throws {
+        let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+
+        app.server.hold(Self.logo)
+        app.show(change)
+        #expect(await waitUntil { app.server.requests == [Self.logo, Self.logo] })
+        #expect(app.widths == ["a": 100, "b": 100])
+        app.server.deliver(imageFile(width: 200), at: Self.logo)
+        #expect(await waitUntil { app.widths == ["a": 200, "b": 200] })
+
+        // The page has asked for this one already.
+        app.add("logo.png", name: "c")
+        app.add("other.png")
+        #expect(await waitUntil { app.server.requests.last == Self.other })
+        #expect(await waitUntil { app.widths["c"] == 200 })
+        #expect(app.server.requests == [Self.logo, Self.logo, Self.other])
+        #expect(app.shownWidths.isSubset(of: [100, 200]))
+        await app.close()
+    }
+
+    @Test("An image that has not changed is not decoded again")
+    func sameImage() async throws {
+        let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+        let image = try #require(app.cachedImage(Self.logo))
+        for count in 2...3 {
+            app.show(.reload)
+            #expect(await waitUntil { app.server.requests.count == count && app.loader.inFlightRequestCount == 0 })
+            #expect(app.cachedImage(Self.logo) === image)
+        }
+        #expect(app.shownWidths.isSubset(of: [100]))
+        await app.close()
+    }
+
+    @Test("If the server does not answer, the page keeps the image, and only the next page asks again")
+    func noAnswer() async throws {
+        let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: Self.logo)
+        for count in 1...2 {
+            app.show(.reload)
+            #expect(await waitUntil { app.server.requests.count == 2 * count && app.loader.inFlightRequestCount == 0 })
+            app.add("logo.png", name: "c")
+            app.add("other.png")
+            #expect(await waitUntil { app.server.requests.last == Self.other })
+            #expect(await waitUntil { app.widths["c"] == 100 })
+            #expect(app.server.requests.count == 2 * count + 1)
+        }
+        #expect(app.shownWidths.isSubset(of: [100]))
+        await app.close()
+    }
+
+    /// Such as the picture of a user who has logged out.
+    @Test("An image that is gone from the server goes from the page, too", arguments: [
+        FyreImageLoadError.invalidHTTPStatus(404), nil,
+    ])
+    func missingImage(error: FyreImageLoadError?) async throws {
+        let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+        if let error {
+            app.server.fail(with: error, at: Self.logo)
+        } else {
+            app.server.deliver(Data("<html>".utf8), at: Self.logo)
+        }
+        app.show(.reload)
+        #expect(await waitUntil { app.widths == ["a": 300, "b": 300] })
+        #expect(app.cachedImage(Self.logo) == nil)
+        await app.close()
+    }
+
+    @Test("A page that the user comes back to still has its images, and asks for none")
+    func pageBefore() async throws {
+        let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
+        app.show(.nextPage)
+        #expect(await waitUntil { app.server.requests.count == 2 && app.loader.inFlightRequestCount == 0 })
+        app.loader.clearCache()
+        app.session.goBack()
+        #expect(await waitUntil { app.session.navigation.activeURL?.path() == "/first" && app.session.pageURL?.path() == "/first" })
+        app.add("other.png")
+        #expect(await waitUntil { app.server.requests.last == Self.other })
+        #expect(app.server.requests == [Self.logo, Self.logo, Self.other])
+        #expect(app.shownWidths.isSubset(of: [100]))
+        await app.close()
+    }
+}
+
+/// An app whose two pages show the same images. The test is the server.
+@MainActor
+private final class ImageApp {
+    @MainActor
+    private final class Record {
+        var widths: [String: CGFloat] = [:]
+        var shownWidths: Set<CGFloat> = []
+    }
+
+    let server: FileServer
+    let session: FyreTabSession
+    var loader: FyreImageLoader { engine.imageLoader }
+    private let engine: FyreEngine
+    private let host = LocalVMLMockHost()
+    private let window: HostedWindow<FyreView>
+    private let record = Record()
+
+    /// How wide each image is now, by its name. One that cannot be shown is 300 points wide.
+    var widths: [String: CGFloat] { record.widths }
+
+    /// How wide the images of this page have been. While one loads, it is as wide as the control that turns.
+    var shownWidths: Set<CGFloat> { record.shownWidths }
+
+    init(files: [String: Data]) async throws {
+        let images = ["a", "b"].map { name in
+            """
+            <AsyncImage name="\(name)" src="logo.png">
+                <Text template="phase.failure" style="frame(width: 300)">Gone</Text>
+            </AsyncImage>
+            """
+        }
+        for page in ["first", "second"] {
+            host.registerRoute("/\(page)", vml: "<NavigationStack><VStack>\(images.joined())</VStack></NavigationStack>")
+        }
+        let standard = FyreElementRegistry.standard()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("AsyncImage", descriptor: standard.elementDescriptor(for: "AsyncImage")) { [record] node in
+            standard.renderView(for: node).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                guard let name = node.attributeValue(for: "name") else { return }
+                record.widths[name] = width
+                record.shownWidths.insert(width)
+            }
+        }
+        server = FileServer(files: files)
+        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(fetcher: server))
+        session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    func show(_ change: PageImagesTests.Change) {
+        record.shownWidths = []
+        switch change {
+        case .reload: session.reload()
+        case .nextPage: session.navigate(to: URL(string: "https://app.example/second")!)
+        }
+    }
+
+    /// Adds an image to the page. Without a `name`, nobody looks at it.
+    func add(_ address: String, name: String? = nil) {
+        guard let stack = session.store.navigationContainers.first?.children.first,
+              let id = host.allocateNodeID(in: session.id) else { return }
+        let attributes = ["src": address, "name": name].compactMapValues(\.self)
+        let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: attributes)
+        host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: image)])
+    }
+
+    func cachedImage(_ address: String) -> CGImage? {
+        loader.cachedImage(from: URL(string: address)!, for: session.pageURL)?.cgImage
+    }
+}
+#endif

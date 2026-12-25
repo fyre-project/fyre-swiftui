@@ -238,7 +238,7 @@ struct FileTransferTests {
         await page.show("<PasteButton/>")
         var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
         #expect(await waitUntil { button?.isEnabled == true })
-        page.window.click(content: CGRect(x: 0, y: 0, width: 320, height: 240))
+        page.window.click(content: page.window.hosting.bounds)
 
         let event = try #require(await page.event("paste"))
         #expect(event.files.map(\.name) == ["notes.txt"])

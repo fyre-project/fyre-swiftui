@@ -77,9 +77,19 @@ extension HostedWindow {
         withAccessibility { hosting.accessibilityElements }
     }
 
+    /// What the sheets in front of the window tell VoiceOver.
+    public var sheetAccessibilityElements: [AccessibilityElement] {
+        withAccessibility { window.sheets.compactMap(\.contentView).flatMap(\.accessibilityElements) }
+    }
+
     /// The elements that VoiceOver finds in the toolbar.
     public var toolbarAccessibilityElements: [AccessibilityElement] {
         withAccessibility { (window.toolbar?.items ?? []).compactMap(\.view).flatMap(\.accessibilityElements) }
+    }
+
+    /// Clicks the middle of an element, as VoiceOver does if the element says no when it is pressed.
+    public func click(_ element: AccessibilityElement) {
+        drag(from: window.convertPoint(fromScreen: NSPoint(x: element.frame.midX, y: element.frame.midY)), along: [])
     }
 
     /// SwiftUI only makes the elements while VoiceOver or a similar app runs. This tells this process that one does.
@@ -94,7 +104,7 @@ extension HostedWindow {
 
 extension NSObject {
     @MainActor
-    fileprivate var accessibilityElements: [AccessibilityElement] {
+    public var accessibilityElements: [AccessibilityElement] {
         (attribute("accessibilityChildren", "AXChildren") as? [NSObject] ?? []).map(AccessibilityElement.init)
     }
 

@@ -49,7 +49,10 @@ struct WebFormTests {
     ])
     func returnKeyAndDefaultButton(vml: String) async throws {
         let page = try await FormPage(vml)
-        if vml.contains("alert") { #expect(await waitUntilStill { page.opened } != nil) }
+        if vml.contains("alert") {
+            #expect(await waitUntil { page.isOpen })
+            await page.finishAnimation()
+        }
         let window = page.openedWindow ?? page.window.window
         let field = try #require(page.views(NSTextField.self, in: window).first { $0.isEditable })
         #expect(window.makeFirstResponder(field))
@@ -59,6 +62,24 @@ struct WebFormTests {
         page.session.navigate(to: page.address("/last"))
         #expect(await waitUntil { page.texts == ["Last"] })
         #expect(page.requests.count == 1)
+        await page.close()
+    }
+
+    /// The first page can be in the same native stack as the one in front of it, or alone behind it.
+    @Test("Return does not press the default button of a page behind the form", arguments: ["NavigationStack", "TabView"])
+    func defaultButtonBehindForm(container: String) async throws {
+        let button = "<Button id='behind' style='keyboardShortcut(.defaultAction)'>Behind</Button>"
+        let page = try await FormPage(
+            container == "TabView"
+                ? "<TabView><Tab title='A' value='a'><NavigationStack>\(button)</NavigationStack></Tab></TabView>"
+                : "<NavigationStack>\(button)</NavigationStack>",
+            next: "<NavigationStack>\(Self.form)</NavigationStack>"
+        )
+        page.session.navigate(to: page.address("/next"))
+        #expect(await waitUntil { page.hasNode("field") })
+        try await page.type("Ada", into: "field")
+        page.window.send(.keyDown, typing: "\r", keyCode: 36)
+        #expect(await page.sent(1) == ["name=Ada"])
         await page.close()
     }
 
@@ -94,7 +115,7 @@ struct WebFormTests {
     @Test("A page that says with 422 what is wrong shows as any other page")
     func wrongValue() async throws {
         let page = try await FormPage(Self.form) { request in
-            request.formData.first?.value == "Ada" ? .redirect(to: "/last") : .vml("<Text>Who?</Text>\(Self.form)", status: 422)
+            request.formData.first?.value == "Ada" ? .redirect(to: "/last") : .vml("<VStack><Text>Who?</Text>\(Self.form)</VStack>", status: 422)
         }
         try await page.press("send")
         #expect(await waitUntil { page.texts.first == "Who?" })
@@ -107,9 +128,9 @@ struct WebFormTests {
 
     /// A form that asks for a name.
     private nonisolated static let form = """
-    <WebForm action="/send" method="post">
+    <WebForm action="/send" method="post"><VStack>
         <TextField id="field" name="name" /><Button id="send" type="submit">Send</Button>
-    </WebForm>
+    </VStack></WebForm>
     """
 
     // MARK: Sending again
@@ -170,17 +191,17 @@ struct WebFormTests {
         """)
         try await page.press("news")
         #expect(await waitUntil { (try? page.node("news").controlState) == .checked(false) })
-        try await page.type("2,", into: "amount")
+        try await page.type("2.", into: "amount")
         try await page.type("Goodbye", into: "note")
         try await page.type("Grace", into: "field")
-        #expect(await waitUntil { (try? page.node("field").typedText) == "Grace" })
+        #expect(await waitUntil { page.texts(of: ["field", "note", "amount"]) == ["Grace", "Goodbye", "2"] })
         let editor = try #require(page.window.window.firstResponder as? NSTextView)
         #expect(editor.string == "Grace")
 
         try await page.press("reset")
         #expect(await waitUntil { editor.string == "Ada" }, "\(editor.string)")
         #expect(page.window.window.firstResponder === editor)
-        #expect(try ["field", "note", "amount"].map { try page.node($0).typedText } == ["Ada", "Hello", "1.5"])
+        #expect(page.texts(of: ["field", "note", "amount"]) == ["Ada", "Hello", "1.5"])
         #expect(try page.node("news").controlState == .checked(true))
         // Typing goes on in the text of the page.
         editor.insertText("!", replacementRange: NSRange(location: 3, length: 0))
@@ -209,13 +230,14 @@ struct WebFormTests {
         let ok = try page.node("ok")
         for round in 1...2 {
             page.set("opener", "open", "true")
-            // SwiftUI does not close what is still opening.
-            #expect(await waitUntilStill { page.opened } != nil)
+            #expect(await waitUntil { page.isOpen })
+            await page.finishAnimation()
 
             // A script can also send the form. An alert would close by itself after a tap.
             page.session.activate(ok.id)
             #expect(await waitUntil { page.dismissals.count == round })
-            #expect(await waitUntil { page.opened == nil })
+            #expect(await waitUntil { !page.isOpen })
+            await page.finishAnimation()
             let opener = try page.node("opener").id
             let detail = #"{"attribute":"open","value":false,"returnValue":"yes & no"}"#
             #expect(page.dismissals.last == .customEvent(nodeID: opener, name: "dismiss", detailJSON: detail, isFromUser: false))
@@ -299,7 +321,7 @@ private final class FormPage {
     private let server = Server()
 
     init(
-        _ vml: String, locale: String = "en",
+        _ vml: String, next: String = "", locale: String = "en",
         answer: @escaping @Sendable (FyreRouteRequest) -> FyreRouteResponse = { _ in .vml("<Text>Thanks</Text>") }
     ) async throws {
         let registry = FyreElementRegistry.standard()
@@ -307,6 +329,7 @@ private final class FormPage {
             formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"]
         )) { _ in SwiftUI.Text("Stars") }
         host.registerRoute("/", vml: vml)
+        host.registerRoute("/next", vml: next)
         host.registerRoute("/last", vml: "<Text>Last</Text>")
         host.registerDynamicRoute("/send") { [server] request in
             server.requests.withLock { $0.append(request) }
@@ -340,10 +363,15 @@ private final class FormPage {
         try #require(session.store.root?.all { $0.explicitID == id }.first)
     }
 
+    func hasNode(_ id: String) -> Bool { session.store.root?.all { $0.explicitID == id }.isEmpty == false }
+
     func set(_ id: String, _ name: String, _ value: String) {
         guard let node = try? node(id) else { return }
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: name, value: value)])
     }
+
+    /// What the page knows as the texts of these controls.
+    func texts(of ids: [String]) -> [String?] { ids.map { try? node($0).typedText } }
 
     /// The first text of each `<Text>` on the page.
     var texts: [String] {
@@ -352,9 +380,16 @@ private final class FormPage {
 
     // MARK: The user
 
-    /// Clicks into a field and replaces what is in it.
+    /// Puts the cursor into a text control, and replaces what is in it.
     func type(_ text: String, into id: String) async throws {
-        try await press(id)
+        let control = try node(id)
+        if control.tagName == "TextEditor" {
+            // It does not take the click of a test, also in an app.
+            window.window.makeFirstResponder(views(NSTextView.self, in: window.window).first { !$0.isFieldEditor })
+        } else {
+            try await press(id)
+        }
+        #expect(await waitUntil { self.session.focusedTextControlID == control.id })
         let editor = try #require(window.window.firstResponder as? NSTextView)
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
     }
@@ -371,15 +406,23 @@ private final class FormPage {
         return NSApp.windows.first { $0.isVisible && ($0.sheetParent === main || $0.parent === main) }
     }
 
-    /// Where that is, or an inspector.
-    var opened: CGRect? {
-        if let openedWindow { return openedWindow.frame }
+    private var inspector: NSSplitViewItem? {
         let split = window.view(NSSplitView.self)?.delegate as? NSSplitViewController
-        guard let inspector = split?.splitViewItems.first(where: { $0.behavior == .inspector && !$0.isCollapsed }) else { return nil }
-        // It slides in from outside the window.
-        let view = inspector.viewController.view
-        let frame = view.convert(view.bounds, to: nil)
-        return frame.maxX > window.hosting.bounds.width ? nil : frame
+        return split?.splitViewItems.first { $0.behavior == .inspector }
+    }
+
+    var isOpen: Bool { openedWindow != nil || inspector?.isCollapsed == false }
+
+    /// SwiftUI does not close what is still opening, and does not open what is still closing.
+    func finishAnimation() async {
+        _ = await waitUntilStill { () -> CGRect? in
+            guard let inspector = self.inspector else { return self.openedWindow?.frame ?? .zero }
+            // It slides in from outside the window, and out again.
+            let view = inspector.viewController.view
+            let frame = view.convert(view.bounds, to: nil)
+            let isInside = !view.isHiddenOrHasHiddenAncestor && frame.minX < self.window.hosting.bounds.width
+            return isInside == inspector.isCollapsed ? nil : frame
+        }
     }
 
     func views<Found: NSView>(_ type: Found.Type, in window: NSWindow?) -> [Found] {

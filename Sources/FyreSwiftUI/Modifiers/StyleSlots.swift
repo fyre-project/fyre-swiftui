@@ -407,6 +407,11 @@ struct StyleEffect: StyleSlot, GeometryEffect {
         modifier is ScaleEffectModifier || modifier is RotationEffectModifier
     }
 
+    /// Whether a style has a modifier that ``takes(_:)`` finds.
+    static func isIn(_ style: String) -> Bool {
+        modifierNames.contains(where: style.mentions)
+    }
+
     mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
         switch modifier {
         case let modifier as ScaleEffectModifier where !hasScale && !hasRotation:

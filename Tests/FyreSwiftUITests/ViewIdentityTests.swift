@@ -33,6 +33,8 @@ struct ViewIdentityTests {
         ("rotationEffect(.degrees(1))", "rotationEffect(.degrees(2))"),
     ])
     func keepsFieldWhenModifiersChange(first: String, second: String) async throws {
+        // Before macOS 26, a clip has no slot that stays (`StyleSlots`).
+        if #unavailable(macOS 26), second.contains("clip") { return }
         let page = try await Page()
         for style in [first, second, nil, second, ""] {
             await page.set("style", to: style)
@@ -54,10 +56,11 @@ struct ViewIdentityTests {
     @Test("Modifiers come and go around those that stay")
     func keepsFieldWhenListGrows() async throws {
         let base = "padding(8).background(.yellow).bold()"
+        let corners = if #available(macOS 26, *) { ".cornerRadius(4)" } else { "" }
         let page = try await Page(style: base)
         for style in [
             "\(base).border(.red)",
-            "\(base).font(.title).padding(4).background(.red).cornerRadius(4).border(.blue).opacity(0.5)",
+            "\(base).font(.title).padding(4).background(.red)\(corners).border(.blue).opacity(0.5)",
             "\(base).frame(width: 200)",
             "\(base).scaleEffect(1.1).rotationEffect(.degrees(1)).border(.red)",
             base,

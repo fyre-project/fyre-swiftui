@@ -71,11 +71,18 @@ struct PickerTests {
         }
     }
 
+    // In a stack, as the client shows every page. Without one, SwiftUI shortens the date on an iPhone.
     @Test func datePicker() async throws {
         let date = try Date("2026-06-01T09:30:00Z", strategy: .iso8601)
-        try await expectMatch(#"<DatePicker selection="2026-06-01T09:30:00Z"><Text>Pick a date</Text></DatePicker>"#) {
-            DatePicker(selection: .constant(date), displayedComponents: [.date, .hourAndMinute]) {
-                Text("Pick a date")
+        try await expectMatch("""
+        <NavigationStack>
+            <DatePicker selection="2026-06-01T09:30:00Z"><Text>Pick a date</Text></DatePicker>
+        </NavigationStack>
+        """) {
+            NavigationStack {
+                DatePicker(selection: .constant(date), displayedComponents: [.date, .hourAndMinute]) {
+                    Text("Pick a date")
+                }
             }
         }
     }

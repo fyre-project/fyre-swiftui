@@ -736,7 +736,7 @@ struct Phase2FontRegistryTests {
             responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
             gated: true
         )
-        let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let registry = FyreFontRegistry(fetcher: fetcher)
         defer { registry.unregisterAll() }
         func load(_ family: String) async -> Task<FyreRegisteredFont, any Error> {
             let task = Task { try await registry.loadFont(FyreFontFaceDescriptor(family: family, sourceURL: url)) }
@@ -773,7 +773,7 @@ struct Phase2FontRegistryTests {
                 responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
                 gated: true
             )
-            let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+            let registry = FyreFontRegistry(fetcher: fetcher)
             defer { registry.unregisterAll() }
 
             let withoutName = Mutex<Set<String>>([])
@@ -804,25 +804,20 @@ struct Phase2FontRegistryTests {
         }
     }
 
-    @Test("Remote font downloads coalesce concurrent loads, persist to disk cache, and hit disk with zero network fetches on restart")
+    @Test("Remote font downloads coalesce concurrent loads")
     @MainActor
-    func remoteFontCoalescingAndPersistentDiskCache() async throws {
+    func remoteFontCoalescing() async throws {
         guard let ttfData = Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT", "Didot"]) else {
             return
         }
 
-        let cacheDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fyre-font-cache-test-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: cacheDir) }
-
         let url = try #require(URL(string: "https://cdn.fyre.local/editorial-regular.ttf"))
-        let fetcher1 = MockFontFetcher(
+        let fetcher = MockFontFetcher(
             responses: [url: .success(FyreFontFetchResponse(data: ttfData, statusCode: 200))],
             gated: true
         )
-        let config = FyreFontCacheConfiguration(cacheDirectory: cacheDir)
-        let registry1 = FyreFontRegistry(fetcher: fetcher1, cacheConfiguration: config)
-        defer { registry1.unregisterAll() }
+        let registry = FyreFontRegistry(fetcher: fetcher)
+        defer { registry.unregisterAll() }
 
         let descriptor = FyreFontFaceDescriptor(
             family: "FyreBrandDisplay",
@@ -833,30 +828,18 @@ struct Phase2FontRegistryTests {
         )
 
         // 3 concurrent loads coalesce into a single HTTP request.
-        async let r1 = registry1.loadFont(descriptor)
-        async let r2 = registry1.loadFont(descriptor)
-        async let r3 = registry1.loadFont(descriptor)
-        #expect(await waitUntil { fetcher1.fetchCount(for: url) == 1 } == true)
-        fetcher1.releaseGate()
+        async let r1 = registry.loadFont(descriptor)
+        async let r2 = registry.loadFont(descriptor)
+        async let r3 = registry.loadFont(descriptor)
+        #expect(await waitUntil { fetcher.fetchCount(for: url) == 1 } == true)
+        fetcher.releaseGate()
         let (f1, f2, f3) = try await (r1, r2, r3)
 
-        #expect(fetcher1.fetchCount(for: url) == 1)
+        #expect(fetcher.fetchCount(for: url) == 1)
         #expect(f1.fileURL == f2.fileURL)
         #expect(f2.fileURL == f3.fileURL)
         #expect(FileManager.default.fileExists(atPath: f1.fileURL.path))
-        #expect(registry1.isRegistered(familyName: "FyreBrandDisplay"))
-
-        // Second fresh registry sharing the same disk cache registers from disk with 0 network requests!
-        let fetcher2 = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: ttfData, statusCode: 200))]
-        )
-        let registry2 = FyreFontRegistry(fetcher: fetcher2, cacheConfiguration: config)
-        defer { registry2.unregisterAll() }
-
-        let fromDisk = try await registry2.loadFont(descriptor)
-        #expect(fetcher2.fetchCount(for: url) == 0)
-        #expect(fromDisk.postScriptNames == f1.postScriptNames)
-        #expect(registry2.isRegistered(familyName: "FyreBrandDisplay"))
+        #expect(registry.isRegistered(familyName: "FyreBrandDisplay"))
     }
 
     @Test("CSS @font-face family/weight/italic alias matching, surgical per-family @Observable invalidation, and font-display: block")
@@ -868,10 +851,6 @@ struct Phase2FontRegistryTests {
             return
         }
 
-        let cacheDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fyre-font-alias-test-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: cacheDir) }
-
         let blockURL = try #require(URL(string: "https://cdn.fyre.local/block-display.ttf"))
         let gatedFetcher = MockFontFetcher(
             responses: [blockURL: .success(FyreFontFetchResponse(data: regularData, statusCode: 200))],
@@ -879,7 +858,7 @@ struct Phase2FontRegistryTests {
         )
         let registry = FyreFontRegistry(
             fetcher: gatedFetcher,
-            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: cacheDir, blockDisplayTimeout: .seconds(600))
+            configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
         )
         defer { registry.unregisterAll() }
 
@@ -967,10 +946,6 @@ struct Phase2FontRegistryTests {
             return
         }
 
-        let cacheDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fyre-font-e2e-test-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: cacheDir) }
-
         let remoteURL = try #require(URL(string: "https://cdn.fyre.local/vml-element.ttf"))
         let fetcher = MockFontFetcher(
             responses: [remoteURL: .success(FyreFontFetchResponse(data: sampleData, statusCode: 200))]
@@ -978,10 +953,7 @@ struct Phase2FontRegistryTests {
 
         let host = LocalVMLMockHost()
         host.fontResourceFetcher = fetcher
-        let customRegistry = FyreFontRegistry(
-            fetcher: fetcher,
-            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: cacheDir)
-        )
+        let customRegistry = FyreFontRegistry(fetcher: fetcher)
         let engine = FyreEngine(host: host, registry: .standard(), fontRegistry: customRegistry)
 
         // 1. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
@@ -1045,7 +1017,6 @@ struct Phase2FontRegistryTests {
         #expect(typoSession.debugDiagnostics.isEmpty)
 
         controller.engine.fontRegistry.unregisterAll()
-        controller.engine.fontRegistry.clearDiskCache()
         await controller.shutdown()
         #endif
     }
@@ -1094,8 +1065,7 @@ struct Phase2FontRegistryTests {
         let registry = FyreFontRegistry(
             fetcher: MockFontFetcher(responses: Dictionary(uniqueKeysWithValues: addresses.map {
                 ($0, .success(FyreFontFetchResponse(data: bytes, statusCode: 200)))
-            })),
-            cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)
+            }))
         )
         let engine = FyreEngine(host: host, fontRegistry: registry)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
@@ -1138,7 +1108,7 @@ struct Phase2FontRegistryTests {
         let fetcher = MockFontFetcher(responses: [
             address: .success(FyreFontFetchResponse(data: bytes, statusCode: 200)),
         ])
-        let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let registry = FyreFontRegistry(fetcher: fetcher)
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, fontRegistry: registry)
         let session = try await engine.openTab()

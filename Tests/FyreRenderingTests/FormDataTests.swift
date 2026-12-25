@@ -18,54 +18,31 @@ struct FormDataTests {
     @Test("The server gets what the user has seen in each control")
     func everyControl() async throws {
         let page = try await FormPage()
-        let window = page.window
-        window.write("Ada Lovelace", in: 0)
-        window.write("2,5", in: 1)
-        window.write("50 %", in: 2)
-        window.write("swordfish", in: 3)
-        var expected = [("text", "Ada Lovelace"), ("number", "2.5"), ("share", "0.5"), ("password", "swordfish")]
-        #if !os(tvOS)
-        window.writeInEditor("Dear Ada,\nhello")
-        // A form always has these two signs between two lines, as in a browser.
-        expected.append(("note", "Dear Ada,\r\nhello"))
-        #endif
-        await page.switchToggle()
-        window.choose(1)
-        expected += [("news", "weekly"), ("plan", "Team")]
-        #if !os(tvOS)
-        window.slide(by: 7)
-        window.step(to: 4)
-        expected += [("size", "7"), ("guests", "4")]
-        for (index, date) in ["2026-12-25T06:45:00Z", "2026-10-25T22:30:00Z", "2001-01-01T06:05:00Z"].enumerated() {
-            window.pick(try Date(date, strategy: .iso8601), in: index)
-        }
-        window.pick(CGColor(srgbRed: 26 / 255, green: 43 / 255, blue: 60 / 255, alpha: 1))
-        expected += [("party", "2026-12-25T07:45"), ("birthday", "2026-10-25"), ("alarm", "07:05"), ("color", "#1a2b3c")]
-        #if os(iOS) || os(visionOS)
-        // The last day of the range belongs to it.
-        window.pickLastDay()
-        expected += [("days", "2026-12-24"), ("days", "2026-12-31")]
-        #endif
-        window.selectRow(1)
-        expected.append(("row", "b"))
-        #endif
-
-        #expect(await page.send().map(\.description) == expected.map { "\($0.0)=\($0.1)" })
+        let expected = try await page.changeEverything()
+        let data = await page.send().map(\.description)
+        #expect(data == expected)
         await page.close()
     }
 
     @Test("Without a change, the server gets what the page has written, in the form that each control has")
     func nothingChanged() async throws {
         let page = try await FormPage()
-        let texts = ["text=Ada", "number=1.5", "share=0.25", "password="]
-        #if os(tvOS)
-        let others: [String] = []
-        #elseif os(macOS)
-        let others = Self.othersUnchanged
-        #else
-        let others = Self.othersUnchanged + ["days=2026-12-24"]
-        #endif
-        #expect(await page.send().map(\.description) == texts + others)
+        let data = await page.send().map(\.description)
+        #expect(data == FormPage.unchanged)
+        await page.close()
+    }
+
+    @Test("After `reset`, each control has the value of the page again, also the field in which the user is typing")
+    func reset() async throws {
+        let page = try await FormPage()
+        let shown = { (0...3).map { page.window.text(in: $0) } }
+        let before = shown()
+        _ = try await page.changeEverything()
+        page.window.write("Grace", in: 0, andStay: true)
+        page.press("reset")
+        #expect(await waitUntil { shown() == before }, "\(shown())")
+        let data = await page.send().map(\.description)
+        #expect(data == FormPage.unchanged)
         await page.close()
     }
 
@@ -77,9 +54,32 @@ struct FormDataTests {
         <WebForm action="/send" method="post"><TextField name="name" value="Ada">Name</TextField></WebForm>
         """)
         page.window.pressReturn(in: 0)
-        #expect(await page.waitForData().map(\.description) == ["name=Ada"])
+        let data = await page.waitForData().map(\.description)
+        #expect(data == ["name=Ada"])
         await page.close()
     }
+
+    #if os(iOS) || os(visionOS)
+    /// There the key goes to the next field, or the system presses a button. With a `submit` of the field, a form would be sent
+    /// too early, or twice.
+    @Test("In an alert, the Return key does not send the form by itself")
+    func returnKeyInAlert() async throws {
+        let page = try await FormPage("""
+        <VStack open="true" style="alert('Sign in', isPresented: attr(open), actions: :content)">
+            <Text>Page</Text>
+            <WebForm template="content" action="/send" method="post" style="onSubmit(action: entered)">
+                <TextField name="name" value="Ada" /><Button id="send" type="submit">OK</Button>
+            </WebForm>
+        </VStack>
+        """)
+        #expect(await waitUntil { !page.window.fieldsOfAlert.isEmpty })
+        page.window.fieldsOfAlert.first.map(page.window.pressReturn)
+        #expect(await waitUntil { page.events == ["entered"] }, "\(page.events)")
+        let data = await page.send().map(\.description)
+        #expect(data == ["name=Ada"])
+        await page.close()
+    }
+    #endif
 
     @Test("A control shows no more than `maxlength` allows, and nothing new with `readonly`")
     func limits() async throws {
@@ -103,7 +103,8 @@ struct FormDataTests {
         #expect(await waitUntil { window.textInEditor == "Dear " }, "\(window.textInEditor)")
         #endif
         let expected = ["name=Ada", "pin=1234", "member=7"] + (Self.hasEditor ? ["note=Dear "] : [])
-        #expect(await page.send().map(\.description) == expected)
+        let data = await page.send().map(\.description)
+        #expect(data == expected)
         await page.close()
     }
 
@@ -111,9 +112,6 @@ struct FormDataTests {
     private static let hasEditor = false
     #else
     private static let hasEditor = true
-    private static let othersUnchanged = [
-        "note=Hello", "size=0", "guests=3", "party=2026-12-24T18:30", "birthday=2026-12-24", "alarm=18:30", "color=#663399",
-    ]
     #endif
 
     /// A page with a form, and the server that gets it.
@@ -121,6 +119,7 @@ struct FormDataTests {
     private final class FormPage {
         private final class Server: Sendable {
             let data = Mutex<[URLQueryItem]?>(nil)
+            let events = Mutex<[String]>([])
         }
 
         let window: HostedWindow<AnyView>
@@ -134,6 +133,9 @@ struct FormDataTests {
             host.registerDynamicRoute("/send") { [server] request in
                 server.data.withLock { $0 = request.formData }
                 return .vml("<Text>Thanks</Text>")
+            }
+            host.onInput { [server] _, _, event in
+                if case .customEvent(_, let name, _, _) = event { server.events.withLock { $0.append(name) } }
             }
             engine = FyreEngine(host: host)
             engine.setClientProfile(.currentSystemDefault(timeZone: FormDataTests.timeZone))
@@ -170,8 +172,9 @@ struct FormDataTests {
             <DatePicker name="alarm" displayedComponents=".hourAndMinute" value="18:30">Alarm</DatePicker>
             <ColorPicker name="color" selection="rebeccapurple">Color</ColorPicker>
             <MultiDatePicker name="days" selection="2026-12-24" min="2026-12-01" max="2026-12-31">Days</MultiDatePicker>
-            <List name="row" selection="" style="frame(height: 120)"><Text id="a">A</Text><Text id="b">B</Text></List>
+            <List id="rows" name="row" selection="" style="frame(height: 120)"><Text id="a">A</Text><Text id="b">B</Text></List>
             <Button id="send" type="submit">Send</Button>
+            <Button id="reset" type="reset">Undo</Button>
         </VStack></WebForm>
         """
 
@@ -180,9 +183,71 @@ struct FormDataTests {
             await engine.shutdown()
         }
 
+        /// What the form sends if nobody has changed anything.
+        static let unchanged: [String] = {
+            let texts = ["text=Ada", "number=1.5", "share=0.25", "password="]
+            #if os(tvOS)
+            return texts
+            #else
+            let others = [
+                "note=Hello", "size=0", "guests=3", "party=2026-12-24T18:30", "birthday=2026-12-24", "alarm=18:30", "color=#663399",
+            ]
+            #if os(macOS)
+            return texts + others
+            #else
+            return texts + others + ["days=2026-12-24"]
+            #endif
+            #endif
+        }()
+
+        /// Uses every control as a user does, and returns what the form has to send then.
+        func changeEverything() async throws -> [String] {
+            window.write("Ada Lovelace", in: 0)
+            window.write("2,5", in: 1)
+            window.write("50 %", in: 2)
+            window.write("swordfish", in: 3)
+            var expected = ["text=Ada Lovelace", "number=2.5", "share=0.5", "password=swordfish"]
+            #if !os(tvOS)
+            window.writeInEditor("Dear Ada,\nhello")
+            // A form always has these two signs between two lines, as in a browser.
+            expected.append("note=Dear Ada,\r\nhello")
+            #endif
+            switchToggle()
+            window.choose(1)
+            expected += ["news=weekly", "plan=Team"]
+            #if !os(tvOS)
+            window.slide(to: 7, of: 10)
+            window.step(to: 4)
+            for (index, date) in ["2026-12-25T06:45:00Z", "2026-10-25T22:30:00Z", "2001-01-01T06:05:00Z"].enumerated() {
+                window.pick(try Date(date, strategy: .iso8601), in: index)
+            }
+            window.pick(CGColor(srgbRed: 26 / 255, green: 43 / 255, blue: 60 / 255, alpha: 1))
+            expected += [
+                "size=7", "guests=4", "party=2026-12-25T07:45", "birthday=2026-10-25", "alarm=07:05", "color=#1a2b3c",
+            ]
+            #if os(iOS) || os(visionOS)
+            // The last day of the range belongs to it.
+            window.pickLastDay()
+            expected += ["days=2026-12-24", "days=2026-12-31"]
+            #endif
+            window.selectRow(1)
+            expected.append("row=b")
+            // An iPad says it only a moment later.
+            #expect(await waitUntil { self.node("rows")?.controlState == .selection(values: ["b"]) })
+            #endif
+            return expected
+        }
+
+        /// The events that the page has heard, apart from those of its values.
+        var events: [String] { server.events.withLock { $0 }.filter { $0 != "selectionchange" } }
+
+        func press(_ id: String) {
+            if let button = node(id) { session.activate(button.id) }
+        }
+
         /// Presses the submit button, and returns what the server gets.
         func send() async -> [URLQueryItem] {
-            if let button = node("send") { session.activate(button.id) }
+            press("send")
             return await waitForData()
         }
 
@@ -192,7 +257,7 @@ struct FormDataTests {
         }
 
         /// On an Apple TV, SwiftUI draws the switch itself.
-        func switchToggle() async {
+        private func switchToggle() {
             #if !os(tvOS)
             window.switchToggle()
             #else

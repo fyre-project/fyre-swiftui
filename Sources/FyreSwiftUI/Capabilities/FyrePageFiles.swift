@@ -28,6 +28,8 @@ struct FyreFileRecord: Encodable {
 /// the user can come back to their page.
 @MainActor
 final class FyrePageFiles {
+    /// When the page has begun. It asks again for what the client has from before.
+    var start = ContinuousClock.now
     /// Until the first page is there, a tab has none.
     var fonts: FyrePageFonts?
     private var files: [String: FyreUserFile] = [:]

@@ -141,6 +141,8 @@ struct ReduceMotionTests {
 
     @Test("A symbol gets its new size at once", arguments: ["", #"on="false""#, #"on="0""#, #"on="maybe""#])
     func scaleEffect(attribute: String) async throws {
+        // Before macOS 26, no picture shows this effect.
+        guard #available(macOS 26, *) else { return }
         let style = "\(Self.bell).symbolEffect(.scale.up, isActive: attr(on))"
         try await expectNoMotion(#"<Image id="it" systemName="bell.fill" \#(attribute) style="\#(style)" />"#) { element in
             [.setAttribute(nodeID: element.id, name: "on", value: "true")]

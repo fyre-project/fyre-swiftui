@@ -385,13 +385,22 @@ extension ShowcaseFixtures {
     public static let tvFormsVML: String = tvFormsVML(SignUp())
 
     static func tvFormsVML(_ signUp: SignUp) -> String {
+        let form = """
+        <WebForm action="/forms" method="post">
+            <VStack alignment="leading" spacing="24" style="padding(36).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))">
+                <Text style="font(.headline)">A Form and Its Server</Text>
+                \(signUpControls(signUp))
+            </VStack>
+        </WebForm>
         """
+        return """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
                 <Text style="font(.title2).bold()">Form Controls</Text>
                 <Text style="font(.callout).foregroundStyle(.secondary)">tvOS-native inputs synchronized live via FyreControlState to the Host State Mirror.</Text>
             </VStack>
+            \(signUp.isAtTop ? form : "")
 
             <HStack alignment="top" spacing="36" style="frame(maxWidth: .infinity, alignment: .topLeading)">
                 <VStack alignment="leading" spacing="32" style="padding(36).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))">
@@ -481,12 +490,7 @@ extension ShowcaseFixtures {
                 </VStack>
             </HStack>
 
-            <WebForm action="/forms" method="post">
-                <VStack alignment="leading" spacing="24" style="padding(36).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))">
-                    <Text style="font(.headline)">A Form and Its Server</Text>
-                    \(signUpControls(signUp))
-                </VStack>
-            </WebForm>
+            \(signUp.isAtTop ? "" : form)
         </VStack>
     </ScrollView>
     """

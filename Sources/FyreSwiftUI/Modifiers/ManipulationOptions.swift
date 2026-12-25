@@ -61,6 +61,8 @@ struct ManipulationOptions: Sendable {
 @MainActor
 @Observable
 final class FyreManipulations {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private var states: [String: any Sendable] = [:]
 
     @available(visionOS 26.0, *)

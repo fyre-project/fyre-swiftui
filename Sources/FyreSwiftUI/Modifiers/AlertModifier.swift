@@ -94,6 +94,7 @@ private struct AlertModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .environment(\.fyreIsInAlert, true)
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
@@ -104,6 +105,7 @@ private struct AlertModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
+                            .environment(\.fyreIsInAlert, true)
                     } message: {
                         message
                             .environment(activeNode)
@@ -117,4 +119,9 @@ private struct AlertModifierBody: View {
             content
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether an element is in an alert.
+    @Entry var fyreIsInAlert = false
 }

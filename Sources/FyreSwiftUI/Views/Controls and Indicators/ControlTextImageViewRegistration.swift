@@ -454,6 +454,7 @@ enum FyreControlHelpers {
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         if let activeSession = session ?? fyreContext.session {
+            activeSession.lastUsedNode = node
             activeSession.navigate(to: url)
         } else {
             fyreContext.withNode(node).navigate(to: url)
@@ -467,11 +468,16 @@ enum FyreControlHelpers {
         session?.tabShowingScreen?.pageURL ?? session?.pageURL(of: node)
     }
 
+    /// What the client keeps for the page with `node`.
+    @MainActor
+    static func files(of node: FyreNode?, in session: FyreTabSession?) -> FyrePageFiles? {
+        session?.tabShowingScreen?.pageFiles ?? node.flatMap { session?.files(ofPageWith: $0) }
+    }
+
     /// The fonts that the page with `node` can use. Without a page, only the app has some.
     @MainActor
     static func fonts(of node: FyreNode?, in session: FyreTabSession?, engine: FyreEngine?) -> FyrePageFonts? {
-        let files = session?.tabShowingScreen?.pageFiles ?? node.flatMap { session?.files(ofPageWith: $0) }
-        return files?.fonts ?? (engine ?? session?.engine).map { FyrePageFonts($0.fontRegistry) }
+        files(of: node, in: session)?.fonts ?? (engine ?? session?.engine).map { FyrePageFonts($0.fontRegistry) }
     }
 }
 
@@ -548,6 +554,8 @@ struct FyrePageText: Equatable {
 @MainActor
 @Observable
 final class FyreTextDraftState {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private(set) var draftText: String?
     /// What the control shows instead of what the user has just written.
     private(set) var replacement: FyreTextLimit.Cut?
