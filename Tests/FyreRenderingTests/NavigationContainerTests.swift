@@ -88,6 +88,18 @@ struct NavigationContainerTests {
         }
     }
 
+    /// `expectMatch` leaves out the space that a device keeps clear for its bars.
+    @Test("One element that fills the page goes on below the bars, as in SwiftUI")
+    func elementsThatFillThePage() async throws {
+        let texts = ForEach(0..<40) { Text("Row \($0)") }
+        let rows = (0..<40).map { "<Text>Row \($0)</Text>" }.joined()
+        try await expectSameScreen("<List>\(rows)</List>") { List { texts } }
+        try await expectSameScreen("<ScrollView><VStack>\(rows)</VStack></ScrollView>") { ScrollView { VStack { texts } } }
+        try await expectSameScreen("<Form>\(rows)</Form>") { Form { texts } }
+        try await expectSameScreen("<Color name='red' />") { Color.red }
+        try await expectSameScreen("<Color name='red' style='ignoresSafeArea()' />") { Color.red.ignoresSafeArea() }
+    }
+
     @Test("A page that covers the tabs has the bar and the back button of SwiftUI")
     func pageAboveTabs() async throws {
         let expected = try await drawing(size: size) { isPushed in
@@ -163,6 +175,24 @@ struct NavigationContainerTests {
         let actual = try #require(await settledDrawing(expected: expected) { shown(in: page, size: size) })
         expect(actual, toLookLike: expected)
         page.close()
+        await session.engine.shutdown()
+    }
+
+    /// Compares a page that is in a stack with a title with the same view in SwiftUI, from the top of the screen to its end.
+    private func expectSameScreen(_ page: String, @ViewBuilder expected: () -> some View) async throws {
+        #if os(iOS) || os(tvOS)
+        let size = CGSize(width: 400, height: UIScreen.main.bounds.height)
+        #endif
+        let view = HostedWindow(NavigationStack { expected().navigationTitle("Title") }, size: size)
+        let expected = try #require(await settledDrawing(patience: patience) { shown(in: view, size: size) })
+        view.close()
+
+        let stack = "<NavigationStack style='navigationTitle(\"Title\")'>\(page)</NavigationStack>"
+        let session = try await openTab(with: stack, then: "")
+        let window = HostedWindow(FyreView(session: session), size: size)
+        let actual = try #require(await settledDrawing(expected: expected) { shown(in: window, size: size) })
+        window.close()
+        expect(actual, toLookLike: expected)
         await session.engine.shutdown()
     }
 

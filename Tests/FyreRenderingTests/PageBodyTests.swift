@@ -46,6 +46,24 @@ struct PageBodyTests {
         }
     }
 
+    @Test("Several elements stand close together in the frame that an app gives a FyreView")
+    func frameOfApp() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Hello</Text><Text>World</Text>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        await expectMatch(FyreView(session: session).frame(width: 200, height: 160).border(.red)) {
+            VStack {
+                Text("Hello")
+                Text("World")
+            }
+            .frame(width: 200, height: 160)
+            .border(.red)
+        }
+        await engine.shutdown()
+    }
+
     @Test("What nobody sees does not count as an element of a <body>")
     func hiddenElements() async throws {
         try await expectMatch("""
@@ -74,11 +92,10 @@ struct PageBodyTests {
         }
     }
 
-    @Test("Several elements in a <body> share its style")
-    func styleOfSeveralElements() async throws {
-        try await expectMatch("""
-        <vml><body style="padding(20).background(.yellow)"><Text>Hello</Text><Text>World</Text></body></vml>
-        """) {
+    @Test("Several elements in a <body>, or in the stack around them, share its style", arguments: ["body", "NavigationStack"])
+    func styleOfSeveralElements(tagName: String) async throws {
+        let elements = "<\(tagName) style='padding(20).background(.yellow)'><Text>Hello</Text><Text>World</Text></\(tagName)>"
+        try await expectMatch(tagName == "body" ? "<vml>\(elements)</vml>" : elements) {
             VStack {
                 Text("Hello")
                 Text("World")

@@ -473,14 +473,16 @@ enum FyreContainerParsing {
 
 extension FyreNode {
     /// Returns `true` when this node represents meaningful renderable content
-    /// (excluding `.comment`, `.template`, and whitespace-only `.text` nodes).
+    /// (excluding `.comment`, `.template`, whitespace-only `.text` nodes, and elements such as `<style>`).
     var isRenderableInContainer: Bool {
         switch kind {
         case .comment, .template:
             return false
         case .text:
             return !textValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .element, .document, .documentFragment, .documentType:
+        case .element:
+            return !NodeView.nonVisualDocumentTags.contains(tagName)
+        case .document, .documentFragment, .documentType:
             return true
         }
     }

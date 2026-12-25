@@ -52,6 +52,41 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("What shows nothing next to the outermost stack does not count")
+    func invisibleElementsNextToStack() async throws {
+        let site = try await Site(["/": """
+        <body>
+            <!-- Nothing --><style>Text { bold(); }</style><Text hidden="">Hidden</Text><template><Text>Later</Text></template>
+            <NavigationStack><Text style="navigationTitle('Title')">First</Text></NavigationStack>
+            <script>1</script>
+        </body>
+        """])
+        #expect(await waitUntil { site.texts == ["First"] && site.title == "Title" })
+        #expect(site.session.layers == [.stack(from: 0)])
+        await site.close()
+    }
+
+    @Test("With a message next to it from the start, a stack is one of its own, until the page is loaded again")
+    func messageInMarkup() async throws {
+        let stack = "<NavigationStack>\(Self.screen("Form"))</NavigationStack>"
+        let site = try await Site(["/": "<Text>Saved</Text>\(stack)"])
+        #expect(await waitUntil { site.fields == ["Form"] && site.texts == ["Saved"] })
+        #expect(site.session.layers == [.page(0), .stack(from: 1)])
+        let field = try #require(site.field)
+        site.window.window.makeFirstResponder(field)
+
+        let message = try #require(site.session.store.root?.children.first)
+        site.host.emitOps(tabID: site.session.id, ops: [.removeNode(nodeID: message.id)])
+        #expect(await waitUntil { site.texts.isEmpty })
+        #expect(site.field === field)
+        #expect(field.currentEditor() != nil)
+
+        site.host.registerRoute("/", vml: stack)
+        site.session.reload()
+        #expect(await waitUntil { site.session.layers == [.stack(from: 0)] && site.fields == ["Form"] })
+        await site.close()
+    }
+
     // MARK: - Stacks Inside of a Page
 
     @Test("Each stack shows its own children", arguments: [
@@ -601,6 +636,7 @@ private final class Site {
     var sheetTexts: [String] { texts(in: window.sheetAccessibilityElements) }
     var title: String { window.window.title }
     var fields: [String] { fields(in: [window.window.contentView]) }
+    var field: NSTextField? { window.all(NSTextField.self).first(where: \.isEditable) }
     var sheetFields: [String] { fields(in: window.window.sheets.map(\.contentView)) }
 
     private func fields(in views: [NSView?]) -> [String] {

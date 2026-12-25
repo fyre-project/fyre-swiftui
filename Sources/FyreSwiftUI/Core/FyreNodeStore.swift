@@ -170,8 +170,22 @@ public final class FyreNodeStore {
         }
 
         if hasOldDepths, pageDepth.canBeTooDeep { updateDepths() }
+        decideClientStack()
 
         lastSequence = commit.sequence
+    }
+
+    /// Decides for each `<NavigationStack>` that is new on the screen whether it stands for the client's stack.
+    ///
+    /// What a script puts next to it later, or takes away there, changes nothing. In another native stack, SwiftUI would build
+    /// all of its views again, and whoever is typing would lose the keyboard.
+    private func decideClientStack() {
+        let newStacks = navigationContainers.filter {
+            $0.tagName == "NavigationStack" && $0.isClientStack == nil && !$0.isInHiddenElement
+        }
+        guard !newStacks.isEmpty else { return }
+        let outermostStack = root?.outermostStack
+        for stack in newStacks { stack.isClientStack = stack === outermostStack }
     }
 
     /// Leaves the nodes to the page that another one covers now, and goes on with a copy of them.

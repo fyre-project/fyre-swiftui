@@ -22,7 +22,7 @@ struct NavigationStack: View {
     var body: some View {
         if node.viewID == clientStack || nearestStack?.isAround == true {
             // SwiftUI cannot show a stack inside of another one.
-            node.childrenViews()
+            SwiftUI.VStack { node.childrenViews() }
         } else if let session = session ?? fyreContext.session {
             CoordinatedNavigationStack(
                 session: session, id: .element(node.viewID), fyreNamespace: fyreNamespace ?? fyreContext.namespace
