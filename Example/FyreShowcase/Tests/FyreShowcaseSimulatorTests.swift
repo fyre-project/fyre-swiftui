@@ -63,6 +63,8 @@ private enum SimulatorTestSupport {
         verify: @MainActor () async throws -> Void
     ) async throws {
         #if os(watchOS)
+        // An alert of the last test can still be closing. A sheet that opens in this moment never comes, and no later one either.
+        #expect(await waitUntil { !isCovered })
         let root = HostedRoot(content: view)
         FyreWatchTestHostSlot.shared.mount(root)
         defer { FyreWatchTestHostSlot.shared.unmount() }
@@ -79,6 +81,15 @@ private enum SimulatorTestSupport {
         try await verify()
         #endif
     }
+
+    #if os(watchOS)
+    /// Whether an alert or a sheet is in front of the app. The SDK for a watch has nothing that says so.
+    private static var isCovered: Bool {
+        let app = (NSClassFromString("UIApplication") as? NSObject.Type)?
+            .perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject
+        return app?.value(forKeyPath: "keyWindow.rootViewController.presentedViewController") != nil
+    }
+    #endif
 
     /// Waits until `session` is on screen and has settled, so everything it reported is recorded.
     static func settle(_ session: FyreTabSession) async {
