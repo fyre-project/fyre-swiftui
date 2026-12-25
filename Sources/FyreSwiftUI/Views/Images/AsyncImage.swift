@@ -298,7 +298,7 @@ struct AsyncImage: View {
 private struct FyreManagedAsyncImage<Content: View>: View {
     private struct Request: Equatable {
         let download: FyreDownload
-        /// The next page asks for the same image again.
+        /// The next page asks for the same image again, unless that is in the address itself.
         let pageStart: ContinuousClock.Instant?
     }
 
@@ -312,14 +312,14 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     @State private var answer: (request: Request, result: Result<FyreDecodedImage, any Error>)?
 
     private var request: Request? {
-        url.map { Request(download: FyreDownload($0, for: page), pageStart: pageStart) }
+        url.map { Request(download: FyreDownload($0, for: page), pageStart: $0.isDataURL ? nil : pageStart) }
     }
 
-    /// The image from this address, also if it is older than the page.
+    /// The image from this address. The loader knows whether it can also be one that is older than the page.
     private var image: FyreDecodedImage? {
         guard let url, let request else { return nil }
-        if let answer, answer.request.download == request.download, case .success(let image) = answer.result { return image }
-        return loader.cachedImage(from: url, for: page)
+        if let answer, answer.request == request, case .success(let image) = answer.result { return image }
+        return loader.cachedImage(from: url, for: page, since: pageStart)
     }
 
     private var phase: AsyncImagePhase {

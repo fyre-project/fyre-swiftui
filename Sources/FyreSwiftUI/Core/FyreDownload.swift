@@ -21,13 +21,17 @@ struct FyreDownload: Hashable, Sendable {
 /// Says which file a loader has. So a page that asks again does not have to load the same file once more.
 struct FyreFileVersion: Sendable {
     let digest: SHA256Digest
+    /// `false` after `Cache-Control: no-store`. Then the file is only for the page that has asked for it.
+    let mayBeKept: Bool
     /// `nil` if nobody can ask a server whether it still has this file.
     let source: FyreFileSource?
 
     /// `task` is the download, if the client has loaded the file itself.
     init(of file: Data, from task: URLSessionTask? = nil) {
         digest = SHA256.hash(data: file)
-        source = FyreFileSource(of: task?.response, from: task?.currentRequest?.url)
+        let rules = (task?.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control")
+        mayBeKept = rules?.lowercased().contains("no-store") != true
+        source = mayBeKept ? FyreFileSource(of: task?.response, from: task?.currentRequest?.url) : nil
     }
 }
 
@@ -41,8 +45,6 @@ struct FyreFileSource: Equatable, Sendable {
     init?(of answer: URLResponse?, from url: URL?) {
         guard let url, let answer = answer as? HTTPURLResponse else { return nil }
         func header(_ name: String) -> String? { answer.value(forHTTPHeaderField: name) }
-        // Then nobody may keep anything of the answer.
-        if header("Cache-Control")?.lowercased().contains("no-store") == true { return nil }
         self.url = url
         tag = header("ETag")
         // `Vary: *` means that more than the request decides which file comes. Then a date could belong to any of them.

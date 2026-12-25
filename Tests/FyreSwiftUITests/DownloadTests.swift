@@ -545,7 +545,7 @@ struct DownloadsOfSitesTests {
     }
 
     /// A photo of 3 MB can take 50 MB in memory. So on a page with several of them, the loader only has room for one.
-    @Test("A new page also asks about an image that the loader has no more room for, if a view still shows it")
+    @Test("A new page also has an image that the loader has no more room for, if a view still shows it, and asks about it")
     func manyLargeImages() async throws {
         let file = Kind.image.largeFile()
         let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
@@ -558,9 +558,39 @@ struct DownloadsOfSitesTests {
         for url in urls { images.append(try await loader.loadImage(from: url, for: server.url)) }
         #expect(loader.cachedEntryCount == 1)
         for (url, image) in zip(urls, images) {
+            #expect(loader.cachedImage(from: url, for: server.url, since: .now)?.cgImage === image.cgImage)
+            #expect(loader.cachedImage(from: url, for: URL(string: "http://127.0.0.1:1/"), since: .now) == nil)
             #expect(try await loader.loadImage(from: url, for: server.url, since: .now).cgImage === image.cgImage)
         }
         #expect(server.sentBytes == 2 * file.count)
+    }
+
+    /// With room for 0 images, only the view has it.
+    @Test("After `no-store`, only the page that has loaded an image has it", arguments: [0, 8], ["ETag: \"1\"", "Cache-Control: no-store"])
+    func imageThatNobodyMayKeep(maxEntries: Int, header: String) async throws {
+        let server = try await LocalServer(headers: [header], body: Kind.image.file)
+        defer { server.stop() }
+        let url = server.url.appending(path: "file")
+        let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
+            maxEntries: maxEntries, maxMemoryBytes: 1_000, maxDownloadBytes: 10_000, maxPixelDimension: 100
+        ))
+        func shown(since start: ContinuousClock.Instant) -> CGImage? {
+            loader.cachedImage(from: url, for: server.url, since: start)?.cgImage
+        }
+        let start = ContinuousClock.now
+        let image = try await loader.loadImage(from: url, for: server.url, since: start).cgImage
+        #expect(loader.cachedEntryCount == min(maxEntries, 1))
+        #expect(shown(since: start) === image)
+
+        let nextStart = ContinuousClock.now
+        let kept = header.contains("no-store") ? nil : image
+        #expect(shown(since: nextStart) === kept)
+        server.change { $0.isReachable = false }
+        await #expect(throws: FyreImageLoadError.self) {
+            try await loader.loadImage(from: url, for: server.url, since: nextStart)
+        }
+        #expect(shown(since: nextStart) === kept)
+        withExtendedLifetime(image) {}
     }
 
     @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
@@ -614,6 +644,42 @@ struct DownloadsOfSitesTests {
         host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(first, id: 3, image: "https://cdn.example/logo.png"))])
         #expect(await waitUntil { session.pageURL == first })
         #expect(session.pageURL(of: node) == second)
+        window.close()
+        await engine.shutdown()
+    }
+
+    /// After a reload, the image is still in the same view.
+    @Test("A new page shows an image before its own answer, but not after `no-store`", arguments: [
+        "ETag: \"1\"", "Cache-Control: no-store",
+    ], [false, true])
+    func imageOfLastPage(header: String, isReload: Bool) async throws {
+        let server = try await LocalServer(headers: [header], body: Kind.image.file)
+        defer { server.stop() }
+        var loading: [FyreNodeID] = []
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Loading") { node in SwiftUI.Text("Loading").onAppear { loading.append(node.id) } }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: server.url.appending(path: "0"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        func open(_ page: Int, image id: FyreNodeID) {
+            let url = server.url.appending(path: "\(page)")
+            let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": "photo.png"], children: [
+                FyreSubtreeNode(id: id + 1, kind: .element, tagName: "Loading", attributes: ["template": "phase.empty"]),
+            ])
+            host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: url, root: image))])
+            host.emitNavigation(FyreNavigationEvent(
+                tabID: session.id, kind: .committed, url: url, entryIndex: page, entryKey: "\(page)"
+            ))
+        }
+
+        open(0, image: 1)
+        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && loading == [2] })
+        server.hold()
+        open(isReload ? 0 : 1, image: 3)
+        #expect(await waitUntil { server.paths.count == 2 })
+        #expect(loading == (header.contains("no-store") ? [2, 4] : [2]))
+        server.release()
         window.close()
         await engine.shutdown()
     }
@@ -1001,6 +1067,7 @@ private final class LocalServer: Sendable {
         var headers: [String]
         var redirects: [String: String]
         var body: Data
+        var isReachable = true
     }
 
     private struct State: Sendable {
@@ -1079,7 +1146,7 @@ private final class LocalServer: Sendable {
         let state = SharedState(Site(headers: headers, redirects: redirects, body: body))
         @Sendable func serve(_ connection: NWConnection) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
-                guard let data else { return connection.cancel() }
+                guard let data, state.value.withLock(\.site.isReachable) else { return connection.cancel() }
                 let now = state.value.withLock { state -> (@Sendable () -> Void)? in
                     let answer = state.answer(String(decoding: data, as: UTF8.self))
                     let send: @Sendable () -> Void = {

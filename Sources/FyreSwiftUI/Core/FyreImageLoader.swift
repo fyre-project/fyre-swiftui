@@ -501,11 +501,11 @@ public final class FyreImageLoader: Sendable {
         var lastAccessTick: UInt64
     }
 
-    /// An image that the loader has no more room for. A view can still show it, and then nobody has to load it again as long as
-    /// the server has the same one.
+    /// An image that the loader has no more room for. As long as a view shows it, other pages can have it, too.
     private struct EvictedImage: Sendable {
         weak var image: CGImage?
         let version: FyreFileVersion
+        var time: ContinuousClock.Instant
     }
 
     private struct InFlightEntry: Sendable {
@@ -530,18 +530,20 @@ public final class FyreImageLoader: Sendable {
 
         /// With `start`, an image that is older does not count, unless it is in the address itself.
         mutating func image(from download: FyreDownload, since start: ContinuousClock.Instant? = nil) -> FyreDecodedImage? {
-            guard var entry = entries[download] else { return nil }
-            if let start, entry.time < start, !download.url.isDataURL { return nil }
-            entry.lastAccessTick = nextTick()
-            entries[download] = entry
-            return entry.image
+            guard let known = known(download) else { return nil }
+            if let start, known.time < start, !download.url.isDataURL { return nil }
+            let tick = nextTick()
+            entries[download]?.lastAccessTick = tick
+            return known.image
         }
 
-        /// The image that somebody still has, and which file it is from.
-        func known(_ download: FyreDownload) -> (image: FyreDecodedImage, version: FyreFileVersion)? {
-            if let entry = entries[download] { return (entry.image, entry.version) }
+        /// The image that somebody still has, which file it is from, and when the server was asked last.
+        func known(
+            _ download: FyreDownload
+        ) -> (image: FyreDecodedImage, version: FyreFileVersion, time: ContinuousClock.Instant)? {
+            if let entry = entries[download] { return (entry.image, entry.version, entry.time) }
             guard let old = evicted[download], let image = old.image else { return nil }
-            return (FyreDecodedImage(cgImage: image), old.version)
+            return (FyreDecodedImage(cgImage: image), old.version, old.time)
         }
 
         mutating func remove(_ download: FyreDownload) -> CacheEntry? {
@@ -552,10 +554,12 @@ public final class FyreImageLoader: Sendable {
         }
 
         /// Only remembers the image for as long as somebody else has it.
-        mutating func evict(_ image: FyreDecodedImage, from download: FyreDownload, version: FyreFileVersion) {
+        mutating func evict(
+            _ image: FyreDecodedImage, from download: FyreDownload, version: FyreFileVersion, time: ContinuousClock.Instant = .now
+        ) {
             // Such an address is as large as its image, and there is no server to ask.
             guard !download.url.isDataURL else { return }
-            evicted[download] = EvictedImage(image: image.cgImage, version: version)
+            evicted[download] = EvictedImage(image: image.cgImage, version: version, time: time)
             // Not each time, because a page can have thousands of images.
             guard evicted.count > maxEvicted else { return }
             evicted = evicted.filter { $0.value.image != nil }
@@ -582,6 +586,15 @@ public final class FyreImageLoader: Sendable {
     /// Without a page, it is one that the app itself has loaded.
     public func cachedImage(from url: URL, for page: URL?) -> FyreDecodedImage? {
         state.withLock { $0.image(from: FyreDownload(url, for: page)) }
+    }
+
+    /// The same for a page that has begun at `start`. An image that nobody may keep has to have come since then.
+    func cachedImage(from url: URL, for page: URL?, since start: ContinuousClock.Instant?) -> FyreDecodedImage? {
+        let download = FyreDownload(url, for: page)
+        return state.withLock { state in
+            let mayBeOlder = state.known(download)?.version.mayBeKept == true
+            return state.image(from: download, since: mayBeOlder ? nil : start)
+        }
     }
 
     /// Number of decoded images currently retained in the in-memory LRU cache.
@@ -611,7 +624,9 @@ public final class FyreImageLoader: Sendable {
             let old = state.entries
             state.entries.removeAll(keepingCapacity: false)
             state.totalBytes = 0
-            for (download, entry) in old { state.evict(entry.image, from: download, version: entry.version) }
+            for (download, entry) in old {
+                state.evict(entry.image, from: download, version: entry.version, time: entry.time)
+            }
             return old
         }
         withExtendedLifetime(evicted) {}
@@ -858,8 +873,10 @@ public final class FyreImageLoader: Sendable {
                 state.inFlight.removeValue(forKey: download)
             }
             if Task.isCancelled { return nil }
-            if error.isAnswer { return state.remove(download) }
+            // Without an answer, the old image stays, unless nobody may keep it.
+            if error.isAnswer || state.known(download)?.version.mayBeKept == false { return state.remove(download) }
             state.entries[download]?.time = .now
+            state.evicted[download]?.time = .now
             return nil
         }
         withExtendedLifetime(removed) {}
@@ -899,7 +916,7 @@ public final class FyreImageLoader: Sendable {
                   let removed = state.remove(oldestKey) else {
                 break
             }
-            state.evict(removed.image, from: oldestKey, version: removed.version)
+            state.evict(removed.image, from: oldestKey, version: removed.version, time: removed.time)
             evicted.append(removed)
         }
 
