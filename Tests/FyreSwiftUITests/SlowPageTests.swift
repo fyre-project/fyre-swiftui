@@ -41,6 +41,32 @@ struct SlowPageTests {
         await page.close()
     }
 
+    @Test("The page hears that the user closes a sidebar and opens it again, and its late answers do not close it")
+    func columns() async throws {
+        let page = try await Page("""
+        <NavigationSplitView columnVisibility="all">
+            <Text template="sidebar">Side</Text><Text template="detail">Main</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 800, height: 400))
+        let node = try #require(page.elements("NavigationSplitView").first)
+        #expect(await waitUntil { page.sidebar?.isCollapsed == false })
+        for isCollapsed in [true, false] {
+            page.splitViewController?.toggleSidebar(nil)
+            #expect(await waitUntil { page.sidebar?.isCollapsed == isCollapsed })
+        }
+        #expect(await waitUntil { page.events.count == 2 })
+        await page.settle()
+        #expect(page.events == [#""detailOnly""#, #""all""#].map { "\(node.id) change \($0)" })
+
+        for answer in ["detailOnly", "all"] { await page.set("columnVisibility", of: node, to: answer) }
+        #expect(await waitUntil { page.sidebar?.isCollapsed == false })
+        await page.settle()
+        #expect(page.sidebar?.isCollapsed == false)
+        // It has only done what the page wanted.
+        #expect(page.events.count == 2)
+        await page.close()
+    }
+
     @Test("The page hears each change of a value that it has not answered yet")
     func values() async throws {
         let page = try await Page(#"<VStack open="false" item="a" focus="a"/>"#)
@@ -96,7 +122,7 @@ private final class Page {
     private var forgotten = 0
     private var questions = 0
 
-    init(_ vml: String) async throws {
+    init(_ vml: String, size: CGSize = CGSize(width: 300, height: 200)) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
         var nextID: FyreNodeID = 1
@@ -105,7 +131,7 @@ private final class Page {
                 "<vml><body>\(vml)</body></vml>", manifest: .standard, startingNodeID: &nextID
             )),
         ])
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        window = HostedWindow(FyreView(session: session), size: size)
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })
     }
 
@@ -126,13 +152,24 @@ private final class Page {
 
     /// The text fields from top to bottom.
     var fields: [NSTextField] {
-        var found: [NSTextField] = []
+        all(NSTextField.self).filter(\.isEditable)
+            .sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+    }
+
+    var splitViewController: NSSplitViewController? {
+        all(NSSplitView.self).lazy.compactMap { $0.delegate as? NSSplitViewController }.first
+    }
+
+    var sidebar: NSSplitViewItem? { splitViewController?.splitViewItems.first }
+
+    private func all<V: NSView>(_ type: V.Type) -> [V] {
+        var found: [V] = []
         var views = [window.hosting as NSView]
         while let view = views.popLast() {
-            if let field = view as? NSTextField, field.isEditable { found.append(field) }
+            if let match = view as? V { found.append(match) }
             views += view.subviews
         }
-        return found.sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+        return found
     }
 
     func set(_ attribute: String, of node: FyreNode, to value: String) async {
