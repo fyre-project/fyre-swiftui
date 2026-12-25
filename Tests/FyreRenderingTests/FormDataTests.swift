@@ -59,6 +59,24 @@ struct FormDataTests {
         await page.close()
     }
 
+    #if !os(tvOS)
+    /// In a browser, the button takes the focus from the field. In SwiftUI, the user stays in it. On an Apple TV, they have already left
+    /// the text when they come to a button.
+    @Test("The page hears that the user has changed a field before it hears of the button", arguments: ["TextField", "SecureField"])
+    func buttonAfterTyping(control: String) async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post"><VStack>
+            <\(control) name="name">Name</\(control)><Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        page.window.write("Ada", in: 0, andStay: true)
+        let data = await page.send().map(\.description)
+        #expect(data == ["name=Ada"])
+        #expect(page.events == ["Ada", "activate"])
+        await page.close()
+    }
+    #endif
+
     #if os(iOS) || os(visionOS)
     /// There the key goes to the next field, or the system presses a button. With a `submit` of the field, a form would be sent
     /// too early, or twice.
