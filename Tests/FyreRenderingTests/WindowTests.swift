@@ -168,7 +168,8 @@ struct WindowTests {
         await shop.close()
     }
 
-    /// The next page covers the first one there. SwiftUI says that the first one, which knows how to open windows, has disappeared.
+    /// The next page covers the first one there, which knows how to open windows. On an iPhone, SwiftUI then says that the first one has
+    /// disappeared. On a Mac, it did not when this was written.
     @Test("In a stack of the app, every page can open a window, also in a window", arguments: [false, true])
     func stackOfApp(isInWindow: Bool) async throws {
         let shop = try await Shop(isInStackOfApp: true)
@@ -178,9 +179,11 @@ struct WindowTests {
         }
         let id: FyreTabID = isInWindow ? 2 : 1
         let tab = try #require(shop.engine.session(for: id))
-        let firstPages = shop.visibleFirstPages
         tab.navigate(to: Shop.order(2))
-        #expect(await waitUntil { shop.address(ofTab: id) == Shop.order(2) && shop.visibleFirstPages == firstPages - 1 })
+        #expect(await waitUntil { shop.address(ofTab: id) == Shop.order(2) })
+        #if !os(macOS)
+        #expect(await waitUntil { shop.visibleFirstPages == (isInWindow ? 1 : 0) })
+        #endif
 
         shop.open(Shop.order(3), named: nil, from: tab)
         #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: id + 1) == Shop.order(3) })
