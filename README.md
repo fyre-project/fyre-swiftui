@@ -57,16 +57,11 @@ The app shows a list. A tap on "Mars" opens the second page, with the animation 
 
 ### On a Mac
 
-Every app on a computer also loads a page again with Command-R, has a menu "History", and ends when its last window closes. For this, let each window keep its tab:
+Every app on a computer also loads a page again with Command-R, has a menu "History", and ends when its last window closes. For this, let each window keep its tab. The imports and `@main` stay as they are:
 
 ```swift
-import SwiftUI
-import FyreCraneMock
-import FyreSwiftUI
-
 private let home = URL(string: "https://app.example/")!
 
-@main
 struct QuickStartApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
