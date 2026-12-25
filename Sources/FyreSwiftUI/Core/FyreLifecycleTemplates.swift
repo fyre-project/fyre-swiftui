@@ -26,21 +26,6 @@ public enum FyreLifecycleLocalAction: String, Sendable, Equatable, Hashable {
     case back
 }
 
-/// Errors raised when loading bundled VML §3.3 lifecycle templates.
-public enum FyreLifecycleTemplateError: Error, LocalizedError, Sendable, Equatable {
-    case resourceNotFound(resource: String, extension: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case let .resourceNotFound(resource, ext):
-            if ext.isEmpty {
-                return "Bundled VML lifecycle template resource '\(resource)' was not found."
-            }
-            return "Bundled VML lifecycle template resource '\(resource).\(ext)' was not found."
-        }
-    }
-}
-
 /// A parsed VML §3.3 `<head>` lifecycle template ready for isolated SwiftUI rendering
 /// and canonical per-origin disk caching.
 public struct FyreLifecycleTemplate: Sendable, Equatable {
@@ -106,7 +91,7 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         )
     }
 
-    /// Parses VML markup into a ``FyreLifecycleTemplateSet``.
+    /// The screens that an app brings along, as `host` reads them in `vml`.
     ///
     /// - When a `<head>` element exists (directly under the document or directly under `<vml>`),
     ///   inspects **only** direct element children of `<head>` carrying `template="launch|connecting|disconnected|error"`.
@@ -117,13 +102,8 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
     ///
     /// `registry` says where the controls on the screens have their values.
     @MainActor
-    public init(
-        vml: String, registry: FyreElementRegistry = .standard(), source: FyreLifecycleTemplateSource = .bundled
-    ) throws {
-        var nextID: FyreNodeID = 1
-        let document = try LocalVMLParser.parse(
-            vml, manifest: registry.makeDialectManifest(), startingNodeID: &nextID
-        )
+    init(vml: String, host: any FyreEngineHost, registry: FyreElementRegistry) throws {
+        let document = try host.parse(vml, manifest: registry.makeDialectManifest())
         let topLevelElements = document.children.filter { $0.kind == .element }
 
         let headElement = Self.findHeadElement(in: topLevelElements)
@@ -165,27 +145,11 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
                 kind: kind,
                 presentation: presentation,
                 subtree: renderSubtree,
-                source: source
+                source: .bundled
             )
         }
 
         self.templates = extracted
-    }
-
-    /// Loads bundled VML lifecycle templates from `bundle`.
-    @MainActor
-    public static func fromBundle(
-        _ bundle: Bundle = .main,
-        resource: String,
-        withExtension ext: String = "vml",
-        registry: FyreElementRegistry = .standard()
-    ) throws -> FyreLifecycleTemplateSet {
-        let normalizedExtension = ext.isEmpty ? nil : ext
-        guard let url = bundle.url(forResource: resource, withExtension: normalizedExtension) else {
-            throw FyreLifecycleTemplateError.resourceNotFound(resource: resource, extension: ext)
-        }
-        let vml = try String(contentsOf: url, encoding: .utf8)
-        return try FyreLifecycleTemplateSet(vml: vml, registry: registry, source: .bundled)
     }
 
     // MARK: - Helpers
@@ -248,22 +212,20 @@ public final class FyreLifecycleTemplateStore {
         let origin: String
         /// When the site has last sent each of ``templates``.
         let updatedAt: [String: Date]
-        /// Each screen with its finished styles, as ``FyreWireCodec/encodeLifecycleTemplate(_:hiding:)`` writes it.
-        let templates: [String: Data]
+        let templates: [String: SavedTemplate]
 
         init(_ sent: SentTemplates, origin: String, hiding secrets: FyreSecrets) {
             let sent = Dictionary(uniqueKeysWithValues: sent.map { ($0.key.rawValue, $0.value) })
             self.schemaVersion = cacheSchemaVersion
             self.origin = origin
             self.updatedAt = sent.mapValues(\.updatedAt)
-            self.templates = sent.mapValues {
-                FyreWireCodec.encodeLifecycleTemplate(.init(
-                    kind: $0.template.kind,
-                    presentation: $0.template.presentation,
-                    root: $0.template.subtree
-                ), hiding: secrets)
-            }
+            self.templates = sent.mapValues { SavedTemplate($0.template, hiding: secrets) }
         }
+    }
+
+    /// What every version of the app can read in a saved file.
+    private struct SavedVersion: Decodable {
+        let schemaVersion: Int
     }
 
     /// A template, and when its site has last sent it.
@@ -506,7 +468,15 @@ public final class FyreLifecycleTemplateStore {
             return [:]
         }
 
-        let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory)
+        guard let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) else {
+            // Otherwise the next start would find it again. Until this runs, a page can have brought new templates.
+            enqueuePersistence {
+                if Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) == nil {
+                    Self.deleteOriginCacheFile(origin: origin, in: cacheDirectory)
+                }
+            }
+            return [:]
+        }
         if !loaded.isEmpty {
             diskCachedByOrigin[origin] = loaded
             touchLRU(&diskOriginLRUOrder, origin: origin) { evictedOrigin in
@@ -568,10 +538,11 @@ public final class FyreLifecycleTemplateStore {
         }
     }
 
+    /// Returns `nil` if the file is damaged, so that no version of the app can read it.
     private nonisolated static func readValidatedOriginTemplates(
         origin: String,
         in directory: URL
-    ) -> SentTemplates {
+    ) -> SentTemplates? {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
@@ -589,34 +560,40 @@ public final class FyreLifecycleTemplateStore {
                 return [:]
             }
 
-            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: Data(contentsOf: fileURL))
-            guard decoded.schemaVersion == cacheSchemaVersion else {
+            let data = try Data(contentsOf: fileURL)
+            guard try JSONDecoder().decode(SavedVersion.self, from: data).schemaVersion == cacheSchemaVersion else {
                 report("are not read, because another version of the app has saved them.", of: origin)
                 return [:]
             }
+            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: data)
             guard decoded.origin == origin else {
                 report("are not read, because the saved file is the one of another site.", of: origin)
                 return [:]
             }
 
             var parsedTemplates: SentTemplates = [:]
-            for (kind, data) in decoded.templates {
-                guard let updatedAt = decoded.updatedAt[kind],
-                      let template = try? FyreWireCodec.decodeLifecycleTemplate(data),
-                      template.kind.rawValue == kind
+            for (name, saved) in decoded.templates {
+                guard let updatedAt = decoded.updatedAt[name],
+                      let kind = FyreLifecycleTemplateKind(rawValue: name),
+                      let subtree = saved.makeSubtree()
                 else {
                     report("are not all read, because a saved one is damaged.", of: origin)
                     continue
                 }
-                parsedTemplates[template.kind] = SentTemplate(
-                    template: FyreLifecycleTemplate(template, source: .cachedRemoteHead),
+                parsedTemplates[kind] = SentTemplate(
+                    template: FyreLifecycleTemplate(
+                        kind: kind, presentation: saved.presentation, subtree: subtree, source: .cachedRemoteHead
+                    ),
                     updatedAt: updatedAt
                 )
             }
 
             return parsedTemplates
-        } catch {
+        } catch is DecodingError {
             report("are not read, because the saved file is damaged.", of: origin)
+            return nil
+        } catch {
+            report("are not read, because the saved file cannot be opened.", of: origin)
             return [:]
         }
     }
@@ -635,7 +612,7 @@ public final class FyreLifecycleTemplateStore {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
 
         // Preserve previously persisted kinds for this origin that were not overwritten by this page.
-        let merged = readValidatedOriginTemplates(origin: origin, in: directory)
+        let merged = (readValidatedOriginTemplates(origin: origin, in: directory) ?? [:])
             .filter { $0.value.counts(at: now) }
             .merging(incoming) { _, new in new }
 

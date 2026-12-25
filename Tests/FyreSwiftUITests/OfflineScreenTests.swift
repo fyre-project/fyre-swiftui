@@ -256,7 +256,7 @@ struct OfflineScreenTests {
           <Image systemName="wifi.slash"/>
         </VStack>
         """
-        let screens = try FyreLifecycleTemplateSet(vml: screen)
+        let screens = try FyreLifecycleTemplateSet(vml: screen, host: ProgrammaticMockHost(), registry: .standard())
         var store = makeStore()
         if source == .bundled {
             store.setBundledTemplates(screens)
@@ -309,6 +309,40 @@ struct OfflineScreenTests {
             requested.withLock { $0.append(url.absoluteString) }
             throw URLError(.notConnectedToInternet)
         }
+    }
+
+    @Test("A screen comes back from the disk as it was, however deep it is")
+    func savedScreen() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let states: [FyreControlState] = [
+            .none, .text(value: "\"Ada\"\n🎄", selectionStart: 0, selectionEnd: 5), .checked(false), .selection(values: ["a", ""]),
+            .numeric(value: 0.1, min: -1e300, step: 0.5), .date(iso8601: "2026-12-25"), .multiDate(iso8601Values: []), .color(cssValue: "red"),
+        ]
+        // The numbers of the nodes are new, in the order of the page.
+        var content = states.enumerated().map { index, state in
+            FyreSubtreeNode(
+                id: FyreNodeID(500 + 2 * index),
+                kind: .element,
+                tagName: "Control",
+                attributes: ["id": "\(index)", "title": ""],
+                controlState: state,
+                interactionStates: index == 1 ? [.disabled, .checked] : [],
+                resolvedStyleStatements: index == 0 ? nil : Array(repeating: "bold()", count: index - 1),
+                preparedModifiers: FyrePreparedModifiers(rawValue: UInt8(index)),
+                children: [FyreSubtreeNode(id: FyreNodeID(501 + 2 * index), kind: .text, textValue: "Text \(index)")]
+            )
+        }
+        for level in stride(from: 499, through: 1, by: -1) {
+            content = [FyreSubtreeNode(id: FyreNodeID(level), kind: .element, tagName: "VStack", children: content)]
+        }
+        let store = makeStore()
+        store.keepTemplates(of: page(of: Self.app, screens: .init(kind: .error, presentation: .replace, root: content[0])))
+        await store.flushPersistence()
+
+        let saved = try #require(makeStore().template(for: .error, origin: Self.app))
+        #expect(saved.source == .cachedRemoteHead)
+        #expect(saved.presentation == .replace)
+        #expect(saved.subtree == content[0])
     }
 
     @Test("A saved screen keeps the styles of its stylesheet after the next start")

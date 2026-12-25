@@ -106,79 +106,8 @@ struct RGBColorSpaceParseStrategy: ParseStrategy, Sendable {
     }
 }
 
-extension SwiftUI.Color.RGBColorSpace: @retroactive Decodable {
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let string = try container.decode(String.self)
-
-        if let rgbColorSpace = Self(string: string) {
-            self = rgbColorSpace
-        } else {
-            throw DecodingError.dataCorrupted(
-                .init(codingPath: container.codingPath, debugDescription: "Expected valid value for RGBColorSpace")
-            )
-        }
-    }
-
-    init?(string: String) {
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
-        case "sRGB": self = .sRGB
-        case "sRGBLinear": self = .sRGBLinear
-        case "displayP3": self = .displayP3
-        default: return nil
-        }
-    }
-}
-
 /// Helpers for creating a SwiftUI `Color` from named colors, CSS hex, or CSS `rgb`/`rgba`.
-extension SwiftUI.Color: @retroactive Decodable {
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-
-        if let string = try container.decodeIfPresent(String.self, forKey: .string) {
-            guard let color = SwiftUI.Color(fromNamedOrCSSHex: string) else {
-                throw DecodingError.dataCorrupted(
-                    .init(codingPath: container.codingPath, debugDescription: "Expected valid color string for Color")
-                )
-            }
-            if let rawOpacity = try container.decodeIfPresent(Double.self, forKey: .opacity), rawOpacity.isFinite {
-                let clamped = min(max(rawOpacity, 0.0), 1.0)
-                self = clamped == 1.0 ? color : color.opacity(clamped)
-            } else {
-                self = color
-            }
-            return
-        }
-
-        let rgbColorSpace = try container.decodeIfPresent(SwiftUI.Color.RGBColorSpace.self, forKey: .rgbColorSpace) ?? .sRGB
-        let rawOpacity = try container.decodeIfPresent(Double.self, forKey: .opacity) ?? 1.0
-        let opacity = rawOpacity.isFinite ? min(max(rawOpacity, 0.0), 1.0) : 1.0
-
-        if let red = try container.decodeIfPresent(Double.self, forKey: .red),
-           let green = try container.decodeIfPresent(Double.self, forKey: .green),
-           let blue = try container.decodeIfPresent(Double.self, forKey: .blue),
-           red.isFinite, green.isFinite, blue.isFinite
-        {
-            self = SwiftUI.Color(rgbColorSpace, red: red, green: green, blue: blue, opacity: opacity)
-        } else if let hue = try container.decodeIfPresent(Double.self, forKey: .hue),
-                  let saturation = try container.decodeIfPresent(Double.self, forKey: .saturation),
-                  let brightness = try container.decodeIfPresent(Double.self, forKey: .brightness),
-                  hue.isFinite, saturation.isFinite, brightness.isFinite
-        {
-            self = SwiftUI.Color(hue: hue, saturation: saturation, brightness: brightness, opacity: opacity)
-        } else if let white = try container.decodeIfPresent(Double.self, forKey: .white),
-                  white.isFinite
-        {
-            self = SwiftUI.Color(rgbColorSpace, white: white, opacity: opacity)
-        } else {
-            throw DecodingError.dataCorrupted(
-                .init(codingPath: container.codingPath, debugDescription: "Expected valid RGB, HSB, white, or string value for Color")
-            )
-        }
-    }
-
+extension SwiftUI.Color {
     /// Constructs a Color from a CSS hex string (`#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`).
     public init?(fromCSSHex string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -284,18 +213,5 @@ extension SwiftUI.Color: @retroactive Decodable {
                 self = .init(raw)
             }
         }
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case blue
-        case brightness
-        case green
-        case hue
-        case opacity
-        case red
-        case rgbColorSpace
-        case saturation
-        case string
-        case white
     }
 }

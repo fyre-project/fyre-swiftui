@@ -177,7 +177,7 @@ struct AppLifecycleAndOfflineTests {
         #expect(transformConfig == transformConfig)
     }
 
-    @Test("fyreHandleDeepLinks and FyreDeepLinkRouter navigate a live FyreTabSession and drop rejected URLs")
+    @Test("A deep link opens in the tab, unless its address is refused")
     @MainActor
     func deepLinksNavigateLiveSession() async throws {
         let host = ProgrammaticMockHost()
@@ -191,11 +191,6 @@ struct AppLifecycleAndOfflineTests {
 
         let shopOrigin = try #require(URL(string: "https://shop.example.com"))
         let config = FyreDeepLinkConfiguration(customSchemeToOrigin: ["fyreapp": shopOrigin])
-
-        // Verify the ViewModifier wrapper compiles cleanly on SwiftUI View.
-        let _ = FyreView(session: session)
-            .fyreHandleDeepLinks(session: session, configuration: config)
-        let _ = FyreView(session: session, deepLinkConfiguration: config)
 
         let router = FyreDeepLinkRouter(configuration: config)
 

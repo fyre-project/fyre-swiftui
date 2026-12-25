@@ -319,17 +319,8 @@ public enum ShowcaseFixtures {
         case ShowcaseRoute.counter.rawValue:
             return activeCounterVML
         case ShowcaseRoute.deviceNative.rawValue:
-            let profile = FyreClientProfile.currentSystemDefault()
-            let header = profile.acceptHeaderValue
-            let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-                ?? FyreAcceptHeader(
-                    rawHeader: header,
-                    mediaType: FyreMediaType.swiftUIVML,
-                    quality: 1.0,
-                    parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                    profile: profile
-                )
-            return deviceNativeVML(acceptHeader: header, parsed: parsed)
+            let accept = FyreAcceptHeader(.currentSystemDefault())
+            return deviceNativeVML(acceptHeader: accept.rawHeader, parsed: accept)
         case ShowcaseRoute.typography.rawValue:
             return activeTypographyVML
         case ShowcaseRoute.vssStylesheets.rawValue:

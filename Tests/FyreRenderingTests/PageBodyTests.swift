@@ -138,7 +138,7 @@ struct PageBodyTests {
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 200, height: 100))
-        #expect(await waitUntil { session.debugDiagnostics.map(\.code) == ["FYRE-ATTR-001"] })
+        #expect(await waitUntil { session.reports.map { $0.prefix(13) } == ["FYRE-ATTR-001"] })
         window.close()
         await engine.shutdown()
     }

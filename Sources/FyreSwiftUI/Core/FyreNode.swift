@@ -106,6 +106,9 @@ private extension FyrePreparedModifiers {
 /// operations. Because it is `@Observable` and `@MainActor`-isolated, SwiftUI
 /// views reading its attributes, text, control state, or children update with
 /// fine-grained invalidation.
+///
+/// Only the page changes an element. A view tells the page what the user wants, with ``FyreRenderContext/editControl(_:state:isFinal:)``
+/// or ``FyreRenderContext/dispatchCustomEvent(_:name:detail:isFromUser:)``, and shows what the page makes of it.
 @Observable
 @MainActor
 public final class FyreNode: Identifiable {
@@ -166,7 +169,7 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     let secrets: FyreSecrets
 
-    public var textValue: String {
+    public internal(set) var textValue: String {
         didSet {
             let oldBlank = oldValue.allSatisfy(\.isXMLWhitespace)
             let newBlank = textValue.allSatisfy(\.isXMLWhitespace)
@@ -175,7 +178,7 @@ public final class FyreNode: Identifiable {
             }
         }
     }
-    public var attributes: [String: String] {
+    public internal(set) var attributes: [String: String] {
         didSet {
             var identityChanged = false
             let nextTemplate = attributes["template"]
@@ -290,8 +293,9 @@ public final class FyreNode: Identifiable {
     /// Whether a scroll command has gone to this element or to something inside it, see ``FyreRowID``.
     var isScrollTarget = false
 
-    public var controlState: FyreControlState
-    public var interactionStates: FyreInteractionStates
+    /// The value of a control, as the page or the user has it now.
+    public internal(set) var controlState: FyreControlState
+    public internal(set) var interactionStates: FyreInteractionStates
 
     /// What this element and those inside it hold. It does not shrink when one of them goes, because that would make
     /// SwiftUI build the view again.
@@ -308,7 +312,7 @@ public final class FyreNode: Identifiable {
 
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
     /// call targeting this node (wrapping `UInt64.max -> 1`).
-    public var outboundEditRevision: UInt64 = 0
+    var outboundEditRevision: UInt64 = 0
 
     /// The value, in JSON, that the page has last heard of an attribute, until it changes the attribute itself.
     @ObservationIgnored
@@ -340,11 +344,11 @@ public final class FyreNode: Identifiable {
     var isWaitingForFocus = false
 
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
-    public var acknowledgedEditRevision: UInt64 = 0
+    var acknowledgedEditRevision: UInt64 = 0
 
     /// Monotonically incremented ONLY when ``FyreNodeStore`` applies a server-originated
     /// `.setControlState` or `.resetDocument`.
-    public var serverControlSyncRevision: UInt64 = 0
+    var serverControlSyncRevision: UInt64 = 0
 
     /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, `isHidden`, or
     /// renderable whitespace status changes, giving parent containers O(1) `@Observable`
@@ -390,7 +394,7 @@ public final class FyreNode: Identifiable {
         childStructureVersion &+= 1
     }
 
-    public var children: [FyreNode] {
+    public internal(set) var children: [FyreNode] {
         get {
             access(keyPath: \.children)
             return rawChildren
@@ -443,7 +447,7 @@ public final class FyreNode: Identifiable {
     }
 
     @ObservationIgnored
-    nonisolated(unsafe) public weak var parent: FyreNode?
+    public internal(set) nonisolated(unsafe) weak var parent: FyreNode?
 
     /// What shows this element on the screen, the newest one last. While SwiftUI replaces a view, there are several.
     @ObservationIgnored
@@ -485,7 +489,7 @@ public final class FyreNode: Identifiable {
     var lastReportedRenderedText: String?
 
     /// Creates a `FyreNode` directly from explicit property values.
-    public init(
+    init(
         id: FyreNodeID,
         kind: FyreNodeKind,
         tagName: String = "",
@@ -633,7 +637,7 @@ public final class FyreNode: Identifiable {
 
     /// Creates a `FyreNode` iteratively from an engine ``FyreSubtreeNode``,
     /// wiring all `parent` back-links across the subtree without call-stack recursion.
-    public convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil, secrets: FyreSecrets = FyreSecrets()) {
+    convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil, secrets: FyreSecrets = FyreSecrets()) {
         self.init(withoutChildren: subtree, parent: parent, secrets: secrets)
 
         let rootSubtreeChildren = subtree.children
@@ -773,7 +777,7 @@ public final class FyreNode: Identifiable {
 
     /// Sets `name` to `value` if changed, returning `true` when a mutation occurred.
     @discardableResult
-    public func setAttribute(_ name: String, value: String) -> Bool {
+    func setAttribute(_ name: String, value: String) -> Bool {
         guard attributes[name] != value else { return false }
         attributes[name] = value
         toldValues[name] = nil
@@ -782,7 +786,7 @@ public final class FyreNode: Identifiable {
 
     /// Removes `name` if present, returning `true` when a mutation occurred.
     @discardableResult
-    public func removeAttribute(_ name: String) -> Bool {
+    func removeAttribute(_ name: String) -> Bool {
         guard attributes[name] != nil else { return false }
         attributes.removeValue(forKey: name)
         toldValues[name] = nil

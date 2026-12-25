@@ -35,6 +35,14 @@ public struct AnyRuntimeShapeModifier: @unchecked Sendable {
         }
     }
 
+    /// A modifier of the app.
+    init(_ body: @escaping @MainActor (any SwiftUI.Shape) -> any View) {
+        _shapeBody = { shape in
+            let result = body(shape)
+            return (result as? any SwiftUI.Shape).map(ShapeModifierResult.shape) ?? .view(AnyView(result))
+        }
+    }
+
     public func shapeBody(content: any SwiftUI.Shape) -> ShapeModifierResult {
         _shapeBody(content)
     }

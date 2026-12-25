@@ -233,19 +233,6 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
     }
 }
 
-extension View {
-    /// Wires SwiftUI's `.onOpenURL` directly into `session.navigate(to:)` after validating
-    /// and rewriting incoming URLs through `configuration`. A rejected deep link is reported as `FYRE-NAV-003`.
-    public func fyreHandleDeepLinks(
-        session: FyreTabSession,
-        configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()
-    ) -> some View {
-        onOpenURL { url in
-            FyreDeepLinkRouter(configuration: configuration).handle(url, session: session)
-        }
-    }
-}
-
 // MARK: - Multi-Window `window.open` Scene Support
 
 /// Serializable scene payload representing a `window.open(...)` request, suitable for
@@ -374,15 +361,6 @@ public final class FyreWindowCoordinator {
         return request
     }
 
-    /// Removes and returns the pending request with `id`, if present.
-    @discardableResult
-    public func consumePendingRequest(id: UUID) -> FyreWindowOpenRequest? {
-        guard let index = pendingRequests.firstIndex(where: { $0.id == id }) else {
-            return nil
-        }
-        return pendingRequests.remove(at: index)
-    }
-
     /// Removes and returns all pending requests in FIFO order.
     @discardableResult
     public func consumeAllPendingRequests() -> [FyreWindowOpenRequest] {
@@ -390,11 +368,6 @@ public final class FyreWindowCoordinator {
         let drained = pendingRequests
         pendingRequests.removeAll()
         return drained
-    }
-
-    /// Clears all unconsumed pending requests.
-    public func clearPendingRequests() {
-        pendingRequests.removeAll()
     }
 
     private func pruneDeadNavigations() {
@@ -406,9 +379,6 @@ public final class FyreWindowCoordinator {
         }
     }
 }
-
-/// Alias matching multi-window scene documentation naming.
-public typealias FyreWindowManager = FyreWindowCoordinator
 
 extension EnvironmentValues {
     /// Optional ``FyreWindowCoordinator`` injected into the SwiftUI environment.
@@ -482,7 +452,15 @@ extension View {
     public func fyreWindowOpenSupport(
         session: FyreTabSession,
         windowID: String,
-        coordinator: FyreWindowCoordinator? = nil,
+        fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
+    ) -> some View {
+        fyreWindowOpenSupport(session: session, windowID: windowID, coordinator: nil, fallback: fallback)
+    }
+
+    func fyreWindowOpenSupport(
+        session: FyreTabSession,
+        windowID: String,
+        coordinator: FyreWindowCoordinator?,
         fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
     ) -> some View {
         modifier(
@@ -1273,26 +1251,6 @@ struct FyreStartupOfflineBannerView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("fyre.offline.banner")
             }
-        }
-    }
-}
-
-extension View {
-    /// Attaches a non-blocking top ``FyreOfflineBannerView`` and offline -> online auto-retry
-    /// behavior for `session`.
-    public func fyreOfflineSupport(
-        session: FyreTabSession,
-        reachability: FyreReachabilityMonitor,
-        autoReloadOnReconnect: Bool = false,
-        showWhenConnected: Bool = false
-    ) -> some View {
-        overlay(alignment: .top) {
-            FyreOfflineBannerView(
-                session: session,
-                reachability: reachability,
-                autoReloadOnReconnect: autoReloadOnReconnect,
-                showWhenConnected: showWhenConnected
-            )
         }
     }
 }

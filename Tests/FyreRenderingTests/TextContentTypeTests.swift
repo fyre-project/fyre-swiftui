@@ -1,4 +1,4 @@
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import SwiftUI
 import Testing
 #if SWIFT_PACKAGE

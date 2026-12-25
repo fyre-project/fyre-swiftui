@@ -64,8 +64,6 @@ private final class HistoryTab {
     /// Also those of covered pages, which are in no window.
     private var knownScrollViews: [NSScrollView] = []
     private var knownRows: Set<FyreNodeID> = []
-    /// What the client has said about scroll views.
-    private var reports: [GeometrySnapshot.ScrollReport] = []
 
     init(dropsCoveredViews: Bool, updatesInBetween: Bool) async throws {
         self.dropsCoveredViews = dropsCoveredViews
@@ -86,9 +84,6 @@ private final class HistoryTab {
         // The navigation event always comes, however long SwiftUI takes for its update. Only shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(1) } }
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
-        session.geometry.onScrollReport.withLock { [weak self] in
-            $0 = { report in MainActor.assumeIsolated { self?.reports.append(report) } }
-        }
     }
 
     func close() async {
@@ -244,16 +239,16 @@ private final class HistoryTab {
     private func scroll(_ step: Fixture, _ expected: Fixture, place: Comment) async throws {
         let isList = step.has("comes_to_rest_at_row")
         let scrollView = try #require(scrollView(isList: isList), place)
-        reports = []
+        let reports = ScrollReports(to: session.geometry)
         let notifications = host.layoutUpdateCount
 
         let distance = try step.double("offset_y") - scrollView.contentView.bounds.minY
         await window.scroll(scrollView, by: Int32(distance))
         let expectedReports = try expected.get("reports", as: [Any].self).compactMap { $0 as? [String: Any] }.map(Fixture.init)
         let count = expectedReports.count
-        #expect(await waitUntil { self.reports.count >= count }, place)
+        #expect(await waitUntil { reports.all.count >= count }, place)
         await settle()
-        #expect(try reports == expectedReports.map { try $0.scrollReport() }, place)
+        #expect(try reports.all == expectedReports.map { try $0.scrollReport() }, place)
         #expect(await waitUntil { self.host.layoutUpdateCount > notifications }, place)
     }
 
@@ -310,7 +305,7 @@ private final class HistoryTab {
 }
 
 private extension Fixture {
-    func scrollReport() throws -> GeometrySnapshot.ScrollReport {
+    func scrollReport() throws -> ScrollReports.Report {
         if has("update_scroll") {
             let report = try object("update_scroll")
             return .position(

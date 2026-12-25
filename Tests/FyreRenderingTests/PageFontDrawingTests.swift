@@ -1,9 +1,9 @@
 #if !os(watchOS)
 import Foundation
-import FyreBridge
-import FyreSwiftUI
 import SwiftUI
 import Testing
+import FyreBridge
+@testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
@@ -37,7 +37,7 @@ struct PageFontDrawingTests {
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide"))
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 500))
         func shows(_ font: String) async throws -> Bool {
-            try await Self.does(page, lookLike: VStack { Text("A").font(.custom(font, size: 40)).background(.blue) })
+            try await Self.does(page, lookLike: SwiftUI.VStack { SwiftUI.Text("A").font(.custom(font, size: 40)).background(.blue) })
         }
         func set(_ name: String, to value: String) {
             host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: element.id, name: name, value: value)])
@@ -79,7 +79,7 @@ struct PageFontDrawingTests {
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
         func shows(_ font: String) async throws -> Bool {
-            try await Self.does(page, lookLike: HStack { Text("A").font(.custom(font, size: 40)).background(.blue) }.bold())
+            try await Self.does(page, lookLike: SwiftUI.HStack { SwiftUI.Text("A").font(.custom(font, size: 40)).background(.blue) }.bold())
         }
 
         #expect(try await shows("Boxthin"))
@@ -114,9 +114,9 @@ struct PageFontDrawingTests {
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
         try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
         func shows(boldText opacity: Double) async throws -> Bool {
-            try await Self.does(page, lookLike: VStack {
-                Text("A").font(.custom("Boxwide", size: 30))
-                Text("A").font(.custom("Boxwide", size: 30)).bold().opacity(opacity)
+            try await Self.does(page, lookLike: SwiftUI.VStack {
+                SwiftUI.Text("A").font(.custom("Boxwide", size: 30))
+                SwiftUI.Text("A").font(.custom("Boxwide", size: 30)).bold().opacity(opacity)
             })
         }
 
@@ -124,6 +124,37 @@ struct PageFontDrawingTests {
         server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
         #expect(try await shows(boldText: 1))
         await engine.shutdown()
+    }
+
+    @Test("`bold()` on a stack takes the bold file of a font that the page has loaded")
+    func boldFile() async throws {
+        func address(_ file: Data) -> String { "data:font/ttf;base64,\(file.base64EncodedString())" }
+        let regular = BoxFont.file(width: 1000)
+        let bold = BoxFont.file(isBold: true)
+        // SwiftUI finds them by the names in the files.
+        let registry = FyreFontRegistry()
+        try registry.registerFont(data: regular)
+        try registry.registerFont(data: bold)
+        defer { registry.unregisterAll() }
+        try await expectMatch("""
+        <vml>
+            <head>
+                <FontFace family="Brand" src="\(address(regular))"/>
+                <FontFace family="Brand" weight="bold" src="\(address(bold))"/>
+            </head>
+            <body><VStack>
+                <HStack style="bold()"><Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text></HStack>
+                <VStack style='font(.custom("Brand", size: 40))'><Text style="bold().background(.blue)">A</Text></VStack>
+                <Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text>
+            </VStack></body>
+        </vml>
+        """) {
+            SwiftUI.VStack {
+                SwiftUI.HStack { SwiftUI.Text("A").font(.custom("Qeorgia", size: 40)).background(.blue) }.bold()
+                SwiftUI.VStack { SwiftUI.Text("A").bold().background(.blue) }.font(.custom("Qeorgia", size: 40))
+                SwiftUI.Text("A").font(.custom("Qeorgia", size: 40)).background(.blue)
+            }
+        }
     }
 
     /// Whether a page looks like this view now, or soon.

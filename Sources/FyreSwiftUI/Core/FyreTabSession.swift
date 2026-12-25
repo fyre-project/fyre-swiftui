@@ -1648,6 +1648,15 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Navigation & Dialog Actions
 
+    /// The address of the page that the user sees, also on a sheet. `nil` until there is one.
+    public var url: URL? { navigation.activeURL }
+
+    /// The title of the page that the user sees.
+    public var title: String? { navigation.topEntry?.title }
+
+    /// Whether the user has come here from another page of the tab. Then ``goBack()`` leads there.
+    public var canGoBack: Bool { navigation.topEntry != navigation.rootEntry }
+
     /// Navigates this tab to `url`. An address of another website opens in the browser.
     public func navigate(to url: URL) {
         engine.addFirstSite(of: url)

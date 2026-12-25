@@ -198,7 +198,7 @@ struct ShowcaseFixturesTests {
 
     @Test("All showcase screens open, render in live hosting container, and emit zero diagnostics")
     func allShowcaseScreensRenderCleanly() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpenAll()
 
         #expect(controller.startupError == nil)
@@ -221,7 +221,7 @@ struct ShowcaseFixturesTests {
     #if !os(tvOS)
     @Test("Interactive showcase inputs update counter, indicators, graphics, media, resiliency lab, and benchmark")
     func interactiveShowcaseFlowsWorkEndToEnd() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpenAll()
 
         // 1. Counter +10 -> 10
@@ -274,7 +274,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Resiliency Lab btn-lab-nan emits FYRE-ATTR-001 and Retry reload clears stale VML override")
     func resiliencyLabNaNEmitsAttr001Diagnostic() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpen(.resiliencyLab)
 
         let labSession = try #require(controller.sessionsByRoute[.resiliencyLab])
@@ -311,7 +311,7 @@ struct ShowcaseFixturesTests {
     #if !os(tvOS)
     @Test("Forms, Buttons/Menus, and Indicators controls synchronize state end-to-end")
     func formsButtonsAndIndicatorsWorkEndToEnd() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpen(.buttonsAndMenus)
         await controller.ensureStartedAndOpen(.forms)
         await controller.ensureStartedAndOpen(.indicators)
@@ -434,7 +434,7 @@ struct ShowcaseFixturesTests {
     #if !os(tvOS)
     @Test("Collections filter clears hidden selected row and TV catalog card selection updates live pill")
     func collectionsFilterAndTVCatalogSelectionWork() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpen(.collections)
 
         let colSession = try #require(controller.sessionsByRoute[.collections])
@@ -498,7 +498,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Navigation stack, modal sheet, and real dialog response callbacks update live status")
     func navigationAndDialogResponsesWorkEndToEnd() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpen(.navigation)
 
         let navSession = try #require(controller.sessionsByRoute[.navigation])
@@ -566,7 +566,7 @@ struct ShowcaseFixturesTests {
 
     @Test("reloadActiveRoute cancels in-flight benchmark and resets route state cleanly")
     func reloadActiveRouteCancelsInFlightBenchmark() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         await controller.ensureStartedAndOpen(.benchmark)
         await controller.ensureStartedAndOpen(.counter)
 
@@ -626,7 +626,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Concurrent startup and route opening coalesce cleanly with zero duplicate tabs, and shutdown tears down everything")
     func concurrentStartupCoalescesAndShutdownCleansUp() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
 
         async let openAll: Void = controller.ensureStartedAndOpenAll()
         async let openBenchmarkA: Void = controller.ensureStartedAndOpen(.benchmark)
@@ -662,7 +662,7 @@ struct ShowcaseFixturesTests {
         #expect(ShowcaseController.routeFromArguments(["FyrePreviewApp", "--route=/forms"]) == .forms)
         #expect(ShowcaseController.routeFromArguments(["FyrePreviewApp", "--route", "navigation"]) == .navigation)
 
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .counter
         await controller.ensureStartedAndOpenActive()
 
@@ -711,7 +711,7 @@ struct ShowcaseFixturesTests {
 
     @Test("ShowcaseRootView mounts, renders active route cleanly, and switches routes without diagnostics")
     func showcaseRootViewSmokeRendering() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .counter
         await controller.ensureStartedAndOpenActive()
 
@@ -752,17 +752,11 @@ struct ShowcaseFixturesTests {
     }
 
     #if os(macOS)
-    @Test("The Copy button next to the source of a page goes through fyre.clipboard")
+    @Test("The Copy button copies the source of the page next to it")
     func copySource() async throws {
-        let copied = Mutex<String?>(nil)
-        let controller = ShowcaseController(usesDiskCache: false)
-        controller.engine.registry.registerCapability(FyreClipboardProvider(
-            read: { nil },
-            write: { text in
-                copied.withLock { $0 = text }
-                return true
-            }
-        ))
+        let clipboard = Clipboard()
+        defer { clipboard.close() }
+        let controller = ShowcaseController()
         controller.selectedRoute = .counter
         controller.showVMLInspector = true
         await controller.ensureStartedAndOpenActive()
@@ -775,14 +769,14 @@ struct ShowcaseFixturesTests {
             return button != nil
         }
         #expect(button?.press() == true)
-        try await waitUntil { copied.withLock { $0 } == controller.vmlSource(for: .counter) }
+        try await waitUntil { clipboard.text == [controller.vmlSource(for: .counter)] }
         await controller.shutdown()
     }
     #endif
 
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
     func lifecycleAndPWAShowcaseFlowWorksEndToEnd() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         defer {
             controller.clearLifecycleHeadCache()
         }
@@ -795,9 +789,8 @@ struct ShowcaseFixturesTests {
         try await waitUntil {
             session.hasRenderedBody
                 && session.connectionState == .connected
-                && controller.activeLifecycleTemplateTierLabel == "Remote <head> (Tier 1)"
+                && controller.engine.lifecycleTemplates.template(for: .disconnected, origin: session.activeOrigin)?.source == .liveRemoteHead
         }
-        #expect(controller.activeLifecycleTemplateTierLabel == "Remote <head> (Tier 1)")
         #expect(controller.activeLifecycleConnectionStateLabel == "Connected")
 
         // 2. Interactive counter increments via btn-lifecycle-increment
@@ -872,7 +865,7 @@ struct ShowcaseFixturesTests {
         } else {
             Issue.record("Expected cold offline install to enter .disconnected, got \(freshSession.connectionState)")
         }
-        #expect(controller.activeLifecycleTemplateTierLabel == "App-Bundled (Tier 3)")
+        #expect(controller.engine.lifecycleTemplates.template(for: .disconnected, origin: session.activeOrigin)?.source == .bundled)
 
         // 7. Switching away to .counter automatically restores online mode
         controller.selectRoute(.counter)
@@ -891,7 +884,7 @@ struct ShowcaseFixturesTests {
 
     @Test("View Style Sheets (VSS) showcase resolves real .vss stylesheets and applies incremental interned updates with zero diagnostics")
     func vssStylesheetsShowcaseWorksEndToEnd() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light))
         controller.selectRoute(.vssStylesheets)
         await controller.ensureStartedAndOpen(.vssStylesheets)

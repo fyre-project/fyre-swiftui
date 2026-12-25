@@ -130,15 +130,18 @@ struct LifecycleTemplatesTests {
 
     @MainActor
     private static func makeBundledTemplateSet() throws -> FyreLifecycleTemplateSet {
-        try FyreLifecycleTemplateSet(vml: bundledLifecycleVML, source: .bundled)
+        try screens(in: bundledLifecycleVML)
+    }
+
+    /// The screens that an app brings along in `vml`.
+    @MainActor
+    private static func screens(in vml: String) throws -> FyreLifecycleTemplateSet {
+        try FyreLifecycleTemplateSet(vml: vml, host: ProgrammaticMockHost(), registry: .standard())
     }
 
     /// A screen as it is written in a file.
-    private static func savedScreen(_ kind: FyreLifecycleTemplateKind, text: String) -> String {
-        let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", children: [
-            FyreSubtreeNode(id: 2, kind: .text, textValue: text),
-        ])
-        return FyreWireCodec.encodeLifecycleTemplate(.init(kind: kind, root: root), hiding: FyreSecrets()).base64EncodedString()
+    private static func savedScreen(text: String) -> String {
+        #"{"presentation": "automatic", "nodes": [{"kind": 1, "tagName": "Text", "childCount": 1}, {"kind": 2, "text": "\#(text)"}]}"#
     }
 
     private static func makeIsolatedTempDirectory(label: String = "lifecycle") throws -> URL {
@@ -280,6 +283,43 @@ struct LifecycleTemplatesTests {
         #endif
     }
 
+    // MARK: - The Screens of the App
+
+    @Test("The engine reads the screens that an app brings along, and a mistake in them is reported")
+    @MainActor
+    func screensOfTheApp() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost(), bundledTemplates: Self.bundledLifecycleVML)
+        let screen = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: nil))
+        #expect(screen.source == .bundled)
+        #expect(screen.text.contains("Bundled Offline"))
+
+        let events = await captureDiagnostics {
+            let engine = FyreEngine(host: ProgrammaticMockHost(), bundledTemplates: "<Text template=\"error\">Failed")
+            #expect(engine.lifecycleTemplates.bundledTemplates.isEmpty)
+        }
+        #expect(events.map(\.code) == ["FYRE-LIFECYCLE-001"])
+    }
+
+    @Test("An app can forget the screens of all sites, but keeps its own")
+    @MainActor
+    func forgottenScreens() async throws {
+        let folder = try Self.makeIsolatedTempDirectory(label: "forgotten")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let own = try Self.makeBundledTemplateSet()
+        let store = FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)
+        let engine = FyreEngine(host: ProgrammaticMockHost(), lifecycleTemplateStore: store)
+        let site = "https://app.example"
+        store.updateRemoteTemplates(try Self.screens(in: "<Text template=\"error\">Failed</Text>"), forOrigin: site)
+        await store.flushPersistence()
+        #expect(store.template(for: .error, origin: site)?.source == .liveRemoteHead)
+
+        engine.clearSavedScreens()
+        await store.flushPersistence()
+        for store in [store, FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)] {
+            #expect(store.template(for: .error, origin: site)?.source == .bundled)
+        }
+    }
+
     // MARK: - 1. Fresh App Store Install, Offline (Tier 3 Bundled Fallback)
 
     @Test("1. Fresh install offline resolves Tier 3 bundled templates, logs FYRE-NAV-003, and mounts cleanly")
@@ -293,19 +333,6 @@ struct LifecycleTemplatesTests {
         #expect(bundledSet[.connecting]?.source == .bundled)
         #expect(bundledSet[.disconnected]?.source == .bundled)
         #expect(bundledSet[.error]?.source == .bundled)
-
-        // Verify missing bundle resource throws typed error cleanly.
-        do {
-            _ = try FyreLifecycleTemplateSet.fromBundle(.main, resource: "__fyre_missing_lifecycle_template__")
-            Issue.record("Expected FyreLifecycleTemplateError.resourceNotFound")
-        } catch let error as FyreLifecycleTemplateError {
-            #expect(
-                error == .resourceNotFound(
-                    resource: "__fyre_missing_lifecycle_template__",
-                    extension: "vml"
-                )
-            )
-        }
 
         let store = FyreLifecycleTemplateStore(
             bundledTemplates: bundledSet,
@@ -573,7 +600,7 @@ struct LifecycleTemplatesTests {
         host.registerRoute("/slots", vml: bodySlotVML)
 
         // Direct VML initializer with <vml><head></head><body>...</body></vml> must extract zero lifecycle templates.
-        let parsedBodySlotSet = try FyreLifecycleTemplateSet(vml: bodySlotVML, source: .liveRemoteHead)
+        let parsedBodySlotSet = try Self.screens(in: bodySlotVML)
         #expect(parsedBodySlotSet.isEmpty == true)
 
         // Document with <vml> and no <head> must also extract zero lifecycle templates.
@@ -584,7 +611,7 @@ struct LifecycleTemplatesTests {
           </body>
         </vml>
         """
-        let parsedNoHeadSet = try FyreLifecycleTemplateSet(vml: noHeadVML, source: .liveRemoteHead)
+        let parsedNoHeadSet = try Self.screens(in: noHeadVML)
         #expect(parsedNoHeadSet.isEmpty == true)
 
         // Nested grandchildren inside <head> (not direct children of <head>) must be ignored per §3.3.1.
@@ -599,7 +626,7 @@ struct LifecycleTemplatesTests {
           <body><Text>Body Content</Text></body>
         </vml>
         """
-        let parsedNestedHeadSet = try FyreLifecycleTemplateSet(vml: nestedHeadVML, source: .liveRemoteHead)
+        let parsedNestedHeadSet = try Self.screens(in: nestedHeadVML)
         #expect(parsedNestedHeadSet.isEmpty == true)
 
         // Live session serving bodySlotVML must extract empty templates and NEVER override bundled error/disconnected.
@@ -979,15 +1006,12 @@ struct LifecycleTemplatesTests {
         }
 
         // Switch disconnected template to presentation="replace" and verify rendering + store preservation.
-        let replaceSet = try FyreLifecycleTemplateSet(
-            vml: """
-            <VStack template="disconnected" presentation="replace">
-              <Text context="errorMessage">Full Screen Offline Replace</Text>
-              <Button action="retry">Try Again</Button>
-            </VStack>
-            """,
-            source: .liveRemoteHead
-        )
+        let replaceSet = try Self.screens(in: """
+        <VStack template="disconnected" presentation="replace">
+          <Text context="errorMessage">Full Screen Offline Replace</Text>
+          <Button action="retry">Try Again</Button>
+        </VStack>
+        """)
         engine.lifecycleTemplates.updateRemoteTemplates(replaceSet, forOrigin: origin)
 
         let replaceTemplate = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
@@ -1057,7 +1081,7 @@ struct LifecycleTemplatesTests {
           <Text id="url" context="failedURL">No URL</Text>
         </VStack>
         """
-        let bundledErrorSet = try FyreLifecycleTemplateSet(vml: errorTemplateVML, source: .bundled)
+        let bundledErrorSet = try Self.screens(in: errorTemplateVML)
         let errorTemplate = try #require(bundledErrorSet[.error])
 
         let store = FyreLifecycleTemplateStore(
@@ -1178,7 +1202,7 @@ struct LifecycleTemplatesTests {
           <Button action="back" style="frame(width: 240, height: 60)">Back</Button>
         </VStack>
         """
-        let templateSet = try FyreLifecycleTemplateSet(vml: lifecycleButtonsVML, source: .bundled)
+        let templateSet = try Self.screens(in: lifecycleButtonsVML)
         let disconnectedTemplate = try #require(templateSet[.disconnected])
 
         let engine = FyreEngine(
@@ -1470,6 +1494,35 @@ struct LifecycleTemplatesTests {
         #expect(folder?.pathComponents.suffix(3) == ["Caches", app, "dev.fyre.crane.lifecycle"])
     }
 
+    @Test("A damaged file does not stay, unless another version of the app has saved it", arguments: [
+        (#"{"schemaVersion": 1, "templates": "an older form"}"#, false),
+        ("not even JSON", false),
+        (#"{"schemaVersion": 2, "screens": ["a newer form"]}"#, true),
+    ])
+    @MainActor
+    func damagedFile(content: String, stays: Bool) async throws {
+        let folder = try Self.makeIsolatedTempDirectory(label: "cache-damaged")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let origin = "https://app.example.com"
+        let file = FyreLifecycleTemplateStore.cacheFileURL(forOrigin: origin, in: folder)
+
+        try Data(content.utf8).write(to: file)
+        let first = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        first.preloadOrigin(origin)
+        await first.flushPersistence()
+        #expect(FileManager.default.fileExists(atPath: file.path) == stays)
+
+        // What a page brings takes its place, also if that is before the store looks for a file.
+        try Data(content.utf8).write(to: file)
+        let second = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        let screens = try Self.screens(in: #"<VStack template="disconnected"><Text>New</Text></VStack>"#)
+        second.updateRemoteTemplates(screens, forOrigin: origin)
+        second.preloadOrigin(origin)
+        await second.flushPersistence()
+        let third = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        #expect(third.template(for: .disconnected, origin: origin)?.text.contains("New") == true)
+    }
+
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")
     @MainActor
     func diskCacheSecurityAndResilienceIgnoresCorruptInvalidAndOversizedFiles() async throws {
@@ -1492,7 +1545,7 @@ struct LifecycleTemplatesTests {
           "origin": "\(wrongVersionOrigin)",
           "schemaVersion": 99,
           "templates": {
-            "disconnected": "\(Self.savedScreen(.disconnected, text: "Poisoned Schema"))"
+            "disconnected": \(Self.savedScreen(text: "Poisoned Schema"))
           },
           "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
@@ -1507,7 +1560,7 @@ struct LifecycleTemplatesTests {
           "origin": "https://attacker.example.com",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "\(Self.savedScreen(.disconnected, text: "Cross Origin Spoof"))"
+            "disconnected": \(Self.savedScreen(text: "Cross Origin Spoof"))
           },
           "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
@@ -1523,7 +1576,7 @@ struct LifecycleTemplatesTests {
           "origin": "\(oversizedOrigin)",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "\(Self.savedScreen(.disconnected, text: hugePadding))"
+            "disconnected": \(Self.savedScreen(text: hugePadding))
           },
           "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
@@ -1545,8 +1598,8 @@ struct LifecycleTemplatesTests {
           "origin": "\(partialOrigin)",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "\(Self.savedScreen(.disconnected, text: "Cut off").dropLast(8))",
-            "error": "\(Self.savedScreen(.error, text: "Valid Cached Error"))"
+            "disconnected": \(Self.savedScreen(text: "Cut off").replacing(#""childCount": 1"#, with: #""childCount": 2"#)),
+            "error": \(Self.savedScreen(text: "Valid Cached Error"))
           },
           "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
@@ -1558,12 +1611,15 @@ struct LifecycleTemplatesTests {
             cacheDirectory: tempDir
         )
         let hostileOrigins = [corruptOrigin, wrongVersionOrigin, victimOrigin, oversizedOrigin, directoryOrigin]
+        // The second one reads the same files again, as an app does that starts again.
+        let readers = [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)]
         let events = await captureDiagnostics {
-            // The second one reads the same files again, as an app does that starts again.
-            for reader in [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)] {
+            for reader in readers {
                 for origin in hostileOrigins + [partialOrigin] { reader.preloadOrigin(origin) }
             }
         }
+        // They look at a damaged file once more before they delete it. That must not happen in the next test.
+        for reader in readers { await reader.flushPersistence() }
         #expect(events.map(\.code) == Array(repeating: "FYRE-LIFECYCLE-001", count: 6))
         for (event, origin) in zip(events, hostileOrigins + [partialOrigin]) {
             #expect(event.message.contains(origin))
@@ -1610,10 +1666,7 @@ struct LifecycleTemplatesTests {
             bundledTemplates: bundledSet,
             cacheDirectory: pruneDir
         )
-        let singleTemplate = try FyreLifecycleTemplateSet(
-            vml: #"<VStack template="disconnected"><Text>Cached</Text></VStack>"#,
-            source: .liveRemoteHead
-        )
+        let singleTemplate = try Self.screens(in: #"<VStack template="disconnected"><Text>Cached</Text></VStack>"#)
         for index in 1...(FyreLifecycleTemplateStore.maxCachedOrigins + 3) {
             pruneStore.updateRemoteTemplates(singleTemplate, forOrigin: "https://origin-\(index).example.com")
         }

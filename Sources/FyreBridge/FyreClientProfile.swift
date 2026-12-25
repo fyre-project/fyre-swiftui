@@ -1,4 +1,3 @@
-import CCraneMock
 import Foundation
 #if os(iOS)
 import Synchronization
@@ -9,20 +8,6 @@ import Darwin
 #if canImport(UIKit) && !os(watchOS)
 import UIKit
 #endif
-
-// MARK: - VML Content Negotiation Types (RFC 6838 / RFC 6839 / RFC 9110)
-
-/// Canonical media type for SwiftUI View Markup Language (`text/swiftui+vml`).
-public enum FyreMediaType {
-    /// Primary RFC 6839 structured-syntax media type: SwiftUI vocabulary encoded in VML.
-    public static let swiftUIVML = "text/swiftui+vml"
-
-    /// Legacy alias accepted by the RFC 9110 parser for backwards compatibility.
-    public static let legacyApplicationSwiftUIVML = "application/swiftui+vml"
-
-    /// Default HTTP `Content-Type` response header for SwiftUI VML documents.
-    public static let swiftUIVMLContentType = "text/swiftui+vml; charset=utf-8"
-}
 
 /// Target Apple device platform advertised in `Accept: text/swiftui+vml; target=<platform>`.
 public enum FyreTargetPlatform: String, Sendable, Equatable, Hashable, CaseIterable {
@@ -390,21 +375,6 @@ public struct FyreClientProfile: Sendable, Equatable {
         return pairs
     }
 
-    /// RFC 9110 serialized `Accept` header value, delegated to `crane_accept_format` in `CCraneMock`.
-    public var acceptHeaderValue: String {
-        var encoder = CraneWireEncoder(capacity: 256)
-        encoder.writeClientProfile(self)
-        var outHeader = crane_owned_bytes_t()
-        let status = withCraneBytes(encoder.bytes) { wireBytes in
-            crane_accept_format(wireBytes, &outHeader)
-        }
-        defer { crane_bytes_free(outHeader) }
-        guard status == CRANE_MOCK_OK else {
-            return FyreMediaType.swiftUIVML
-        }
-        return craneOwnedBytesToString(outHeader)
-    }
-
     /// Canonical BCP 47 calendar identifier.
     public static func canonicalCalendarName(_ identifier: Calendar.Identifier) -> String {
         switch identifier {
@@ -445,145 +415,5 @@ public struct FyreClientProfile: Sendable, Equatable {
             return String(Int(rounded))
         }
         return String(format: "%.2g", scale)
-    }
-}
-
-// MARK: - RFC 9110 Accept Header Parser
-
-/// Parsed result of an HTTP `Accept` header carrying a SwiftUI VML media range
-/// (`text/swiftui+vml; target=...` or legacy `application/swiftui+vml`).
-public struct FyreAcceptHeader: Sendable, Equatable {
-    public let rawHeader: String
-    public let mediaType: String
-    public let quality: Double
-    public let parameters: [String: String]
-    public let profile: FyreClientProfile
-
-    public init(
-        rawHeader: String,
-        mediaType: String,
-        quality: Double = 1.0,
-        parameters: [String: String],
-        profile: FyreClientProfile
-    ) {
-        self.rawHeader = rawHeader
-        self.mediaType = mediaType
-        self.quality = quality
-        self.parameters = parameters
-        self.profile = profile
-    }
-
-    /// Parses an RFC 9110 `Accept` header string via `crane_accept_parse_detailed` in `CCraneMock`,
-    /// selecting the highest-priority `text/swiftui+vml` (or legacy `application/swiftui+vml`)
-    /// media range and hydrating a typed ``FyreClientProfile`` from its parameters.
-    public static func parse(
-        _ header: String,
-        fallbackProfile: FyreClientProfile = FyreClientProfile(target: .ios, osVersion: "18.0")
-    ) -> FyreAcceptHeader? {
-        var outWire = crane_owned_bytes_t()
-        var quality: Double = 1.0
-        let status = withCraneBytes(header) { headerBytes in
-            withCraneBytes("swiftui") { dialectBytes in
-                crane_accept_parse_detailed(headerBytes, dialectBytes, &outWire, &quality)
-            }
-        }
-        defer { crane_bytes_free(outWire) }
-        guard status == CRANE_MOCK_OK else {
-            return nil
-        }
-        var decoder = CraneWireDecoder(owned: outWire)
-        guard let wireProfile = try? decoder.readWireClientProfile() else {
-            return nil
-        }
-        var params: [String: String] = [:]
-        params.reserveCapacity(wireProfile.params.count)
-        for (key, value) in wireProfile.params {
-            params[key] = value
-        }
-        let profile = hydrateProfile(from: params, fallback: fallbackProfile)
-        return FyreAcceptHeader(
-            rawHeader: header,
-            mediaType: wireProfile.mediaType,
-            quality: quality,
-            parameters: params,
-            profile: profile
-        )
-    }
-
-    static func hydrateProfile(
-        from wireProfile: CraneWireClientProfile,
-        fallback: FyreClientProfile = FyreClientProfile(target: .ios, osVersion: "18.0")
-    ) -> FyreClientProfile {
-        var params: [String: String] = [:]
-        params.reserveCapacity(wireProfile.params.count)
-        for (key, value) in wireProfile.params {
-            params[key.lowercased()] = value
-        }
-        return hydrateProfile(from: params, fallback: fallback)
-    }
-
-    static func hydrateProfile(
-        from params: [String: String],
-        fallback: FyreClientProfile
-    ) -> FyreClientProfile {
-        let target = params["target"].flatMap { FyreTargetPlatform(rawValue: $0.lowercased()) } ?? fallback.target
-        let osVersion = params["os"] ?? fallback.osVersion
-        let input = params["input"].flatMap { FyreInputModality(rawValue: $0.lowercased()) }
-            ?? target.defaultInputModality
-        let spatial = params["spatial"].flatMap { FyreSpatialMode(rawValue: $0.lowercased()) }
-            ?? (target == .visionos ? (fallback.spatial ?? .window) : nil)
-        let orientation = params["orientation"].flatMap { FyreOrientation(rawValue: $0.lowercased()) }
-            ?? fallback.orientation
-        let hSize = params["h-size"].flatMap { FyreSizeClass(rawValue: $0.lowercased()) }
-            ?? fallback.horizontalSizeClass
-        let vSize = params["v-size"].flatMap { FyreSizeClass(rawValue: $0.lowercased()) }
-            ?? fallback.verticalSizeClass
-        let scale = params["scale"].flatMap(Double.init) ?? fallback.displayScale
-        let gamut = params["gamut"].flatMap { FyreDisplayGamut(rawValue: $0.lowercased()) }
-            ?? fallback.displayGamut
-        let colorScheme = params["color-scheme"].flatMap { FyreColorScheme(rawValue: $0.lowercased()) }
-            ?? fallback.colorScheme
-        let contrast = params["contrast"].flatMap { FyreContrastLevel(rawValue: $0.lowercased()) }
-            ?? fallback.contrast
-        let reducedMotion = params["reduced-motion"].map { $0.lowercased() == "true" }
-            ?? fallback.reducedMotion
-        let reducedTransparency = params["reduced-transparency"].map { $0.lowercased() == "true" }
-            ?? fallback.reducedTransparency
-        let dynamicType = params["dynamic-type"] ?? fallback.dynamicType
-        let boldText = params["bold-text"].map { $0.lowercased() == "true" }
-            ?? fallback.boldText
-        let locale = params["locale"] ?? fallback.locale
-        let dir = params["dir"].flatMap { FyreLayoutDirection(rawValue: $0.lowercased()) }
-            ?? fallback.layoutDirection
-        let tz = params["tz"] ?? fallback.timeZone
-        let calendar = params["calendar"] ?? fallback.calendar
-        let measure = params["measure"].flatMap { FyreMeasurementSystem(rawValue: $0.lowercased()) }
-            ?? fallback.measurementSystem
-        let hourCycle = params["hour-cycle"].flatMap { FyreHourCycle(rawValue: $0.lowercased()) }
-            ?? fallback.hourCycle
-
-        return FyreClientProfile(
-            target: target,
-            osVersion: osVersion,
-            input: input,
-            spatial: spatial,
-            orientation: orientation,
-            horizontalSizeClass: hSize,
-            verticalSizeClass: vSize,
-            displayScale: scale,
-            displayGamut: gamut,
-            colorScheme: colorScheme,
-            contrast: contrast,
-            reducedMotion: reducedMotion,
-            reducedTransparency: reducedTransparency,
-            dynamicType: dynamicType,
-            boldText: boldText,
-            locale: locale,
-            layoutDirection: dir,
-            timeZone: tz,
-            calendar: calendar,
-            measurementSystem: measure,
-            hourCycle: hourCycle
-        )
     }
 }
