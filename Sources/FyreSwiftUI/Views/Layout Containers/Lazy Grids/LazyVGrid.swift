@@ -8,19 +8,13 @@ import SwiftUI
 /// Grid that grows vertically.
 struct LazyVGrid: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
 
     private var columns: [GridItem] {
         GridItemParseStrategy.resolveGridItems(
             attributeName: "columns",
             on: node,
-            session: activeSession
+            session: session
         )
     }
 

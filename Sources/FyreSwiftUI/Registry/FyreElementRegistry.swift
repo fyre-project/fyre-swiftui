@@ -129,9 +129,11 @@ public final class FyreElementRegistry {
         let factory: Factory
     }
 
-    private var viewBuilders: [String: @MainActor (FyreNode) throws -> AnyView] = [:]
+    private var viewBuilders: [String: @MainActor (FyreNode, FyreElementSurroundings) throws -> AnyView] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
+    /// The elements whose views are a part of ``NodeContent``.
+    private var plainViewTags: Set<String> = []
     /// The elements that are always exactly one view.
     private var oneViewTags: Set<String> = []
     /// Those of them that can have a style for the list around them.
@@ -235,6 +237,33 @@ public final class FyreElementRegistry {
         descriptor: FyreElementDescriptor? = nil,
         _ make: @escaping @MainActor (FyreNode) throws -> V
     ) {
+        register(V.self, as: tagName, contextSpecificModifiers: contextSpecificModifiers, descriptor: descriptor) { node, _ in
+            AnyView(try make(node))
+        }
+    }
+
+    /// Registers a view without a `@State` or an `@Environment` of its own.
+    ///
+    /// Its `body` becomes a part of the one of ``NodeContent``. So SwiftUI does not follow the element once more for it.
+    func registerPlainView<V: View>(
+        _ tagName: String,
+        contextSpecificModifiers: Bool = false,
+        descriptor: FyreElementDescriptor? = nil,
+        _ make: @escaping @MainActor (FyreNode, FyreElementSurroundings) -> V
+    ) {
+        register(V.self, as: tagName, isPlain: true, contextSpecificModifiers: contextSpecificModifiers, descriptor: descriptor) {
+            AnyView(make($0, $1).body)
+        }
+    }
+
+    private func register<V: View>(
+        _ type: V.Type,
+        as tagName: String,
+        isPlain: Bool = false,
+        contextSpecificModifiers: Bool,
+        descriptor: FyreElementDescriptor?,
+        _ make: @escaping @MainActor (FyreNode, FyreElementSurroundings) throws -> AnyView
+    ) {
         if Self.reservedEnvelopeTags.contains(tagName) {
             FyreDiagnostics.emit(
                 code: .tag004,
@@ -253,7 +282,8 @@ public final class FyreElementRegistry {
             return
         }
         guard canRegister("element '<\(tagName)>'") else { return }
-        viewBuilders[tagName] = { AnyView(try make($0)) }
+        viewBuilders[tagName] = make
+        if isPlain { plainViewTags.insert(tagName) } else { plainViewTags.remove(tagName) }
         oneViewTags.remove(tagName)
         rowStyleTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
@@ -292,6 +322,7 @@ public final class FyreElementRegistry {
     /// thrown-builder fallbacks and unregistered tags.
     func renderViewResult(
         for node: FyreNode,
+        in surroundings: FyreElementSurroundings = FyreElementSurroundings(),
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> ViewRenderResult {
         if node.tagName == "body" { return .rendered(AnyView(PageBody(node: node))) }
@@ -299,7 +330,7 @@ public final class FyreElementRegistry {
             return .unknown
         }
         do {
-            return .rendered(try builder(node))
+            return .rendered(try builder(node, surroundings))
         } catch {
             onError?(error)
             return .failedFallback(
@@ -323,6 +354,7 @@ public final class FyreElementRegistry {
         for node: FyreNode,
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> AnyView? {
+        if plainViewTags.contains(node.tagName) { return AnyView(PlainElement(node: node, registry: self)) }
         switch renderViewResult(for: node, onError: onError) {
         case .rendered(let view):
             return view
@@ -904,5 +936,28 @@ public final class FyreElementRegistry {
         registry.registerBuiltInModifiers()
         registry.registerBuiltInCapabilities()
         return registry
+    }
+}
+
+/// What a view needs of the environment if it is a part of ``NodeContent``, because it cannot read that itself.
+struct FyreElementSurroundings {
+    var context = FyreRenderContext.detached
+    var timeZone = TimeZone.current
+}
+
+/// A view that is otherwise a part of ``NodeContent``, inside of another view.
+private struct PlainElement: View {
+    let node: FyreNode
+    let registry: FyreElementRegistry
+
+    @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.timeZone) private var timeZone
+
+    var body: some View {
+        if case .rendered(let view) = registry.renderViewResult(
+            for: node, in: FyreElementSurroundings(context: fyreContext, timeZone: timeZone)
+        ) {
+            view
+        }
     }
 }

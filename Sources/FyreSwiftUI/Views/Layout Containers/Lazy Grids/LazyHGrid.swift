@@ -13,19 +13,13 @@ import Synchronization
 /// Grid that grows horizontally.
 struct LazyHGrid: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
 
     private var rows: [GridItem] {
         GridItemParseStrategy.resolveGridItems(
             attributeName: "rows",
             on: node,
-            session: activeSession
+            session: session
         )
     }
 

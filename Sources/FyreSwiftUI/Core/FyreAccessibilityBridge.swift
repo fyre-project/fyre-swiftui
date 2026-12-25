@@ -260,7 +260,7 @@ struct FyreAccessibilitySpec: Sendable, Equatable {
 
     /// What VoiceOver says for `aria-valuetext`, `aria-valuenow` and `aria-expanded`. The words of the client are in
     /// `appLocale`.
-    func resolvedValue(in appLocale: Locale) -> LocalizedStringResource? {
+    func resolvedValue(in appLocale: @autoclosure () -> Locale) -> LocalizedStringResource? {
         let range: LocalizedStringResource? = if let valueText {
             "\(valueText)"
         } else if let valueFraction {
@@ -269,7 +269,7 @@ struct FyreAccessibilitySpec: Sendable, Equatable {
             valueNow.map { "\($0)" }
         }
         guard let expanded else { return range }
-        let state = String(expanded ? .ofClient("Expanded") : .ofClient("Collapsed"), in: appLocale)
+        let state = String(expanded ? .ofClient("Expanded") : .ofClient("Collapsed"), in: appLocale())
         return range.map { "\($0), \(state)" } ?? "\(state)"
     }
 
@@ -352,11 +352,20 @@ enum FyreDynamicTypeScale {
 /// Even without an attribute it is not nothing. For VoiceOver, a control inside is then as large as everything in the
 /// modifier, with every background and border. So an element gets it with its first attribute, and keeps it from then on.
 private struct FyreAccessibilityAttributes: ViewModifier {
-    let node: FyreNode
-    let spec: FyreAccessibilitySpec
+    private let spec: FyreAccessibilitySpec
+    /// What the engine has found wrong with the control.
+    private let message: String?
+    /// Whether VoiceOver does not read the value of a control here.
+    private let needsValue: Bool
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+
+    init(node: FyreNode, spec: FyreAccessibilitySpec) {
+        self.spec = spec
+        message = node.wrongValue?.message
+        needsValue = spec.expanded == nil || !node.showsValueOfControl
+    }
 
     private var appLocale: Locale { (session ?? fyreContext.session)?.appLocale ?? .current }
 
@@ -383,13 +392,13 @@ private struct FyreAccessibilityAttributes: ViewModifier {
         var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
         if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
         if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
-        if let value = spec.resolvedValue(in: appLocale), spec.expanded == nil || !node.showsValueOfControl {
+        if needsValue, let value = spec.resolvedValue(in: appLocale) {
             view = view.accessibilityValue(SwiftUI.Text(value))
         }
         if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
         if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
         // As with `aria-invalid`, and a screen reader also says what is wrong.
-        if let message = node.wrongValue?.message {
+        if let message {
             let label = String(.ofClient("Invalid data"), in: appLocale)
             view = view.accessibilityCustomContent(
                 SwiftUI.Text(verbatim: label), SwiftUI.Text(verbatim: message), importance: .high
@@ -413,7 +422,11 @@ struct FyreControlAttributes: ViewModifier {
         "ColorPicker", "DatePicker", "Menu", "MultiDatePicker", "Picker", "Slider", "Stepper",
     ]
 
-    let node: FyreNode
+    private let attributes: FyreAccessibilityAttributes
+
+    init(node: FyreNode) {
+        attributes = FyreAccessibilityAttributes(node: node, spec: node.accessibilitySpec)
+    }
 
     static func isFieldOrScrollView(_ node: FyreNode) -> Bool { fieldsAndScrollViews.contains(node.tagName) }
     static func areOnControl(_ node: FyreNode) -> Bool {
@@ -421,7 +434,7 @@ struct FyreControlAttributes: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.modifier(FyreAccessibilityAttributes(node: node, spec: node.accessibilitySpec))
+        content.modifier(attributes)
     }
 }
 
@@ -429,38 +442,44 @@ struct FyreControlAttributes: ViewModifier {
 /// onto rendered `NodeView` elements without flipping SwiftUI structural identity.
 @MainActor
 struct FyreAccessibilityBridgeModifier: ViewModifier {
-    let node: FyreNode
-    let isFrozenSnapshot: Bool
-    let isStructuralContainer: Bool
-    /// Whether this is the first of the views that an element consists of. Only that one has its label.
-    var isFirstPart = true
+    private let nodeID: FyreNodeID
+    /// Without a description, there is nothing for VoiceOver to know. A control has it inside of its style.
+    private let attributes: FyreAccessibilityAttributes?
+    private let isDisabled: Bool
+    private let canHaveFocus: Bool
+    private let livePoliteness: FyreAriaLivePoliteness
+    private let liveText: String
+    /// Whether the live region is there without an attribute too, so that the view stays the same when one comes.
+    private let keepsState: Bool
 
     @Environment(\.fyreAccessibilityFocus) private var accessibilityFocus
 
     @State private var lastAnnouncedLiveText: String?
 
-    /// Whether the live region is there without an attribute too, so that the view stays the same when one comes.
-    private var keepsState: Bool {
-        !node.stateToKeep.isEmpty
+    /// Reads all that it needs of the element here. If `body` did, SwiftUI would follow the element once more.
+    ///
+    /// `isFirstPart` says whether this is the first of the views that an element consists of. Only that one has its label.
+    init(node: FyreNode, isFrozenSnapshot: Bool, isStructuralContainer: Bool, isFirstPart: Bool = true) {
+        let spec = isFirstPart ? node.accessibilitySpec : node.accessibilitySpec.forOtherParts
+        nodeID = node.id
+        attributes = node.hasBeenDescribed && !FyreControlAttributes.areOnControl(node)
+            ? FyreAccessibilityAttributes(node: node, spec: spec) : nil
+        isDisabled = node.isDisabled
+        canHaveFocus = !isStructuralContainer && (node.hasHadFocus || FyreControlAttributes.isFieldOrScrollView(node))
+        livePoliteness = spec.livePoliteness
+        liveText = isFrozenSnapshot || spec.livePoliteness == .off ? "" : node.liveRegionAnnouncementText
+        keepsState = !node.stateToKeep.isEmpty
     }
 
     func body(content: Content) -> some View {
-        let spec = isFirstPart ? node.accessibilitySpec : node.accessibilitySpec.forOtherParts
         // An element that joins its children does not know that they are disabled.
-        semantics(of: content, spec: spec).disabled(node.isDisabled)
+        applyLiveRegion(to: applyVoiceOverFocus(to: applySemantics(to: content))).disabled(isDisabled)
     }
 
     @ViewBuilder
-    private func semantics(of content: Content, spec: FyreAccessibilitySpec) -> some View {
-        let base = applySemantics(to: content, spec: spec)
-        let focused = applyVoiceOverFocus(to: base)
-        applyLiveRegion(to: focused, spec: spec)
-    }
-
-    @ViewBuilder
-    private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
-        if node.hasBeenDescribed, !FyreControlAttributes.areOnControl(node) {
-            content.modifier(FyreAccessibilityAttributes(node: node, spec: spec))
+    private func applySemantics(to content: Content) -> some View {
+        if let attributes {
+            content.modifier(attributes)
         } else {
             content
         }
@@ -473,37 +492,27 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     /// focus. A field or a scroll view always has it, because its view must stay the same.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
-        if !isStructuralContainer, let binding = accessibilityFocus,
-           node.hasHadFocus || FyreControlAttributes.isFieldOrScrollView(node)
-        {
-            view.accessibilityFocused(binding, equals: node.id)
+        if canHaveFocus, let binding = accessibilityFocus {
+            view.accessibilityFocused(binding, equals: nodeID)
         } else {
             view
         }
     }
 
     @ViewBuilder
-    private func applyLiveRegion<V: View>(to view: V, spec: FyreAccessibilitySpec) -> some View {
-        if spec.livePoliteness != .off || keepsState {
-            let isQuiet = isFrozenSnapshot || spec.livePoliteness == .off
-            let liveText = isQuiet ? "" : node.liveRegionAnnouncementText
+    private func applyLiveRegion<V: View>(to view: V) -> some View {
+        if livePoliteness != .off || keepsState {
             view
                 .onAppear {
                     if !liveText.isEmpty, lastAnnouncedLiveText != liveText {
                         lastAnnouncedLiveText = liveText
-                        FyreAccessibilityAnnouncementDispatcher.announce(
-                            liveText,
-                            politeness: spec.livePoliteness
-                        )
+                        FyreAccessibilityAnnouncementDispatcher.announce(liveText, politeness: livePoliteness)
                     }
                 }
                 .onEveryChange(of: liveText) { _, newValue in
                     guard !newValue.isEmpty, newValue != lastAnnouncedLiveText else { return }
                     lastAnnouncedLiveText = newValue
-                    FyreAccessibilityAnnouncementDispatcher.announce(
-                        newValue,
-                        politeness: spec.livePoliteness
-                    )
+                    FyreAccessibilityAnnouncementDispatcher.announce(newValue, politeness: livePoliteness)
                 }
         } else {
             view

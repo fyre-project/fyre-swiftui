@@ -197,10 +197,6 @@ public final class FyreNode: Identifiable {
             if style != nextStyle {
                 style = nextStyle
             }
-            let nextDisabled = presenceBool(for: "disabled")
-            if isDisabledAttribute != nextDisabled {
-                isDisabledAttribute = nextDisabled
-            }
             let nextHidden = presenceBool(for: "hidden")
             if isHidden != nextHidden {
                 isHidden = nextHidden
@@ -211,6 +207,7 @@ public final class FyreNode: Identifiable {
                 accessibilitySpec = nextAccessibilitySpec
                 hasBeenDescribed = hasBeenDescribed || nextAccessibilitySpec.describesElement
             }
+            updateIsOff()
             warnAboutAriaBooleans()
         }
     }
@@ -269,8 +266,8 @@ public final class FyreNode: Identifiable {
         return style ?? ""
     }
 
-    /// Separately tracked boolean evaluation of the `disabled` attribute.
-    private(set) var isDisabledAttribute: Bool
+    /// The same as ``isDisabled``. It has a property of its own, so that no view is built again only because the pointer has come to it.
+    private var isOff = false
 
     /// Whether the element has the `hidden` attribute. Then it is not on the screen and takes no space (VML 3.4).
     private(set) var isHidden: Bool
@@ -293,7 +290,9 @@ public final class FyreNode: Identifiable {
 
     /// The value of a control, as the page or the user has it now.
     public internal(set) var controlState: FyreControlState
-    public internal(set) var interactionStates: FyreInteractionStates
+    public internal(set) var interactionStates: FyreInteractionStates {
+        didSet { updateIsOff() }
+    }
 
     /// What this element and those inside it hold. It does not shrink when one of them goes, because that would make
     /// SwiftUI build the view again.
@@ -514,7 +513,6 @@ public final class FyreNode: Identifiable {
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
         self.preparedModifiers = preparedModifiers
-        self.isDisabledAttribute = false
         self.isHidden = false
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
         self.accessibilitySpec = accessibilitySpec
@@ -535,9 +533,7 @@ public final class FyreNode: Identifiable {
         }
         depth = FyreDepth(of: self)
         addViewStateToAncestors()
-        if attributes["disabled"] != nil {
-            isDisabledAttribute = presenceBool(for: "disabled")
-        }
+        updateIsOff()
         if attributes["hidden"] != nil {
             isHidden = presenceBool(for: "hidden")
         }
@@ -792,8 +788,11 @@ public final class FyreNode: Identifiable {
     }
 
     /// Whether this node is disabled via engine interaction state, `disabled` or `aria-disabled`.
-    public var isDisabled: Bool {
-        interactionStates.contains(.disabled) || isDisabledAttribute || accessibilitySpec.disabled == true
+    public var isDisabled: Bool { isOff }
+
+    private func updateIsOff() {
+        let next = interactionStates.contains(.disabled) || presenceBool(for: "disabled") || accessibilitySpec.disabled == true
+        if isOff != next { isOff = next }
     }
 
     private static let controlsWithValue: Set<String> = [
@@ -1026,18 +1025,14 @@ public final class FyreNode: Identifiable {
     /// Renders all non-template child nodes via ``NodeView`` with disambiguated sibling IDs.
     @ViewBuilder
     public func childrenViews() -> some View {
-        ForEach(disambiguatedNonTemplateChildren()) { item in
-            NodeView(node: item.node)
-        }
+        NodeViews(nodes: disambiguatedNonTemplateChildren())
     }
 
     /// Renders child nodes belonging to `template` (and optionally untemplated
     /// children when `default` is `true`) via ``NodeView`` with disambiguated sibling IDs.
     @ViewBuilder
     public func childrenViews(in template: String, default: Bool = false) -> some View {
-        ForEach(Self.disambiguatedChildren(childNodes(in: template, default: `default`))) { item in
-            NodeView(node: item.node)
-        }
+        NodeViews(nodes: Self.disambiguatedChildren(childNodes(in: template, default: `default`)))
     }
 
     // MARK: - Teardown, Views & Copies

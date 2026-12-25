@@ -7,10 +7,17 @@ import SwiftUI
 
 /// A collection of elements, also for `<WebForm>`.
 struct Group: View {
-    let node: FyreNode
+    private let node: FyreNode
+    private let children: NodeViews
 
     @Environment(\.fyreRowContainer) private var rowContainer
     @Environment(\.fyreDynamicListActions) private var dynamicListActions
+
+    /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
+    init(node: FyreNode) {
+        self.node = node
+        children = NodeViews(nodes: node.disambiguatedNonTemplateChildren())
+    }
 
     private var ownsDynamicListActions: Bool {
         dynamicListActions.onDelete?.ownerNodeID == node.id
@@ -24,7 +31,7 @@ struct Group: View {
             if rowContainer != nil || ownsDynamicListActions {
                 FyreRows(parent: node, container: rowContainer, isEditable: ownsDynamicListActions)
             } else {
-                node.childrenViews()
+                children
                     .environment(\.fyreDynamicListActions, FyreDynamicListActions())
             }
         }

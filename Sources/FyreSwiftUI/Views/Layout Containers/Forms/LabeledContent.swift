@@ -9,8 +9,7 @@ import SwiftUI
 /// Presents an element with an associated label.
 struct LabeledContent: View {
     let node: FyreNode
-
-    @Environment(\.timeZone) private var timeZone
+    let timeZone: TimeZone
 
     enum FormattedValue: Equatable {
         case empty

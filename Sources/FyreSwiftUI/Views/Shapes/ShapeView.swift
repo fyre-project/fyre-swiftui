@@ -23,37 +23,26 @@ import SwiftUI
 /// - `TextInputBorderShape`: as `ButtonBorderShape`, for `textInputBorderShape`.
 struct ShapeView: View {
     let node: FyreNode
-
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let context: FyreRenderContext
 
     var body: some View {
         switch node.tagName {
         case "Rectangle":
             render(SwiftUI.Rectangle())
         case "RoundedRectangle":
-            render(SwiftUI.RoundedRectangle(fyreNode: node, session: activeSession))
+            render(SwiftUI.RoundedRectangle(fyreNode: node, session: context.session))
         case "Circle":
             render(SwiftUI.Circle())
         case "Capsule":
-            render(SwiftUI.Capsule(fyreNode: node, session: activeSession))
+            render(SwiftUI.Capsule(fyreNode: node, session: context.session))
         case "Ellipse":
             render(SwiftUI.Ellipse())
         case "UnevenRoundedRectangle":
-            render(SwiftUI.UnevenRoundedRectangle(fyreNode: node, session: activeSession))
+            render(SwiftUI.UnevenRoundedRectangle(fyreNode: node, session: context.session))
         case "ContainerRelativeShape":
             render(SwiftUI.ContainerRelativeShape())
         case "Path":
-            render(SwiftUI.Path(fyreNode: node, session: activeSession))
+            render(SwiftUI.Path(fyreNode: node, session: context.session))
         case "ButtonBorderShape":
             render(SwiftUI.ButtonBorderShape.automatic)
         case "TextInputBorderShape":
@@ -62,7 +51,7 @@ struct ShapeView: View {
             }
         case "ConcentricRectangle":
             if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                render(SwiftUI.ConcentricRectangle(fyreNode: node, session: activeSession))
+                render(SwiftUI.ConcentricRectangle(fyreNode: node, session: context.session))
             }
         default:
             render(SwiftUI.Rectangle())
@@ -79,10 +68,10 @@ struct ShapeView: View {
     }
 
     private func parseAndReportStyle() -> ParsedModifierCollection {
-        let parsed = activeModifierParser?.parse(for: node)
+        let parsed = context.modifierParser?.parse(for: node)
             ?? ModifierParser.parseStatic(for: node)
         if parsed.hasIssues {
-            FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
+            FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
         }
         return parsed
     }

@@ -56,18 +56,25 @@ struct FyreWrongValueMarker: View {
 ///
 /// A text field takes it with the focus that it has for the page.
 struct FyreWrongValueFocus: ViewModifier {
-    let node: FyreNode
+    private let node: FyreNode
+    private let wrongValue: FyreWrongValue?
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @FocusState private var isFocused: Bool
     /// Whether the page has heard of the focus, so that it also hears when it goes.
     @State private var isTold = false
 
+    /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
+    init(node: FyreNode) {
+        self.node = node
+        wrongValue = node.wrongValue
+    }
+
     func body(content: Content) -> some View {
         content
             .focused($isFocused)
-            .onEveryChange(of: node.wrongValue.map(ObjectIdentifier.init), initial: true) {
-                guard !node.choosesWithFocus, node.wrongValue?.takeFocus() == true else { return }
+            .onEveryChange(of: wrongValue.map(ObjectIdentifier.init), initial: true) {
+                guard !node.choosesWithFocus, wrongValue?.takeFocus() == true else { return }
                 #if os(iOS) || os(visionOS)
                 // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
                 session?.window?.endEditing(true)

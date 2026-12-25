@@ -20,14 +20,8 @@ import FyreBridge
 /// * `currentValueLabel`
 struct ProgressView: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.timeZone) private var timeZone
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
+    let timeZone: TimeZone
 
     private func resolveTimerInterval() -> ClosedRange<Date>? {
         func date(_ name: String) -> Date? {
@@ -44,7 +38,7 @@ struct ProgressView: View {
                 message: "Normalized inverted ProgressView timerInterval (start > end).",
                 hint: "Ensure 'timerInterval:start' is earlier than or equal to 'timerInterval:end'.",
                 node: node,
-                session: activeSession,
+                session: session,
                 dedupeKey: "progress-timer-inv:\(node.id):\(start.timeIntervalSinceReferenceDate):\(end.timeIntervalSinceReferenceDate)",
                 deferSessionRecord: true
             )
@@ -54,16 +48,16 @@ struct ProgressView: View {
     }
 
     private var countsDown: Bool {
-        node.explicitBool(for: "countsDown", session: activeSession) ?? true
+        node.explicitBool(for: "countsDown", session: session) ?? true
     }
 
     private func resolveValue() -> Double? {
-        FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: activeSession)
+        FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: session)
     }
 
     private func resolveTotal() -> Double {
-        let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "total", session: activeSession)
-            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: activeSession)
+        let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "total", session: session)
+            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
         guard let parsed else { return 1.0 }
         guard parsed > 0 else {
             FyreDiagnostics.emit(
@@ -71,7 +65,7 @@ struct ProgressView: View {
                 message: "Ignored non-positive ProgressView total=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
                 hint: "Provide a positive total value (> 0) on <ProgressView>.",
                 node: node,
-                session: activeSession,
+                session: session,
                 dedupeKey: "progress-total:\(node.id):\(parsed)",
                 deferSessionRecord: true
             )

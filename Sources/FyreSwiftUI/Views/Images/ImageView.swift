@@ -20,25 +20,16 @@ struct ImageView: View {
     }
 
     private let source: Source
+    private let context: FyreRenderContext
 
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    init(node: FyreNode) {
+    init(node: FyreNode, in context: FyreRenderContext = .detached) {
         self.source = .node(node)
+        self.context = context
     }
 
     init(image: SwiftUI.Image) {
         self.source = .image(image)
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
+        self.context = .detached
     }
 
     private var systemName: String? {
@@ -74,7 +65,7 @@ struct ImageView: View {
 
     @ViewBuilder
     var body: some View {
-        let parser = activeModifierParser
+        let parser = context.modifierParser
         if let baseImage = resolvedImage(using: parser) {
             switch source {
             case let .node(node):
@@ -85,7 +76,7 @@ struct ImageView: View {
                     let parsed = parser?.parse(for: node)
                         ?? ModifierParser.parseStatic(for: node)
                     if parsed.hasIssues {
-                        FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
+                        FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
                     }
                     return parsed.applyToImage(baseImage)
                 }()

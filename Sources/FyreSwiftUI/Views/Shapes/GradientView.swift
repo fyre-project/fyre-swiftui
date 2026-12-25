@@ -20,13 +20,7 @@ import SwiftUI
 /// - `<EllipticalGradient>`: `center=".center"`, `startRadiusFraction="0"`, `endRadiusFraction="0.5"`
 struct GradientView: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
 
     var body: some View {
         switch node.tagName {
@@ -34,8 +28,8 @@ struct GradientView: View {
             RadialGradient(
                 gradient: gradient,
                 center: point("center") ?? .center,
-                startRadius: node.nonNegativeCGFloat(for: "startRadius", session: activeSession) ?? 0,
-                endRadius: node.nonNegativeCGFloat(for: "endRadius", session: activeSession) ?? 100
+                startRadius: node.nonNegativeCGFloat(for: "startRadius", session: session) ?? 0,
+                endRadius: node.nonNegativeCGFloat(for: "endRadius", session: session) ?? 100
             )
         case "AngularGradient":
             let center = point("center") ?? .center
@@ -55,8 +49,8 @@ struct GradientView: View {
             EllipticalGradient(
                 gradient: gradient,
                 center: point("center") ?? .center,
-                startRadiusFraction: node.nonNegativeCGFloat(for: "startRadiusFraction", session: activeSession) ?? 0,
-                endRadiusFraction: node.nonNegativeCGFloat(for: "endRadiusFraction", session: activeSession) ?? 0.5
+                startRadiusFraction: node.nonNegativeCGFloat(for: "startRadiusFraction", session: session) ?? 0,
+                endRadiusFraction: node.nonNegativeCGFloat(for: "endRadiusFraction", session: session) ?? 0.5
             )
         default:
             LinearGradient(
@@ -69,22 +63,22 @@ struct GradientView: View {
 
     /// Without colors, a gradient draws nothing.
     private var gradient: Gradient {
-        node.syntaxValue(for: "gradient", expected: "Gradient(colors: [.red, .blue])", session: activeSession)
-            ?? node.colors(session: activeSession).map(Gradient.init(colors:))
+        node.syntaxValue(for: "gradient", expected: "Gradient(colors: [.red, .blue])", session: session)
+            ?? node.colors(session: session).map(Gradient.init(colors:))
             ?? node.syntaxValue(
                 for: "stops",
                 expected: "a list of stops such as [.init(color: .red, location: 0)]",
-                session: activeSession
+                session: session
             ).map(Gradient.init(stops:))
             ?? Gradient(colors: [])
     }
 
     private func point(_ name: String) -> UnitPoint? {
-        node.syntaxValue(for: name, expected: "a point such as .topLeading or UnitPoint(x: 0.5, y: 0)", session: activeSession)
+        node.syntaxValue(for: name, expected: "a point such as .topLeading or UnitPoint(x: 0.5, y: 0)", session: session)
     }
 
     private func angle(_ name: String) -> Angle? {
-        node.syntaxValue(for: name, expected: "an angle such as .degrees(90) or .radians(1.5)", session: activeSession)
+        node.syntaxValue(for: name, expected: "an angle such as .degrees(90) or .radians(1.5)", session: session)
     }
 }
 
@@ -100,29 +94,23 @@ struct GradientView: View {
 /// - `colorSpace`: `.device`, or `.perceptual`
 struct MeshGradientView: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
 
     var body: some View {
         if let width = count("width"), let height = count("height"), let locations,
-           let colors = node.colors(session: activeSession),
+           let colors = node.colors(session: session),
            hasEnough(locations, colors, width: width, height: height) {
             MeshGradient(
                 width: width,
                 height: height,
                 locations: locations,
                 colors: .colors(colors),
-                background: node.syntaxValue(for: "background", expected: "a color such as .red", session: activeSession) ?? .clear,
-                smoothsColors: node.explicitBool(for: "smoothsColors", session: activeSession) ?? true,
+                background: node.syntaxValue(for: "background", expected: "a color such as .red", session: session) ?? .clear,
+                smoothsColors: node.explicitBool(for: "smoothsColors", session: session) ?? true,
                 colorSpace: node.syntaxValue(
                     for: "colorSpace",
                     expected: ".device or .perceptual",
-                    session: activeSession
+                    session: session
                 ) ?? .device
             )
         } else {
@@ -131,7 +119,7 @@ struct MeshGradientView: View {
     }
 
     private func count(_ name: String) -> Int? {
-        node.attributeValue(for: name, expected: "a whole number above 0", session: activeSession) {
+        node.attributeValue(for: name, expected: "a whole number above 0", session: session) {
             Int($0).flatMap { $0 > 0 ? $0 : nil }
         }
     }
@@ -140,13 +128,13 @@ struct MeshGradientView: View {
         node.syntaxValue(
             for: "points",
             expected: "a list of points such as [[0, 0], [1, 0], [0, 1], [1, 1]]",
-            session: activeSession
+            session: session
         ).map(MeshGradient.Locations.points)
             ?? node.syntaxValue(
                 for: "bezierPoints",
                 expected: "a list of points such as [.init(position: [0, 0], leadingControlPoint: [0, 0], "
                     + "topControlPoint: [0, 0], trailingControlPoint: [0.3, 0], bottomControlPoint: [0, 0.3])]",
-                session: activeSession
+                session: session
             ).map(MeshGradient.Locations.bezierPoints)
     }
 
@@ -163,7 +151,7 @@ struct MeshGradientView: View {
             message: "Ignored a mesh of \(width) by \(height) with \(pointCount) \(name) and \(colors.count) colors.",
             hint: "Give '\(name)' and 'colors' width times height entries each.",
             node: node,
-            session: activeSession,
+            session: session,
             dedupeKey: "mesh-count:\(node.id):\(width):\(height):\(pointCount):\(colors.count)",
             deferSessionRecord: true
         )
