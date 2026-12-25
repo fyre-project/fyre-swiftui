@@ -14,6 +14,10 @@ struct FyreObservationRegistrar {
     private nonisolated(unsafe) static var reads = 0
     /// Whether nobody hears of a change now.
     private nonisolated(unsafe) static var isSilent = false
+    #if DEBUG
+    /// Hears whenever a property of an object is read. Tests find out with it which views SwiftUI follows an element for.
+    nonisolated(unsafe) static var onRead: ((AnyObject) -> Void)?
+    #endif
 
     private let registrar = ObservationRegistrar()
 
@@ -27,6 +31,9 @@ struct FyreObservationRegistrar {
 
     func access<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
         Self.reads &+= 1
+        #if DEBUG
+        Self.onRead?(subject as AnyObject)
+        #endif
         registrar.access(subject, keyPath: keyPath)
     }
 
