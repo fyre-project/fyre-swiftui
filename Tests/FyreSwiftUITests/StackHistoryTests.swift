@@ -11,14 +11,14 @@ import FyreTestSupport
 @Suite("Stacks and history", .oneAtATime)
 struct StackHistoryTests {
     /// The last ones do something rare that once went wrong.
-    private nonisolated static let seeds: [UInt64] = Array(1...100) + [2822, 3684]
+    private nonisolated static let seeds: [UInt64] = Array(1...100) + [1628, 2822, 3684]
 
     @Test("Every stack shows the right page, whatever the user and the page do", arguments: seeds)
     func randomSteps(seed: UInt64) async throws {
         var random = SplitMix64(state: seed)
         let user = try await User()
         for _ in 0..<25 {
-            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            user.take(user.possibleSteps.randomElement(using: &random)!)
             try await check(user)
         }
         await user.engine.shutdown()
@@ -29,11 +29,10 @@ struct StackHistoryTests {
         var random = SplitMix64(state: seed)
         let user = try await User()
         for _ in 0..<12 {
-            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            user.take(user.possibleSteps.randomElement(using: &random)!)
             try await check(user)
             for _ in 0..<Int.random(in: 1...3, using: &random) {
-                let steps = user.model.possibleSteps.filter { $0.isAtOnce && user.canTake($0) }
-                guard let step = steps.randomElement(using: &random) else { break }
+                guard let step = user.possibleSteps.filter(\.isAtOnce).randomElement(using: &random) else { break }
                 user.take(step)
                 // The engine hears of this before it hears of the step.
                 if .random(using: &random) { user.pageChangesAddress() }
@@ -48,7 +47,7 @@ struct StackHistoryTests {
         var random = SplitMix64(state: seed)
         let user = try await User()
         for _ in 0..<12 {
-            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            user.take(user.possibleSteps.randomElement(using: &random)!)
             try await check(user)
             user.takeAtOnce(user.model.movesOfScript(using: &random))
             try await check(user)
@@ -71,7 +70,7 @@ struct StackHistoryTests {
         for _ in 0..<25 {
             let before = user.model
             let changes = [Step.change(isKnown: true), .change(isKnown: false), .change(isKnown: false)]
-            let step = (before.possibleSteps + changes).randomElement(using: &random)!
+            let step = (user.possibleSteps + changes).randomElement(using: &random)!
             user.take(step)
             if case .change(isKnown: true) = step {
                 #expect(await waitUntil { user.session.navigation.entryThatCanAsk != nil })
@@ -413,7 +412,10 @@ private struct Model {
         }
     }
 
+    /// Nothing shows a page at two places. So it leaves the stack in which it was, further below.
     private mutating func cover(with number: Int, tab: Int) {
+        leave([number])
+        replaceFirstPages(in: [number])
         pages[number]!.stack = nil
         places.append(Place(number: number, front: number, tab: tab))
     }
@@ -626,11 +628,13 @@ private final class User {
         }
     }
 
-    /// Whether the client offers this step right now. Until the engine has followed the user, the back button is all that works, and a
-    /// stack that the user has left is not there again yet.
-    func canTake(_ step: Step) -> Bool {
-        guard case .back = step else { return !page.isFrozen }
-        return stack.map { !session.stackItems(in: .element($0.viewID)).isEmpty } != false
+    /// What the client offers the user right now. Until the engine has followed the user, the back button is all that works, and a stack
+    /// that the user has left is not there again yet. On a Mac, a stack with another page than the one in front has no back button.
+    var possibleSteps: [Step] {
+        model.possibleSteps.filter { step in
+            guard case .back = step else { return !page.isFrozen }
+            return stack.map { !session.stackItems(in: .element($0.viewID)).isEmpty } != false
+        }
     }
 
     func take(_ step: Step) {

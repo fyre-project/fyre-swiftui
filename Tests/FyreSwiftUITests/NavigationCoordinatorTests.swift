@@ -599,21 +599,86 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeURL == (try makeURL(path)))
     }
 
-    @Test("Whoever is back on a page before the engine has followed sees nothing else, also if the engine skips steps", arguments: [false, true])
-    func backBeforeEngine(engineSkips: Bool) throws {
+    /// Two pages, each in the stack of another tab. The user goes to the first stack, to the second one, and goes back there.
+    private func makeCoordinatorOfFastUser() throws -> (NavigationCoordinator, Moves) {
         let (coordinator, moves) = try makeCoordinator(hints: [nil])
         try arrive(at: 1, "k1", in: 10, coordinator)
         try arrive(at: 2, "k2", in: 20, coordinator)
-        // The user goes to the stack with `k1`, to the one with `k2`, and goes back there.
         coordinator.use(innerStack: 10)
         coordinator.use(innerStack: 20)
         coordinator.goBack(inInnerStack: 20, to: 0)
-        #expect(moves.all == ["to k1, left ", "to k2, left ", "to k1, left k2"])
-        for index in engineSkips ? [1] : [1, 2, 1] {
+        // An answer only names its page. So a second step to the same page waits for the first one.
+        #expect(moves.all == ["to k1, left ", "to k2, left "])
+        return (coordinator, moves)
+    }
+
+    @Test(
+        "Whoever is back on a page before the engine has followed sees nothing else, whatever steps the engine skips",
+        arguments: [[1, 2, 1], [1, 1], [2, 1]]
+    )
+    func backBeforeEngine(answers: [Int]) throws {
+        let (coordinator, moves) = try makeCoordinatorOfFastUser()
+        for index in answers {
             try arrive(at: index, "k\(index)", coordinator)
             #expect(coordinator.activeEntryKey == "k1" && coordinator.innerStack(10)?.path.map(\.id) == ["k1"])
             #expect(coordinator.innerStack(20)?.path.isEmpty != false)
         }
+        #expect(moves.all.last == "to k1, left k2" && moves.all.count == 3)
+        // The client waits for nothing more. When a script goes forward, the user sees that at once.
+        try arrive(at: 2, "k2", coordinator)
+        #expect(coordinator.activeEntryKey == "k2")
+    }
+
+    @Test("When the engine goes elsewhere by itself, a step of which it has not heard is over")
+    func engineIsFaster() throws {
+        let (coordinator, moves) = try makeCoordinatorOfFastUser()
+        try arrive(at: 3, "k3", coordinator)
+        for index in [1, 2] { try arrive(at: index, "k\(index)", coordinator) }
+        #expect(coordinator.activeEntryKey == "k2")
+        #expect(!moves.all.contains("to k1, left k2"))
+    }
+
+    @Test("A page that comes back in two tabs at once still has the page below it that the user has left in one of them")
+    func pageOfTwoTabs() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil])
+        // `k1` in the first tab, and `k2` in front of it in the second one
+        try arrive(at: 1, "k1", in: 10, coordinator)
+        try arrive(at: 2, "k2", in: 20, coordinator)
+        coordinator.use(innerStack: 10)
+        try arrive(at: 1, "k1", coordinator)
+        coordinator.goBack(inInnerStack: 10, to: 0)
+        try arrive(at: 0, "k0", coordinator)
+        coordinator.use(innerStack: 20)
+        try arrive(at: 1, "k2", coordinator)
+        // `k3` in front of `k2` in the first tab. The user goes back in the second one, and then in the first one.
+        try arrive(at: 2, "k3", in: 10, coordinator)
+        coordinator.use(innerStack: 20)
+        try arrive(at: 1, "k2", coordinator)
+        coordinator.goBack(inInnerStack: 20, to: 0)
+        try arrive(at: 2, "k1", coordinator)
+        coordinator.use(innerStack: 10)
+        try arrive(at: 3, "k3", coordinator)
+        coordinator.goBack(inInnerStack: 10, to: 0)
+        #expect(moves.all.last == "to k2, left k3 k1")
+        try arrive(at: 1, "k2", coordinator)
+        let stack = try #require(coordinator.innerStack(20))
+        #expect(stack.first.id == "k1" && stack.path.map(\.id) == ["k2"])
+    }
+
+    @Test("A page that covers everything leaves the stack in which it was, and that one shows the page before")
+    func pageComesInFront() throws {
+        let (coordinator, _) = try makeCoordinator(hints: [nil])
+        try arrive(at: 1, "k1", in: 10, coordinator)
+        try arrive(at: 2, "k2", in: 20, coordinator)
+        coordinator.use(innerStack: 10)
+        try arrive(at: 1, "k1", coordinator)
+        // A page without these stacks takes the place of `k1` and covers everything. Then a script goes forward to `k2`.
+        try arrive(at: 1, "plain", coordinator)
+        #expect(coordinator.innerStack(20)?.path.map(\.id) == ["k2"])
+        try arrive(at: 2, "k2", coordinator)
+        #expect(coordinator.path.map(\.id) == ["plain", "k2"])
+        #expect(!coordinator.innerStacks.contains { $0.shows("k2") })
+        #expect(coordinator.rootEntry.map { coordinator.frontEntry(of: $0).id } == "k0")
     }
 
     @Test("What is around the stacks of a page never comes from one that is gone for good")
