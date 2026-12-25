@@ -250,22 +250,39 @@ struct FormFileTests {
         await page.close()
     }
 
-    @Test("The copy of a photo goes with the last page that has it")
-    func removesCopy() throws {
+    /// The system often ends an app without a word, so the app could not remove a copy of its own.
+    @Test("Nothing of a photo or a film stays on the disk, also if the app ends", arguments: [1 << 20, 100 << 20])
+    func keepsNoCopy(minimum: Int) async throws {
+        // Other programs use this folder, too. None of their files has this size.
         let folder = FileManager.default.temporaryDirectory
-        let content = Data("picture \(UUID())".utf8)
-        // Other programs use this folder, too.
-        func copies() throws -> Int {
-            try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-                .count { $0.lastPathComponent.hasPrefix("fyre-") && (try? Data(contentsOf: $0)) == content }
+        let size = minimum + Int.random(in: 1_000...1_000_000)
+        func files() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
+                (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == size
+            }.map(\.lastPathComponent)
         }
-        let place = folder.appending(path: "photo-\(UUID()).png")
-        try content.write(to: place)
+        let place = folder.appending(path: "fyre-photo-\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: place) }
-        var file: FyreUserFile? = try FyreUserFile(copyOf: place)
-        #expect(try file?.size == content.count && copies() == 1)
-        file = nil
-        #expect(try copies() == 0)
+        try Data("start".utf8).write(to: place)
+        let photo = try FileHandle(forWritingTo: place)
+        try photo.seek(toOffset: UInt64(size - 3))
+        try photo.write(contentsOf: Data("end".utf8))
+        try photo.close()
+
+        let file = try FyreUserFile(copyOf: place)
+        #expect(try files() == [place.lastPathComponent])
+        // The system does this as soon as the client has the photo.
+        try FileManager.default.removeItem(at: place)
+        #expect(try files().isEmpty)
+        #expect(file.size == size)
+        // A page and a form can read at the same time.
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            for _ in 1...50 {
+                group.addTask { try await file.read(offset: 0, length: 5) == Data("start".utf8) }
+                group.addTask { try await file.read(offset: size - 3, length: 1_000) == Data("end".utf8) }
+            }
+            for try await isRight in group { #expect(isRight) }
+        }
     }
 }
 

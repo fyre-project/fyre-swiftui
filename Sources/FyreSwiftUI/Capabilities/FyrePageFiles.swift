@@ -143,23 +143,26 @@ private struct FyrePhoto: Transferable {
 ///
 /// Only the client itself knows where the file is. The address goes neither to a page nor into a log.
 final class FyreUserFile: Sendable {
+    private enum Content {
+        case original(URL, hasScope: Bool)
+        /// The system has removed these two in the meantime. So nothing of them stays on the disk when the app ends.
+        case mapped(Data)
+        case open(FileHandle)
+    }
+
     let name: String
     let size: Int
-    private let address: URL
-    private let hasScope: Bool
-    /// Whether only the app has this one. Then it goes together with this object.
-    private let isCopy: Bool
+    private let content: Content
     /// When the file had last changed before somebody read it for the first time.
     private let firstVersion = Mutex<timespec?>(nil)
+    private let reading = Mutex(())
 
     private static let readingQueue = OperationQueue()
     private static let maximumLength = 1 << 20
 
     /// Returns `nil` for a folder. Fails if nobody can say how large the file is, for example because it is gone.
     init?(_ url: URL) throws {
-        address = url
-        hasScope = url.startAccessingSecurityScopedResource()
-        isCopy = false
+        content = .original(url, hasScope: url.startAccessingSecurityScopedResource())
         name = Self.lastPart(of: url.lastPathComponent)
         // This also knows a file that is still in iCloud. Of a link, it would only know the link itself.
         let values = try? url.resolvingSymlinksInPath().promisedItemResourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
@@ -173,22 +176,21 @@ final class FyreUserFile: Sendable {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true, let size = values.fileSize else { throw CocoaError(.fileReadUnknown) }
         self.size = size
-        address = FileManager.default.temporaryDirectory.appending(path: "fyre-\(UUID())")
-        hasScope = false
-        isCopy = true
+        // An app can only have a few hundred files open, and an iPhone has too little address space to map a long film.
+        content = size > 64 << 20
+            ? .open(try FileHandle(forReadingFrom: url)) : .mapped(try Data(contentsOf: url, options: .alwaysMapped))
         // The system invents a hidden name if the other app does not name its file.
         name = url.lastPathComponent.hasPrefix(".") ? "file.\(url.pathExtension)" : Self.lastPart(of: url.lastPathComponent)
-        // On the same disk, this needs neither time nor space, however long a film is.
-        try FileManager.default.copyItem(at: url, to: address)
     }
 
     deinit {
-        if hasScope { address.stopAccessingSecurityScopedResource() }
-        if isCopy { try? FileManager.default.removeItem(at: address) }
+        if case .original(let url, hasScope: true) = content { url.stopAccessingSecurityScopedResource() }
     }
 
     /// The file itself, unless the app only has a copy.
-    var url: URL? { isCopy ? nil : address }
+    var url: URL? {
+        if case .original(let url, _) = content { url } else { nil }
+    }
 
     /// The name without the folders in front of it, on any system.
     static func lastPart(of path: String) -> String {
@@ -197,33 +199,41 @@ final class FyreUserFile: Sendable {
 
     /// Reads at most 1 MiB, and less at the end of the file.
     func read(offset: Int, length: Int) async throws -> Data {
-        if isCopy { return try read(offset: offset, length: length, from: address) }
-        // Every thread may cancel it.
-        nonisolated(unsafe) let coordinator = NSFileCoordinator()
-        // The coordinator first fetches a file that is still in iCloud. No app has to save its changes for this, because the
-        // page has heard how large the file is now.
-        let intent = NSFileAccessIntent.readingIntent(with: address, options: .withoutChanges)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                coordinator.coordinate(with: [intent], queue: Self.readingQueue) { error in
-                    continuation.resume(with: Result {
-                        if let error { throw error }
-                        return try self.read(offset: offset, length: length, from: intent.url)
-                    })
+        let length = min(length, Self.maximumLength)
+        switch content {
+        case .mapped(let data):
+            return Data(data.dropFirst(offset).prefix(length))
+        case .open(let file):
+            // The page and a form can read at the same time.
+            return try reading.withLock { _ in try Self.read(file, offset: offset, length: length) }
+        case .original(let url, _):
+            // Every thread may cancel it.
+            nonisolated(unsafe) let coordinator = NSFileCoordinator()
+            // The coordinator first fetches a file that is still in iCloud. No app has to save its changes for this, because the
+            // page has heard how large the file is now.
+            let intent = NSFileAccessIntent.readingIntent(with: url, options: .withoutChanges)
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    coordinator.coordinate(with: [intent], queue: Self.readingQueue) { error in
+                        continuation.resume(with: Result {
+                            if let error { throw error }
+                            let file = try FileHandle(forReadingFrom: intent.url)
+                            try self.checkVersion(of: file)
+                            let part = try Self.read(file, offset: offset, length: length)
+                            try self.checkVersion(of: file)
+                            return part
+                        })
+                    }
                 }
+            } onCancel: {
+                coordinator.cancel()
             }
-        } onCancel: {
-            coordinator.cancel()
         }
     }
 
-    private func read(offset: Int, length: Int, from url: URL) throws -> Data {
-        let file = try FileHandle(forReadingFrom: url)
-        try checkVersion(of: file)
+    private static func read(_ file: FileHandle, offset: Int, length: Int) throws -> Data {
         try file.seek(toOffset: UInt64(offset))
-        let part = try file.read(upToCount: min(length, Self.maximumLength)) ?? Data()
-        try checkVersion(of: file)
-        return part
+        return try file.read(upToCount: length) ?? Data()
     }
 
     /// Fails if somebody has changed the file. Otherwise a page or a server could get parts of two versions.

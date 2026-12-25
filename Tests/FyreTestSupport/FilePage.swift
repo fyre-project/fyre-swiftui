@@ -44,7 +44,8 @@ public final class FilePage {
     public let window: HostedWindow<FyreView>
     public let script: CallingPage
     /// A folder whose name no page may learn. It is there until the test closes the page.
-    public let folder = FileManager.default.temporaryDirectory.appending(path: "secret-project-\(UUID())")
+    public let folder = FileManager.default.temporaryDirectory.appending(path: "\(folderPrefix)\(UUID())")
+    private static let folderPrefix = "secret-project-"
     public let host = LocalVMLMockHost()
     private let heard = Heard()
     #if os(macOS)
@@ -59,6 +60,7 @@ public final class FilePage {
 
     /// Shows an element. `registry` says what the app allows. A form in it can go to `/send`.
     public init(_ element: String = "<Text>Hello</Text>", registry: FyreElementRegistry = .standard()) async throws {
+        Self.removeOldFolders()
         host.registerRoute("/", vml: element)
         host.registerDynamicRoute("/send") { [heard] request in
             heard.requests.withLock { $0.append(request) }
@@ -170,6 +172,19 @@ public final class FilePage {
         guard case .bytes(let data) = await read(file.id) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
+
+    /// A test that somebody stops leaves its folder. Others can run right now, so only old ones go.
+    private static func removeOldFolders() {
+        let folder = FileManager.default.temporaryDirectory
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        where file.lastPathComponent.hasPrefix(folderPrefix) {
+            guard let date = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate else { continue }
+            if date.timeIntervalSinceNow < -3_600 { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
+    /// A test that fails may not get as far as `close`.
+    deinit { try? FileManager.default.removeItem(at: folder) }
 
     public func close() async {
         window.close()
