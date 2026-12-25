@@ -21,7 +21,8 @@ struct FyreScrollContainer: ViewModifier {
 
     /// Does not update the view, because it changes at every step of a scroll.
     private final class Movement {
-        enum Mover { case user, pageOrClient }
+        /// The others are the page, the client and a new layout.
+        enum Mover { case user, other }
 
         var position: Position?
         var phase = ScrollPhase.idle
@@ -158,8 +159,12 @@ struct FyreScrollContainer: ViewModifier {
 
     /// Whether the user has scrolled from `last` to `position`, and not the page, the client or a new layout.
     private func isMovedByUser(from last: Position?, to position: Position) -> Bool {
-        guard var old = last?.metrics, (old.offsetX, old.offsetY) != (position.metrics.offsetX, position.metrics.offsetY)
-        else { return false }
+        guard var old = last?.metrics, old != position.metrics else { return false }
+        if (old.offsetX, old.offsetY) == (position.metrics.offsetX, position.metrics.offsetY) {
+            // When rows come or go above the screen, SwiftUI moves a lazy stack right after that.
+            if !node.hasRows, movement.mover == nil { movement.mover = .other }
+            return false
+        }
         switch movement.phase {
         case .tracking, .interacting, .decelerating:
             return true
@@ -200,7 +205,7 @@ struct FyreScrollContainer: ViewModifier {
 
     /// The page or the client is going to scroll.
     private func scrollByPage() {
-        setMover(.pageOrClient)
+        setMover(.other)
         waitForRest(.milliseconds(100))
     }
 
