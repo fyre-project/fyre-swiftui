@@ -720,9 +720,12 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && loading == [2] })
         server.hold()
         open(isReload ? 0 : 1, image: 3)
-        #expect(await waitUntil { server.paths.count == 2 })
-        #expect(loading == (header.contains("no-store") ? [2, 4] : [2]))
+        // On a busy Mac, the request can be at the server before the placeholder is on the screen.
+        let placeholders: [FyreNodeID] = header.contains("no-store") ? [2, 4] : [2]
+        #expect(await waitUntil { server.paths.count == 2 && loading.count == placeholders.count })
         server.release()
+        #expect(await waitUntil { engine.imageLoader.inFlightRequestCount == 0 })
+        #expect(loading == placeholders)
         window.close()
         await engine.shutdown()
     }
