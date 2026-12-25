@@ -116,7 +116,21 @@ public final class FyreTabSession: Identifiable {
 
     #endif
     /// Currently active modal dialog requested by the engine, if any.
-    var activeDialog: FyreDialogRequest?
+    var activeDialog: FyreDialogRequest? {
+        didSet {
+            if let oldValue, isFromScript(oldValue) { hasShownScriptDialog = true }
+        }
+    }
+
+    /// The page has shown a dialog, so the next one offers to show no more of them.
+    private var hasShownScriptDialog = false
+
+    /// The user wants no more dialogs of this page, so the client answers them as cancelled.
+    var blocksScriptDialogs = false {
+        didSet {
+            if blocksScriptDialogs { cancelWaitingScriptDialogs() }
+        }
+    }
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
@@ -721,6 +735,8 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewPage {
                 closeDialogsOfCalls()
+                hasShownScriptDialog = false
+                blocksScriptDialogs = false
                 let previousFiles = pageFiles
                 // The events with its fonts come before the one that says whether the user has come back.
                 pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
@@ -1029,6 +1045,7 @@ public final class FyreTabSession: Identifiable {
             }
             return
         }
+        if blocksScriptDialogs, isFromScript(request) { return sendDialogAnswer(.dismissed, to: request.id) }
         leaving.questionHasCome(request)
 
         if activeDialog == nil && pendingDialogs.isEmpty {
@@ -1040,6 +1057,26 @@ public final class FyreTabSession: Identifiable {
                 promoteNextPendingDialogIfNeeded()
             }
         }
+    }
+
+    /// Whether `request` is an `alert`, `confirm` or `prompt` of the page, and not of the client.
+    private func isFromScript(_ request: FyreDialogRequest) -> Bool {
+        switch request.kind {
+        case .alert, .confirm, .prompt: request.id != Self.messageID && request.id != FyreWrongValues.dialogID
+        case .leavePage, .sendAgain: false
+        }
+    }
+
+    /// Whether `request` offers to block all further dialogs of the page, as browsers do from the second one on.
+    func offersToBlockDialogs(with request: FyreDialogRequest) -> Bool {
+        hasShownScriptDialog && isFromScript(request)
+    }
+
+    /// The one that is open keeps waiting for the user.
+    private func cancelWaitingScriptDialogs() {
+        for request in pendingDialogs where isFromScript(request) { sendDialogAnswer(.dismissed, to: request.id) }
+        pendingDialogs.removeAll(where: isFromScript)
+        syncPendingDialogCount()
     }
 
     /// Runs the native code that a page has called, and gives the page its answer. Nothing waits for it.
