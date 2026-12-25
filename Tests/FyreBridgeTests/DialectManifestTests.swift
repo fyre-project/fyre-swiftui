@@ -90,7 +90,8 @@ struct DialectManifestTests {
         prefixEncoder.writeU32(1)
         prefixEncoder.writeString("Box")
         prefixEncoder.writeStringList([])
-        prefixEncoder.writeBool(false)
+        prefixEncoder.writeU8(FyreFormRole.none.rawValue)
+        prefixEncoder.writeStringList([])
         let schemaOffset = prefixEncoder.bytes.count
         #expect(bytes[schemaOffset] == FyreControlStateSchema.numeric.rawValue)
         bytes[schemaOffset] = 99
