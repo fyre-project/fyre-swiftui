@@ -17,5 +17,13 @@ let package = Package(
                 .product(name: "FyreSwiftUI", package: "fyre-swiftui"),
             ]
         ),
+        // The app in the README of Fyre. A test compares the two.
+        .executableTarget(
+            name: "QuickStart",
+            dependencies: [
+                .product(name: "FyreCraneMock", package: "fyre-swiftui"),
+                .product(name: "FyreSwiftUI", package: "fyre-swiftui"),
+            ]
+        ),
     ]
 )
