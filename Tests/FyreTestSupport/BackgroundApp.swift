@@ -23,8 +23,8 @@ enum BackgroundApp {
     private nonisolated static let home = FileManager.default.temporaryDirectory.appending(path: "fyre-tests-\(UUID())")
 
     /// Gives this process a home folder of its own. So the tests neither use the caches and settings of the user nor find what other
-    /// tests have saved.
-    private static func useOwnHome() {
+    /// tests have saved. At the end, `exit` removes it on any thread, so this belongs to no actor.
+    private nonisolated static func useOwnHome() {
         setenv("CFFIXED_USER_HOME", home.path, 1)
         atexit { try? FileManager.default.removeItem(at: BackgroundApp.home) }
     }
