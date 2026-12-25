@@ -178,8 +178,8 @@ private final class HeldPage {
         #expect(await waitUntil { self.isAtRest })
         if isListening { host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: session.id) }
         guard isTouched else { return }
-        fillIn()
-        #expect(await waitUntil { self.look == .filledIn && self.knowsWhatUserHasDone }, "\(self.look)")
+        await fillIn()
+        #expect(await waitUntil { self.look == .filledIn && self.knowsWhatUserHasDone }, "\(self.look), \(String(describing: self.knownField?.controlState))")
     }
 
     func close() async {
@@ -221,21 +221,26 @@ private final class HeldPage {
 
     var field: UITextField? { view(UITextField.self) }
 
-    /// The user types, puts the cursor behind the first letter, and scrolls.
-    private func fillIn() {
+    /// The user types, puts the cursor behind the first letter, and scrolls. The client only believes a cursor in the control that has the
+    /// focus, and it hears of that a moment later.
+    private func fillIn() async {
         guard let field else { return }
         field.becomeFirstResponder()
+        #expect(await waitUntil { self.knownField != nil })
         field.insertText("Ada")
+        #expect(await waitUntil { self.knownField?.typedText == "Ada" })
         let place = field.position(from: field.beginningOfDocument, offset: 1)
         field.selectedTextRange = place.flatMap { field.textRange(from: $0, to: $0) }
         guard let scrollView = field.scrollView else { return }
         scrollView.contentOffset.y = 60 - scrollView.adjustedContentInset.top
     }
 
+    /// The field that has the focus, as the client knows it.
+    private var knownField: FyreNode? { session.pendingFocusNodeID.flatMap(session.store.node(for:)) }
+
     /// The client hears of the cursor and the scroll position a moment later.
     private var knowsWhatUserHasDone: Bool {
-        let field = session.pendingFocusNodeID.flatMap(session.store.node(for:))
-        return field?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
+        knownField?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
     }
 
     struct Look: Equatable {
