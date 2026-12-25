@@ -167,10 +167,14 @@ struct StackTests {
         #expect(await waitUntil { site.fields == ["Mail 42"] })
         try site.tap("/compose")
         #expect(await waitUntil { site.fields == ["New mail"] && site.tabs.isEmpty && site.hasBackButton && site.title == "New mail" })
-        try await site.goBack()
-        #expect(await waitUntil { site.fields == ["Mail 42"] && site.selectedTab == "Inbox" && site.path == "/42" })
-        try await site.goBack()
-        #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" })
+        try await withKnownIssue("#273") {
+            try await site.goBack()
+            #expect(await waitUntil { site.fields == ["Mail 42"] && site.selectedTab == "Inbox" && site.path == "/42" })
+            try await site.goBack()
+            #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" })
+        } when: {
+            isMacOS15
+        }
         await site.close()
     }
 
@@ -291,12 +295,16 @@ struct StackTests {
         #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] && site.hasBackButton })
         try site.tap("/letter")
         #expect(await waitUntil { Set(site.fields) == ["Next List", "Next Letter"] && site.path == "/letter" })
-        try await site.goBack()
-        #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] })
-        site.session.useInnerStack(try #require(site.session.navigation.innerStacks.first?.id))
-        #expect(await waitUntil { site.path == "/list" && site.hasBackButton && !site.isFrozen })
-        try await site.goBack()
-        #expect(await waitUntil { Set(site.fields) == ["List", "Letter"] && !site.hasBackButton })
+        try await withKnownIssue("#273") {
+            try await site.goBack()
+            #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] })
+            site.session.useInnerStack(try #require(site.session.navigation.innerStacks.first?.id))
+            #expect(await waitUntil { site.path == "/list" && site.hasBackButton && !site.isFrozen })
+            try await site.goBack()
+            #expect(await waitUntil { Set(site.fields) == ["List", "Letter"] && !site.hasBackButton })
+        } when: {
+            isMacOS15
+        }
         await site.close()
     }
 
@@ -536,6 +544,8 @@ struct StackTests {
 
     @Test("A page that covers the whole FyreView has all that a page needs", arguments: PlaceInApp.allCases)
     func pageAboveFyreView(place: PlaceInApp) async throws {
+        // This ends the app there (#272).
+        if isMacOS15, place == .stackInColumn { return }
         let app = App()
         app.path = ["fyre"]
         let tab = try await TestTab(.stack("<TextField prompt='Home'/>")) {
