@@ -550,6 +550,11 @@ struct FyrePageText: Equatable {
         instanceID = node.instanceID
         revision = node.serverControlSyncRevision
     }
+
+    /// Whether the user has changed the text since, and not the page.
+    func isEdit(since last: Self?) -> Bool {
+        text != last?.text && instanceID == last?.instanceID && revision == last?.revision
+    }
 }
 
 /// What a text control shows: what the user has typed, until the page has another text.
@@ -576,6 +581,14 @@ final class FyreTextDraftState {
     /// updated again right after it has appeared, its row on iOS would be higher than in an app.
     func start(with text: String) {
         if _draftText == nil { _draftText = text }
+    }
+
+    /// Takes over an unfinished word before the control is built with it, without telling anyone. Returns whether it is new.
+    func takeWord(in text: String) -> Bool {
+        guard text != _draftText, replacement == nil else { return false }
+        textBeforeWord = textBeforeWord ?? _draftText
+        _draftText = text
+        return true
     }
 
     /// Takes over the text of the page. On a Mac, that already has the word that the user composes.
