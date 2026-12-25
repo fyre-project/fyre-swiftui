@@ -102,6 +102,8 @@ private final class LeavingTab {
 
     /// Waits until the engine has done all that the client has asked for, and the client has heard of it.
     private func settle() async {
+        // The answer to a question does not wait in the queue of the client.
+        #expect(await waitUntil { self.session.dialogAnswers.isEmpty })
         await host.catchUp(with: session)
         session.clearDiagnostics()
         host.emitConsole(tabID: session.id, level: .warning, message: "settled")

@@ -312,7 +312,7 @@ public final class FyreTabSession: Identifiable {
 
     /// The answers that the engine has not taken yet, by the identifier of their request.
     @ObservationIgnored
-    private var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
+    private(set) var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
 
     @ObservationIgnored
     private var layoutUpdatePending: Bool = false

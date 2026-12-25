@@ -511,6 +511,8 @@ private final class User {
         if !isLeaving { model = before }
         take(.answer(isLeaving: isLeaving))
         guard !isLeaving, let page = session.store.root else { return }
+        // The answer does not wait in the queue of the client, so the next event could be faster.
+        #expect(await waitUntil { self.session.dialogAnswers.isEmpty })
         session.dispatchCustomEvent(page.id, name: "typed", isFromUser: true)
         await host.catchUp(with: session)
     }

@@ -117,7 +117,8 @@ struct LeavingTests {
         tab.pressInDialog("Stay")
         #expect(await waitUntil { tab.dialog == nil })
         #expect(tab.field === field && field.stringValue == "Ada")
-        // A script cannot ask again until the user has done something.
+        // A script cannot ask again until the user has done something. The answer does not wait in the queue of the client.
+        #expect(await waitUntil { tab.session.dialogAnswers.isEmpty })
         try tab.type("!")
         await tab.host.catchUp(with: tab.session)
         leave()
@@ -284,7 +285,8 @@ struct LeavingTests {
         let tab = try await AskingTab(isTouched: isAsking, around: .sheet, startsWithForm: true)
         for button in isAsking ? ["Stay", "Leave"] : [] {
             try await tab.pressToClose(key)
-            try #require(await waitUntil { tab.hasButton(button) })
+            let isAsked = await waitUntil { tab.hasButton(button) }
+            try #require(isAsked, "\(button), page: \(tab.app.showsPage), sheets: \(tab.window.window.sheets.count), \(tab.textsOfDialog)")
             #expect(tab.app.showsPage && tab.window.window.sheets.count == 1)
             tab.pressInDialog(button)
             #expect(await waitUntil { tab.dialog == nil })
@@ -657,8 +659,14 @@ private final class AskingTab {
             await window.scroll(try #require(scrollView), by: 120)
             await settle()
         }
-        // Until the engine has said this, a step back is a normal one.
-        #expect(await waitUntil { listener == nil || self.session.navigation.entryThatCanAsk != nil })
+        // Until the engine has said this, a step back is a normal one. A window or a sheet closes as always until the views know it.
+        #expect(await waitUntil { listener == nil || self.session.navigation.entryThatCanAsk != nil && self.isHeld })
+    }
+
+    /// Whether the client asks before the window around the page closes, or the sheet of the app.
+    private var isHeld: Bool {
+        let around = app.place == .sheet ? window.window.sheets.first : window.window
+        return views(WindowHolder.HolderView.self, in: around).contains(where: \.canAsk)
     }
 
     func close() async {
