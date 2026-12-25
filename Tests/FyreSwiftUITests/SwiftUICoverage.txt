@@ -733,7 +733,7 @@ TransformedShape                              ios macos tvos watchos visionos   
 TupleContent                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
 TupleView                                     ios macos tvos watchos visionos                 | SwiftUI makes it
 UnevenRoundedRectangle                        ios macos tvos watchos visionos
-VideoPlayer                                   ios macos tvos watchos visionos                 | not done yet (#283)
+VideoPlayer                                   ios macos tvos watchos visionos
 ViewThatFits                                  ios macos tvos watchos visionos
 VSplitView                                    macos
 VStack                                        ios macos tvos watchos visionos
