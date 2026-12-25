@@ -367,9 +367,9 @@ struct ShowcaseFixturesTests {
         let formSegPicker = try #require(ShowcaseFixtures.findElement(withElementID: "form-picker-segmented", in: formsRoot))
         formsSession.editControl(formSegPicker.id, state: .selection(values: ["dark"]))
         let formDatePicker = try #require(ShowcaseFixtures.findElement(withElementID: "form-datepicker", in: formsRoot))
-        formsSession.editControl(formDatePicker.id, state: .date(iso8601: "2027-01-15T00:00:00Z"))
+        formsSession.editControl(formDatePicker.id, state: .date(iso8601: "2027-01-15"))
         let formColorPicker = try #require(ShowcaseFixtures.findElement(withElementID: "form-colorpicker", in: formsRoot))
-        formsSession.editControl(formColorPicker.id, state: .color(cssValue: "#FF00AA"))
+        formsSession.editControl(formColorPicker.id, state: .color(cssValue: "#ff00aa"))
 
         try await waitUntil {
             guard let root = formsSession.store.root else { return false }
@@ -382,8 +382,19 @@ struct ShowcaseFixturesTests {
                 && Self.findText(elementID: "form-stepper-label", in: root) == "Batch Size: 7"
                 && Self.findText(elementID: "sync-picker", in: root) == "metal"
                 && Self.findText(elementID: "sync-picker-segmented", in: root) == "dark"
-                && Self.findText(elementID: "sync-datepicker", in: root) == "2027-01-15T00:00:00Z"
-                && Self.findText(elementID: "sync-colorpicker", in: root) == "#FF00AA"
+                && Self.findText(elementID: "sync-datepicker", in: root) == "2027-01-15"
+                && Self.findText(elementID: "sync-colorpicker", in: root) == "#ff00aa"
+        }
+
+        // The form of the page goes to a server, which shows the page again and says what it thinks of the name.
+        for (name, answer) in [("fyre", "choose another name"), ("Ada", "member number 1. The newsletter comes weekly.")] {
+            let field = try #require(formsSession.store.root.flatMap { Self.findNode(elementID: "signup-name", in: $0) })
+            formsSession.editControl(field.id, state: .text(value: name))
+            let button = try #require(formsSession.store.root.flatMap { Self.findNode(elementID: "signup-send", in: $0) })
+            formsSession.activate(button.id)
+            try await waitUntil {
+                formsSession.store.root.flatMap { Self.findText(elementID: "signup-answer", in: $0) }?.contains(answer) == true
+            }
         }
 
         // 3. Indicators

@@ -41,7 +41,7 @@ enum FyrePageJSON {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let date = FyreDateParsing.parseISO8601DateTime(text) else {
+            guard let date = FyreDates(in: .current).read(text) else {
                 throw DecodingError.dataCorruptedError(in: container, debugDescription: "'\(text)' is not a date.")
             }
             return date

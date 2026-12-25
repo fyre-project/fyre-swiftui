@@ -113,6 +113,10 @@ public final class FyreTabSession: Identifiable {
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
 
+    /// What the styles on the page can open: sheets, covers, popovers, inspectors, alerts and confirmation dialogs.
+    @ObservationIgnored
+    let contentsOfStyles = NSHashTable<FyreStyleContentState>.weakObjects()
+
     /// Observable count of dialogs currently queued behind ``activeDialog``.
     public private(set) var pendingDialogCount: Int = 0
 
@@ -203,6 +207,10 @@ public final class FyreTabSession: Identifiable {
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
     private var pendingSubmits: [(nodeID: FyreNodeID, name: String?)] = []
+
+    /// Whether the same tap or key has already pressed a button.
+    @ObservationIgnored
+    private var hasJustActivated = false
 
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     public private(set) var outboundEditRevision: UInt64 = 0
@@ -994,6 +1002,23 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// A form with `method="dialog"` closes the innermost sheet or dialog around it (client-spec 4.5).
+    func receiveDismissal(_ dismissal: FyreDismissal) {
+        guard var node = store.node(for: dismissal.nodeID) else { return }
+        while let parent = node.parent {
+            if let content = contentsOfStyles.allObjects.first(where: { $0.shows(node) }) {
+                return content.close(returning: dismissal.returnValue)
+            }
+            node = parent
+        }
+        // If a navigation has opened the page as a cover or a sheet, this goes back in the history.
+        if navigation.activeFullScreenCover != nil {
+            navigation.activeFullScreenCover = nil
+        } else if navigation.activeSheet != nil {
+            navigation.activeSheet = nil
+        }
+    }
+
     /// A script or a redirect wants to leave the tab, for another website or a new window.
     func receiveOpenURL(_ request: FyreOpenURLRequest) {
         guard !isInvalidated else { return }
@@ -1328,6 +1353,13 @@ public final class FyreTabSession: Identifiable {
 
     /// Activates (clicks/taps) a node.
     public func activate(_ nodeID: FyreNodeID) {
+        // The Return key can reach a text field, and also press a button with `keyboardShortcut(.defaultAction)`. Then only
+        // the button counts, or a form would be sent twice.
+        if let index = pendingSubmits.firstIndex(where: { $0.name == nil }) {
+            finishTextEdit(pendingSubmits.remove(at: index).nodeID)
+        }
+        hasJustActivated = true
+        Task { @MainActor [weak self] in self?.hasJustActivated = false }
         dispatchInput(.activate(nodeID: nodeID))
     }
 
@@ -1388,7 +1420,12 @@ public final class FyreTabSession: Identifiable {
     ///
     /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
     /// does not tell. So they are gathered first, and the page hears `submit` before the others.
-    func submit(_ nodeID: FyreNodeID, name: String? = nil) {
+    func submit(_ nodeID: FyreNodeID, name: String? = nil, isInAlert: Bool = false) {
+        #if os(iOS) || os(visionOS)
+        // Here the key goes to the next field of the alert, or it presses a button once the alert has closed.
+        if isInAlert { return finishTextEdit(nodeID) }
+        #endif
+        guard name != nil || !hasJustActivated else { return finishTextEdit(nodeID) }
         if pendingSubmits.isEmpty {
             Task { @MainActor [weak self] in self?.sendSubmits() }
         }
@@ -1400,11 +1437,22 @@ public final class FyreTabSession: Identifiable {
         pendingSubmits = []
         if let field = submits.first(where: { $0.name == nil }) {
             finishTextEdit(field.nodeID)
-            dispatchCustomEvent(field.nodeID, name: "submit", detailJSON: "{}", isFromUser: true)
+            if submits.count > 1 || !pressDefaultButton() {
+                dispatchCustomEvent(field.nodeID, name: "submit", detailJSON: "{}", isFromUser: true)
+            }
         }
         for case let (nodeID, name?) in submits {
             dispatchCustomEvent(nodeID, name: name, detailJSON: "{}", isFromUser: true)
         }
+    }
+
+    /// In an app on a Mac, Return in a field without `onSubmit` presses the default button of the window.
+    private func pressDefaultButton() -> Bool {
+        #if os(macOS)
+        KeyboardFocus.pressDefaultButton(in: self)
+        #else
+        false
+        #endif
     }
 
     /// Dispatches a keyboard event targeted at `nodeID` (or the focused element if `nil`).
@@ -1557,13 +1605,36 @@ public final class FyreTabSession: Identifiable {
 
     /// Reloads the current page in this tab.
     public func reload() {
-        if !isInvalidated, !hasRenderedBody, connectionState != .connecting {
-            connectionState = .connecting
-        }
+        showConnecting()
         let host = engine.host
         let tabID = id
         enqueueOutbound {
             await host.reload(tabID: tabID)
+        }
+    }
+
+    /// Repeats the last navigation that has failed, or reloads the page if none has.
+    ///
+    /// - Parameter isFromUser: Whether the user asks for it. If it could send a form a second time, the user is asked first.
+    ///   Without the user, no form is sent.
+    public func retry(isFromUser: Bool = true) {
+        // The engine has never heard of an address of another website.
+        if isFromUser, !hasRenderedBody, let requestedURL, !engine.canShow(requestedURL, relativeTo: pageURL) {
+            return navigate(to: requestedURL)
+        }
+        let address = lastFailedNavigationURL?.schemeAndHost ?? "the page"
+        FyreLoggers.network.info("Trying \(address, privacy: .public) again in session \(self.id)")
+        showConnecting()
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.retry(tabID: tabID, isFromUser: isFromUser)
+        }
+    }
+
+    private func showConnecting() {
+        if !isInvalidated, !hasRenderedBody, connectionState != .connecting {
+            connectionState = .connecting
         }
     }
 

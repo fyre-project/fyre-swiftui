@@ -32,24 +32,24 @@ struct PickerTests {
     }
 
     #if !os(tvOS)
-    @Test(arguments: [("'two'", "two"), ("2", "2")])
-    func optionsWithTagsInTheirStyle(tag: String, selection: String) async throws {
+    @Test func choicesWithTheirTextAsValue() async throws {
         try await expectMatch("""
         <VStack>
-            <Picker selection="\(selection)" style="pickerStyle(.segmented)">
-                <Text style="tag(1)">One</Text>
-                <Text style="tag(\(tag)).padding(1)">Two</Text>
+            <Picker selection="Two" style="pickerStyle(.segmented)">
+                <Text>One</Text>
+                <Text>  Two
+                </Text>
             </Picker>
-            <TabView selection="\(selection)">
-                <Text style="tag(1).tabItem(:label)">One<Text template="label">First</Text></Text>
-                <Text style="tag(\(tag)).tabItem(:label)">Two<Text template="label">Second</Text></Text>
+            <TabView selection="2">
+                <Text tag="1" style="tabItem(:label)">One<Text template="label">First</Text></Text>
+                <Text tag="2" style="tabItem(:label)">Two<Text template="label">Second</Text></Text>
             </TabView>
         </VStack>
         """) {
             VStack {
                 Picker(selection: .constant(2)) {
                     Text("One").tag(1)
-                    Text("Two").tag(2).padding(1)
+                    Text("Two").tag(2)
                 } label: {
                     EmptyView()
                 }
@@ -92,7 +92,8 @@ struct PickerTests {
     @Test func multiDatePicker() async throws {
         let calendar = Calendar(identifier: .gregorian)
         let start = try #require(DateComponents(calendar: calendar, year: 2023, month: 1, day: 1).date)
-        let end = try #require(DateComponents(calendar: calendar, year: 2023, month: 1, day: 31).date)
+        // The last day belongs to the range, as in a form of HTML. For SwiftUI, it ends before `end`.
+        let end = try #require(DateComponents(calendar: calendar, year: 2023, month: 2, day: 1).date)
         try await expectMatch("""
         <MultiDatePicker start="2023-01-01" end="2023-01-31">
             <Text>Pick some dates</Text>

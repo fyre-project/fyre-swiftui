@@ -83,7 +83,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
 - **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
-- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of. `write`, `slide`, `pick` and the others in `SystemControls.swift` use a control as a user does, on every system. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
@@ -137,14 +137,14 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`. In the same descriptor, `stateAttributes` names the attributes that mean required or invalid, for selectors such as `:invalid`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`, in the form of client-spec 3.4: a date is `2026-12-24T18:30`, in the time zone of the user (`FyreDates`). In the same descriptor, `formRole` says what the element is in a `<WebForm>`, and `stateAttributes` names what the engine cannot know about it, such as `axis="vertical"`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
 
 ```swift
 // Its value is `isOn`, or else `checked`.
 registerView(
     "Toggle",
     descriptor: FyreElementDescriptor(
-        controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
+        formRole: .control, controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
     )
 ) { Toggle(node: $0) }
 
@@ -189,6 +189,8 @@ struct Toggle: View {
 A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
 
 Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
+
+`<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 

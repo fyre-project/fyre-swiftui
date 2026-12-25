@@ -162,9 +162,10 @@ struct OwnSitesTests {
         #expect(await waitUntil { session.lastNavigationError != nil })
         #expect(session.lastNavigationError?.contains("news.example") == true)
 
-        FyreReconnectPolicy.retry(session)
+        session.retry()
         #expect(await waitUntil { !host.recordedNavigations.isEmpty })
-        #expect(host.recordedNavigations.map(\.action) == [.navigate(url: home)])
+        // The engine remembers what the app has asked for.
+        #expect(host.recordedNavigations.map(\.action) == [.retry(isFromUser: true)])
         await engine.shutdown()
     }
 

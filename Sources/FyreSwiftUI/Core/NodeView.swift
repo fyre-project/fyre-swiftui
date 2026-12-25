@@ -43,18 +43,18 @@ public struct NodeView: View {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeView")
 
     /// Structural SwiftUI container tags whose layout traits (such as `Section` inside
-    /// `Form`/`List`, `GridRow` inside `Grid`, transparent `Group`, or `NamespaceContext`)
+    /// `Form`/`List`, `GridRow` inside `Grid`, transparent `Group` and `WebForm`, or `NamespaceContext`)
     /// must not be wrapped in layout-measuring geometry modifiers. Concrete child views
     /// inside them still report geometry.
     private static let structuralContainerTags: Set<String> = [
-        "Section", "Group", "GridRow",
+        "Section", "Group", "WebForm", "GridRow",
         "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "TableRow", "TableColumn", "NamespaceContext", "FontFace",
         "vml", "body", "head", "link", "meta", "title",
     ]
 
     /// The structural containers whose children belong to the view around them.
-    private static let groupTags: Set<String> = ["Section", "Group", "GridRow", "NamespaceContext", "body"]
+    private static let groupTags: Set<String> = ["Section", "Group", "WebForm", "GridRow", "NamespaceContext", "body"]
 
     private static let nonVisualDocumentTags: Set<String> = [
         "head", "link", "meta", "title", "script", "style",

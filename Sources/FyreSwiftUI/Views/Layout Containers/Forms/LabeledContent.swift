@@ -10,6 +10,8 @@ import SwiftUI
 struct LabeledContent: View {
     let node: FyreNode
 
+    @Environment(\.timeZone) private var timeZone
+
     enum FormattedValue: Equatable {
         case empty
         case dateTime(Date)
@@ -33,7 +35,7 @@ struct LabeledContent: View {
     var body: some View {
         if format != nil || (hasValueAttribute && !node.hasTemplate("content")) {
             SwiftUI.LabeledContent {
-                Self.formattedValueText(for: node)
+                Self.formattedValueText(for: node, in: timeZone)
             } label: {
                 node.childrenViews(in: "label", default: true)
             }
@@ -50,8 +52,8 @@ struct LabeledContent: View {
     /// without instantiating `TextView(node:)` (so `node.style` is never double-applied and
     /// child label nodes are never echoed as the value).
     @MainActor
-    static func formattedValueText(for node: FyreNode) -> SwiftUI.Text {
-        switch resolveFormattedValue(for: node) {
+    static func formattedValueText(for node: FyreNode, in timeZone: TimeZone) -> SwiftUI.Text {
+        switch resolveFormattedValue(for: node, in: timeZone) {
         case .empty:
             return SwiftUI.Text(verbatim: "")
         case .dateTime(let date):
@@ -74,7 +76,7 @@ struct LabeledContent: View {
     }
 
     @MainActor
-    static func resolveFormattedValue(for node: FyreNode) -> FormattedValue {
+    static func resolveFormattedValue(for node: FyreNode, in timeZone: TimeZone = .current) -> FormattedValue {
         guard let rawValue = node.attributeValue(for: "value") else {
             return .empty
         }
@@ -88,7 +90,7 @@ struct LabeledContent: View {
 
         switch normalizedFormat {
         case "dateTime":
-            if let parsedDate = FyreDateParsing.parseISO8601DateTime(trimmed)
+            if let parsedDate = FyreDates(in: timeZone).read(trimmed)
                 ?? (try? Date(trimmed, strategy: .dateTime))
             {
                 return .dateTime(parsedDate)
@@ -100,7 +102,7 @@ struct LabeledContent: View {
             }
             return .verbatim(rawValue)
         case "iso8601":
-            if let parsedDate = FyreDateParsing.parseISO8601DateTime(trimmed) {
+            if let parsedDate = FyreDates(in: timeZone).read(trimmed) {
                 return .iso8601(parsedDate)
             }
             return .verbatim(rawValue)

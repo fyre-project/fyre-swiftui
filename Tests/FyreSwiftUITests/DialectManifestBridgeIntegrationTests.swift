@@ -169,7 +169,7 @@ struct DialectManifestBridgeIntegrationTests {
             "StarRating",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "min", "max", "step"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .numeric,
                 defaultAriaRole: "slider",
                 templateSlots: ["star"],
@@ -219,28 +219,28 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(byTag["FontFace"]?.observedAttributes.contains("fontStyle") == true)
         #expect(byTag["FontFace"]?.observedAttributes.contains("style") == false)
 
-        // Built-in form-associated controls carry exact ControlStateSchema.
-        #expect(byTag["TextField"]?.formAssociated == true)
+        // The controls that a form sends say what kind of value they have.
+        #expect(byTag["TextField"]?.formRole == .control)
         #expect(byTag["TextField"]?.controlStateSchema == .text)
-        #expect(byTag["SecureField"]?.formAssociated == true)
+        #expect(byTag["SecureField"]?.formRole == .control)
         #expect(byTag["SecureField"]?.controlStateSchema == .text)
-        #expect(byTag["TextEditor"]?.formAssociated == true)
+        #expect(byTag["TextEditor"]?.formRole == .control)
         #expect(byTag["TextEditor"]?.controlStateSchema == .text)
-        #expect(byTag["Toggle"]?.formAssociated == true)
+        #expect(byTag["Toggle"]?.formRole == .control)
         #expect(byTag["Toggle"]?.controlStateSchema == .checked)
-        #expect(byTag["Picker"]?.formAssociated == true)
+        #expect(byTag["Picker"]?.formRole == .control)
         #expect(byTag["Picker"]?.controlStateSchema == .selection)
-        #expect(byTag["Slider"]?.formAssociated == true)
+        #expect(byTag["Slider"]?.formRole == .control)
         #expect(byTag["Slider"]?.controlStateSchema == .numeric)
-        #expect(byTag["Stepper"]?.formAssociated == true)
+        #expect(byTag["Stepper"]?.formRole == .control)
         #expect(byTag["Stepper"]?.controlStateSchema == .numeric)
-        #expect(byTag["DatePicker"]?.formAssociated == true)
+        #expect(byTag["DatePicker"]?.formRole == .control)
         #expect(byTag["DatePicker"]?.controlStateSchema == .date)
         #if os(iOS) || os(visionOS)
-        #expect(byTag["MultiDatePicker"]?.formAssociated == true)
+        #expect(byTag["MultiDatePicker"]?.formRole == .control)
         #expect(byTag["MultiDatePicker"]?.controlStateSchema == .multiDate)
         #endif
-        #expect(byTag["ColorPicker"]?.formAssociated == true)
+        #expect(byTag["ColorPicker"]?.formRole == .control)
         #expect(byTag["ColorPicker"]?.controlStateSchema == .color)
 
         // Built-in interactive, slot, and context-specific views carry rich metadata.
@@ -257,7 +257,7 @@ struct DialectManifestBridgeIntegrationTests {
 
         // Custom registered view carries full descriptor.
         let star = try #require(byTag["StarRating"])
-        #expect(star.formAssociated == true)
+        #expect(star.formRole == .control)
         #expect(star.controlStateSchema == .numeric)
         #expect(star.templateSlots == ["star"])
         #expect(star.jsMethods == ["reset"])
@@ -274,7 +274,7 @@ struct DialectManifestBridgeIntegrationTests {
             "StarRating",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "min", "max", "step"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
                 minAttributes: ["min"],
@@ -301,7 +301,7 @@ struct DialectManifestBridgeIntegrationTests {
         let queried = try #require(await host.queryDialectManifest())
         #expect(queried == registry.makeDialectManifest())
         #expect(queried.elements.contains { $0.tagName == "Link" })
-        #expect(queried.elements.contains { $0.tagName == "StarRating" && $0.formAssociated && $0.controlStateSchema == .numeric })
+        #expect(queried.elements.contains { $0.tagName == "StarRating" && $0.formRole == .control && $0.controlStateSchema == .numeric })
 
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/rating")!)
         #expect(await waitUntil { session.store.root != nil } == true)

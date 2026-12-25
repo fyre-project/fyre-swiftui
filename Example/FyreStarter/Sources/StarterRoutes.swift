@@ -77,13 +77,12 @@ enum StarterRoutes {
 
         // 2. Offline-cached RFC 9110 Accept-negotiated dynamic route tailored to FyreClientProfile.
         //    Works even when Offline mode is active (PWA Service Worker cache hit!).
-        host.registerDynamicOfflineCachedRoute("/profile") { _, acceptHeader, parsed in
-            let currentName = state.withLock { $0.name }
-            return profileVML(
-                name: currentName,
-                profile: parsed.profile,
-                acceptHeader: acceptHeader
-            )
+        host.registerDynamicOfflineCachedRoute("/profile") { request in
+            .vml(profileVML(
+                name: state.withLock { $0.name },
+                profile: request.accept.profile,
+                acceptHeader: request.accept.rawHeader
+            ))
         }
 
         // 3. Uncached dynamic route (succeeds online, fails with offline cache miss when Offline).

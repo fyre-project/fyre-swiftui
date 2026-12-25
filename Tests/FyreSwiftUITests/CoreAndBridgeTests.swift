@@ -248,6 +248,7 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
 
     func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
+    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
     func goBack(tabID: FyreTabID) async { await inner.goBack(tabID: tabID) }
     func goForward(tabID: FyreTabID) async { await inner.goForward(tabID: tabID) }
     func goHistory(tabID: FyreTabID, delta: Int) async {
@@ -389,6 +390,7 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
 
     func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
+    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
     func goBack(tabID: FyreTabID) async { await inner.goBack(tabID: tabID) }
     func goForward(tabID: FyreTabID) async { await inner.goForward(tabID: tabID) }
     func goHistory(tabID: FyreTabID, delta: Int) async {

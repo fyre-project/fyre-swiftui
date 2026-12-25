@@ -45,22 +45,22 @@ private final class VisionSpatialSceneController {
         self.initialURL = url
 
         let stateBox = self.sceneState
-        localHost.registerDynamicRoute(url.path) { _, acceptHeader, parsed in
+        localHost.registerDynamicRoute(url.path) { request in
             let snapshot = stateBox.read()
-            switch spatialMode {
+            return switch spatialMode {
             case .volume:
-                return ShowcaseFixtures.visionVolumeVML(
-                    acceptHeader: acceptHeader,
-                    parsed: parsed,
+                .vml(ShowcaseFixtures.visionVolumeVML(
+                    acceptHeader: request.accept.rawHeader,
+                    parsed: request.accept,
                     rotationDegrees: snapshot.rotationDegrees,
                     paletteIndex: snapshot.paletteIndex
-                )
+                ))
             case .immersive, .window:
-                return ShowcaseFixtures.visionImmersiveVML(
-                    acceptHeader: acceptHeader,
-                    parsed: parsed,
+                .vml(ShowcaseFixtures.visionImmersiveVML(
+                    acceptHeader: request.accept.rawHeader,
+                    parsed: request.accept,
                     paletteIndex: snapshot.paletteIndex
-                )
+                ))
             }
         }
 

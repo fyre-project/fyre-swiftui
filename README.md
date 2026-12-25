@@ -20,6 +20,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 - **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
 - **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
 - **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, pages that stay as they were until the user comes back, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
+- **Forms as on the Web** — `<WebForm>` sends the values of regular SwiftUI controls to a server, as a form in a browser does, with the Return key, `reset`, and a question before anything is sent a second time.
 - **Opt-In Capability Modules** — Separate `FyreLocation`, `FyreMotion`, and `FyreNotifications` packages keep privacy-sensitive frameworks completely out of core app binaries unless explicitly linked.
 - **Browser-Grade Fault Isolation** — Unknown tags, casing typos, bad modifier arguments, `NaN`/inverted control ranges, and throwing view builders degrade cleanly while emitting structured `FyreDiagnostics`.
 
@@ -198,6 +199,31 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 ```
 
 A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `popstate`, so that a style can neither press a button nor tell the page that the user has gone back. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
+
+### Forms
+
+`<WebForm>` sends the values of its controls to a server, as a form in a browser does. It draws nothing itself, and the controls and buttons in it are regular SwiftUI views. The `<Form>` of SwiftUI is something else: it arranges rows, and sends nothing.
+
+```xml
+<WebForm action="/profile" method="post">
+    <Form>
+        <TextField name="email" type="email" required="true">Email</TextField>
+        <DatePicker name="birthday" displayedComponents="date">Birthday</DatePicker>
+        <Button type="submit">Save</Button>
+        <Button type="reset">Undo</Button>
+    </Form>
+</WebForm>
+```
+
+An element of your app takes part if its `FyreElementDescriptor` says `formRole: .control`. To try a form without a server, let `LocalVMLMockHost` answer it:
+
+```swift
+host.registerDynamicRoute("/profile") { request in
+    let email = request.formData.first { $0.name == "email" }?.value ?? ""
+    guard email.hasSuffix("@example.com") else { return .vml(profilePage(problem: "Use your work address."), status: 422) }
+    return .redirect(to: "/welcome")
+}
+```
 
 ### Links and the App's Own Sites
 

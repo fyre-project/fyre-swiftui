@@ -228,15 +228,28 @@ extension Fixture {
 
     func dialogRequest() throws -> FyreDialogRequest {
         let message = try string("message")
-        return FyreDialogRequest(
-            id: try number("id"),
+        let kind: FyreDialogKind = switch try int("kind") {
+        case 0: .alert(message: message)
+        case 1: .confirm(message: message)
+        case 2: .prompt(message: message, defaultText: try string("default_text"))
+        case 4: .sendAgain
+        case let kind: throw Problem.field("kind", in: "\(kind)")
+        }
+        return FyreDialogRequest(id: try number("id"), tabID: try number("tab_id"), origin: try string("origin"), kind: kind)
+    }
+
+    func invalidControls() throws -> FyreInvalidControls {
+        FyreInvalidControls(
             tabID: try number("tab_id"),
-            origin: try string("origin"),
-            kind: try choice("kind", of: [
-                .alert(message: message),
-                .confirm(message: message),
-                .prompt(message: message, defaultText: try string("default_text")),
-            ])
+            controls: try objects("controls").map {
+                FyreInvalidControls.Control(nodeID: try $0.number("node_id"), message: try $0.string("message"))
+            }
+        )
+    }
+
+    func dismissal() throws -> FyreDismissal {
+        FyreDismissal(
+            tabID: try number("tab_id"), nodeID: try number("node_id"), returnValue: try optional("return_value")
         )
     }
 
@@ -333,8 +346,12 @@ extension Fixture {
             modifiers: try strings("modifiers"),
             attributeReferences: try strings("attribute_references"),
             preparedModifiers: try strings("prepared_modifiers"),
+            fileModifiers: try strings("file_modifiers"),
             nativeFunctions: try strings("native_functions"),
-            capabilityIDs: try strings("capability_ids")
+            capabilityIDs: try strings("capability_ids"),
+            validationMessages: try objects("validation_messages").map {
+                FyreValidationMessage(key: try $0.string("key"), text: try $0.string("value"))
+            }
         )
     }
 
@@ -343,7 +360,7 @@ extension Fixture {
         FyreElementDefinitionSpec(
             tagName: try string("tag_name"),
             observedAttributes: try optional("observed_attributes") ?? [],
-            formAssociated: try optional("form_associated") ?? false,
+            formRole: has("form_role") ? try choice("form_role", of: FyreFormRole.allCases) : .none,
             controlStateSchema: has("control_state_schema")
                 ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
             valueAttributes: try optional("value_attributes") ?? [],
@@ -353,6 +370,8 @@ extension Fixture {
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],
             stepAttributes: try optional("step_attributes") ?? [],
+            defaultMin: try optional("default_min"),
+            defaultMax: try optional("default_max"),
             stateAttributes: try optional("state_attributes", as: [[String: Any]].self)?.map(Fixture.init).map { attribute in
                 FyreStateAttribute(
                     try attribute.choice("state", of: FyreStateAttribute.State.allCases),

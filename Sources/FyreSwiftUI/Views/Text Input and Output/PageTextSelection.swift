@@ -15,7 +15,7 @@ struct PageTextSelection: DynamicProperty {
     private final class Box {
         /// A `TextSelection`, or the `AttributedTextSelection` of a rich text editor.
         var selection: Any?
-        /// Whether `selection` comes from the page, and not from SwiftUI.
+        /// Whether `selection` comes from the page or from the client, and not from SwiftUI.
         var isFromPage = false
         /// Whether the page has selected something that the control does not have yet.
         var isWaiting = false
@@ -35,7 +35,12 @@ struct PageTextSelection: DynamicProperty {
         node.hasNewSelection = false
         // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
         let end = node.typedText.utf16.count
-        box.selection = (node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection)
+        show((node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection))
+    }
+
+    /// Lets the control select something that the user has not selected.
+    func show(_ selection: Any?) {
+        box.selection = selection
         box.isFromPage = true
         box.isWaiting = true
         revision += 1

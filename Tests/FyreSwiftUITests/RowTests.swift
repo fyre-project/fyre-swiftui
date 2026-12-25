@@ -143,8 +143,8 @@ struct RowTests {
             <Text id="0">0</Text>
             <Text id="1" style="deleteDisabled(true)">1</Text>
             <Text id="2" style="selectionDisabled().padding(1)">2</Text>
-            <Text id="3" style="tag('three')">3</Text>
-            <Text id="4" style="tag(4)">4</Text>
+            <Text id="3" tag="three">3</Text>
+            <Text id="4" tag="4">4</Text>
         </List>
         """)
         defer { page.closeWindow() }
@@ -399,19 +399,19 @@ struct RowTests {
         return FyreSubtreeNode(id: id, kind: .element, tagName: "Section", children: [row])
     }
 
-    @Test("A row is selected by its tag, its value or its id")
+    @Test("A row is selected by its tag or its id")
     func selection() async throws {
         let page = try await ListPage("""
         <List id="list" selectionMode="single">
             <Text id="a">A</Text>
             <Group><Text id="b" tag="tag-b">B</Text></Group>
-            <Text id="c" value="value-c">C</Text>
+            <Text id="c" value="value-c" style="tag('style-c')">C</Text>
         </List>
         """)
         defer { page.closeWindow() }
         await page.expectRows(3)
         let table = try #require(page.tableView)
-        for (row, value) in ["a", "tag-b", "value-c"].enumerated() {
+        for (row, value) in ["a", "tag-b", "c"].enumerated() {
             table.selectRowIndexes([row], byExtendingSelection: false)
             let isSelected = await waitUntil {
                 (try? page.node("list"))?.controlState == .selection(values: [value])

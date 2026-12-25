@@ -11,16 +11,20 @@ extension FyreTCKTests {
     @MainActor
     func controlValues() async throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("vml/control_values.json"))
-        let page = try await ControlPage(elements: fixture.objects("elements").map { try $0.elementDefinition() })
+        let page = try await ControlPage(
+            elements: fixture.objects("elements").map { try $0.elementDefinition() },
+            timeZone: fixture.object("profile").string("tz"),
+            now: Date(fixture.string("now"), strategy: .iso8601)
+        )
         let cases = try fixture.objects("cases")
-        #expect(cases.count == 79)
+        #expect(cases.count == 132)
         for testCase in cases {
             let vml = try testCase.string("vml")
             page.load(vml)
             try await page.check(testCase.object("expected"), place: "\(vml)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 9)
+        #expect(scenarios.count == 12)
         for scenario in scenarios {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step)
@@ -28,6 +32,36 @@ extension FyreTCKTests {
             }
         }
         await page.close()
+    }
+
+    @Test("The manifest says of each element what the kit expects, so a form sends what a browser sends")
+    @MainActor
+    func elementsInForms() throws {
+        let elements = try Fixture(contentsOf: Self.fixtures("forms/data.json")).objects("elements").map {
+            try $0.elementDefinition()
+        }
+        let manifest = FyreElementRegistry.standard().makeDialectManifest()
+        let known = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
+        // A Mac has no `<MultiDatePicker>`.
+        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker"])
+        for element in elements {
+            guard let actual = known[element.tagName] else { continue }
+            let name: Comment = "\(element.tagName)"
+            #expect(actual.formRole == element.formRole, name)
+            guard element.formRole == .control else { continue }
+            #expect(actual.controlStateSchema == element.controlStateSchema, name)
+            #expect(actual.valueAttributes == element.valueAttributes, name)
+            #expect(actual.presenceAttributes == element.presenceAttributes, name)
+            #expect(actual.defaultValue == element.defaultValue, name)
+            #expect(actual.valueIsSecret == element.valueIsSecret, name)
+            #expect(actual.minAttributes == element.minAttributes, name)
+            #expect(actual.maxAttributes == element.maxAttributes, name)
+            #expect(actual.stepAttributes == element.stepAttributes, name)
+            #expect(actual.defaultMin == element.defaultMin && actual.defaultMax == element.defaultMax, name)
+            // `multiple` means the same for every control, also without the manifest.
+            let missing = Set(element.stateAttributes).subtracting(actual.stateAttributes).filter { $0.state != .multiple }
+            #expect(missing.isEmpty, name)
+        }
     }
 }
 
@@ -38,10 +72,11 @@ private final class ControlPage {
     private let engine: FyreEngine
     private let session: FyreTabSession
 
-    init(elements: [FyreElementDefinitionSpec]) async throws {
+    init(elements: [FyreElementDefinitionSpec], timeZone: String, now: Date) async throws {
         let registry = FyreElementRegistry()
         for element in elements {
             let descriptor = FyreElementDescriptor(
+                formRole: element.formRole,
                 controlStateSchema: element.controlStateSchema,
                 valueAttributes: element.valueAttributes,
                 presenceAttributes: element.presenceAttributes,
@@ -50,11 +85,15 @@ private final class ControlPage {
                 minAttributes: element.minAttributes,
                 maxAttributes: element.maxAttributes,
                 stepAttributes: element.stepAttributes,
+                defaultMin: element.defaultMin,
+                defaultMax: element.defaultMax,
                 stateAttributes: element.stateAttributes
             )
             registry.registerView(element.tagName, descriptor: descriptor) { _ in SwiftUI.EmptyView() }
         }
+        host.setTime(now)
         engine = FyreEngine(host: host, registry: registry)
+        engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", timeZone: timeZone))
         engine.additionalSites = ["https://app.example"]
         session = try await engine.openTab()
     }

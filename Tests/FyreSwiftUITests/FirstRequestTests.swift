@@ -49,6 +49,7 @@ private final class ForgetfulHost: FyreEngineHost {
     func closeTab(_ tabID: FyreTabID) async {}
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
+    func retry(tabID: FyreTabID, isFromUser: Bool) async {}
     func goBack(tabID: FyreTabID) async {}
     func goForward(tabID: FyreTabID) async {}
     func requestResync(tabID: FyreTabID) async {}

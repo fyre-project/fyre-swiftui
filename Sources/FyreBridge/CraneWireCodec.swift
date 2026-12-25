@@ -60,6 +60,7 @@ enum CraneRecordedNavAction: Sendable, Equatable {
     case navigate(String)
     case reload
     case goHistory(Int64)
+    case retry(isFromUser: Bool)
 }
 
 // MARK: - C Bytes Helpers
@@ -104,9 +105,8 @@ func craneOwnedBytesToString(_ bytes: crane_owned_bytes_t) -> String {
 }
 
 @inline(__always)
-func makeCraneOwnedBytes(from string: String) -> crane_owned_bytes_t {
-    var copy = string
-    return copy.withUTF8 { buffer in
+func makeCraneOwnedBytes(from bytes: [UInt8]) -> crane_owned_bytes_t {
+    bytes.withUnsafeBufferPointer { buffer in
         guard buffer.count > 0, let src = buffer.baseAddress else {
             return crane_owned_bytes_t(ptr: nil, len: 0)
         }
@@ -520,6 +520,11 @@ struct CraneWireEncoder {
             writeString(req.origin)
             writeString(message)
             writeString(defaultText)
+        case .sendAgain:
+            writeU8(4)
+            writeString(req.origin)
+            writeString("")
+            writeString("")
         }
     }
 
@@ -557,6 +562,21 @@ struct CraneWireEncoder {
         writeU64(request.tabID)
         writeU8(request.kind.rawValue)
         writeU64(request.id)
+    }
+
+    mutating func writeInvalidControls(_ invalid: FyreInvalidControls) {
+        writeU64(invalid.tabID)
+        writeU32(UInt32(invalid.controls.count))
+        for control in invalid.controls {
+            writeU64(control.nodeID)
+            writeString(control.message)
+        }
+    }
+
+    mutating func writeDismissal(_ dismissal: FyreDismissal) {
+        writeU64(dismissal.tabID)
+        writeU64(dismissal.nodeID)
+        writeOptString(dismissal.returnValue)
     }
 
     mutating func writeCallResponse(_ response: FyreCallResponse) {
@@ -670,7 +690,7 @@ struct CraneWireEncoder {
     mutating func writeElementDefinitionSpec(_ spec: FyreElementDefinitionSpec) {
         writeString(spec.tagName)
         writeStringList(spec.observedAttributes)
-        writeBool(spec.formAssociated)
+        writeU8(spec.formRole.rawValue)
         writeU8(spec.controlStateSchema.rawValue)
         writeStringList(spec.valueAttributes)
         writeStringList(spec.presenceAttributes)
@@ -679,6 +699,8 @@ struct CraneWireEncoder {
         writeStringList(spec.minAttributes)
         writeStringList(spec.maxAttributes)
         writeStringList(spec.stepAttributes)
+        writeOptString(spec.defaultMin)
+        writeOptString(spec.defaultMax)
         writeU32(UInt32(spec.stateAttributes.count))
         for attribute in spec.stateAttributes {
             writeU8(attribute.state.rawValue)
@@ -707,8 +729,10 @@ struct CraneWireEncoder {
         writeStringList(manifest.modifiers)
         writeStringList(manifest.attributeReferences)
         writeStringList(manifest.preparedModifiers)
+        writeStringList(manifest.fileModifiers)
         writeStringList(manifest.nativeFunctions)
         writeStringList(manifest.capabilityIDs)
+        writeKVList(manifest.validationMessages.map { ($0.key, $0.text) })
     }
 
     mutating func writeDevToolsOptions(_ options: FyreDevToolsOptions) {
@@ -1355,6 +1379,7 @@ struct CraneWireDecoder {
         case 0: kind = .alert(message: message)
         case 1: kind = .confirm(message: message)
         case 2: kind = .prompt(message: message, defaultText: defaultText)
+        case 4: kind = .sendAgain
         default: throw CraneWireError.invalidTag
         }
         return FyreDialogRequest(id: id, tabID: tabID, origin: origin, kind: kind)
@@ -1426,6 +1451,19 @@ struct CraneWireDecoder {
             throw CraneWireError.invalidTag
         }
         return FyreCancelledRequest(tabID: tabID, kind: kind, id: try readU64())
+    }
+
+    mutating func readInvalidControls() throws -> FyreInvalidControls {
+        let tabID = try readU64()
+        let count = try readCount()
+        try checkListPrealloc(count: count, maxItems: Self.maxListItems, minItemWireBytes: 12)
+        return FyreInvalidControls(tabID: tabID, controls: try (0..<count).map { _ in
+            FyreInvalidControls.Control(nodeID: try readU64(), message: try readString())
+        })
+    }
+
+    mutating func readDismissal() throws -> FyreDismissal {
+        FyreDismissal(tabID: try readU64(), nodeID: try readU64(), returnValue: try readOptString())
     }
 
     mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {
@@ -1626,6 +1664,7 @@ struct CraneWireDecoder {
             case 0: action = .navigate(try readString())
             case 1: action = .reload
             case 2: action = .goHistory(try readI64())
+            case 3: action = .retry(isFromUser: try readBool())
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))
@@ -1672,7 +1711,7 @@ struct CraneWireDecoder {
     mutating func readElementDefinitionSpec() throws -> FyreElementDefinitionSpec {
         let tagName = try readString()
         let observedAttributes = try readStringList()
-        let formAssociated = try readBool()
+        guard let formRole = FyreFormRole(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
         let schemaRaw = try readU8()
         guard let schema = FyreControlStateSchema(rawValue: schemaRaw) else {
             throw CraneWireError.invalidTag
@@ -1684,6 +1723,8 @@ struct CraneWireDecoder {
         let minAttributes = try readStringList()
         let maxAttributes = try readStringList()
         let stepAttributes = try readStringList()
+        let defaultMin = try readOptString()
+        let defaultMax = try readOptString()
         let stateCount = try readCount()
         try checkListPrealloc(count: stateCount, maxItems: Self.maxListItems, minItemWireBytes: 6)
         var stateAttributes: [FyreStateAttribute] = []
@@ -1703,7 +1744,7 @@ struct CraneWireDecoder {
         return FyreElementDefinitionSpec(
             tagName: tagName,
             observedAttributes: observedAttributes,
-            formAssociated: formAssociated,
+            formRole: formRole,
             controlStateSchema: schema,
             valueAttributes: valueAttributes,
             presenceAttributes: presenceAttributes,
@@ -1712,6 +1753,8 @@ struct CraneWireDecoder {
             minAttributes: minAttributes,
             maxAttributes: maxAttributes,
             stepAttributes: stepAttributes,
+            defaultMin: defaultMin,
+            defaultMax: defaultMax,
             stateAttributes: stateAttributes,
             selectionStartAttribute: selectionStartAttribute,
             selectionEndAttribute: selectionEndAttribute,
@@ -1732,7 +1775,7 @@ struct CraneWireDecoder {
         let contentType = try readString()
         let vssMediaType = try readString()
         let elemCount = try readCount()
-        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 65)
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 67)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {
@@ -1741,8 +1784,10 @@ struct CraneWireDecoder {
         let modifiers = try readStringList()
         let attributeReferences = try readStringList()
         let preparedModifiers = try readStringList()
+        let fileModifiers = try readStringList()
         let nativeFunctions = try readStringList()
         let capabilityIDs = try readStringList()
+        let validationMessages = try readKVList().map { FyreValidationMessage(key: $0.key, text: $0.value) }
         try ensureFullyConsumed()
         return FyreDialectManifest(
             dialect: dialect,
@@ -1752,8 +1797,10 @@ struct CraneWireDecoder {
             modifiers: modifiers,
             attributeReferences: attributeReferences,
             preparedModifiers: preparedModifiers,
+            fileModifiers: fileModifiers,
             nativeFunctions: nativeFunctions,
-            capabilityIDs: capabilityIDs
+            capabilityIDs: capabilityIDs,
+            validationMessages: validationMessages
         )
     }
 

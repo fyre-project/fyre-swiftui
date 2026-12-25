@@ -350,26 +350,8 @@ struct LayoutNavToolbarsViewsTests {
 
     // MARK: - 4. List & Table Selection Clearing, Strict JSON, Row Deduplication & Comments
 
-    @Test("List single selection clears to nil on empty array, validates JSON strictly, and tags rows")
-    func listSelectionClearingAndTagging() {
-        // Empty authoritative array [] MUST clear selection to nil instead of preserving stale localSelection.
-        let cleared = List.resolveSingleSelection(
-            authoritativeValues: [],
-            localSelection: "row1",
-            hasLocalOverride: false,
-            isAttached: true
-        )
-        #expect(cleared == nil)
-
-        // Detached local override wins when detached.
-        let detached = List.resolveSingleSelection(
-            authoritativeValues: ["row1"],
-            localSelection: "row2",
-            hasLocalOverride: true,
-            isAttached: false
-        )
-        #expect(detached == "row2")
-
+    @Test("A list knows from its attributes whether the user can select several rows")
+    func severalRowsOfList() {
         // Explicit selectionMode="single" / allowsMultipleSelection="false" prevents multi-select flip.
         let explicitSingle = FyreNode(
             id: 401,
@@ -396,15 +378,9 @@ struct LayoutNavToolbarsViewsTests {
             #expect(List.resolvedAllowsMultipleSelection(for: list, latchedMultiSelect: false) == isList, "\(selection)")
         }
 
-        // Row tag priority: tag > value > id > node.id
-        let byTag = FyreNode(id: 410, kind: .element, tagName: "Text", attributes: ["tag": "t1", "value": "v1", "id": "i1"])
-        let byValue = FyreNode(id: 411, kind: .element, tagName: "Text", attributes: ["value": "v1", "id": "i1"])
-        let byID = FyreNode(id: 412, kind: .element, tagName: "Text", attributes: ["id": "i1"])
-        let byFallback = FyreNode(id: 413, kind: .element, tagName: "Text", attributes: ["id": ""])
-        #expect(List.rowTag(for: byTag) == "t1")
-        #expect(List.rowTag(for: byValue) == "v1")
-        #expect(List.rowTag(for: byID) == "i1")
-        #expect(List.rowTag(for: byFallback) == "413")
+        // `multiple` means the same for every control.
+        let multiple = FyreNode(id: 404, kind: .element, tagName: "List", attributes: ["multiple": "true"])
+        #expect(List.usesSelection(multiple) && List.resolvedAllowsMultipleSelection(for: multiple, latchedMultiSelect: false))
     }
 
     #if !os(tvOS)
@@ -463,8 +439,8 @@ struct LayoutNavToolbarsViewsTests {
         #expect(resolvedColumns.count == 2)
 
         // Rows unwrapped, duplicate IDs suffixed with "#<node.id>", empty id treated as absent.
-        #expect(builtRows.map(\.id) == ["dup", "dup#502", "503"])
-        #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("Duplicate <TableRow>") })
+        #expect(builtRows.map(\.id) == ["dup", "dup#502", "\u{0}503"])
+        #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("have the same name") })
 
         // Comment and whitespace-only text nodes are excluded from precomputed row cells.
         #expect(builtRows[0].cells.count == 2)

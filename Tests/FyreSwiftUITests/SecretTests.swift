@@ -138,6 +138,56 @@ struct SecretTests {
         await engine.shutdown()
     }
 
+    @Test("The password in a form goes to the server, and nowhere else", arguments: ["get", "post"], [200, 503])
+    func passwordInForm(method: String, status: Int) async throws {
+        let systemLog = SystemLog()
+        var reports: [String] = []
+        let observer = FyreDiagnostics.addObserver { reports.append($0.formattedConsoleLine) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <NavigationStack>
+            <WebForm action="/sign-in" method="\(method)">
+                <SecureField id="password" name="password"/><Button id="send" type="submit">Sign in</Button>
+            </WebForm>
+        </NavigationStack>
+        """)
+        let received = Mutex<[String]>([])
+        host.registerDynamicRoute("/sign-in") { request in
+            received.withLock { $0 += request.formData.compactMap(\.value) }
+            return status == 200 ? .vml("<NavigationStack><Text>Welcome</Text></NavigationStack>") : FyreRouteResponse(status: status)
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: Self.home)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        #expect(await waitUntil { window.passwordField != nil })
+        window.window.makeFirstResponder(window.passwordField)
+        for key in "swordfish" { window.press(KeyEquivalent(key)) }
+        window.press(.return)
+        #expect(await waitUntil { received.withLock { $0 } == ["swordfish"] })
+        #expect(await waitUntil { status == 200 ? session.navigation.path.count == 1 : session.lastNavigationError != nil })
+
+        FyreLoggers.console.error("[FYRE-CONSOLE-001] last")
+        var outputs = [
+            "address": "\(session.navigation.activeURL?.absoluteString ?? "") \(session.lastFailedNavigationURL?.absoluteString ?? "")",
+            "title": window.window.title + (session.navigation.topEntry?.title ?? "") + ".",
+            "diagnostics": reports.joined(separator: "\n") + ".",
+            "system log": try await systemLog.entries(with: "[FYRE-CONSOLE-001]").map(\.composedMessage).joined(separator: "\n"),
+        ]
+        dump(session, to: &outputs["tab", default: ""])
+        dump(engine, to: &outputs["engine", default: ""])
+        let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
+        outputs["saved state"] = String(decoding: state, as: UTF8.self)
+        for (name, text) in outputs {
+            #expect(!text.contains("swordfish"), "\(name): \(text.prefix(300))")
+            #expect(!text.isEmpty, "\(name)")
+        }
+        #expect(outputs["address"]?.contains("/sign-in") == true)
+
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("A covered page shows as many dots as before, but does not hold the password")
     func coveredPage() async throws {
         let field = FyreNode(

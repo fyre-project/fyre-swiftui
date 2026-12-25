@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// A collection of elements.
+/// A collection of elements, also for `<WebForm>`.
 struct Group: View {
     let node: FyreNode
 

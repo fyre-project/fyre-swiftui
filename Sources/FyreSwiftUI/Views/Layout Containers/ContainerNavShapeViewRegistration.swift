@@ -11,7 +11,7 @@ extension FyreElementRegistry {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
         // Whether the user can select several rows. `List` reads these attributes in the same way.
-        let rowSelection = FyreStateAttribute.validity + [
+        let rowSelection = [
             FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
             FyreStateAttribute(.multiple, "selectionMode", value: ".multiple"),
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
@@ -84,13 +84,14 @@ extension FyreElementRegistry {
             "List",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,
                 defaultAriaRole: "list",
                 jsProperties: ["selection"] + scrollProperties,
                 jsMethods: scrollMethods,
-                dispatchedEvents: ["selectionChange", "delete", "move"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { List(node: $0) }
         registerView(
@@ -102,7 +103,8 @@ extension FyreElementRegistry {
                 defaultValue: "true",
                 defaultAriaRole: "region",
                 templateSlots: ["content", "header", "footer"],
-                jsProperties: ["isExpanded"]
+                jsProperties: ["isExpanded"],
+                dispatchedEvents: ["input", "change"]
             )
         ) { Section(node: $0) }
         #if !os(tvOS) && !os(watchOS)
@@ -110,13 +112,15 @@ extension FyreElementRegistry {
             "Table",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,
                 defaultAriaRole: "table",
                 templateSlots: ["columns", "rows"],
                 jsProperties: ["selection"] + scrollProperties,
-                jsMethods: scrollMethods
+                jsMethods: scrollMethods,
+                dispatchedEvents: ["input", "change"]
             )
         ) { Table(node: $0) }
         registerView(
@@ -163,13 +167,12 @@ extension FyreElementRegistry {
             "DisclosureGroup",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["isExpanded", "disabled"],
-                formAssociated: true,
                 controlStateSchema: .checked,
                 valueAttributes: ["isExpanded"],
                 defaultAriaRole: "group",
                 templateSlots: ["content", "label"],
                 jsProperties: ["isExpanded"],
-                dispatchedEvents: ["toggle", "change"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { DisclosureGroup(node: $0) }
         #endif
@@ -177,6 +180,14 @@ extension FyreElementRegistry {
             "Group",
             descriptor: FyreElementDescriptor(
                 defaultAriaRole: "group"
+            )
+        ) { Group(node: $0) }
+        // The engine gathers the values of its controls and sends them. For the client, it is only a group.
+        registerView(
+            "WebForm",
+            descriptor: FyreElementDescriptor(
+                formRole: .form,
+                defaultAriaRole: "form"
             )
         ) { Group(node: $0) }
         #if !os(tvOS) && !os(watchOS)
@@ -195,8 +206,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["axes", "axis", "showsIndicators", "scrollPosition", "scrollPositionAnchor"],
                 defaultAriaRole: "region",
                 jsProperties: scrollProperties,
-                jsMethods: scrollMethods,
-                dispatchedEvents: ["scroll"]
+                jsMethods: scrollMethods
             )
         ) { ScrollView(node: $0) }
         registerView(
@@ -225,7 +235,7 @@ extension FyreElementRegistry {
                 valueAttributes: ["selection"],
                 defaultAriaRole: "tablist",
                 jsProperties: ["selection"],
-                dispatchedEvents: ["change"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { TabView(node: $0) }
         registerView(
@@ -294,7 +304,8 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["columnVisibility"],
                 defaultAriaRole: "navigation",
-                templateSlots: ["sidebar", "content", "detail"]
+                templateSlots: ["sidebar", "content", "detail"],
+                dispatchedEvents: ["change"]
             )
         ) { NavigationSplitView(node: $0) }
         registerView(
@@ -303,7 +314,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["destination", "value", "title", "disabled"],
                 defaultAriaRole: "link",
                 templateSlots: ["label", "destination"],
-                dispatchedEvents: ["click", "navigate"]
+                dispatchedEvents: ["click"]
             )
         ) { NavigationLink(node: $0) }
         #if os(macOS)
@@ -408,11 +419,15 @@ extension FyreElementRegistry {
                 "RealityView",
                 descriptor: FyreElementDescriptor(templateSlots: ["phase.empty"])
             ) { RealityView(node: $0) }
-            registerView("Box") { _ in EmptyView() }
-            registerView("Sphere") { _ in EmptyView() }
-            registerView("Cylinder") { _ in EmptyView() }
-            registerView("Cone") { _ in EmptyView() }
-            registerView("Text3D") { _ in EmptyView() }
+            // An Apple TV has no way to point at one of them.
+            #if os(tvOS)
+            let events: [String] = []
+            #else
+            let events = ["click"]
+            #endif
+            for shape in ["Box", "Sphere", "Cylinder", "Cone", "Text3D"] {
+                registerView(shape, descriptor: FyreElementDescriptor(dispatchedEvents: events)) { _ in EmptyView() }
+            }
         }
         #endif
         #if os(visionOS)
@@ -468,40 +483,5 @@ extension FyreNode {
         case .element, .document, .documentFragment, .documentType:
             return true
         }
-    }
-
-    /// Fast pre-check for whether effective styles (pre-resolved VSS statements or inline
-    /// `style`) could contain a `tag(...)` modifier before invoking the modifier parser.
-    @MainActor
-    private var mayContainStyleTag: Bool {
-        if let statements = resolvedStyleStatements {
-            return statements.contains { $0.contains("tag(") }
-        }
-        return style?.contains("tag(") ?? false
-    }
-
-    /// Returns `true` when effective styles (pre-resolved VSS statements or inline `style`)
-    /// declare a parsed `tag(...)` view modifier. A `<Group>` or `<Section>` with one is an option of its own.
-    @MainActor
-    func hasExplicitStyleTag(using parser: ModifierParser? = nil) -> Bool {
-        guard mayContainStyleTag else { return false }
-        let parsed = parser?.parse(for: self)
-            ?? ModifierParser.parseStatic(for: self)
-        return parsed.modifiers.contains { $0.viewModifier?.modifier is TagModifier }
-    }
-
-    /// Extracts the string tag declared via effective styles (pre-resolved VSS statements
-    /// or inline `style="tag(...)"`), if any. The first one, because for SwiftUI the innermost tag counts.
-    @MainActor
-    func explicitStyleStringTag(using parser: ModifierParser? = nil) -> String? {
-        guard mayContainStyleTag else { return nil }
-        let parsed = parser?.parse(for: self)
-            ?? ModifierParser.parseStatic(for: self)
-        for entry in parsed.modifiers {
-            if case .tag(let value, _) = entry.viewModifier?.modifier as? TagModifier {
-                return value.base as? String ?? String(describing: value.base)
-            }
-        }
-        return nil
     }
 }

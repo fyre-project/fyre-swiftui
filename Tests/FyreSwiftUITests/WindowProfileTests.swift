@@ -89,9 +89,9 @@ struct WindowProfileTests {
     func firstRequests() async throws {
         let requests = Requests()
         for path in ["/narrow", "/wide"] {
-            host.registerDynamicRoute(path) { _, _, accept in
-                requests.profiles.withLock { $0[path, default: []].append(accept.profile) }
-                return "<Text>Page</Text>"
+            host.registerDynamicRoute(path) { request in
+                requests.profiles.withLock { $0[path, default: []].append(request.accept.profile) }
+                return .vml("<Text>Page</Text>")
             }
         }
         let narrowPage = FyreView(url: URL(string: "https://app.example/narrow")!, engine: engine)

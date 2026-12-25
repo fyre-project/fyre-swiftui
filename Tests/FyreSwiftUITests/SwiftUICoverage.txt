@@ -4,7 +4,8 @@
 # are written by hand, and a run keeps them. A number after a platform is the first version that has the name.
 #
 # A note says why a name is not registered, for all platforms or for those before the colon:
-# `takes code` (a page cannot give it), `old name`, or `not done yet (#issue)`.
+# `takes code` (a page cannot give it), `old name`, `an attribute` (a style never changes a value), or
+# `not done yet (#issue)`.
 # `own name of the client` marks what Apple does not have.
 
 [modifiers]
@@ -499,7 +500,7 @@ tabViewSidebarBottomBar                       ios macos visionos
 tabViewSidebarFooter                          ios macos tvos:27 visionos
 tabViewSidebarHeader                          ios macos tvos:27 visionos
 tabViewStyle                                  ios macos tvos watchos visionos
-tag                                           ios macos tvos watchos visionos
+tag                                           ios macos tvos watchos visionos                 | an attribute
 task                                          ios macos tvos watchos visionos
 textCase                                      ios macos tvos watchos visionos
 textContentType                               ios macos tvos watchos visionos
@@ -654,4 +655,5 @@ UnevenRoundedRectangle                        ios macos tvos watchos visionos
 ViewThatFits                                  ios macos tvos watchos visionos
 VSplitView                                    macos
 VStack                                        ios macos tvos watchos visionos
+WebForm                                       ios macos tvos watchos visionos                 | own name of the client
 ZStack                                        ios macos tvos watchos visionos

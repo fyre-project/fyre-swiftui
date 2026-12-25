@@ -32,12 +32,12 @@ struct SystemLogTests {
         FyreRenderContext.detached.navigate(to: address)
         host.emitNavigationFailure(tabID: session.id, url: address, errorDescription: "secret")
         #expect(await waitUntil { session.lastFailedNavigationURL != nil })
-        FyreReconnectPolicy.retry(session)
+        session.retry()
 
         expectNoSecrets(in: try await systemLog.entries(
             with: "[FYRE-ENV-001][environment] https://app.example",
             "[FYRE-NAV-003][navigation] https://app.example",
-            "Retrying failed navigation to https://app.example"
+            "Trying https://app.example again"
         ))
 
         await engine.shutdown()
