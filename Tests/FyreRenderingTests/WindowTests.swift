@@ -128,6 +128,42 @@ struct WindowTests {
         shop.open(Shop.order(2), named: "print")
         #expect(await waitUntil { shop.address(ofTab: 2) == Shop.order(2) })
         #expect(shop.windows.count == 1)
+
+        let window = try #require(shop.engine.session(for: 2))
+        shop.open(Shop.order(3), named: nil, from: window)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: 3) == Shop.order(3) })
+        #expect(shop.windowIDs == ["page", "page"])
+        await shop.close()
+    }
+
+    // MARK: - Windows Out of a Window
+
+    @Test("A page in a window that a page has opened can open further ones, in the same window group")
+    func windowOutOfWindow() async throws {
+        let shop = try await Shop()
+        shop.open(Shop.order(1), named: nil)
+        #expect(await waitUntil { shop.address(ofTab: 2) == Shop.order(1) })
+        let window = try #require(shop.engine.session(for: 2))
+        shop.open(Shop.order(2), named: "receipt", from: window)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: 3) == Shop.order(2) })
+        shop.open(Shop.order(3), named: "receipt", from: window)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: 3) == Shop.order(3) })
+        // The page that has opened them stays as it is.
+        #expect(shop.address(ofTab: 2) == Shop.order(1) && shop.windows.count == 2)
+        #expect(shop.windowIDs == ["page", "page", "page"])
+        await shop.close()
+    }
+
+    /// Then SwiftUI finds the window group by the type of the value.
+    @Test("The app can also open such a window itself, without saying in which window group it is")
+    func windowOfApp() async throws {
+        let shop = try await Shop()
+        shop.showWindow(FyreWindowOpenRequest(url: Shop.order(1)))
+        #expect(await waitUntil { shop.address(ofTab: 2) == Shop.order(1) })
+        let window = try #require(shop.engine.session(for: 2))
+        shop.open(Shop.order(2), named: nil, from: window)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: 3) == Shop.order(2) })
+        #expect(shop.windowIDs == [nil])
         await shop.close()
     }
 }
@@ -145,7 +181,8 @@ private final class Shop {
 
     let engine: FyreEngine
     private(set) var requests: [FyreWindowOpenRequest] = []
-    private(set) var windows: [FyreWindowOpenRequest: HostedWindow<FyreView>] = [:]
+    private(set) var windowIDs: [String?] = []
+    private(set) var windows: [FyreWindowOpenRequest: HostedWindow<AnyView>] = [:]
     var opensWindows = true
     private var tabs: [(session: FyreTabSession, window: HostedWindow<AnyView>)] = []
     private let host = LocalVMLMockHost()
@@ -171,19 +208,25 @@ private final class Shop {
         let session = try await engine.openTab(url: address)
         let view = FyreView(session: session)
             .fyreWindowOpenSupport(session: session, windowID: "page")
-            .environment(\.windowsOfTest, FyreWindowsOfTest { [weak self] _, request in
-                self?.requests.append(request)
-                self?.showWindow(request)
-            })
+            .environment(\.windowsOfTest, windowsOfTest)
         let window = HostedWindow(AnyView(view), size: CGSize(width: 300, height: 400))
         tabs.append((session, window))
         #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
         return session
     }
 
+    private var windowsOfTest: FyreWindowsOfTest {
+        FyreWindowsOfTest { [weak self] windowID, request in
+            self?.requests.append(request)
+            self?.windowIDs.append(windowID)
+            self?.showWindow(request)
+        }
+    }
+
     func showWindow(_ request: FyreWindowOpenRequest) {
         guard opensWindows, windows[request] == nil else { return }
-        windows[request] = HostedWindow(FyreView(window: request, engine: engine), size: CGSize(width: 300, height: 200))
+        let view = FyreView(window: request, engine: engine).environment(\.windowsOfTest, windowsOfTest)
+        windows[request] = HostedWindow(AnyView(view), size: CGSize(width: 300, height: 200))
     }
 
     func closeWindows() {
