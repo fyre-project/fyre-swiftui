@@ -489,9 +489,10 @@ public final class FyreElementRegistry {
     /// Registers a generic ``RuntimeViewModifier`` indexed by its `baseName`.
     public func registerViewModifier<M: RuntimeViewModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        add(M.baseName, of: ObjectIdentifier(type), to: &viewModifiers, { AnyRuntimeViewModifier(try M(syntax: $0)) }) {
-            (try? M(syntax: $0)) != nil
-        }
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &viewModifiers,
+            { AnyRuntimeViewModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
         attributeReferences.formUnion(M.attributeReferences.map { "\(M.baseName).\($0)" })
     }
 
@@ -503,25 +504,28 @@ public final class FyreElementRegistry {
     /// Registers a ``RuntimeTextModifier`` indexed by its `baseName`.
     public func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        add(M.baseName, of: ObjectIdentifier(type), to: &textModifiers, { AnyRuntimeTextModifier(try M(syntax: $0)) }) {
-            (try? M(syntax: $0)) != nil
-        }
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &textModifiers,
+            { AnyRuntimeTextModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
     }
 
     /// Registers a ``RuntimeImageModifier`` indexed by its `baseName`.
     public func registerImageModifier<M: RuntimeImageModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        add(M.baseName, of: ObjectIdentifier(type), to: &imageModifiers, { AnyRuntimeImageModifier(try M(syntax: $0)) }) {
-            (try? M(syntax: $0)) != nil
-        }
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &imageModifiers,
+            { AnyRuntimeImageModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
     }
 
     /// Registers a ``RuntimeShapeModifier`` indexed by its `baseName`.
     public func registerShapeModifier<M: RuntimeShapeModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
-        add(M.baseName, of: ObjectIdentifier(type), to: &shapeModifiers, { AnyRuntimeShapeModifier(try M(syntax: $0)) }) {
-            (try? M(syntax: $0)) != nil
-        }
+        add(
+            M.baseName, of: ObjectIdentifier(type), to: &shapeModifiers,
+            { AnyRuntimeShapeModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
+        )
     }
 
     /// Adds a modifier in front of the others with its name, and takes away the one of the same type.

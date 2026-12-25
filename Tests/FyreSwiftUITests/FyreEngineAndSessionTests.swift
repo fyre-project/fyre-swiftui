@@ -732,6 +732,35 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("A tab says which page the user sees, and whether there is a way back")
+    func pageOnTop() async throws {
+        func vml(_ title: String) -> String {
+            "<vml><head><title>\(title)</title></head><body><NavigationStack><Text>\(title)</Text></NavigationStack></body></vml>"
+        }
+        let host = LocalVMLMockHost()
+        let home = URL(string: "https://app.example/")!, help = URL(string: "https://app.example/help")!
+        host.registerRoute("/", vml: vml("Home"))
+        host.registerRoute("/help", vml: vml("Help"))
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        #expect(session.url == nil && session.title == nil && !session.canGoBack)
+
+        session.navigate(to: home)
+        #expect(await waitUntil { session.url == home })
+        #expect(session.title == "Home" && !session.canGoBack)
+        session.navigate(to: help)
+        #expect(await waitUntil { session.url == help })
+        #expect(session.title == "Help" && session.canGoBack)
+        session.goBack()
+        #expect(await waitUntil { session.url == home })
+        #expect(session.title == "Home" && !session.canGoBack)
+
+        _ = host.loadVML(vml("Sheet"), into: session.id, url: help, presentationHint: .sheet)
+        #expect(await waitUntil { session.title == "Sheet" })
+        #expect(session.url == help && session.canGoBack)
+        await engine.shutdown()
+    }
+
     @Test("Dialog flow for alert, confirm, and prompt sets activeDialog and records responses on host")
     func sessionDialogFlowForAlertConfirmAndPrompt() async throws {
         let host = ProgrammaticMockHost()

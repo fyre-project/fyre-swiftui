@@ -119,9 +119,6 @@ public struct ShowcaseRootView: View {
             regularSplitShell
             #endif
         }
-        .environment(controller.engine)
-        .environment(controller.engine.modifierParser)
-        .environment(\.fyreContext, FyreRenderContext(session: nil, engine: controller.engine))
         .task {
             if teardownToken == nil {
                 let activeController = controller
@@ -277,12 +274,12 @@ public struct ShowcaseRootView: View {
                     .foregroundStyle(.secondary)
             }
             LabeledContent("Views") {
-                Text("\(controller.engine.registry.registeredViewCount)")
+                Text("\(controller.engine.registry.registeredElementNames.count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             LabeledContent("Modifiers") {
-                Text("\(controller.engine.registry.registeredViewModifierNamesCount)")
+                Text("\(controller.engine.registry.registeredModifierNames.count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -414,7 +411,7 @@ public struct ShowcaseRootView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(showIPadSidebar ? "Hide Sidebar" : "Show Sidebar")
 
-            if let session, session.navigation.path.count > 0 {
+            if let session, session.canGoBack {
                 Button {
                     session.goBack()
                 } label: {
@@ -435,7 +432,7 @@ public struct ShowcaseRootView: View {
                 Text(route.title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                Text(session?.navigation.path.last?.url.path ?? route.rawValue)
+                Text(session?.url?.path ?? route.rawValue)
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -496,7 +493,7 @@ public struct ShowcaseRootView: View {
     @ViewBuilder
     private func compactHeaderBar(route: ShowcaseRoute, session: FyreTabSession?) -> some View {
         HStack(spacing: 8) {
-            if let session, session.navigation.path.count > 0 {
+            if let session, session.canGoBack {
                 Button {
                     session.goBack()
                 } label: {
@@ -864,7 +861,7 @@ private struct TVTelemetryPill: View {
     var body: some View {
         // Read lastSequence so @Observable invalidates whenever the node store mutates.
         let _ = session.store.lastSequence
-        let path = session.navigation.path.last?.url.path ?? route.rawValue
+        let path = session.url?.path ?? route.rawValue
         let nodes = session.store.nodeCount
         let latency = controller.latestCommitLatencyMs.map { String(format: "%.1f ms", $0) } ?? "--"
 
@@ -959,8 +956,8 @@ private struct ShowcaseCatalogSheet: View {
                 }
 
                 Section("Fyre Runtime") {
-                    LabeledContent("Registered Views", value: "\(engine.registry.registeredViewCount)")
-                    LabeledContent("Registered Modifiers", value: "\(engine.registry.registeredViewModifierNamesCount)")
+                    LabeledContent("Registered Views", value: "\(engine.registry.registeredElementNames.count)")
+                    LabeledContent("Registered Modifiers", value: "\(engine.registry.registeredModifierNames.count)")
                     LabeledContent("Host Transport", value: "LocalVMLMockHost")
                 }
             }
@@ -1021,11 +1018,11 @@ private struct ShowcaseRouteDetailView: View {
             base
                 .navigationTitle(route.title)
                 #if os(macOS)
-                .navigationSubtitle(routeSession?.navigation.path.last?.url.path ?? route.rawValue)
+                .navigationSubtitle(routeSession?.url?.path ?? route.rawValue)
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .automatic) {
-                        if let routeSession, routeSession.navigation.path.count > 0 {
+                        if let routeSession, routeSession.canGoBack {
                             Button {
                                 routeSession.goBack()
                             } label: {
@@ -1095,7 +1092,6 @@ private struct ShowcaseRouteDetailView: View {
 
 @MainActor
 private struct CopySourceButton: View {
-    let clipboard: any FyreClipboardCapability
     let sourceProvider: @MainActor () -> String
 
     @State private var copied: Bool = false
@@ -1105,7 +1101,7 @@ private struct CopySourceButton: View {
         Button {
             copiedResetTask?.cancel()
             copiedResetTask = Task { @MainActor in
-                guard (try? await clipboard.writeString(sourceProvider())) == true else { return }
+                Self.copy(sourceProvider())
                 copied = true
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled else { return }
@@ -1120,6 +1116,15 @@ private struct CopySourceButton: View {
             copiedResetTask?.cancel()
             copiedResetTask = nil
         }
+    }
+
+    private static func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
     }
 }
 
@@ -1142,37 +1147,24 @@ private struct LiveStatusBar: View {
 
     var body: some View {
         let nodeCount = session?.store.nodeCount ?? 0
-        let navPathCount = session?.navigation.path.count ?? 0
-        let hasActiveSheet = session?.navigation.activeSheet != nil
+        let path = session?.url?.path ?? route.rawValue
 
         HStack(spacing: isCompact ? 8 : 12) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(session != nil ? Color.green : Color.orange)
                     .frame(width: 7, height: 7)
-                Text(
-                    isCompact
-                        ? (session?.navigation.path.last?.url.path ?? route.rawValue)
-                        : "https://showcase.fyre.local\(session?.navigation.path.last?.url.path ?? route.rawValue)"
-                )
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                Text(isCompact ? path : "https://showcase.fyre.local\(path)")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
             Spacer(minLength: 8)
 
             HStack(spacing: isCompact ? 8 : 12) {
                 statusReadout(label: "nodes", value: "\(nodeCount)")
-
-                if navPathCount > 0 || hasActiveSheet {
-                    statusDivider
-                    statusReadout(
-                        label: "stack",
-                        value: hasActiveSheet ? "\(navPathCount)+sheet" : "\(navPathCount)"
-                    )
-                }
 
                 statusDivider
                 statusReadout(label: "commit", value: formatMilliseconds(controller.latestCommitLatencyMs))
@@ -1272,11 +1264,7 @@ private struct VMLSourceInspectorView: View {
     @State private var cachedChunks: [SourceChunk] = []
 
     private var activePath: String {
-        let session = controller.sessionsByRoute[route]
-        return session?.navigation.activeSheet?.url.path
-            ?? session?.navigation.path.last?.url.path
-            ?? session?.navigation.rootEntry?.url.path
-            ?? route.rawValue
+        controller.sessionsByRoute[route]?.url?.path ?? route.rawValue
     }
 
     private var sourceText: String {
@@ -1329,10 +1317,7 @@ private struct VMLSourceInspectorView: View {
                 Spacer()
 
                 #if os(macOS) || os(iOS) || os(visionOS)
-                if let clipboard = controller.engine.registry.capability(for: FyreCapabilityID.clipboard)
-                    as? any FyreClipboardCapability {
-                    CopySourceButton(clipboard: clipboard, sourceProvider: { controller.vmlSource(for: route) })
-                }
+                CopySourceButton { controller.vmlSource(for: route) }
                 #endif
 
                 if let onDismiss {
