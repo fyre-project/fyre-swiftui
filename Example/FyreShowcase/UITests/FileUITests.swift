@@ -76,22 +76,22 @@ final class FileUITests: ShowcaseUITestCase {
         return app
     }
 
-    /// The button that closes the preview. Before iOS 26, it is called "Done".
-    private func preview(in app: XCUIApplication) -> XCUIElement {
-        let isClose = NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label == 'Done'")
-        return app.buttons.matching(isClose).firstMatch
-    }
+    /// Where the system shows a file.
+    private func preview(in app: XCUIApplication) -> XCUIElement { app.otherElements["QLPreviewControllerView"].firstMatch }
 
-    /// The button is there before the system has loaded the file, and does nothing until then. Nothing says when that is over, so this
-    /// taps again, as a user does.
+    /// The close button does nothing until the system has loaded the file, and nothing says when that is. A tap that comes too early can
+    /// even hide the button, and one on the file brings it back. So this taps until the preview is gone, as a user does.
     private func closePreview(in app: XCUIApplication) {
-        let close = preview(in: app)
+        let preview = preview(in: app)
+        // Before iOS 26, the button is called "Done".
+        let isClose = NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label == 'Done'")
+        let close = app.buttons.matching(isClose).firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 3 * timeout), "The preview does not open")
-        for _ in 0..<10 where close.exists {
-            close.tap()
-            if close.waitForNonExistence(timeout: 5) { return }
+        for _ in 0..<10 where preview.exists {
+            (close.exists ? close : preview).tap()
+            if preview.waitForNonExistence(timeout: 5) { return }
         }
-        XCTAssertFalse(close.exists, "The preview does not close")
+        XCTAssertFalse(preview.exists, "The preview does not close")
     }
 }
 #endif
