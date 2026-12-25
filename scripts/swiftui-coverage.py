@@ -6,9 +6,12 @@ It keeps the notes of the list, which are written by hand, and adds new modifier
 CoverageTests then fails until each new one is registered or has a note.
 
 A form of a modifier is the set of its argument labels, such as `contentMargins(for:edges:alignment:)`, with those of
-the views that it takes.
-SwiftUIForms.txt has all of them. The list names those that the client does not take, and CoverageTests
-fails until each new form is taken or named there.
+the views that it takes. SwiftUIForms.txt has all of them. The list names those that the client does not take, and
+CoverageTests fails until each new form is taken or named there.
+
+An action is a closure of a modifier or view that tells what the user or the system did, such as
+`digitalCrownRotation(onIdle:)`. SwiftUIForms.txt has all of them too. The list names those that no event of the client
+tells a page.
 """
 
 import pathlib
@@ -37,6 +40,14 @@ OF_CONTENT = {
 }
 # Not modifiers, although they are public methods of these types.
 NOT_MODIFIERS = {"body", "path"}
+# What a closure returns that tells something: nothing, or whether it has done something with it.
+TOLD = {"()", "Swift.Void", "Swift.Bool", "SwiftUI.KeyPress.Result"}
+# Closures that draw, build or set up something, although they return nothing or `Bool`.
+NOT_ACTIONS = {
+    "Canvas(renderer:)", "Image(renderer:)", "Path(_:)", "RealityView(make:)", "RealityView(update:)",
+    "SignInWithAppleButton(onRequest:)", "sensoryFeedback(condition:)", "transaction(_:)",
+    "transformAnchorPreference(transform:)", "transformEnvironment(transform:)", "transformPreference(_:)",
+}
 
 
 def interface_files(sdk):
@@ -109,10 +120,10 @@ def inherited(text):
 
 
 def labels(declaration):
-    """The argument labels of a method, such as `("_", "edges")`. A view comes as code, which a page gives as a template, so
-    its label counts. Other code, such as an action, is left out."""
+    """The argument labels of a method or `init`, such as `("_", "edges")`, and those of its actions. A view comes as code,
+    which a page gives as a template, so its label counts. Other code, such as a computed value, is left out."""
     level, started, part, parts = 0, False, "", []
-    rest = declaration[declaration.index("func ") + 5:]
+    rest = declaration[re.search(r'\b(func |init\??(?=[<(]))', declaration).end():]
     for index, char in enumerate(rest):
         if char in "<([":
             level += 1
@@ -128,7 +139,7 @@ def labels(declaration):
             part = ""
         elif started:
             part += char
-    arguments = []
+    arguments, actions = [], []
     for part in parts + [part]:
         label, _, kind = part.partition(":")
         words = [word for word in label.split() if not word.startswith("@")]
@@ -137,11 +148,17 @@ def labels(declaration):
         # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
         if "->" not in kind or "@autoclosure" in kind or "Builder" in label:
             arguments.append(words[0])
-    return tuple(arguments)
+        else:
+            returned = re.match(r'\s*(\(\)|[\w.]+)', kind.split(" = ")[0].rsplit("->", 1)[1])
+            # `cuttable` hands out what the user has cut, so its closure tells of the cut.
+            if words[0] in ("action", "perform") or returned and returned[1] in TOLD:
+                actions.append(words[0])
+    return tuple(arguments), tuple(actions)
 
 
 def declarations(source, conforms):
-    """Yields (type, member or None, attributes, line) for the public structs and the methods of types.
+    """Yields (type, member or None, attributes, line) for the public structs, the methods of types and the initializers,
+    whose member is `init`.
 
     Adds to `conforms` what each type and protocol at the top level conforms to."""
     attributes, stack, depth = [], [], 0
@@ -198,6 +215,9 @@ def declarations(source, conforms):
             modifies = type_name in MODIFIED or method and type_name in CONTENT and method.group(1) in OF_CONTENT
             if method and modifies and "public" in words and "static" not in words and method.group(1) not in NOT_MODIFIERS:
                 yield type_name, method.group(1), stack[-1][2] + attributes, line
+            # Only the types at the top can be views.
+            elif len(stack) == 1 and "public" in words and re.match(r'(?:[\w()]+ )*?init\??[<(]', line):
+                yield type_name, "init", stack[-1][2] + attributes, line
         depth += opens - closes
         while stack and depth <= stack[-1][0]:
             stack.pop()
@@ -215,9 +235,9 @@ def add(table, name, platform, introduced, deprecated):
 
 
 def read_sdks():
-    """Returns the modifiers, the public structs and the forms of the modifiers, each as
+    """Returns the modifiers, the public structs, the forms of the modifiers and the actions, each as
     {name: {platform: (version, deprecated)}}, and the names of the structs that are views."""
-    modifiers, structs, rows, forms, conforms = {}, {}, {}, {}, {}
+    modifiers, structs, rows, forms, actions, conforms = {}, {}, {}, {}, {}, {}
     for platform, sdk in PLATFORMS.items():
         for file in interface_files(sdk):
             for type_name, member, attributes, line in declarations(file.read_text(), conforms):
@@ -227,15 +247,25 @@ def read_sdks():
                 if member is None:
                     add(structs, type_name, platform, introduced, deprecated)
                     continue
+                arguments, closures = labels(line)
+                for label in closures:
+                    name = f"{type_name if member == 'init' else member}({label}:)"
+                    if name not in NOT_ACTIONS:
+                        add(actions, name, platform, introduced, deprecated)
+                if member == "init":
+                    continue
                 # What the rows of a list can do counts only for names that a view does not have.
                 add(rows if type_name == "DynamicViewContent" else modifiers, member, platform, introduced, deprecated)
-                form = f"{member}({''.join(label + ':' for label in labels(line))})"
+                form = f"{member}({''.join(label + ':' for label in arguments)})"
                 add(forms, form, platform, introduced, deprecated)
     # A view conforms to `View`, or to a protocol that does, such as `Shape`.
     views = {"View"}
     while found := {name for name, names in conforms.items() if names & views} - views:
         views |= found
-    return rows | modifiers, structs, views & structs.keys(), forms
+    views &= structs.keys()
+    # An initializer is named after its type, and only those of views count.
+    actions = {name: found for name, found in actions.items() if name[0].islower() or name.split("(")[0] in views}
+    return rows | modifiers, structs, views, forms, actions
 
 
 def platform_words(found):
@@ -251,7 +281,7 @@ def platform_words(found):
 
 def read_list():
     """The sections of the list, each as {name: (platforms, note)}."""
-    sections, section = {"modifiers": {}, "elements": {}, "forms": {}}, None
+    sections, section = {"modifiers": {}, "elements": {}, "forms": {}, "actions": {}}, None
     if LIST.exists():
         for line in LIST.read_text().splitlines():
             if line.startswith("["):
@@ -268,8 +298,14 @@ def row(name, platforms, note=""):
     return f"{name:<44}  {platforms:<47} {'| ' + note if note else ''}".rstrip()
 
 
+def current(table):
+    """The platforms on which each entry is not deprecated, as words. One that is deprecated everywhere is left out."""
+    kept = {name: {platform: value for platform, value in found.items() if not value[1]} for name, found in table.items()}
+    return {name: platform_words(found) for name, found in kept.items() if found}
+
+
 def main():
-    modifiers, structs, views, forms = read_sdks()
+    modifiers, structs, views, forms, actions = read_sdks()
     old = read_list()
     header = [line for line in (LIST.read_text().splitlines() if LIST.exists() else []) if line.startswith("#")]
     lines = header + ["", "[modifiers]"]
@@ -292,24 +328,23 @@ def main():
             note = "old name"
         lines.append(row(name, platforms, note))
 
-    # The platforms on which a form is not deprecated. A form that is deprecated everywhere is left out.
-    current = {
-        form: {platform: value for platform, value in found.items() if not value[1]} for form, found in forms.items()
-    }
-    current = {form: platform_words(found) for form, found in current.items() if found}
-    # Written by hand, and kept here as long as the SDK has the form.
-    lines += ["", "[forms]"]
-    for form in sorted(old["forms"].keys() & current.keys(), key=str.lower):
-        lines.append(row(form, current[form], old["forms"][form][1]))
+    forms, actions = current(forms), current(actions)
+    # Written by hand, and kept here as long as the SDK has the form or action.
+    for section, found in (("forms", forms), ("actions", actions)):
+        lines += ["", f"[{section}]"]
+        for name in sorted(old[section].keys() & found.keys(), key=str.lower):
+            lines.append(row(name, found[name], old[section][name][1]))
     LIST.write_text("\n".join(lines).strip() + "\n")
     lines = [
-        "# Every form of SwiftUI's modifiers, written by scripts/swiftui-coverage.py. Do not edit.",
-        "# A form is its argument labels, without those that take code. A view comes as a template, which a page gives.",
-        "", "[forms]",
+        "# Every form of SwiftUI's modifiers, and each action of its modifiers and views, written by",
+        "# scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take code. A view",
+        "# comes as a template, which a page gives.", "", "[forms]",
     ]
-    lines += [row(form, current[form]) for form in sorted(current, key=str.lower)]
+    lines += [row(form, forms[form]) for form in sorted(forms, key=str.lower)]
+    lines += ["", "[actions]"] + [row(name, actions[name]) for name in sorted(actions, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
-    print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements and {len(current)} forms to {LIST.parent}")
+    print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {len(forms)} forms and {len(actions)} actions "
+          f"to {LIST.parent}")
 
 
 if __name__ == "__main__":

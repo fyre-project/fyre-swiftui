@@ -11,6 +11,9 @@
 # [forms] names the forms of a modifier that the client does not take. A form is its argument labels, those of its
 # views among them, without the arguments that take other code. SwiftUIForms.txt has all forms, and CoverageTests
 # fails for one that is neither taken nor listed here.
+#
+# [actions] names the closures of modifiers and views whose calls no event tells a page. SwiftUIForms.txt has all
+# of them too, and CoverageTests fails for one that is neither heard nor listed here.
 
 [modifiers]
 accentColor                                   ios macos tvos watchos visionos                 | old name
@@ -812,3 +815,5 @@ task(name:priority:file:line:)                ios macos tvos watchos visionos   
 textInputSuggestions(_:content:)              macos                                           | takes code: a view for each value
 textInputSuggestions(_:id:content:)           macos                                           | takes code: a key path
 userActivity(_:element:)                      ios macos tvos watchos visionos                 | takes code: a value of the app
+
+[actions]
