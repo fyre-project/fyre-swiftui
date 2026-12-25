@@ -29,7 +29,9 @@ struct PhotosPickerElementTests {
         #expect(event.fields["attribute"] as? String == "selection" && event.fields["value"] as? [String] == ids)
 
         // As with the modifier, only the page changes its attribute. Then the picker shows the photos as chosen.
-        page.files.set("selection", to: #"["\#(ids[0])", "\#(ids[1])"]"#, on: "photo")
+        let chosen = #"["\#(ids[0])", "\#(ids[1])"]"#
+        page.files.set("selection", to: chosen, on: "photo")
+        #expect(await waitUntil { page.files.node("photo")?.attributeValue(for: "selection") == chosen })
         try await page.open()
         #expect(page.configuration?.preselectedAssetIdentifiers == ["b.png", "a.png"])
         await page.close()
@@ -77,7 +79,8 @@ struct PhotosPickerElementTests {
         let page = try await PickerPage(#"<PhotosPicker style="photosPickerStyle(.inline).frame(width: 300, height: 200)">Choose</PhotosPicker>"#)
         #expect(await waitUntil { page.inlinePicker != nil })
         let photo = try page.photo("a.png")
-        try page.files.window.choose([photo.provider], in: try #require(page.inlinePicker))
+        let picker = try #require(page.inlinePicker)
+        try page.files.window.choose([photo.provider], in: picker)
         #expect(await waitUntil { photo.isLoading })
         photo.arrive()
         #expect(await page.files.event("change") != nil)
@@ -135,6 +138,8 @@ struct PhotosPickerElementTests {
     func inForm() async throws {
         let page = try await PickerPage(PickerPage.form(#"required="true""#))
         page.files.press("send")
+        // The user sees the message at the button, and then presses it. On a Mac, the picker closes the popover.
+        #expect(await waitUntil { page.files.session.wrongValues.control?.wrongValue?.messageFrame != nil })
         try await page.open()
         try await page.choose(["a.png"])
         #expect(await page.send() == [
