@@ -472,6 +472,72 @@ struct ModifierFormTests {
     }
     #endif
 
+    @Test("Keys: more of them, and their phases")
+    func keys() {
+        #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
+        for style in [
+            "onKeyPress(.return, phases: .up, action: sent)", #"onKeyPress(keys: [.upArrow, "j"], action: step)"#,
+            "onKeyPress(characters: .decimalDigits, phases: [.down, .repeat], action: typed)",
+            #"onKeyPress(characters: CharacterSet(charactersIn: "+-"), action: typed)"#,
+            "onKeyPress(phases: .all, action: typed)", "onKeyPress(action: typed)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("onKeyPress(.return, phases: .sometimes)", naming: "phases")
+        expectIssue("onKeyPress(keys: .return)", naming: "keys")
+        expectIssue(#"onKeyPress(characters: "abc")"#, naming: "characters")
+        expectIssue("onKeyPress(.return, keys: [.tab])", naming: "keys")
+        #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        expectParses(#"keyboardShortcut("[", localization: .withoutMirroring)"#)
+        expectParses(#"keyboardShortcut("s", modifiers: [.command, .shift], localization: .custom)"#)
+        expectParses("keyboardShortcut(.return, modifiers: [], localization: .automatic)")
+        expectIssue(#"keyboardShortcut("s", localization: .never)"#, naming: "localization")
+        expectIssue("keyboardShortcut(.defaultAction, localization: .custom)", naming: "key")
+        #endif
+    }
+
+    @Test("What a view with the focus takes part in")
+    func interactions() {
+        expectParses("focusable(interactions: .edit)")
+        expectParses("focusable(false, interactions: [.activate, .edit])")
+        expectParses("focusable(interactions: .automatic)")
+        expectIssue("focusable(interactions: .click)", naming: "interactions")
+    }
+
+    @Test("Where a tap or the pointer was, and what made the gesture")
+    func places() {
+        expectParses(#"coordinateSpace(.named("board"))"#)
+        #if os(iOS) || os(macOS) || os(watchOS) || os(visionOS)
+        expectParses(#"onTapGesture(coordinateSpace: .named("board"), perform: placed)"#)
+        expectParses("onTapGesture(count: 2, coordinateSpace: .global, perform: placed)")
+        expectIssue("onTapGesture(coordinateSpace: .page)", naming: "coordinateSpace")
+        #endif
+        #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
+        expectParses("onContinuousHover(coordinateSpace: .global, perform: hovered)")
+        expectIssue("onContinuousHover(coordinateSpace: 3)", naming: "coordinateSpace")
+        #endif
+        guard #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) else { return }
+        expectParses("onTapGesture(inputKinds: .pencil, perform: placed)")
+        expectIssue("onTapGesture(inputKinds: .thumb)", naming: "inputKinds")
+        #if !os(tvOS)
+        expectParses("onLongPressGesture(inputKinds: [.pencil, .directTouch], perform: held)")
+        expectParses("onLongPressGesture(minimumDuration: 1, maximumDistance: 20, inputKinds: .pointer)")
+        expectIssue("onLongPressGesture(inputKinds: .thumb)", naming: "inputKinds")
+        #endif
+    }
+
+    @Test("Vision Pro: a hover effect in a group")
+    func hoverEffectInAGroup() {
+        #if os(visionOS)
+        expectParses(#"hoverEffect(.highlight, in: HoverEffectGroup(id: "card", in: cards))"#)
+        expectParses("hoverEffect(.lift, in: HoverEffectGroup(cards, behavior: .followsGroup), isEnabled: false)")
+        expectParses("hoverEffect(.automatic, in: nil)")
+        expectIssue("hoverEffect(.highlight, in: cards)", naming: "in")
+        expectIssue("hoverEffect(in: HoverEffectGroup(cards))", naming: "effect")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

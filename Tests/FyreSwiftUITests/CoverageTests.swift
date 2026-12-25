@@ -132,7 +132,7 @@ struct CoverageTests {
     nonisolated static func knowsItsLabels(_ error: any Error) -> Bool {
         guard let error = error as? ModifierParseError else { return true }
         switch error {
-        case .unexpectedArgumentCount, .ambiguousVariant: return false
+        case .unexpectedArgumentCount, .ambiguousVariant, .closureNotSupported: return false
         case .invalidArgumentValue(_, _, let reason): return !reason.contains("argument label")
         case .noMatchingVariant(_, let errors): return errors.contains(where: knowsItsLabels)
         default: return true

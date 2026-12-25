@@ -772,7 +772,6 @@ fileExporter(isPresented:document:contentType:defaultFilename:)  ios macos visio
 fileExporter(isPresented:documents:contentTypes:)  ios macos visionos                              | takes code: documents of the app
 fileExporter(isPresented:items:contentTypes:)  ios macos visionos                              | not done yet (#284)
 fileMover(isPresented:files:)                 ios macos visionos                              | not done yet (#284)
-focusable(_:interactions:)                    ios macos tvos watchos visionos                 | not done yet (#284)
 frame(depth:alignment:)                       visionos                                        | not done yet (#284)
 frame(minDepth:idealDepth:maxDepth:alignment:)  visionos                                        | not done yet (#284)
 fullScreenCover(item:)                        ios tvos watchos visionos                       | takes code: an item of the app
@@ -780,12 +779,10 @@ gesture(_:name:isEnabled:)                    ios macos tvos watchos visionos   
 glassBackgroundEffect(_:displayMode:)         visionos:2.4                                    | not done yet (#284)
 glassBackgroundEffect(_:in:displayMode:)      visionos:2.4                                    | not done yet (#284)
 highPriorityGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
-hoverEffect(_:in:isEnabled:)                  visionos                                        | not done yet (#284)
-hoverEffect(in:isEnabled:)                    visionos                                        | not done yet (#284)
+hoverEffect(in:isEnabled:)                    visionos                                        | takes code: the effect is the closure
 hoverEffectGroup(_:)                          visionos                                        | takes code: a group that the app makes
 ignoresSafeArea(_:edges:alignment:)           ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#284)
 importableFromServices(for:)                  macos                                           | takes code: a type
-keyboardShortcut(_:modifiers:localization:)   ios macos visionos                              | not done yet (#284)
 keyframeAnimator(initialValue:repeating:)     ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:)       ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 listRowInsets(_:_:)                           ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#284)
@@ -794,18 +791,10 @@ manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:2
 manipulationGesture(updating:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a GestureState
 navigationDestination(item:)                  ios macos tvos watchos visionos                 | takes code: an item of the app
 navigationDocument(_:preview:)                ios macos watchos visionos                      | not done yet (#284)
-onContinuousHover(coordinateSpace:)           ios macos tvos visionos                         | not done yet (#284)
 onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
 onGeometryChange3D(for:)                      visionos                                        | takes code: a type
-onKeyPress(_:phases:)                         ios macos tvos visionos                         | not done yet (#284)
-onKeyPress(characters:phases:)                ios macos tvos visionos                         | not done yet (#284)
-onKeyPress(keys:phases:)                      ios macos tvos visionos                         | not done yet (#284)
-onKeyPress(phases:)                           ios macos tvos visionos                         | not done yet (#284)
-onLongPressGesture(minimumDuration:maximumDistance:inputKinds:)  ios:27 macos:27 watchos:27 visionos:27          | not done yet (#284)
 onScrollGeometryChange(for:)                  ios macos tvos watchos visionos                 | takes code: a type
 onScrollTargetVisibilityChange(idType:threshold:)  ios macos tvos watchos visionos                 | takes code: a type
-onTapGesture(count:coordinateSpace:)          ios macos watchos visionos                      | not done yet (#284)
-onTapGesture(count:coordinateSpace:inputKinds:)  ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#284)
 pasteDestination(for:)                        ios:27 macos                                    | takes code: a type
 photosPicker(isPresented:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
 photosPicker(isPresented:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
