@@ -6,6 +6,11 @@ import FyreBridge
 @testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
+#if os(macOS)
+import AppKit
+#elseif !os(watchOS)
+import UIKit
+#endif
 
 // MARK: - Test Doubles & Helpers
 
@@ -1533,6 +1538,22 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { host.clientProfileHistory.last { $0.tabID == tabID }?.profile == dark })
         await engine.shutdown()
     }
+
+    #if !os(watchOS)
+    @Test("A tab that opens without a view says the color scheme of the system, not of the front window")
+    func colorSchemeWithoutAView() {
+        #if os(macOS)
+        let isDark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        #else
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let isDark = scene?.traitCollection.userInterfaceStyle == .dark
+        #endif
+        // A page changes its window in the same way when it asks with `preferredColorScheme`.
+        let window = HostedWindow(Color.clear, size: CGSize(width: 100, height: 100), colorScheme: isDark ? .light : .dark)
+        defer { window.close() }
+        #expect(FyreClientProfile.current().colorScheme == (isDark ? .dark : .light))
+    }
+    #endif
 
     @Test("Concurrent shutdown() during openTab() closes the tab and throws CancellationError")
     func shutdownDuringOpenTabClosesHostTabAndCancels() async throws {
