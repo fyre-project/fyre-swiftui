@@ -1695,6 +1695,38 @@ struct LocalVMLMockHostTests {
         #expect(host.allocateNodeID(in: tabID) == nil)
     }
 
+    @Test("A tab stays open while its page asks the user, and as long as the user wants to stay")
+    func tabThatAsksBeforeItCloses() async throws {
+        let host = LocalVMLMockHost()
+        let delegate = RecordingDelegate()
+        host.delegate = delegate
+        host.registerRoute("/", vml: "<Text>Draft</Text>")
+        let inputs = Mutex(0)
+        host.onInput { _, _, _ in inputs.withLock { $0 += 1 } }
+        let geometry = GeometrySnapshot()
+        let tabID = try await host.createTab(initialURL: URL(string: "https://app.example/"), geometry: geometry)
+        host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
+        func pressKey() async {
+            let key = FyreInputEvent.key(nodeID: nil, key: "a", code: "KeyA", isDown: true, modifiers: [])
+            await host.dispatchInput(tabID: tabID, event: key)
+        }
+        await pressKey()
+
+        await host.closeTab(tabID, promptUnload: true)
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 2 && host.geometrySnapshot(for: tabID) === geometry)
+        await host.respondToDialog(requestID: try #require(delegate.dialogs.last).id, response: .dismissed)
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 3 && host.geometrySnapshot(for: tabID) === geometry)
+
+        await host.closeTab(tabID, promptUnload: true)
+        await host.respondToDialog(requestID: try #require(delegate.dialogs.last).id, response: .accepted(text: nil))
+        await pressKey()
+        #expect(inputs.withLock { $0 } == 3 && host.geometrySnapshot(for: tabID) == nil)
+        #expect(delegate.dialogs.map(\.kind) == [.leavePage, .leavePage])
+        await host.shutdown()
+    }
+
     @Test("FyreClientProfile.detectedTargetPlatform never blocks on DispatchQueue.main.sync from off-main threads")
     @MainActor
     func detectedTargetPlatformIsDeadlockFreeOffMainThread() {

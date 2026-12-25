@@ -327,6 +327,26 @@ If the next page has a `<NavigationStack>` at the same place, it opens in that s
 
 An app can show a `FyreView` anywhere: in a window, on a sheet, in a tab, in a column of a split view, or in a `NavigationStack` of its own. There, all pages go into the stack of the app. SwiftUI shows each of them in front of the whole `FyreView`, so set what your own elements read from the environment around the `NavigationStack`, and not around the `FyreView`. On an Apple Watch, a `FyreView` in a column of a split view needs a `NavigationStack` around it.
 
+### Leaving a Page
+
+A page can ask before the user leaves it, for example while a form is filled in but not saved. As on the web, its script cancels the event `beforeunload`:
+
+```js
+const form = document.querySelector("WebForm");
+const ask = (event) => event.preventDefault();
+
+form.addEventListener("input", () => window.addEventListener("beforeunload", ask));
+form.addEventListener("submit", () => window.removeEventListener("beforeunload", ask));
+```
+
+The app then asks in the language of the user before a step back or a reload, and before a sheet or a window closes. A link asks nothing, because the user can come back to a page that another one covers. Where your own code closes a `FyreView`, for example with a "Done" button on a sheet, let the page ask first:
+
+```swift
+guard await engine.closeTab(session, promptUnload: true) else { return }
+```
+
+With `window.close()`, a script can only close a window that a script has opened, which you show with `FyreView(window: request, engine: engine)`, or one where you pass `isScriptClosable: true`.
+
 ### Calls From a Page to the App
 
 Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:

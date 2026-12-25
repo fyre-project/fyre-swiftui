@@ -78,6 +78,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
                                 }
                             }
                             .modifier(NotesDestination(session: session, item: item))
+                            .modifier(HoldsItem(session: session, item: item, stackID: id))
                         )
                     }
             }

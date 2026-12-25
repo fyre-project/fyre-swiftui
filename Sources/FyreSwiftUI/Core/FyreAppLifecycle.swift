@@ -477,6 +477,8 @@ extension View {
     /// Connects `session.navigation.onWindowOpen` to SwiftUI's `@Environment(\.openWindow)`
     /// (`WindowGroup(id: windowID, for: FyreWindowOpenRequest.self)`) on macOS, iOS, and visionOS,
     /// falling back gracefully to `fallback` (or in-place navigation) on tvOS and watchOS.
+    ///
+    /// Show such a window with `FyreView(window: request, engine: engine)`, so that a script can also close it.
     public func fyreWindowOpenSupport(
         session: FyreTabSession,
         windowID: String,
@@ -686,9 +688,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         }
 
         var offsets: [String: FyreSavedScrollOffset] = [:]
-        for (node, metrics) in scrolledContainers(in: session) {
-            // The user can leave the app while a list still moves.
-            let row = node.hasRows ? node.firstRow ?? node.firstRowOnScreen : nil
+        for (node, metrics, row) in scrolledContainers(in: session) {
             offsets[elementKey(for: node)] = FyreSavedScrollOffset(
                 x: metrics.offsetX,
                 y: metrics.offsetY,
@@ -704,18 +704,20 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         )
     }
 
+    /// What the user has scrolled on the page of the engine. A container with rows also says which one is the first.
     @MainActor
-    private static func scrolledContainers(
+    static func scrolledContainers(
         in session: FyreTabSession
-    ) -> [(node: FyreNode, metrics: FyreScrollMetrics)] {
-        var containers: [(FyreNode, FyreScrollMetrics)] = []
+    ) -> [(node: FyreNode, metrics: FyreScrollMetrics, row: FyreNode?)] {
+        var containers: [(FyreNode, FyreScrollMetrics, FyreNode?)] = []
         var stack = [session.store.root].compactMap(\.self)
         while let node = stack.popLast(), containers.count < Self.maxCapturedScrollContainers {
             if node.isScrollContainer,
                let metrics = session.geometry.scrollPosition(for: node.id),
                metrics.offsetX > 0 || metrics.offsetY > 0
             {
-                containers.append((node, metrics))
+                // The user can leave while a list still moves.
+                containers.append((node, metrics, node.hasRows ? node.firstRow ?? node.firstRowOnScreen : nil))
             }
             stack.append(contentsOf: node.children.reversed())
         }

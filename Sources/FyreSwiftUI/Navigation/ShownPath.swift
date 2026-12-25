@@ -17,6 +17,8 @@ final class ShownPath<Path: Equatable> {
     @ObservationIgnored private var isWaiting = false
     /// Changes when SwiftUI has to read the path again.
     private var turn = 0
+    /// How often the tab has kept a page that the user wanted to leave, because the page asks first.
+    private(set) var refusals = 0
 
     init(_ tab: Binding<Path>) {
         self.tab = tab
@@ -36,8 +38,20 @@ final class ShownPath<Path: Equatable> {
         set {
             shown = newValue
             tab.wrappedValue = newValue
+            if tab.wrappedValue != newValue, !isWaiting {
+                // The page keeps its views only if SwiftUI hears of it in the same turn.
+                shown = tab.wrappedValue
+                refusals += 1
+            }
             waitForNextTurn()
         }
+    }
+
+    /// The path, as another binding after each refusal. SwiftUI does not look again at a stack that has the same binding and the
+    /// same path as before, and the page that it has just taken away would never come back.
+    subscript(refusals: Int) -> Path {
+        get { path }
+        set { path = newValue }
     }
 
     private func waitForNextTurn() {
@@ -67,6 +81,6 @@ struct FollowsTab<Path: Equatable, Content: View>: View {
         // Read here, so that SwiftUI follows it.
         let _ = shown.path
         @Bindable var shown = shown
-        content($shown.path)
+        content($shown[shown.refusals])
     }
 }
