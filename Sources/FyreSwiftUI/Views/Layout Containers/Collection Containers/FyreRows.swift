@@ -286,12 +286,13 @@ struct FyreRows: View {
         }
     }
 
-    /// The place of a row for the page, which also counts the hidden ones.
+    /// The place of a row for the page, which also counts the hidden ones and each `<EmptyView>`.
     private func positionInPage(of index: Int) -> Int {
         let siblings = parent.children
         let end = items.indices.contains(index) ? siblings.firstIndex { $0 === items[index].node } : nil
         return index + siblings[..<(end ?? siblings.endIndex)].count {
-            $0.isHidden && ($0.templateName == nil || (parent.tagName == "Section" && $0.templateName == "content"))
+            ($0.isHidden || $0.isEmptyView)
+                && ($0.templateName == nil || (parent.tagName == "Section" && $0.templateName == "content"))
         }
     }
 

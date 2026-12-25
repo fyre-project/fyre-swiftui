@@ -17,6 +17,10 @@ import SwiftUI
 /// - `Ellipse`
 /// - `UnevenRoundedRectangle`
 /// - `ContainerRelativeShape`: the shape that `containerShape` gives to a view around it. It has no attributes.
+/// - `Path`: `string` is the text of `Path(_:)`, such as `"10 10 m 90 10 l h"`.
+/// - `ConcentricRectangle`: attributes named as the labels of its initializers, such as `corners` or `uniformTopCorners`.
+/// - `ButtonBorderShape`: the automatic shape, which follows `buttonBorderShape` around it. It has no attributes.
+/// - `TextInputBorderShape`: as `ButtonBorderShape`, for `textInputBorderShape`.
 struct ShapeView: View {
     let node: FyreNode
 
@@ -48,6 +52,18 @@ struct ShapeView: View {
             render(SwiftUI.UnevenRoundedRectangle(fyreNode: node, session: activeSession))
         case "ContainerRelativeShape":
             render(SwiftUI.ContainerRelativeShape())
+        case "Path":
+            render(SwiftUI.Path(fyreNode: node, session: activeSession))
+        case "ButtonBorderShape":
+            render(SwiftUI.ButtonBorderShape.automatic)
+        case "TextInputBorderShape":
+            if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+                render(SwiftUI.TextInputBorderShape.automatic)
+            }
+        case "ConcentricRectangle":
+            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+                render(SwiftUI.ConcentricRectangle(fyreNode: node, session: activeSession))
+            }
         default:
             render(SwiftUI.Rectangle())
         }
@@ -282,6 +298,80 @@ extension SwiftUI.UnevenRoundedRectangle {
             ),
             style: cornerStyle
         )
+    }
+}
+
+extension SwiftUI.Path {
+    /// `Path(_:)`. A text that is no path draws nothing.
+    @MainActor
+    init(fyreNode node: FyreNode, session: FyreTabSession? = nil) {
+        self = node.attributeValue(for: "string", expected: "a path such as \"10 10 m 90 10 l h\"", session: session) {
+            SwiftUI.Path($0)
+        } ?? SwiftUI.Path()
+    }
+}
+
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+extension SwiftUI.ConcentricRectangle {
+    /// The initializer of SwiftUI that takes the attributes of `node`. Attributes that none takes together are reported,
+    /// and then all corners are concentric.
+    @MainActor
+    init(fyreNode node: FyreNode, session: FyreTabSession? = nil) {
+        let given = [
+            "corners", "isUniform", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner", "bottomTrailingCorner",
+            "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners", "uniformTrailingCorners",
+        ].filter { node.attributeValue(for: $0) != nil }
+
+        func takes(_ labels: String...) -> Bool { given.allSatisfy(labels.contains) }
+
+        func corner(_ name: String) -> Edge.Corner.Style {
+            node.syntaxValue(for: name, expected: "a radius, concentric or concentric(minimum: 8)", session: session)
+                ?? .concentric
+        }
+
+        if given.contains("corners"), takes("corners", "isUniform") {
+            self.init(corners: corner("corners"), isUniform: node.explicitBool(for: "isUniform", session: session) ?? false)
+        } else if takes("topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner", "bottomTrailingCorner") {
+            self.init(
+                topLeadingCorner: corner("topLeadingCorner"), topTrailingCorner: corner("topTrailingCorner"),
+                bottomLeadingCorner: corner("bottomLeadingCorner"), bottomTrailingCorner: corner("bottomTrailingCorner")
+            )
+        } else if takes("uniformTopCorners", "uniformBottomCorners") {
+            self.init(uniformTopCorners: corner("uniformTopCorners"), uniformBottomCorners: corner("uniformBottomCorners"))
+        } else if takes("uniformLeadingCorners", "uniformTrailingCorners") {
+            self.init(uniformLeadingCorners: corner("uniformLeadingCorners"), uniformTrailingCorners: corner("uniformTrailingCorners"))
+        } else if takes("uniformTopCorners", "bottomLeadingCorner", "bottomTrailingCorner") {
+            self.init(
+                uniformTopCorners: corner("uniformTopCorners"),
+                bottomLeadingCorner: corner("bottomLeadingCorner"), bottomTrailingCorner: corner("bottomTrailingCorner")
+            )
+        } else if takes("uniformBottomCorners", "topLeadingCorner", "topTrailingCorner") {
+            self.init(
+                uniformBottomCorners: corner("uniformBottomCorners"),
+                topLeadingCorner: corner("topLeadingCorner"), topTrailingCorner: corner("topTrailingCorner")
+            )
+        } else if takes("uniformLeadingCorners", "topTrailingCorner", "bottomTrailingCorner") {
+            self.init(
+                uniformLeadingCorners: corner("uniformLeadingCorners"),
+                topTrailingCorner: corner("topTrailingCorner"), bottomTrailingCorner: corner("bottomTrailingCorner")
+            )
+        } else if takes("uniformTrailingCorners", "topLeadingCorner", "bottomLeadingCorner") {
+            self.init(
+                uniformTrailingCorners: corner("uniformTrailingCorners"),
+                topLeadingCorner: corner("topLeadingCorner"), bottomLeadingCorner: corner("bottomLeadingCorner")
+            )
+        } else {
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Ignored the corners of <\(node.tagName)>, because no initializer of SwiftUI takes \(given.joined(separator: ", ")) together.",
+                hint: "Use corners, or one attribute for each corner or for two sides.",
+                node: node,
+                session: session,
+                dedupeKey: "concentric-corners:\(node.id):\(given.joined(separator: ","))",
+                deferSessionRecord: true
+            )
+            self.init()
+        }
     }
 }
 

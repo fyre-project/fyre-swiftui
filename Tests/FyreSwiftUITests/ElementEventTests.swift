@@ -12,6 +12,7 @@ import FyreTestSupport
 struct ElementEventTests {
     nonisolated static let pages = [
         "Button": "<Button>A</Button>",
+        "HelpLink": "<HelpLink />",
         "NavigationLink": "<NavigationLink value='a'>A</NavigationLink>",
         "Toggle": "<Toggle>A</Toggle>",
         "DisclosureGroup": "<DisclosureGroup><Text template='label'>A</Text><Text>B</Text></DisclosureGroup>",
@@ -51,7 +52,7 @@ struct ElementEventTests {
         let others = FyreDialectManifest.standard.elements.filter { !$0.dispatchedEvents.isEmpty && Self.pages[$0.tagName] == nil }
         #expect(others.map { "\($0.tagName): \($0.dispatchedEvents.joined(separator: ", "))" } == [
             "Box: click", "Cone: click", "Cylinder: click", "FontFace: load, error", "NavigationSplitView: change",
-            "PasteButton: paste", "SignInWithAppleButton: success, failure", "Sphere: click", "Text3D: click",
+            "PasteButton: paste", "PhotosPicker: input, change", "SignInWithAppleButton: success, failure", "Sphere: click", "Text3D: click",
         ])
     }
 
@@ -59,10 +60,12 @@ struct ElementEventTests {
     private func use(_ element: String, on page: ControlPage) async throws {
         let window = page.window
         switch element {
-        case "Button", "NavigationLink", "Toggle", "DisclosureGroup":
+        case "Button", "HelpLink", "NavigationLink", "Toggle", "DisclosureGroup":
             let roles = ["Toggle": "AXCheckBox", "DisclosureGroup": "AXDisclosureTriangle"]
             let part = window.accessibilityElements.flatMap(\.all).first { $0.role == roles[element, default: "AXButton"] }
-            #expect(try #require(part).press())
+            let isPressed = try #require(part).press()
+            // The button of a `HelpLink` answers false for a press that it takes.
+            #expect(isPressed || element == "HelpLink")
         case "Section":
             let outline = try #require(page.view(NSOutlineView.self))
             outline.collapseItem(outline.item(atRow: 0))

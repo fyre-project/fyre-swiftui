@@ -142,10 +142,13 @@ public protocol FyreMotionCapability: FyreCapabilityProvider {
 public struct FyreImageFetchResponse: Sendable, Equatable {
     public let data: Data
     public let statusCode: Int?
+    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
+    public let mayBeKept: Bool
 
-    public init(data: Data, statusCode: Int? = nil) {
+    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
         self.data = data
         self.statusCode = statusCode
+        self.mayBeKept = mayBeKept
     }
 }
 
@@ -170,10 +173,13 @@ public protocol FyreImageResourceFetcher: Sendable {
 public struct FyreFontFetchResponse: Sendable, Equatable {
     public let data: Data
     public let statusCode: Int?
+    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
+    public let mayBeKept: Bool
 
-    public init(data: Data, statusCode: Int? = nil) {
+    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
         self.data = data
         self.statusCode = statusCode
+        self.mayBeKept = mayBeKept
     }
 }
 

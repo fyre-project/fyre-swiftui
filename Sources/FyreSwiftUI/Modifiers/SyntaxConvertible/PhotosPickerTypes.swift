@@ -27,6 +27,48 @@ extension PhotosPickerItem.EncodingDisambiguationPolicy: SyntaxConvertible {
     }
 }
 
+/// The `selectionRange` of the picker, such as `2...5`, `...3` or `2...`: the fewest and the most photos that the user can
+/// choose. SwiftUI has it from version 27.3 of the system, but not on a watch.
+enum PhotosPickerSelectionRange: Sendable {
+    case closed(ClosedRange<Int>)
+    case from(PartialRangeFrom<Int>)
+    case through(PartialRangeThrough<Int>)
+
+    static var isAvailable: Bool {
+        #if compiler(>=6.4.4) && !os(watchOS)
+        if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) { return true }
+        #endif
+        return false
+    }
+}
+
+extension PhotosPickerSelectionRange: SyntaxConvertible {
+    /// A range as in Swift, where `..<5` ends at 4. It has to leave a photo to choose.
+    init?(syntax: ModifierExpr) {
+        func count(_ expression: ModifierExpr) -> Int? {
+            Int(syntax: expression).flatMap { $0 >= 0 ? $0 : nil }
+        }
+        func most(_ operation: String, _ expression: ModifierExpr) -> Int? {
+            guard let end = count(expression) else { return nil }
+            let last = operation == "..<" ? end - 1 : end
+            return last >= 1 ? last : nil
+        }
+        switch syntax {
+        case .postfix(let start, "..."):
+            guard let start = count(start) else { return nil }
+            self = .from(start...)
+        case .prefix(let operation, let end) where operation == "..." || operation == "..<":
+            guard let end = most(operation, end) else { return nil }
+            self = .through(...end)
+        case .infix(let start, let operation, let end) where operation == "..." || operation == "..<":
+            guard let start = count(start), let end = most(operation, end), start <= end else { return nil }
+            self = .closed(start...end)
+        default:
+            return nil
+        }
+    }
+}
+
 extension PHPickerFilter: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PHPickerFilter") {

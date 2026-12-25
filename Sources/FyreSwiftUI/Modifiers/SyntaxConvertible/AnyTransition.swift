@@ -8,17 +8,6 @@ extension AnyTransition: SyntaxConvertible {
         self = parsed
     }
 
-    private static func parseEdge(_ expr: ModifierExpr) -> Edge? {
-        guard let name = expr.memberName(allowingBase: "Edge") else { return nil }
-        switch name {
-        case "top": return .top
-        case "leading": return .leading
-        case "bottom": return .bottom
-        case "trailing": return .trailing
-        default: return nil
-        }
-    }
-
     private static func parse(_ syntax: ModifierExpr, depth: Int) -> AnyTransition? {
         guard depth < Self.maxNestingDepth else { return nil }
 
@@ -54,7 +43,7 @@ extension AnyTransition: SyntaxConvertible {
             case "move":
                 guard call.arguments.count == 1,
                       let edgeArg = call.argument(named: "edge"),
-                      let edge = Self.parseEdge(edgeArg.expression) else {
+                      let edge = Edge(syntax: edgeArg.expression) else {
                     return nil
                 }
                 return .move(edge: edge)
@@ -62,7 +51,7 @@ extension AnyTransition: SyntaxConvertible {
             case "push":
                 guard call.arguments.count == 1,
                       let fromArg = call.argument(named: "from"),
-                      let edge = Self.parseEdge(fromArg.expression) else {
+                      let edge = Edge(syntax: fromArg.expression) else {
                     return nil
                 }
                 return .push(from: edge)

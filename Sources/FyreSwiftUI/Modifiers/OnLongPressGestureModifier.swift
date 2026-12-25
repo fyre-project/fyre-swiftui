@@ -3,7 +3,8 @@ import FyreBridge
 
 /// Modifier for handling long press gestures on views.
 public enum OnLongPressGestureModifier: @unchecked Sendable {
-    case onLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat, perform: String)
+    /// `inputKinds` is the raw value of `GestureInputKinds`, which OS 27 has.
+    case onLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat, inputKinds: Int8?, perform: String)
 }
 
 extension OnLongPressGestureModifier: RuntimeViewModifier {
@@ -13,7 +14,7 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
         #if os(tvOS)
         let allowedLabels: Set = ["minimumDuration", "perform"]
         #else
-        let allowedLabels: Set = ["minimumDuration", "maximumDistance", "perform"]
+        let allowedLabels: Set = ["minimumDuration", "maximumDistance", "inputKinds", "perform"]
         #endif
         try syntax.validateArguments(
             allowedLabels: allowedLabels,
@@ -53,16 +54,20 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
             try FyreEventName($0, modifier: "OnLongPressGestureModifier").rawValue
         } ?? "longPress"
 
-        self = .onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
+        let inputKinds = try syntax.inputKinds(modifier: "OnLongPressGestureModifier")
+        self = .onLongPressGesture(
+            minimumDuration: minimumDuration, maximumDistance: maximumDistance, inputKinds: inputKinds, perform: perform
+        )
     }
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .onLongPressGesture(let minimumDuration, let maximumDistance, let perform):
+        case .onLongPressGesture(let minimumDuration, let maximumDistance, let inputKinds, let perform):
             OnLongPressGestureModifierBody(
                 minimumDuration: minimumDuration.isFinite && minimumDuration > 0 ? minimumDuration : 0.5,
                 maximumDistance: maximumDistance.isFinite && maximumDistance > 0 ? maximumDistance : 10,
+                inputKinds: inputKinds,
                 eventName: perform,
                 content: _content
             )
@@ -73,6 +78,7 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
 private struct OnLongPressGestureModifierBody<Content: View>: View {
     let minimumDuration: Double
     let maximumDistance: CGFloat
+    let inputKinds: Int8?
     let eventName: String
     let content: Content
 
@@ -100,7 +106,16 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
         #if os(tvOS)
         content.onLongPressGesture(minimumDuration: minimumDuration, perform: perform)
         #else
-        content.onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
+        if let inputKinds, #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            content.onLongPressGesture(
+                minimumDuration: minimumDuration,
+                maximumDistance: maximumDistance,
+                inputKinds: GestureInputKinds(rawValue: inputKinds),
+                perform: perform
+            )
+        } else {
+            content.onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
+        }
         #endif
     }
 }

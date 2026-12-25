@@ -1,6 +1,5 @@
 import CoreText
 import Foundation
-import Network
 import SwiftUI
 import Synchronization
 import Testing
@@ -619,6 +618,23 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { hasFont(nextPage) })
     }
 
+    @Test("A fetcher of the app can say that nobody may keep a file", arguments: ["ETag: \"1\"", "Cache-Control: no-store"])
+    func fetcherOfTheApp(header: String) async throws {
+        let server = try await LocalServer(headers: [header], body: Kind.image.file)
+        defer { server.stop() }
+        let mayBeKept = !header.contains("no-store")
+        let images: any FyreImageResourceFetcher = FetcherOfTheApp()
+        let fonts: any FyreFontResourceFetcher = FetcherOfTheApp()
+        let image = try await images.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
+        let font = try await fonts.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
+        #expect([image, font].map(\.version.mayBeKept) == [mayBeKept, mayBeKept])
+
+        let loader = FyreImageLoader(fetcher: images)
+        _ = try await loader.loadImage(from: server.url, for: server.url)
+        let hasImage = loader.cachedImage(from: server.url, for: server.url, since: .now) != nil
+        #expect(hasImage == mayBeKept)
+    }
+
     @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
     func smallFile(kind: Kind) async throws {
         let server = try await LocalServer(
@@ -1068,6 +1084,17 @@ private final class Fetcher: FyreImageResourceFetcher, FyreFontResourceFetcher {
     }
 }
 
+/// Lets the client load each file, and hands the answer on.
+private struct FetcherOfTheApp: FyreImageResourceFetcher, FyreFontResourceFetcher {
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        try await FyreDefaultImageFetcher().fetchImageData(from: url, for: page, maxBytes: maxBytes)
+    }
+
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        try await FyreDefaultFontFetcher().fetchFontData(from: url, for: page, maxBytes: maxBytes)
+    }
+}
+
 /// Never answers.
 private final class SlowFetcher: FyreImageResourceFetcher {
     private let asked = Mutex<[Int]>([])
@@ -1082,130 +1109,4 @@ private final class SlowFetcher: FyreImageResourceFetcher {
         cancelled.withLock { $0 = true }
         throw CancellationError()
     }
-}
-
-/// Answers every request on this computer with `body` or a redirect, and remembers what was asked.
-private final class LocalServer: Sendable {
-    /// Names what is in the file, for a client that asks whether it is still the same.
-    static let tag = "\"1\""
-
-    /// What the server has at the moment.
-    struct Site: Sendable {
-        var headers: [String]
-        var redirects: [String: String]
-        var body: Data
-        var isReachable = true
-    }
-
-    private struct State: Sendable {
-        var site: Site
-        var requests: [String] = []
-        var connections = 0
-        var sentBytes = 0
-        /// The answers that wait until `release()`.
-        var held: [@Sendable () -> Void]?
-
-        mutating func answer(_ request: String) -> Data {
-            requests.append(request)
-            if let target = site.redirects[LocalServer.path(in: request)] {
-                return head("302 Found", ["Location: \(target)", "Content-Length: 0"])
-            }
-            if isAboutSameFile(request) { return head("304 Not Modified") }
-            sentBytes += site.body.count
-            return head("200 OK", ["Content-Length: \(site.body.count)"]) + site.body
-        }
-
-        private func head(_ status: String, _ headers: [String] = []) -> Data {
-            Data((["HTTP/1.1 \(status)"] + headers + site.headers + ["", ""]).joined(separator: "\r\n").utf8)
-        }
-
-        /// The date only counts without a tag.
-        private func isAboutSameFile(_ request: String) -> Bool {
-            let (header, question) = request.contains("If-None-Match: ")
-                ? ("ETag: ", "If-None-Match: ") : ("Last-Modified: ", "If-Modified-Since: ")
-            return site.headers.contains { $0.hasPrefix(header) && request.contains(question + $0.dropFirst(header.count)) }
-        }
-    }
-
-    /// The connections use it, too.
-    private final class SharedState: Sendable {
-        let value: Mutex<State>
-
-        init(_ site: Site) { value = Mutex(State(site: site)) }
-    }
-
-    let url: URL
-    private let listener: NWListener
-    private let state: SharedState
-
-    var requests: [String] { state.value.withLock(\.requests) }
-
-    /// How many connections there have been. They stay open.
-    var connections: Int { state.value.withLock(\.connections) }
-
-    /// How much of its files the server has sent.
-    var sentBytes: Int { state.value.withLock(\.sentBytes) }
-
-    /// The path of each request.
-    var paths: [String] { requests.map(Self.path) }
-
-    static func path(in request: String) -> String {
-        request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
-    }
-
-    func change(_ change: (inout Site) -> Void) { state.value.withLock { change(&$0.site) } }
-
-    /// Lets the next requests wait.
-    func hold() { state.value.withLock { $0.held = [] } }
-
-    func release() {
-        let answers = state.value.withLock { state in
-            defer { state.held = nil }
-            return state.held ?? []
-        }
-        for answer in answers { answer() }
-    }
-
-    init(headers: [String] = [], redirects: [String: String] = [:], body: Data = Data("OK".utf8)) async throws {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        let listener = try NWListener(using: parameters)
-        let state = SharedState(Site(headers: headers, redirects: redirects, body: body))
-        @Sendable func serve(_ connection: NWConnection) {
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
-                guard let data, state.value.withLock(\.site.isReachable) else { return connection.cancel() }
-                let now = state.value.withLock { state -> (@Sendable () -> Void)? in
-                    let answer = state.answer(String(decoding: data, as: UTF8.self))
-                    let send: @Sendable () -> Void = {
-                        connection.send(content: answer, completion: .contentProcessed { _ in serve(connection) })
-                    }
-                    guard state.held != nil else { return send }
-                    state.held?.append(send)
-                    return nil
-                }
-                now?()
-            }
-        }
-        listener.newConnectionHandler = { connection in
-            state.value.withLock { $0.connections += 1 }
-            connection.start(queue: .global())
-            serve(connection)
-        }
-        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            listener.stateUpdateHandler = { [weak listener] state in
-                switch state {
-                case .ready: continuation.resume(returning: listener?.port?.rawValue ?? 0)
-                case let .failed(error): continuation.resume(throwing: error)
-                default: return
-                }
-                listener?.stateUpdateHandler = nil
-            }
-            listener.start(queue: .global())
-        }
-        self.listener = listener
-        self.state = state
-        url = URL(string: "http://127.0.0.1:\(port)")!
-    }
-
-    func stop() { listener.cancel() }
 }

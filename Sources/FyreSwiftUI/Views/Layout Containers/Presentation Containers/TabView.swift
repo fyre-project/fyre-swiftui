@@ -38,7 +38,12 @@ struct TabView: View {
     }
 
     private var fallbackTabChildren: [FyreNode] {
-        node.renderableNonTemplateChildren()
+        Self.fallbackTabChildren(in: node)
+    }
+
+    /// Without `<Tab>` elements, each child is a tab, except for an `<EmptyView>`.
+    private static func fallbackTabChildren(in node: FyreNode) -> [FyreNode] {
+        node.renderableNonTemplateChildren().filter { !$0.isEmptyView }
     }
 
     private var availableTabValues: [String] {
@@ -378,7 +383,7 @@ struct TabView: View {
     static func shownTab(of node: FyreNode) -> String? {
         if let shownTab = node.shownTab ?? authoritativeSelection(for: node) { return shownTab }
         let tabs = resolveTabNodes(in: node)
-        return (tabs.first ?? node.renderableNonTemplateChildren().first).map(tabValue)
+        return (tabs.first ?? fallbackTabChildren(in: node).first).map(tabValue)
     }
 
     @MainActor

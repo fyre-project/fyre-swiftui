@@ -8,24 +8,25 @@ import FyreBridge
 /// - `.searchable(text: attr(searchText))`
 /// - `.searchable(text: attr(searchText), prompt: "Search...")`
 /// - `.searchable(text: attr(searchText), placement: .sidebar)`
+/// - `.searchable(text: attr(searchText), isPresented: attr(isSearching))`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), token: :tokenTemplate)`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), suggestedTokens: attr(suggestions), token: :tokenTemplate)`
 public enum SearchableModifier: @unchecked Sendable {
-    case searchable(text: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?)
-    case searchableWithTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
-    case searchableWithSuggestedTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, suggestedTokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
+    case searchable(text: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, isPresented: NodeAttributeReference<Bool>?)
+    case searchableWithTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference, isPresented: NodeAttributeReference<Bool>?)
+    case searchableWithSuggestedTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, suggestedTokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference, isPresented: NodeAttributeReference<Bool>?)
 }
 
 extension SearchableModifier: RuntimeViewModifier {
     public static var baseName: String { "searchable" }
-    public static var attributeReferences: [String] { ["text", "tokens", "suggestedTokens"] }
+    public static var attributeReferences: [String] { ["text", "tokens", "suggestedTokens", "isPresented"] }
 
     public init(syntax: ModifierCall) throws {
-        try syntax.validateArguments(
-            allowedLabels: ["text", "placement", "prompt", "tokens", "suggestedTokens", "token"],
-            maxUnlabeled: 0,
-            modifier: "SearchableModifier"
-        )
+        var labels: Set<String> = ["text", "placement", "prompt", "tokens", "suggestedTokens", "token"]
+        #if os(iOS) || os(macOS) || os(visionOS)
+        labels.insert("isPresented")
+        #endif
+        try syntax.validateArguments(allowedLabels: labels, maxUnlabeled: 0, modifier: "SearchableModifier")
 
         guard let textArg = syntax.argument(named: "text"),
               let text = NodeAttributeReference<String>(syntax: textArg.expression) else {
@@ -38,6 +39,13 @@ extension SearchableModifier: RuntimeViewModifier {
             modifier: "SearchableModifier"
         )
         let prompt: String? = try syntax.parseOptionalArgument(named: "prompt", modifier: "SearchableModifier")
+        var isPresented: NodeAttributeReference<Bool>?
+        if let argument = syntax.argument(named: "isPresented") {
+            guard let reference = NodeAttributeReference<Bool>(syntax: argument.expression) else {
+                throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "isPresented", reason: "expected attr(name)")
+            }
+            isPresented = reference
+        }
 
         if let tokensArg = syntax.argument(named: "tokens") {
             guard let tokens = NodeAttributeReference<String>(syntax: tokensArg.expression) else {
@@ -51,10 +59,10 @@ extension SearchableModifier: RuntimeViewModifier {
                 guard let suggestedTokens = NodeAttributeReference<String>(syntax: suggestedTokensArg.expression) else {
                     throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "suggestedTokens", reason: "expected attr(name)")
                 }
-                self = .searchableWithSuggestedTokens(text: text, tokens: tokens, suggestedTokens: suggestedTokens, placement: placement, prompt: prompt, token: token)
+                self = .searchableWithSuggestedTokens(text: text, tokens: tokens, suggestedTokens: suggestedTokens, placement: placement, prompt: prompt, token: token, isPresented: isPresented)
                 return
             }
-            self = .searchableWithTokens(text: text, tokens: tokens, placement: placement, prompt: prompt, token: token)
+            self = .searchableWithTokens(text: text, tokens: tokens, placement: placement, prompt: prompt, token: token, isPresented: isPresented)
             return
         }
 
@@ -62,18 +70,18 @@ extension SearchableModifier: RuntimeViewModifier {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchableModifier", argument: "tokens")
         }
 
-        self = .searchable(text: text, placement: placement, prompt: prompt)
+        self = .searchable(text: text, placement: placement, prompt: prompt, isPresented: isPresented)
     }
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .searchable(let text, let placement, let prompt):
-            SearchableModifierBody(text: text, placement: placement, prompt: prompt, content: _content)
-        case .searchableWithTokens(let text, let tokens, let placement, let prompt, let token):
-            SearchableWithTokensModifierBody(text: text, tokens: tokens, suggestedTokens: nil, placement: placement, prompt: prompt, tokenTemplate: token, content: _content)
-        case .searchableWithSuggestedTokens(let text, let tokens, let suggestedTokens, let placement, let prompt, let token):
-            SearchableWithTokensModifierBody(text: text, tokens: tokens, suggestedTokens: suggestedTokens, placement: placement, prompt: prompt, tokenTemplate: token, content: _content)
+        case .searchable(let text, let placement, let prompt, let isPresented):
+            SearchableModifierBody(text: text, placement: placement, prompt: prompt, isPresented: isPresented, content: _content)
+        case .searchableWithTokens(let text, let tokens, let placement, let prompt, let token, let isPresented):
+            SearchableWithTokensModifierBody(text: text, tokens: tokens, suggestedTokens: nil, placement: placement, prompt: prompt, tokenTemplate: token, isPresented: isPresented, content: _content)
+        case .searchableWithSuggestedTokens(let text, let tokens, let suggestedTokens, let placement, let prompt, let token, let isPresented):
+            SearchableWithTokensModifierBody(text: text, tokens: tokens, suggestedTokens: suggestedTokens, placement: placement, prompt: prompt, tokenTemplate: token, isPresented: isPresented, content: _content)
         }
     }
 }
@@ -89,6 +97,7 @@ private struct SearchableModifierBody<Content: View>: View {
     let text: NodeAttributeReference<String>
     let placement: SearchFieldPlacement
     let prompt: String?
+    let isPresented: NodeAttributeReference<Bool>?
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -102,18 +111,25 @@ private struct SearchableModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen)
+            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen, sendsDismiss: isPresented == nil)
+            let promptText = prompt.map { SwiftUI.Text($0) }
             SearchText(
                 attribute: text,
                 node: activeNode,
                 session: activeSession,
                 isFrozen: frozen
             ) { textBinding in
-                if let prompt {
-                    searched.searchable(text: textBinding, placement: placement, prompt: prompt)
+                #if os(iOS) || os(macOS) || os(visionOS)
+                if let isPresented {
+                    SearchPresentation(attribute: isPresented, node: activeNode, session: activeSession, isFrozen: frozen) { presented in
+                        searched.searchable(text: textBinding, isPresented: presented, placement: placement, prompt: promptText)
+                    }
                 } else {
-                    searched.searchable(text: textBinding, placement: placement)
+                    searched.searchable(text: textBinding, placement: placement, prompt: promptText)
                 }
+                #else
+                searched.searchable(text: textBinding, placement: placement, prompt: promptText)
+                #endif
             }
         } else {
             content
@@ -146,6 +162,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
     let placement: SearchFieldPlacement
     let prompt: String?
     let tokenTemplate: ViewReference
+    let isPresented: NodeAttributeReference<Bool>?
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -215,65 +232,46 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen)
+            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen, sendsDismiss: isPresented == nil)
+            let promptText = prompt.map { SwiftUI.Text($0) }
             SearchText(
                 attribute: text,
                 node: activeNode,
                 session: activeSession,
                 isFrozen: frozen
             ) { textBinding in
-                #if !os(tvOS) && !os(watchOS)
+                #if os(iOS) || os(macOS) || os(visionOS)
                 let tokensBinding = parseTokensBinding(tokens, node: activeNode, session: activeSession, frozen: frozen)
-
-                if let suggestedTokens {
-                    let suggestedBinding = parseTokensBinding(suggestedTokens, node: activeNode, session: activeSession, frozen: frozen)
-
-                    if let prompt {
-                        searched.searchable(
-                            text: textBinding,
-                            tokens: tokensBinding,
-                            suggestedTokens: suggestedBinding,
-                            placement: placement,
-                            prompt: prompt
-                        ) { token in
-                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
-                        }
-                    } else {
-                        searched.searchable(
-                            text: textBinding,
-                            tokens: tokensBinding,
-                            suggestedTokens: suggestedBinding,
-                            placement: placement
-                        ) { token in
-                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                let suggestedBinding = suggestedTokens.map { parseTokensBinding($0, node: activeNode, session: activeSession, frozen: frozen) }
+                let token = { (token: SearchToken) in
+                    renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                }
+                if let isPresented {
+                    SearchPresentation(attribute: isPresented, node: activeNode, session: activeSession, isFrozen: frozen) { presented in
+                        if let suggestedBinding {
+                            searched.searchable(
+                                text: textBinding, tokens: tokensBinding, suggestedTokens: suggestedBinding,
+                                isPresented: presented, placement: placement, prompt: promptText, token: token
+                            )
+                        } else {
+                            searched.searchable(
+                                text: textBinding, tokens: tokensBinding, isPresented: presented, placement: placement,
+                                prompt: promptText, token: token
+                            )
                         }
                     }
+                } else if let suggestedBinding {
+                    searched.searchable(
+                        text: textBinding, tokens: tokensBinding, suggestedTokens: suggestedBinding, placement: placement,
+                        prompt: promptText, token: token
+                    )
                 } else {
-                    if let prompt {
-                        searched.searchable(
-                            text: textBinding,
-                            tokens: tokensBinding,
-                            placement: placement,
-                            prompt: prompt
-                        ) { token in
-                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
-                        }
-                    } else {
-                        searched.searchable(
-                            text: textBinding,
-                            tokens: tokensBinding,
-                            placement: placement
-                        ) { token in
-                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
-                        }
-                    }
+                    searched.searchable(
+                        text: textBinding, tokens: tokensBinding, placement: placement, prompt: promptText, token: token
+                    )
                 }
                 #else
-                if let prompt {
-                    searched.searchable(text: textBinding, placement: placement, prompt: prompt)
-                } else {
-                    searched.searchable(text: textBinding, placement: placement)
-                }
+                searched.searchable(text: textBinding, placement: placement, prompt: promptText)
                 #endif
             }
         } else {

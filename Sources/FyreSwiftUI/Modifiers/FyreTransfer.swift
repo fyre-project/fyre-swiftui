@@ -237,16 +237,16 @@ struct FyreTransferElement {
         session.dispatchCustomEvent(node.id, name: event, detail: ["success": success], isFromUser: true, isPress: false)
     }
 
-    /// Whether a modifier may open a dialog for files. That takes an app that has not left out the file picker.
-    func allowsFileDialog(of modifier: String) -> Bool {
+    /// Whether a modifier or an element may open a dialog for files. That takes an app that has not left out the file picker.
+    func allowsFileDialog(of name: String) -> Bool {
         if session.engine.registry.capability(for: FyreCapabilityID.filePicker) != nil { return true }
         FyreDiagnostics.emit(
             code: .call001,
-            message: "\(modifier) does nothing, because the app has left out \(FyreCapabilityID.filePicker).",
-            hint: "Register a FyreFilePickerProvider, or take \(modifier) out of the style.",
+            message: "\(name) does nothing, because the app has left out \(FyreCapabilityID.filePicker).",
+            hint: "Register a FyreFilePickerProvider, or take \(name) out of the \(name.hasPrefix("<") ? "page" : "style").",
             node: node,
             session: session,
-            dedupeKey: "file-dialog:\(node.id):\(modifier)",
+            dedupeKey: "file-dialog:\(node.id):\(name)",
             deferSessionRecord: true
         )
         return false

@@ -3,11 +3,14 @@ import SwiftUI
 #if os(visionOS)
 
 /// A view that moves another one, which has `manipulable(using:)` with the same name:
-/// `manipulationGesture(updating: handle)`. It takes `operations:`, `inertia:`, `isEnabled:` and `onChanged:`
-/// as `manipulable` does.
+/// `manipulationGesture(updating: handle)`. It takes `coordinateSpace:`, `operations:`, `inertia:`,
+/// `isEnabled:` and `onChanged:` as `manipulable` does.
 @available(visionOS 26.0, *)
 public enum ManipulationGestureModifier: Sendable {
-    case manipulationGesture(updating: String, operations: Manipulable.Operation.Set, inertia: Manipulable.Inertia, isEnabled: Bool, onChanged: String?)
+    case manipulationGesture(
+        updating: String, coordinateSpace: ParsedCoordinateSpace, operations: Manipulable.Operation.Set,
+        inertia: Manipulable.Inertia, isEnabled: Bool, onChanged: String?
+    )
 }
 
 @available(visionOS 26.0, *)
@@ -22,17 +25,17 @@ extension ManipulationGestureModifier: RuntimeViewModifier {
         let name = try ManipulationOptions.name("updating", syntax: syntax, modifier: modifier)
         let options = try ManipulationOptions(syntax: syntax, modifier: modifier)
         self = .manipulationGesture(
-            updating: name, operations: options.operations, inertia: options.inertia,
-            isEnabled: options.isEnabled, onChanged: options.onChanged
+            updating: name, coordinateSpace: options.coordinateSpace, operations: options.operations,
+            inertia: options.inertia, isEnabled: options.isEnabled, onChanged: options.onChanged
         )
     }
 
     public func body(content: Content) -> some View {
         switch self {
-        case .manipulationGesture(let name, let operations, let inertia, let isEnabled, let onChanged):
+        case .manipulationGesture(let name, let coordinateSpace, let operations, let inertia, let isEnabled, let onChanged):
             ManipulationGestureBody(
-                name: name, operations: operations, inertia: inertia, isEnabled: isEnabled,
-                eventName: onChanged, content: content
+                name: name, coordinateSpace: coordinateSpace, operations: operations, inertia: inertia,
+                isEnabled: isEnabled, eventName: onChanged, content: content
             )
         }
     }
@@ -41,6 +44,7 @@ extension ManipulationGestureModifier: RuntimeViewModifier {
 @available(visionOS 26.0, *)
 private struct ManipulationGestureBody<Content: View>: View {
     let name: String
+    let coordinateSpace: ParsedCoordinateSpace
     let operations: Manipulable.Operation.Set
     let inertia: Manipulable.Inertia
     let isEnabled: Bool
@@ -56,7 +60,8 @@ private struct ManipulationGestureBody<Content: View>: View {
         let send = events.send
         content
             .manipulationGesture(
-                updating: $state, operations: operations, inertia: inertia, isEnabled: isEnabled
+                updating: $state, coordinateSpace: coordinateSpace, operations: operations, inertia: inertia,
+                isEnabled: isEnabled
             ) { event in
                 let detail = ManipulationOptions.detail(event)
                 guard let eventName, let phase = detail["phase"] as? String, phase != last else { return }

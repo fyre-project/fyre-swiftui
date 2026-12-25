@@ -1,5 +1,17 @@
 import SwiftUI
 
+extension Edge: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "Edge") {
+        case "top": self = .top
+        case "leading": self = .leading
+        case "bottom": self = .bottom
+        case "trailing": self = .trailing
+        default: return nil
+        }
+    }
+}
+
 extension Edge.Set: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {

@@ -237,6 +237,97 @@ struct SearchTests {
         #expect(await waitUntil { page.text == "" })
         await page.close()
     }
+
+    @Test("The page opens and closes the search, and hears when the user does, as with isPresented in SwiftUI")
+    func presentsSearch() async throws {
+        let model = PresentedSearch()
+        let stock = HostedWindow(StockSearch(model: model), size: CGSize(width: 700, height: 200))
+        let stockStates = await searchStates(of: stock) { model.isPresented = $0 }
+        stock.close()
+        let writes = model.writes.map { $0 ? "change true" : "dismiss false" }
+        #expect(!writes.isEmpty)
+
+        let page = try await SearchPage(.searchable, statement: "searchable(text: attr(query), isPresented: attr(searching))", entersField: false)
+        let states = await searchStates(of: page.window) { await page.show($0) }
+        #expect(states == stockStates)
+        #expect(await page.presentationEvents() == writes)
+        await page.close()
+    }
+
+    @Test("A search that the user opens or closes stays so until the page asks for something else")
+    func keepsWhatTheUserDoes() async throws {
+        let page = try await SearchPage(.searchable, statement: "searchable(text: attr(query), isPresented: attr(searching))", entersField: false)
+        let window = page.window.window
+        // The page never answers, so the attribute stays "false".
+        #expect(window.makeFirstResponder(searchField(in: window)))
+        page.window.press("a")
+        #expect(await waitUntilStill { searchField(in: window)?.currentEditor() != nil } == true)
+        await page.show(true)
+        await page.show(false)
+        #expect(await waitUntilStill { searchField(in: window)?.currentEditor() != nil } == false)
+        #expect(await page.presentationEvents() == ["change true"])
+        await page.close()
+    }
+
+    /// The app opens and closes the search, and then the user types into it and presses Escape twice. After each step,
+    /// whether the field has the focus.
+    private func searchStates<Content: View>(of host: HostedWindow<Content>, show: (Bool) async -> Void) async -> [Bool] {
+        let window = host.window
+        #expect(await waitUntil { searchField(in: window) != nil })
+        let hasFocus: @MainActor () -> Bool = { searchField(in: window)?.currentEditor() != nil }
+        var states: [Bool] = []
+        for isShown in [true, false] {
+            await show(isShown)
+            states.append(await waitUntilStill(hasFocus) ?? false)
+        }
+        window.makeFirstResponder(searchField(in: window))
+        host.press("a")
+        states.append(await waitUntilStill(hasFocus) ?? false)
+        for _ in 0..<2 {
+            host.send(.keyDown, typing: "\u{1B}", keyCode: 53)
+            host.send(.keyUp, typing: "\u{1B}", keyCode: 53)
+            states.append(await waitUntilStill(hasFocus) ?? false)
+        }
+        return states
+    }
+}
+
+@MainActor @Observable
+private final class PresentedSearch {
+    var isPresented = false
+    /// What SwiftUI has changed.
+    private(set) var writes: [Bool] = []
+
+    var binding: Binding<Bool> {
+        Binding(
+            get: { self.isPresented },
+            set: { value in
+                guard value != self.isPresented else { return }
+                self.writes.append(value)
+                self.isPresented = value
+            }
+        )
+    }
+}
+
+private struct StockSearch: View {
+    let model: PresentedSearch
+    @State var text = ""
+
+    var body: some View {
+        VStack { Text("0") }.searchable(text: $text, isPresented: model.binding)
+    }
+}
+
+/// The search field of a window, which is in its toolbar.
+@MainActor
+private func searchField(in window: NSWindow) -> NSSearchField? {
+    var views = [window.contentView?.superview].compactMap(\.self)
+    while let view = views.popLast() {
+        if let field = view as? NSSearchField { return field }
+        views += view.subviews
+    }
+    return nil
 }
 
 enum SearchModifiers: String, CaseIterable {
@@ -261,7 +352,8 @@ private final class SearchPage {
     let window: HostedWindow<FyreView>
     private var changes = 0
 
-    init(_ modifier: SearchModifiers, style: String? = nil) async throws {
+    /// With `statement`, the list has that instead of what `modifier` says.
+    init(_ modifier: SearchModifiers, statement: String? = nil, style: String? = nil, entersField: Bool = true) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
@@ -273,8 +365,8 @@ private final class SearchPage {
             id: Self.listID,
             kind: .element,
             tagName: isInSidebar ? "List" : "VStack",
-            attributes: ["query": "", "tokens": "[]"].merging(isInSidebar ? ["template": "sidebar"] : [:]) { $1 },
-            resolvedStyleStatements: [modifier.rawValue] + (style.map { [$0] } ?? []),
+            attributes: ["query": "", "tokens": "[]", "searching": "false"].merging(isInSidebar ? ["template": "sidebar"] : [:]) { $1 },
+            resolvedStyleStatements: [statement ?? modifier.rawValue] + (style.map { [$0] } ?? []),
             children: [text]
         )
         let splitView = FyreSubtreeNode(id: 5, kind: .element, tagName: "NavigationSplitView", children: [list])
@@ -283,7 +375,7 @@ private final class SearchPage {
         ])
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 700, height: 200))
         #expect(await waitUntil { self.field != nil })
-        window.window.makeFirstResponder(field)
+        if entersField { window.window.makeFirstResponder(field) }
         await settle()
     }
 
@@ -292,15 +384,7 @@ private final class SearchPage {
         await engine.shutdown()
     }
 
-    /// The field in the toolbar.
-    private var field: NSSearchField? {
-        var views = [window.window.contentView?.superview].compactMap(\.self)
-        while let view = views.popLast() {
-            if let field = view as? NSSearchField { return field }
-            views += view.subviews
-        }
-        return nil
-    }
+    private var field: NSSearchField? { searchField(in: window.window) }
 
     var text: String? { field?.currentEditor()?.string ?? field?.stringValue }
 
@@ -363,6 +447,27 @@ private final class SearchPage {
             let text = "\(changes)"
             host.emitOps(tabID: session.id, ops: [.setText(nodeID: Self.textID + 1, text: text)])
             #expect(await waitUntil { self.session.geometry.renderedText(for: Self.textID) == text })
+        }
+    }
+
+    /// The page says whether the search shows.
+    func show(_ isShown: Bool) async {
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: Self.listID, name: "searching", value: "\(isShown)")])
+        await settle()
+    }
+
+    /// Every `change` and `dismiss` that the page has heard, such as "change true".
+    func presentationEvents() async -> [String] {
+        _ = await sentTexts()
+        return host.recordedInputs.compactMap { input in
+            guard case .customEvent(Self.listID, let name, let detail, _) = input.event, name == "change" || name == "dismiss" else {
+                return nil
+            }
+            let object = detail.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            guard object?["attribute"] as? String == "searching", let value = object?["value"] as? Bool else {
+                return "\(name) \(detail ?? "")"
+            }
+            return "\(name) \(value)"
         }
     }
 

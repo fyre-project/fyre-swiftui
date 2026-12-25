@@ -270,10 +270,37 @@ struct FilePickerTests {
         await page.close()
     }
 
+    @Test("A page can still read the files that the user has moved together")
+    func fileMoverOfSeveral() async throws {
+        let page = try await FilePage()
+        let files = [try page.file("one.txt", "One"), try page.file("two.txt", "Two")]
+        let records = try await pick(files, on: page).files
+
+        // As with one file, the dialog only opens here.
+        var hasOpened = false
+        let restorePanel = try answerPanels(with: []) { _, _ in hasOpened = true }
+        defer { restorePanel() }
+        let ids = records.map { "'\($0.id)'" }.joined(separator: ", ")
+        page.open("fileMover(isPresented: attr(open), files: [\(ids)], onCompletion: moved)")
+        #expect(await page.event("dismiss") != nil)
+        #expect(hasOpened)
+
+        let places = [page.folder.appending(path: "a.txt"), page.folder.appending(path: "b.txt")]
+        for (file, place) in zip(files, places) { try FileManager.default.moveItem(at: file, to: place) }
+        let element = FyreTransferElement(node: try #require(page.session.store.root), session: page.session)
+        element.finishMoves(of: records.map(\.id), to: places, as: "moved")
+        #expect(try #require(await page.event("moved")).json == #"{"success":true}"#)
+        #expect(await page.text(of: records[0]) == "One")
+        #expect(await page.text(of: records[1]) == "Two")
+        await page.close()
+    }
+
     @Test("Without the file picker, the dialogs of the modifiers stay closed, and the app hears why", arguments: [
         "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf], onCompletion: done)",
         "fileExporter(isPresented: attr(open), item: 'a,b', onCompletion: done)",
+        "fileExporter(isPresented: attr(open), items: ['a', 'b'], onCompletion: done)",
         "fileMover(isPresented: attr(open), file: 'x', onCompletion: done)",
+        "fileMover(isPresented: attr(open), files: ['x', 'y'], onCompletion: done)",
         "photosPicker(isPresented: attr(open), selection: attr(photo))",
     ])
     func withoutFilePicker(style: String) async throws {
@@ -296,12 +323,15 @@ struct FilePickerTests {
     @Test("A dialog for files that the user has closed stays closed until the page opens it again", arguments: [
         "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf])",
         "fileExporter(isPresented: attr(open), item: 'a,b')",
+        "fileExporter(isPresented: attr(open), items: ['a', 'b'])",
         "fileMover(isPresented: attr(open), file: attr(file))",
+        "fileMover(isPresented: attr(open), files: attr(files))",
     ])
     func staysClosed(style: String) async throws {
         let page = try await FilePage("<TextField value=\"\"/><Text>Hello</Text>")
         let record = try #require(try await pick([try page.file("report.pdf", "A report")], on: page).files.first)
         page.set("file", to: record.id)
+        page.set("files", to: #"["\#(record.id)"]"#)
         var openings = 0
         let restorePanel = try answerPanels(with: []) { _, _ in openings += 1 }
         defer { restorePanel() }

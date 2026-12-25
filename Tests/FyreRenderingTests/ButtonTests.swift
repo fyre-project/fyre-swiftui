@@ -81,6 +81,26 @@ struct ButtonTests {
     }
     #endif
 
+    #if os(macOS)
+    @Test func helpAndSettingsLinks() async throws {
+        try await expectMatch(#"<HelpLink destination="https://fyre.dev/help" />"#) {
+            HelpLink(destination: URL(string: "https://fyre.dev/help")!)
+        }
+        try await expectMatch(#"<HelpLink anchor="start" />"#) {
+            HelpLink(anchor: "start")
+        }
+        try await expectMatch(#"<HelpLink anchor="start" book="Manual" />"#) {
+            HelpLink(anchor: "start", book: "Manual")
+        }
+        try await expectMatch("<SettingsLink />") {
+            SettingsLink()
+        }
+        try await expectMatch("<SettingsLink>Preferences</SettingsLink>") {
+            SettingsLink { Text("Preferences") }
+        }
+    }
+    #endif
+
     @Test func signInWithAppleButton() async throws {
         let size = CGSize(width: 200, height: 44)
         try await expectMatch("<SignInWithAppleButton />", size: size) {

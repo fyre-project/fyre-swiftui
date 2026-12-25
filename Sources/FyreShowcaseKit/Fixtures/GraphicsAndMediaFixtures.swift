@@ -72,6 +72,20 @@ extension ShowcaseFixtures {
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
+                <Path string="27 0 m 34 18 l 54 19 l 39 32 l 44 52 l 27 41 l 10 52 l 15 32 l 0 19 l 20 18 l h" style="fill(.yellow).frame(width: 54, height: 52)" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Path</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <ButtonBorderShape style="buttonBorderShape(.capsule).fill(.cyan).frame(width: 64, height: 32)" />
+              </ZStack>
+              <Text style="font(.caption).bold()">ButtonBorder</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
                 <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Linear</Text>

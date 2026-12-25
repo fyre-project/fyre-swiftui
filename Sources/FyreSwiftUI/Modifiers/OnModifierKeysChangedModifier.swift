@@ -57,13 +57,8 @@ private struct OnModifierKeysChangedBody<Content: View>: View {
 extension OnModifierKeysChangedModifier {
     /// What the page hears when SwiftUI says that the keys are now `new` and were `old`.
     static func report(old: EventModifiers, new: EventModifiers) -> (detail: [String: [String]], isFromUser: Bool) {
-        let all: [(EventModifiers, String)] = [
-            (.capsLock, "capsLock"), (.shift, "shift"), (.control, "control"), (.option, "option"),
-            (.command, "command"), (.numericPad, "numericPad"),
-        ]
-        let names = { (keys: EventModifiers) in all.filter { keys.contains($0.0) }.map(\.1) }
         // The first call of `initial` has no key press: the keys have not changed.
-        return (["old": names(old), "new": names(new)], old != new)
+        (["old": old.names, "new": new.names], old != new)
     }
 }
 #endif

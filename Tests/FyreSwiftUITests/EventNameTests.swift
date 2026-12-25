@@ -47,6 +47,7 @@ struct EventNameTests {
     private static func name(of style: String) -> String { String(style.prefix { $0 != "(" }) }
 
     private static let mostSystems = [
+        "accessibilityAction(action: §, label: name)",
         "accessibilityAction(perform: §)",
         #"accessibilityAction(named: "Mark", perform: §)"#,
         "accessibilityAdjustableAction(§)",
