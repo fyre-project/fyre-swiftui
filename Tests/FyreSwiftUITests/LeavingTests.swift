@@ -278,8 +278,8 @@ struct LeavingTests {
         #expect(await waitUntil { session == nil })
     }
 
-    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI lets Escape press that, and nothing closes. On macOS 15,
-    /// Command-Period does the same. Later, it always closes the sheet, and Escape does while the cursor is in a field.
+    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI on macOS 15 lets both keys press that, and nothing closes.
+    /// Later systems do so only with Escape, while the cursor is in no text.
     @Test("Escape and Command-Period do what SwiftUI does on a sheet of the app, but it only closes after the user has answered", arguments: [
         ("\u{1b}", true), ("\u{1b}", false), (".", true),
     ], [(true, true), (true, false), (false, true)])
