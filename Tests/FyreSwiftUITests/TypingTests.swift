@@ -218,6 +218,77 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("What the user types in a rich text editor stays as it is, and the page gets Markdown", .enabled(if: TextControl.hasRichText))
+    func typesStars() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.type("5*3*2")
+        #expect(page.text == "5*3*2")
+        #expect(await page.edits().last == Edit(#"5\*3\*2"#, revision: 5))
+        #expect(await page.editSelections().last == 7..<7)
+
+        await page.answer(#"5\*3\*2"#, to: 5)
+        await page.answer(#"5\*3\*2"#, to: 0, selecting: 1..<4)
+        #expect(page.text == "5*3*2")
+        #expect(page.selection == NSRange(location: 1, length: 2))
+        await page.close()
+    }
+
+    @Test("A click into a rich text editor changes nothing, however the page writes its Markdown", .enabled(if: TextControl.hasRichText), arguments: [
+        "__a__ _b_", "a ![b](c)", "* a\n* <b>b</b>",
+    ])
+    func keepsMarkdownOfThePage(markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer(markdown, to: 0)
+        let text = page.text
+        await page.select(1..<1)
+        await page.select(0..<3)
+        #expect(page.text == text)
+        #expect(await page.edits() == [])
+        await page.close()
+    }
+
+    @Test("A pasted text looks at once as it does when the page opens again", .enabled(if: TextControl.hasRichText))
+    func pastesOnlyMarkdown() async throws {
+        let text = NSMutableAttributedString(string: "big ", attributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: NSColor.red])
+        text.append(NSAttributedString(string: "bold ", attributes: [.font: NSFont.boldSystemFont(ofSize: 9), .underlineStyle: 1]))
+        text.append(NSAttributedString(string: "gone", attributes: [.strikethroughStyle: 1, .backgroundColor: NSColor.yellow]))
+        let clipboard = Clipboard([text])
+        defer { clipboard.close() }
+        let style = [Page.controlID: "font(.system(size: 20))"]
+        let page = try await Page(.richTextEditor, styles: style)
+        page.editor?.paste(nil)
+        await page.settle()
+        #expect(page.text == "big bold gone")
+        #expect(await page.edits().last?.text == "big **bold** ~~gone~~")
+        let looks = page.looks
+        await page.close()
+
+        let opened = try await Page(.richTextEditor, styles: style)
+        await opened.answer("big **bold** ~~gone~~", to: 0)
+        #expect(opened.looks == looks)
+        await opened.close()
+    }
+
+    @Test("The menus of the system only change what Markdown can hold", .enabled(if: TextControl.hasRichText))
+    func choosesFormats() async throws {
+        final class Red: NSObject { @objc let color = NSColor.red }
+        // Here, every text is bold and has the font of code.
+        let page = try await Page(.richTextEditor, styles: [Page.controlID: "font(.system(size: 20, weight: .bold, design: .monospaced))"])
+        await page.answer("some words", to: 0)
+        await page.select(0..<4)
+        let looks = page.looks
+        page.editor?.underline(nil)
+        page.editor?.changeColor(Red())
+        await page.settle()
+        #expect(page.looks == looks)
+        #expect(await page.edits() == [])
+
+        page.add(.italicFontMask)
+        await page.settle()
+        #expect(await page.edits() == [Edit("*some* words", revision: 1)])
+        await page.close()
+    }
+
     @Test("A secure field says nothing about its selection")
     func keepsSelectionOfPassword() async throws {
         let page = try await Page(.secureField)
@@ -824,6 +895,19 @@ private final class Page {
 
     var selection: NSRange? { editor?.selectedRange() }
 
+    /// How each character of a rich text looks. Nobody sees what a space looks like.
+    var looks: [String] {
+        guard let text = (editor ?? field as? NSTextView)?.textStorage else { return [] }
+        return (0..<text.length).compactMap { index in
+            let character = (text.string as NSString).substring(with: NSRange(location: index, length: 1))
+            guard character != " " else { return nil }
+            let attributes = text.attributes(at: index, effectiveRange: nil), font = attributes[.font] as? NSFont
+            let colors = [attributes[.foregroundColor], attributes[.backgroundColor]].map { "\($0 ?? "no color")" }
+            let lines = [attributes[.underlineStyle], attributes[.strikethroughStyle]].map { $0 as? Int ?? 0 }
+            return "\(character) \(font?.fontName ?? "") \(font?.pointSize ?? 0) \(colors) \(lines)"
+        }
+    }
+
     /// What an input method is still composing.
     var composition: String? {
         guard let editor, editor.hasMarkedText() else { return nil }
@@ -903,6 +987,14 @@ private final class Page {
         }
         session.store.showWaitingValues()
         await settle()
+    }
+
+    /// Chooses bold or italics in the Font menu.
+    func add(_ trait: NSFontTraitMask) {
+        let item = NSMenuItem()
+        item.tag = Int(trait.rawValue)
+        NSFontManager.shared.target = editor
+        NSFontManager.shared.addFontTrait(item)
     }
 
     // MARK: What the engine does
