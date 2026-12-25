@@ -1067,7 +1067,7 @@ public final class FyreTabSession: Identifiable {
     /// Without a page, the tab shows an error screen instead of nothing.
     private func reportOtherSite(_ url: URL) {
         guard !hasRenderedBody else { return }
-        let message = "This page leads to another website: \(url.host() ?? url.absoluteString)"
+        let message = String(.ofClient("This page leads to another website: \(url.host() ?? url.absoluteString)"), in: appLocale)
         receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? url, message: message)))
     }
 
@@ -1083,7 +1083,7 @@ public final class FyreTabSession: Identifiable {
         else {
             return
         }
-        let message = "You can open this address on another device:\n\(url.absoluteString)"
+        let message = String(.ofClient("You can open this address on another device:\n\(url.absoluteString)"), in: appLocale)
         receiveDialog(FyreDialogRequest(id: Self.addressDialogID, tabID: id, kind: .alert(message: message)))
     }
 
@@ -1717,6 +1717,9 @@ public final class FyreTabSession: Identifiable {
             await host.setVisibility(tabID: tabID, visible: visible)
         }
     }
+
+    /// The language of the app, which the words of the client are in. A page can have another one.
+    var appLocale: Locale { Locale(identifier: clientProfile.locale) }
 
     /// Sets the ``clientProfile`` of this tab only.
     ///

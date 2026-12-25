@@ -173,7 +173,7 @@ struct AsyncImage: View {
             }
         } else if isErrorPlaceholder {
             if case let .failure(error) = phase {
-                let errorText = SwiftUI.Text(verbatim: error.localizedDescription)
+                let errorText = failureText(error)
                 let (modifiedText, viewModifiers) = parsedStyle?.applyToText(errorText) ?? (errorText, .empty)
                 modifiedText.modifier(viewModifiers.on(node))
             }
@@ -193,6 +193,17 @@ struct AsyncImage: View {
             )
             .modifier(split.viewModifiers.on(node))
         }
+    }
+
+    /// What the user reads where an image does not load. The system has its own words for its own errors.
+    private func failureText(_ error: any Error) -> SwiftUI.Text {
+        let words = switch error {
+        case FyreImageLoadError.transportFailed(let message): message
+        case is FyreImageLoadError:
+            String(.ofClient("The image could not be loaded."), in: activeSession?.appLocale ?? .current)
+        default: error.localizedDescription
+        }
+        return SwiftUI.Text(verbatim: words)
     }
 
     private func reportUnusableURL(_ address: String, reason: String) {
@@ -233,7 +244,7 @@ struct AsyncImage: View {
                         NodeView(node: item.node)
                     }
                 } else {
-                    SwiftUI.Text(verbatim: error.localizedDescription)
+                    failureText(error)
                 }
             }
             .environment(\.asyncImagePhase, .failure(error))
@@ -280,7 +291,7 @@ struct AsyncImage: View {
                                 NodeView(node: item.node)
                             }
                         } else {
-                            SwiftUI.Text(verbatim: error.localizedDescription)
+                            failureText(error)
                         }
                     @unknown default:
                         EmptyView()
