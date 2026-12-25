@@ -93,6 +93,19 @@ extension FyreElementRegistry {
                 defaultAriaRole: "link"
             )
         ) { Link(node: $0) }
+        #if os(macOS)
+        registerView(
+            "HelpLink",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["destination", "anchor", "book", "disabled"],
+                defaultAriaRole: "button"
+            )
+        ) { node in SystemControl(node: node) { HelpLink(node: node) } }
+        registerView(
+            "SettingsLink",
+            descriptor: FyreElementDescriptor(observedAttributes: ["disabled"], defaultAriaRole: "button")
+        ) { node in SystemControl(node: node) { SettingsLink(node: node) } }
+        #endif
         #if !os(tvOS)
         registerView(
             "ShareLink",

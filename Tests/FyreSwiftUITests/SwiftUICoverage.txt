@@ -636,7 +636,7 @@ Group                                         ios macos tvos watchos visionos
 GroupBox                                      ios macos visionos
 GroupElementsOfContent                        ios macos tvos watchos visionos                 | takes code
 GroupSectionsOfContent                        ios macos tvos watchos visionos                 | takes code
-HelpLink                                      macos                                           | not done yet (#283)
+HelpLink                                      macos
 HSplitView                                    macos
 HStack                                        ios macos tvos watchos visionos
 Image                                         ios macos tvos watchos visionos
@@ -693,7 +693,7 @@ ScrollView                                    ios macos tvos watchos visionos
 ScrollViewReader                              ios macos tvos watchos visionos                 | takes code
 Section                                       ios macos tvos watchos visionos
 SecureField                                   ios macos tvos watchos visionos
-SettingsLink                                  macos                                           | not done yet (#283)
+SettingsLink                                  macos
 ShareLink                                     ios macos watchos visionos
 SharePreview                                  ios macos watchos visionos
 SignInWithAppleButton                         ios macos tvos watchos visionos
