@@ -12,8 +12,7 @@ extension RenderCommit {
     var isFullCopy: Bool { rootID != nil }
 }
 
-/// Owns the authoritative, reactive ``FyreNode`` tree for a single tab session
-/// and applies atomic ``RenderCommit`` batches from the engine.
+/// The elements of the page that a tab shows.
 @Observable
 @MainActor
 public final class FyreNodeStore {

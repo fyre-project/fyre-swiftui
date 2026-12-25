@@ -331,8 +331,9 @@ extension FyreFontRegistrationError: FyreFileError {
     static var empty: Self { .emptyData }
 }
 
-/// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting, a check of
-/// every redirect, HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
+/// Loads the images of a page with `URLSession`, if the engine does not do it itself.
+///
+/// It refuses every address that a page may not use, also after a redirect, and stops when a file is too large.
 public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     private static let shared = FyreFileFetcher(.image, configuration: .fyreDownloads)
 
@@ -363,7 +364,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     }
 }
 
-/// Default `URLSession`-backed ``FyreFontResourceFetcher`` with the same rules as ``FyreDefaultImageFetcher``.
+/// Loads the fonts of a page with `URLSession`, with the same rules as ``FyreDefaultImageFetcher``.
 public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
     private static let shared = FyreFileFetcher(.font, configuration: .fyreDownloads)
 

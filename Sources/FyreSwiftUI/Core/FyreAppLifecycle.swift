@@ -9,9 +9,10 @@ import CoreGraphics
 
 // MARK: - Deep Links & Universal Links
 
-/// Validation and URL-rewriting policy for incoming Universal Links and custom URL schemes.
+/// Which page a deep link opens.
 ///
-/// Only an address of the app's own sites opens: the site of its first address, and ``FyreEngine/additionalSites``.
+/// Only an address of the app's own sites opens: the site of its first address, and ``FyreEngine/additionalSites``. A link with a scheme
+/// of the app, such as `myapp://orders/42`, stands for a page of one of them.
 public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     private static let forbiddenSchemes: Set<String> = [
         "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
@@ -235,8 +236,9 @@ struct FyreDeepLinkRouter: Sendable, Equatable {
 
 // MARK: - Multi-Window `window.open` Scene Support
 
-/// Serializable scene payload representing a `window.open(...)` request, suitable for
-/// SwiftUI's `WindowGroup(id:for: FyreWindowOpenRequest.self)` and `@Environment(\.openWindow)`.
+/// A window that a page wants to open with `window.open`.
+///
+/// It is a value for SwiftUI's `WindowGroup(id:for:)`. A ``FyreView`` in the new window shows it.
 public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
     public let id: UUID
     public let url: URL
@@ -1080,39 +1082,20 @@ struct FyreOfflineBannerView: View {
     let session: FyreTabSession
     let reachability: FyreReachabilityMonitor
     let autoReloadOnReconnect: Bool
-    let showWhenConnected: Bool
-    let onRetry: (@MainActor () -> Void)?
 
-    init(
-        session: FyreTabSession,
-        reachability: FyreReachabilityMonitor,
-        autoReloadOnReconnect: Bool = false,
-        showWhenConnected: Bool = false,
-        onRetry: (@MainActor () -> Void)? = nil
-    ) {
+    init(session: FyreTabSession, reachability: FyreReachabilityMonitor, autoReloadOnReconnect: Bool = false) {
         self.session = session
         self.reachability = reachability
         self.autoReloadOnReconnect = autoReloadOnReconnect
-        self.showWhenConnected = showWhenConnected
-        self.onRetry = onRetry
     }
 
-    /// Does what the button "Retry" of the banner does: calls `onRetry`, or else ``FyreTabSession/retry(isFromUser:)``.
-    func triggerManualRetry() {
-        if let onRetry {
-            onRetry()
-        } else {
-            session.retry()
-        }
-    }
+    /// What the button "Retry" does.
+    func triggerManualRetry() { session.retry() }
 
     private var shouldShowBanner: Bool {
         let _ = session.engine.lifecycleTemplates.revision
         guard !reachability.isConnected else { return false }
-        let shouldSurfaceOffline = showWhenConnected
-            || session.connectionState != .connected
-            || !session.hasRenderedBody
-        guard shouldSurfaceOffline else { return false }
+        guard session.connectionState != .connected || !session.hasRenderedBody else { return false }
         let hasCustomDisconnectedTemplate = session.engine.lifecycleTemplates.template(
             for: .disconnected,
             origin: session.activeOrigin

@@ -8,4 +8,4 @@ Problems that are already known are [public issues](https://github.com/fyre-proj
 
 ## Which versions get fixes
 
-Until 1.0, only the newest version does. There are no patch versions, so a fix for 0.1.0 comes with 0.2.0.
+Until 1.0, only the newest version does.
