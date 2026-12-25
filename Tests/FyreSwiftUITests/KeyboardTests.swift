@@ -186,6 +186,36 @@ struct KeyboardTests {
         await page.close()
     }
 
+    /// As in SwiftUI, whoever moves the focus last decides where it is.
+    @Test("A script can focus a text control again in the moment in which the user leaves it", arguments: [
+        Page.textField, Page.secureField, Page.textEditor,
+    ], [false, true])
+    func focusesWhileUserLeaves(control: FyreNodeID, isBeforeUpdate: Bool) async throws {
+        let page = try await Page()
+        await page.focus(control)
+        for next in [control == Page.textField ? Page.secureField : Page.textField, nil] {
+            var hasLeft = false
+            func userLeaves() {
+                page.go(to: next)
+                hasLeft = true
+            }
+            // What the script wants comes in the next turn of the main thread. If the user leaves in this one, SwiftUI has updated
+            // the views by then. If the user also leaves in the next one, they hear of both at once.
+            if isBeforeUpdate { Task { userLeaves() } }
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+            if !isBeforeUpdate { userLeaves() }
+            let isBack = await waitUntil { hasLeft && page.focusedControl == control }
+            #expect(isBack, "From \(control) to \(String(describing: next)): now it is in \(String(describing: page.focusedControl))")
+            guard isBack else { break }
+            await page.settle()
+            #expect(page.focusedControl == control)
+            #expect(page.session.pendingFocusNodeID == control)
+        }
+        // The page can hear where the user was in between, but not that no control has the focus.
+        #expect(!(await page.focusMoves()).contains(nil))
+        await page.close()
+    }
+
     @Test("The page can take the focus away from a text control that the user has gone to")
     func takesFocusAway() async throws {
         let page = try await Page()
