@@ -215,6 +215,26 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("A tab without a value is at the same place on the next page, also if that has a <style> in front of it")
+    func tabWithoutValue() async throws {
+        func page(_ text: String, before tabs: String = "") -> String {
+            """
+            <TabView>\(tabs)
+                <Tab title="Inbox"><NavigationStack>\(Self.screen(text))</NavigationStack></Tab>
+                <Tab title="Settings"><Text>Options</Text></Tab>
+            </TabView>
+            """
+        }
+        let site = try await Site(["/": page("Messages"), "/42": page("Mail 42", before: "<style>Label { bold(); }</style>")])
+        #expect(await waitUntil { site.fields == ["Messages"] })
+        site.open("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.hasBackButton })
+        #expect(site.session.navigation.path.isEmpty)
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && !site.hasBackButton && site.path == "/" })
+        await site.close()
+    }
+
     @Test("What is around a stack keeps its views if the next page has a stack at the same place", arguments: [
         ("<TabView><Tab><NavigationStack /></Tab></TabView>", "<TabView><Tab><NavigationStack /></Tab></TabView>", true),
         ("<VStack><NavigationStack id='a' /></VStack>", "<VStack><NavigationStack id='a' /></VStack>", true),
