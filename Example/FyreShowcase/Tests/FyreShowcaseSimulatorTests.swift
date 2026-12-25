@@ -1093,6 +1093,31 @@ struct FyreShowcaseSimulatorTests {
         await load("Brand Qeorgia", weight: .bold, BoxFont.file(width: 1500, isBold: true), for: pages[0])
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
+
+    @Test("A text in a bold stack that waits for its font shows nothing on this system, and takes the space of the regular one")
+    func textThatWaitsForItsFont() async throws {
+        let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
+        let page = FyrePageFonts(FyreFontRegistry(
+            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
+        ))
+        for (name, weight) in [("regular", .regular), ("bold", .bold)] as [(String, FyreFontWeight)] {
+            let address = URL(string: "https://app.example/\(name).ttf")
+            let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
+            page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor), for: URL(string: "https://app.example/"))
+        }
+        func look(isBold: Bool) -> String {
+            let font = page.resolveCustomFont(family: "Brand")
+            let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+            let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage
+            guard !font.shouldHideForBlockDisplay, let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "hidden" }
+            return "\(drawing.width) points of \(drawing.isBlank ? "nothing" : "a letter")"
+        }
+        #expect(await waitUntil { look(isBold: false) == "20 points of a letter" })
+        #expect(look(isBold: true) == "20 points of nothing")
+        server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
+        #expect(await waitUntil { look(isBold: true) == "40 points of a letter" })
+        #expect(look(isBold: false) == "20 points of a letter")
+    }
 }
 
 #if os(iOS) || os(tvOS)

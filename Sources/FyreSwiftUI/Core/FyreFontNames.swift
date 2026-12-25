@@ -131,11 +131,11 @@ struct FyreFontNames {
         return Int(exactly: bytes.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }).flatMap { $0 < file.count ? $0 : nil }
     }
 
-    private static func bytes(of number: some FixedWidthInteger) -> [UInt8] {
+    static func bytes(of number: some FixedWidthInteger) -> [UInt8] {
         withUnsafeBytes(of: number.bigEndian, Array.init)
     }
 
-    private static func checksum(of table: [UInt8]) -> UInt32 {
+    static func checksum(of table: [UInt8]) -> UInt32 {
         table.enumerated().reduce(0) { $0 &+ UInt32($1.element) << UInt32(24 - 8 * ($1.offset % 4)) }
     }
 }

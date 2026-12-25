@@ -17,6 +17,7 @@ struct PageFontsTests {
     private static let regular = "https://app.example/regular.ttf"
     private static let light = "https://app.example/light.ttf"
     private static let bold = "https://app.example/bold.ttf"
+    private static let italic = "https://app.example/italic.ttf"
     /// How wide the letter in each file is.
     private static let files = [regular: BoxFont.file(), light: BoxFont.file(width: 500)]
 
@@ -181,7 +182,7 @@ struct PageFontsTests {
                 app.server.deliver(BoxFont.file(), at: Self.regular)
             }
         }
-        func isHidden(_ weight: FyreFontWeight) -> Bool { tab.font("Brand", weight: weight).shouldHideForBlockDisplay }
+        func isHidden(_ weight: FyreFontWeight) -> Bool { tab.hidesText("Brand", weight: weight) }
         let second: FyreFontWeight = first == .bold ? .regular : .bold
 
         deliver(first)
@@ -203,8 +204,119 @@ struct PageFontsTests {
         tab.name("Brand", Self.regular, for: 2, display: .block)
         tab.name("Brand", Self.bold, for: 3, weight: .bold, display: display)
         if let answer { app.server.deliver(answer, at: Self.bold) }
-        #expect(await waitUntil { tab.width(of: "Brand", weight: .bold) == 2000 })
-        #expect(await waitUntil { !tab.font("Brand", weight: .bold).shouldHideForBlockDisplay })
+        #expect(await waitUntil { tab.width(of: "Brand", weight: .bold) == 2000 && !tab.hidesText("Brand", weight: .bold) })
+        #expect(await waitUntil { !tab.hidesText("Brand", inBoldStack: true) })
+        #expect(tab.widthInBoldStack(of: "Brand") == 2000)
+        await app.close()
+    }
+
+    /// As in CSS Fonts 4, section 3.2, "invisible fallback font face".
+    @Test("With `display: block`, a text in a bold stack waits in the space of the regular font", arguments: [true, false])
+    func blockDisplayInBoldStack(isBoldFontThere: Bool) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file()], blockDisplayTimeout: .seconds(600))
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2, display: .block)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold, display: .block)
+        #expect(await waitUntil { !tab.hidesText("Brand") })
+        #expect(tab.hidesText("Brand", inBoldStack: true))
+        #expect(tab.widthInBoldStack(of: "Brand") == 2000)
+
+        let answer = isBoldFontThere ? BoxFont.file(width: 1000, isBold: true) : Data("no font".utf8)
+        app.server.deliver(answer, at: Self.bold)
+        #expect(await waitUntil { !tab.hidesText("Brand", inBoldStack: true) })
+        #expect(tab.widthInBoldStack(of: "Brand") == (isBoldFontThere ? 1000 : 2000))
+        // The page asks for both at the same time.
+        #expect(app.server.requests.sorted() == [Self.bold, Self.regular])
+        tab.send([.removeNode(nodeID: 2), .removeNode(nodeID: 3)])
+        #expect(await waitUntil { app.registry.registeredFontCount == 0 })
+        await app.close()
+    }
+
+    #if os(macOS)
+    /// With Arial at 17 points, "Orders" is 52 points wide while it waits, and 56 with the bold font. The paragraph is 152 and
+    /// then 171 points high. So both jump as far as with a regular font that everybody sees.
+    @Test("A text that waits for its bold font is as large as one that has only the regular font")
+    func spaceOfWaitingText() async throws {
+        let fonts = URL(filePath: "/System/Library/Fonts/Supplemental")
+        let files = try ["Arial.ttf", "Arial Bold.ttf"].map { try Data(contentsOf: fonts.appending(path: $0)) }
+        let app = FontApp(files: [Self.regular: files[0]], blockDisplayTimeout: .seconds(600))
+        let (withoutBoldFont, waiting) = (try await app.openTab(), try await app.openTab())
+        for tab in [withoutBoldFont, waiting] {
+            tab.show(page: 1)
+            tab.name("Brand", Self.regular)
+        }
+        waiting.name("Brand", Self.bold, weight: .bold, display: .block)
+        #expect(await waitUntil {
+            [withoutBoldFont, waiting].allSatisfy { $0.width(of: "Brand") != nil && !$0.hidesText("Brand") }
+        })
+        #expect(waiting.hidesText("Brand", inBoldStack: true))
+
+        let paragraph = """
+        The parcel has left our warehouse in Boston and is on its way to you. You will get a message as soon as the driver is near \
+        your street, usually about thirty minutes before the delivery. If nobody is at home, the driver leaves the parcel with a \
+        neighbor or takes it to the next shop, where it waits for ten days.
+        """
+        func sizes(on tab: FontTab) -> [CGSize?] {
+            ([("Orders", nil), (paragraph, 320)] as [(String, CGFloat?)]).map { text, width in
+                let view = SwiftUI.Text(text).font(.custom(tab.coreTextName(of: "Brand"), fixedSize: 17)).frame(width: width)
+                return ImageRenderer(content: SwiftUI.HStack { view }.bold()).cgImage.map { CGSize(width: $0.width, height: $0.height) }
+            }
+        }
+        let regular = sizes(on: withoutBoldFont)
+        #expect(sizes(on: waiting) == regular)
+        app.server.deliver(files[1], at: Self.bold)
+        #expect(await waitUntil { !waiting.hidesText("Brand", inBoldStack: true) })
+        #expect(zip(sizes(on: waiting), regular).allSatisfy { $0 != $1 })
+        await app.close()
+    }
+
+    /// Core Text takes this one, although a table is missing.
+    @Test("If the client cannot make an invisible font, only a text with its own `bold()` waits")
+    func noInvisibleFont() async throws {
+        let unusualFont = BoxFont.file().replacing(Array("OS/2".utf8), with: Array("OS/X".utf8))
+        let app = FontApp(files: [Self.regular: unusualFont], blockDisplayTimeout: .seconds(600))
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2, display: .block)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold, display: .block)
+        #expect(await waitUntil { !tab.hidesText("Brand") })
+        #expect(!tab.hidesText("Brand", inBoldStack: true))
+        #expect(tab.hidesText("Brand", weight: .bold))
+
+        app.server.deliver(BoxFont.file(width: 1000, isBold: true), at: Self.bold)
+        #expect(await waitUntil { !tab.hidesText("Brand", weight: .bold) })
+        #expect(tab.widthInBoldStack(of: "Brand") == 1000)
+        await app.close()
+    }
+    #endif
+
+    @Test("While one page waits for a font, no other page and no app gets anything of that")
+    func waitingPage() async throws {
+        let app = FontApp(files: [
+            Self.regular: BoxFont.file(), Self.italic: BoxFont.file(width: 1500, isItalic: true),
+        ], blockDisplayTimeout: .seconds(600))
+        let tabs = [try await app.openTab(), try await app.openTab()]
+        for tab in tabs {
+            tab.show(page: 1)
+            tab.name("Brand", Self.regular)
+            tab.name("Brand", Self.italic, style: .italic)
+            if tab.session === tabs[0].session {
+                tab.name("Brand", Self.bold, weight: .bold, display: .block)
+                #expect(await waitUntil { tab.width(of: "Brand") == 2000 && tab.hidesText("Brand", inBoldStack: true) })
+                // Two files alone, and both together with an invisible one.
+                #expect(await waitUntil { app.registry.registeredFontCount == 5 })
+            }
+        }
+        #expect(await waitUntil { tabs[1].width(of: "Brand") == 2000 && !tabs[1].hidesText("Brand", inBoldStack: true) })
+        #expect(!app.registry.resolveCustomFont(family: "Brand").matchedAlias)
+        #expect(["Brand", "Qeorgia", "Qeorgia-Bold"].filter(FontApp.isInCoreText) == [])
+        #expect(tabs[0].hidesText("Brand", inBoldStack: true))
+
+        await app.engine.closeTab(tabs[0].session)
+        // The other page has two files, each of them alone and both together.
+        #expect(await waitUntil { app.registry.registeredFontCount == 4 })
+        #expect(!tabs[1].hidesText("Brand", inBoldStack: true))
         await app.close()
     }
 
@@ -328,6 +440,21 @@ struct PageFontsTests {
         #expect(shown == (arrival == .regularFirst ? [nil, 2000, 1000] : [nil, 1000]))
         tab.send([.removeNode(nodeID: 2), .removeNode(nodeID: 3)])
         #expect(await waitUntil { app.registry.registeredFontCount == 0 })
+        await app.close()
+    }
+
+    /// Such as in a sheet that the user opens later.
+    @Test("If the bold font is there already, the first text in a bold stack never shows the regular one")
+    func firstTextAfterFonts() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(), Self.bold: BoxFont.file(width: 1000, isBold: true)])
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold)
+        // Core Text has each file alone and both together, before anybody has asked for the font.
+        #expect(await waitUntil { app.registry.registeredFontCount == 4 })
+        #expect(tab.widthInBoldStack(of: "Brand") == 1000)
+        #expect(!tab.hidesText("Brand", inBoldStack: true))
         await app.close()
     }
 
@@ -786,13 +913,13 @@ private struct FontTab {
     /// Names a font, as the engine does. Without an `element`, it is from a stylesheet.
     func name(
         _ family: String, _ address: String, for element: FyreNodeID = 0, weight: FyreFontWeight = .regular,
-        display: FyreFontDisplay = .swap
+        style: FyreFontStyle = .normal, display: FyreFontDisplay = .swap
     ) {
         session.receiveFontFace(FyreFontFacePayload(
             tabID: session.id,
             nodeID: element,
             descriptor: FyreFontFaceDescriptor(
-                family: family, sourceURL: URL(string: address), weight: weight, display: display
+                family: family, sourceURL: URL(string: address), weight: weight, style: style, display: display
             )
         ))
     }
@@ -809,6 +936,14 @@ private struct FontTab {
     func widthInBoldStack(of family: String) -> Double? {
         let text = SwiftUI.Text("A").font(.custom(coreTextName(of: family), fixedSize: 20))
         return ImageRenderer(content: SwiftUI.HStack { text }.bold()).cgImage.map { Double($0.width) * 50 }
+    }
+
+    /// Whether a text shows nothing, also because its font has nothing to show.
+    func hidesText(_ family: String, weight: FyreFontWeight = .regular, inBoldStack isInBoldStack: Bool = false) -> Bool {
+        let font = font(family, weight: weight)
+        let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+        let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isInBoldStack)).cgImage
+        return font.shouldHideForBlockDisplay || image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
     }
 
     /// How wide the letter is, or `nil` if the page has no font with this name.
