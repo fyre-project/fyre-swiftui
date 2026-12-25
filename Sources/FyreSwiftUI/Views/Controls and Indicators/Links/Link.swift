@@ -16,6 +16,7 @@ struct Link: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let session = session ?? fyreContext.session
@@ -24,6 +25,7 @@ struct Link: View {
                 node.childrenViews()
             }
             .disabled(FyreControlHelpers.isDisabled(node))
+            .environment(\.openURL, TextView.linkAction(for: node, session: session, openURL: openURL))
         } else {
             node.childrenViews()
         }

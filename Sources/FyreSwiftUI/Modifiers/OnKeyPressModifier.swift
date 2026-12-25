@@ -67,7 +67,8 @@ private struct OnKeyPressModifierBody<Content: View>: View {
                 activeNode.id,
                 name: eventName,
                 detail: ["key": keyDescription],
-                isFromUser: true
+                isFromUser: true,
+                isPress: false
             )
             return .handled
         }

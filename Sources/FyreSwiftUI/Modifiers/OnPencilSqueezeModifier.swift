@@ -127,7 +127,7 @@ private struct OnPencilSqueezeBody<Content: View>: View {
     ) {
         let detailJSON = (try? Self.jsonEncoder.encode(payload))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        session.dispatchCustomEvent(nodeID, name: eventName, detailJSON: detailJSON, isFromUser: true)
+        session.dispatchCustomEvent(nodeID, name: eventName, detailJSON: detailJSON, isFromUser: true, isPress: false)
     }
 }
 

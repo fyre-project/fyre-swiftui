@@ -82,7 +82,7 @@ private struct RefreshableModifierBody<Content: View>: View {
         content.refreshable {
             guard !frozen, let activeNode, let activeSession else { return }
             let initialSequence = activeSession.store.lastSequence
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true, isPress: false)
             await RefreshableModifier.awaitRefreshSettlement(
                 session: activeSession,
                 initialSequence: initialSequence
