@@ -148,10 +148,15 @@ struct MeasurementTests {
     @Test("After a scroll through a long table, an answer takes no longer than before")
     func longTable() async throws {
         let page = try await Page(Self.table(rowCount: 2_000))
+        /// The shortest of three, because what else happens on the computer only makes it longer.
         func answerTime() async -> Duration {
-            let hasAnswered = await page.ask(.once)
-            #expect(hasAnswered)
-            return await processorTime { await page.session.measure() }
+            var times: [Duration] = []
+            for _ in 0..<3 {
+                let hasAnswered = await page.ask(.once)
+                #expect(hasAnswered)
+                times.append(await processorTime { await page.session.measure() })
+            }
+            return times.min() ?? .zero
         }
         let before = await answerTime()
         for row in stride(from: 0, to: 1_000, by: 10) {
