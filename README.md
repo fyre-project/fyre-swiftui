@@ -55,7 +55,7 @@ Version numbers follow [semantic versioning](https://semver.org), but there are 
 - **Until 1.0, every version may break your code or change how a page looks.** Once 0.1.0 is released, depend on `.upToNextMinor(from: "0.1.0")`. SwiftPM's `from: "0.1.0"` would also accept 0.2.0.
 - **You need Swift 6.4 (Xcode 27) or later** and iOS 18, macOS 15, tvOS 18, watchOS 11 or visionOS 2 as the oldest system. A version that needs more than the one before it counts as a breaking change.
 - **It is tested** every day on macOS 15 and 27 and in simulators with version 27 of the other systems, and before a release also in simulators with the oldest ones. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-tested-where) says which tests run where.
-- **On macOS 15**, nearly all of it works as on newer systems. Long pages open slowly there ([#275](https://github.com/fyre-project/fyre-swiftui/issues/275)), so put many rows into a `<List>` or a `<LazyVStack>`. Also known: your app can end when a page opens in a stack in one of its columns ([#272](https://github.com/fyre-project/fyre-swiftui/issues/272)), the back button can be missing or do nothing on pages with tabs or several stacks ([#273](https://github.com/fyre-project/fyre-swiftui/issues/273)), a page often cannot put the cursor into a field ([#274](https://github.com/fyre-project/fyre-swiftui/issues/274)), and a scroll view is sometimes in the wrong place ([#276](https://github.com/fyre-project/fyre-swiftui/issues/276), [#277](https://github.com/fyre-project/fyre-swiftui/issues/277)).
+- **On macOS 15**, nearly all of it works as on newer systems. Long pages open slowly there ([#275](https://github.com/fyre-project/fyre-swiftui/issues/275)), so put many rows into a `<List>` or a `<LazyVStack>`. Also known: a page often cannot put the cursor into a field ([#274](https://github.com/fyre-project/fyre-swiftui/issues/274)), and a scroll view is sometimes in the wrong place ([#276](https://github.com/fyre-project/fyre-swiftui/issues/276), [#277](https://github.com/fyre-project/fyre-swiftui/issues/277)).
 - **It follows** VML 2.2.0, VSS 1.2.0 and client-spec 2.0.0.
 
 ## Quick Start
@@ -376,6 +376,26 @@ A page can have stacks further inside, for example one in each tab:
 If the next page has a `<NavigationStack>` at the same place, it opens in that stack, and the tabs around it stay as they are. A stack is at the same place if it has the same `id`, or else if the same tags and tab values are around it. Every other page covers everything, also the tabs. On iOS, a page that has stacks or columns of its own slides in like any other. On the other platforms it comes and goes without an animation.
 
 An app can show a `FyreView` anywhere: in a window, on a sheet, in a tab, in a column of a split view, or in a `NavigationStack` of its own. There, all pages go into the stack of the app. SwiftUI shows each of them in front of the whole `FyreView`, so set what your own elements read from the environment around the `NavigationStack`, and not around the `FyreView`. On an Apple Watch, a `FyreView` in a column of a split view needs a `NavigationStack` around it.
+
+### Leaving a Page
+
+A page can ask before the user leaves it, for example while a form is filled in but not saved. As on the web, its script cancels the event `beforeunload`:
+
+```js
+const form = document.querySelector("WebForm");
+const ask = (event) => event.preventDefault();
+
+form.addEventListener("input", () => window.addEventListener("beforeunload", ask));
+form.addEventListener("submit", () => window.removeEventListener("beforeunload", ask));
+```
+
+The app then asks in the language of the user before a step back or a reload, and before a sheet or a window closes. A link asks nothing, because the user can come back to a page that another one covers. Where your own code closes a `FyreView`, for example with a "Done" button on a sheet, let the page ask first:
+
+```swift
+guard await engine.closeTab(session, promptUnload: true) else { return }
+```
+
+With `window.close()`, a script can only close a window that a script has opened, which you show with `FyreView(window: request, engine: engine)`, or one where you pass `isScriptClosable: true`.
 
 ### Calls From a Page to the App
 

@@ -124,8 +124,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     private struct SwiftState: Sendable {
         var customFontResourceFetcher: (any FyreFontResourceFetcher)?
-        var geometries: [FyreTabID: GeometrySnapshot] = [:]
-        var openTabSet: Set<FyreTabID> = []
         var capabilities: [String: any FyreCapabilityProvider] = [:]
         var inputHandlers: [InputHandler] = []
         var dialogResponseHandlers: [DialogResponseHandler] = []
@@ -141,6 +139,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private final class EventRelayBox: @unchecked Sendable {
         private struct RelayState: @unchecked Sendable {
             weak var delegate: (any FyreHostDelegate)?
+            var openTabs: [FyreTabID: GeometrySnapshot] = [:]
         }
 
         private let storage = Mutex<RelayState>(RelayState())
@@ -148,6 +147,24 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         var delegate: (any FyreHostDelegate)? {
             get { storage.withLock { $0.delegate } }
             set { storage.withLock { $0.delegate = newValue } }
+        }
+
+        /// The geometry of a tab, as long as it is open.
+        func geometry(of tabID: FyreTabID) -> GeometrySnapshot? { storage.withLock { $0.openTabs[tabID] } }
+
+        /// Opens a tab, or closes it with `nil`. Returns the geometry from before, so that nobody frees it inside the lock.
+        func setGeometry(_ geometry: GeometrySnapshot?, of tabID: FyreTabID) -> GeometrySnapshot? {
+            storage.withLock { state in
+                defer { state.openTabs[tabID] = geometry }
+                return state.openTabs[tabID]
+            }
+        }
+
+        func closeAllTabs() -> [FyreTabID: GeometrySnapshot] {
+            storage.withLock { state in
+                defer { state.openTabs = [:] }
+                return state.openTabs
+            }
         }
 
         func clear() {
@@ -186,6 +203,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private static let cEventCallback: crane_mock_event_fn = { ctx, kind, tabID, payload in
         guard let ctx else { return }
         let relay = Unmanaged<EventRelayBox>.fromOpaque(ctx).takeUnretainedValue()
+        if kind == UInt32(CRANE_EVENT_TAB_DESTROYED.rawValue) { _ = relay.setGeometry(nil, of: tabID) }
         guard let delegate = relay.delegate else { return }
         var decoder = CraneWireDecoder(bytes: payload)
 
@@ -306,13 +324,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         guard let host = box.host else { return }
         var decoder = CraneWireDecoder(bytes: inputWire)
         guard let event = try? decoder.readInputEvent() else { return }
-        let handlers = host.swiftState.withLock { state -> [InputHandler] in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return [] }
-            return state.inputHandlers
-        }
-        for handler in handlers {
-            let alive = host.swiftState.withLock { !$0.isShutdown && $0.openTabSet.contains(tabID) }
-            guard alive else { break }
+        for handler in host.swiftState.withLock({ $0.inputHandlers }) {
+            guard host.eventRelay.geometry(of: tabID) != nil else { break }
             handler(host, tabID, event)
         }
     }
@@ -931,9 +944,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             [String: any FyreCapabilityProvider]
         ) = swiftState.withLock { state in
             state.isShutdown = true
-            let oldGeoms = state.geometries
-            state.geometries = [:]
-            state.openTabSet.removeAll()
             let oldInputs = state.inputHandlers
             state.inputHandlers = []
             let oldDialogs = state.dialogResponseHandlers
@@ -945,7 +955,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             let oldCaps = state.capabilities
             state.capabilities = [:]
             state.dialogResponses.removeAll()
-            return (oldGeoms, oldInputs, oldDialogs, oldCalls, oldProfiles, oldCaps)
+            return (eventRelay.closeAllTabs(), oldInputs, oldDialogs, oldCalls, oldProfiles, oldCaps)
         }
         lifecycleLock.withLock { _ in
             crane_mock_host_set_delegate(handle, nil, nil)
@@ -979,11 +989,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             throw LocalVMLHostError.hostShutDown
         }
 
-        let evictedGeometry: GeometrySnapshot? = swiftState.withLock { state in
-            state.openTabSet.insert(tabID)
-            return state.geometries.updateValue(geometry, forKey: tabID)
-        }
-        withExtendedLifetime(evictedGeometry) {}
+        _ = eventRelay.setGeometry(geometry, of: tabID)
         CraneGeometry.follow(geometry, of: tabID, in: handle)
 
         if let initialURL {
@@ -993,12 +999,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     public func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {
-        let evictedGeometry: GeometrySnapshot? = swiftState.withLock { state in
-            state.openTabSet.remove(tabID)
-            return state.geometries.removeValue(forKey: tabID)
-        }
+        // A page can ask the user first, and then the tab is still there. The engine says when it has closed.
+        let geometry = promptUnload ? nil : eventRelay.setGeometry(nil, of: tabID)
         crane_mock_host_close_tab(handle, tabID, promptUnload)
-        withExtendedLifetime(evictedGeometry) {}
+        withExtendedLifetime(geometry) {}
     }
 
     public func navigate(tabID: FyreTabID, url: URL) async {
@@ -1191,7 +1195,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     public func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot? {
-        swiftState.withLock { $0.geometries[tabID] }
+        eventRelay.geometry(of: tabID)
     }
 
     public func currentRoot(for tabID: FyreTabID) -> FyreSubtreeNode? {

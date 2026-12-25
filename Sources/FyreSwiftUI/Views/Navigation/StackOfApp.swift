@@ -27,7 +27,7 @@ struct StackOfApp<Content: View>: View {
     /// Where the first page is.
     @State private var place: PlaceInApp?
     @State private var canOpenPages = false
-    @Environment(\.openURL) private var openURL
+    @State private var browser = BrowserOfApp()
 
     var body: some View {
         let place = item == nil ? place : session?.placeInApp
@@ -35,12 +35,15 @@ struct StackOfApp<Content: View>: View {
         case .outside:
             content(.outside)
         case .stack:
-            FollowsTab(nextItem) { content(.stack).navigationDestination(item: $0, destination: destination) }
+            FollowsTab(nextItem) {
+                content(.stack).modifier(FindsBrowser(browser: browser)).navigationDestination(item: $0, destination: destination)
+            }
         case .column where item == nil:
             // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
             FollowsTab(items) { items in
                 SwiftUI.NavigationStack(path: items) {
-                    content(.column).navigationDestination(for: FyreStackItem.self, destination: destination)
+                    content(.column).modifier(FindsBrowser(browser: browser))
+                        .navigationDestination(for: FyreStackItem.self, destination: destination)
                 }
             }
         case .column:
@@ -84,10 +87,40 @@ struct StackOfApp<Content: View>: View {
         if let session {
             // Without `AnyView`, the type of a `FyreView` would contain itself.
             AnyView(nextView(next, session))
-                .environment(\.openURL, openURL)
+                .environment(\.openURL, browser.action)
                 .modifier(NotesDestination(session: session, item: next))
+                .modifier(HoldsItem(session: session, item: next, stackID: .app))
                 .id(next)
         }
+    }
+}
+
+/// Opens websites the way that the app has set around its `FyreView`. SwiftUI gives a page only what is around the stack.
+@MainActor
+private final class BrowserOfApp {
+    var openURL: OpenURLAction?
+
+    var action: OpenURLAction {
+        OpenURLAction { url in
+            self.openURL?(url)
+            return .handled
+        }
+    }
+}
+
+/// Finds out how the app opens websites.
+///
+/// For SwiftUI, `openURL` is another one with every update around it. If ``StackOfApp`` read it, it would hand over new pages each
+/// time. On macOS 15, a stack in a column updates everything around a new page, so that would never end, and AppKit ends the app.
+private struct FindsBrowser: ViewModifier {
+    let browser: BrowserOfApp
+
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        let _ = browser.openURL = openURL
+        // The content has this action already. But SwiftUI never runs the body of a modifier that only returns its content.
+        content.environment(\.openURL, openURL)
     }
 }
 

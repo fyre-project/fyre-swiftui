@@ -421,6 +421,13 @@ public final class FyreNodeStore {
         if let node = nodeID.flatMap({ nodesByID[$0] }), !node.hasHadFocus { node.hasHadFocus = true }
     }
 
+    /// A text control has a new view, and gets the focus and the cursor back that it had.
+    func returnFocus(to nodeID: FyreNodeID) {
+        guard let node = nodesByID[nodeID] else { return }
+        setFocus(nodeID)
+        node.isWaitingForFocus = true
+    }
+
     /// The focus has moved, and not because the page wants it. So what the page has wanted before does not count any more.
     func noteFocus(_ nodeID: FyreNodeID?) {
         if focusRequest != nil { focusRequest = nil }

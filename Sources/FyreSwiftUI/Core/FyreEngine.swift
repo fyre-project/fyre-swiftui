@@ -321,14 +321,18 @@ public final class FyreEngine {
     /// before the address of the page, buffers and drains events emitted during
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
-    public func openTab(url: URL? = nil) async throws -> FyreTabSession {
-        try await openTab(url: url) { nil }
+    ///
+    /// `isScriptClosable` lets the page close the tab with `window.close()`, as in a window that a script has opened.
+    public func openTab(url: URL? = nil, isScriptClosable: Bool = false) async throws -> FyreTabSession {
+        try await openTab(url: url, isScriptClosable: isScriptClosable) { nil }
     }
 
     /// `windowProfile` says what the window of the tab looks like, if a ``FyreView`` opens the tab.
     ///
     /// Otherwise the tab gets what the app set for all tabs, or what the front window looks like.
-    func openTab(url: URL?, windowProfile: () -> FyreClientProfile?) async throws -> FyreTabSession {
+    func openTab(
+        url: URL?, isScriptClosable: Bool = false, windowProfile: () -> FyreClientProfile?
+    ) async throws -> FyreTabSession {
         func latestProfile() -> FyreClientProfile {
             windowProfile() ?? defaultClientProfile ?? .current()
         }
@@ -375,7 +379,9 @@ public final class FyreEngine {
         let initialURL = isShownInTab ? url : nil
         let tabID: FyreTabID
         do {
-            tabID = try await host.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
+            tabID = try await host.createTab(
+                initialURL: initialURL, profile: profile, isScriptClosable: isScriptClosable, geometry: geometry
+            )
         } catch {
             if Task.isCancelled || shutdownEpoch != epoch {
                 throw CancellationError()
@@ -404,6 +410,7 @@ public final class FyreEngine {
 
         let session = FyreTabSession(id: tabID, engine: self, geometry: geometry, clientProfile: profile)
         session.setInitialOrigin(for: initialURL)
+        session.isScriptClosable = isScriptClosable
         sessions[tabID] = WeakSessionBox(value: session)
         // The window can have changed while the tab opened.
         session.setClientProfile(latestProfile())
@@ -419,9 +426,31 @@ public final class FyreEngine {
         return session
     }
 
+    /// Closes a tab as the user does. Its pages can ask first, for example about something that is not saved yet. Returns
+    /// `false` if the user wants to stay.
+    ///
+    /// The client does this by itself for the window, the sheet or the stack around a ``FyreView``. An app needs it for what it
+    /// closes itself, for example with a "Done" button.
+    @discardableResult
+    public func closeTab(_ session: FyreTabSession, promptUnload: Bool) async -> Bool {
+        if promptUnload, session.leaving.canAsk {
+            guard await session.leaving.canClose() else { return false }
+            await closeTab(session)
+        } else {
+            await endTab(session, promptUnload: promptUnload)
+        }
+        return true
+    }
+
     /// Closes a single tab session, invalidates its pump/dialogs/watchdogs, awaits its
-    /// outbound pump drain, dismisses any buffered dialogs, and closes the host tab.
+    /// outbound pump drain, dismisses any buffered dialogs, and closes the host tab. Nobody is asked.
     public func closeTab(_ session: FyreTabSession) async {
+        await endTab(session, promptUnload: false)
+    }
+
+    /// Closes a tab without asking the user, for example because its window is already gone. With `promptUnload`, its pages still
+    /// hear that they go.
+    func endTab(_ session: FyreTabSession, promptUnload: Bool) async {
         pruneDeadSessions()
         guard let box = sessions[session.id], box.value === session else {
             session.invalidate()
@@ -437,7 +466,7 @@ public final class FyreEngine {
                 await host.respondToDialog(requestID: request.id, response: .dismissed)
             }
         }
-        await host.closeTab(session.id)
+        await host.closeTab(session.id, promptUnload: promptUnload)
     }
 
     /// Deterministically tears down the engine: marks `isStarted = false` synchronously,
@@ -703,15 +732,15 @@ public final class FyreEngine {
     }
 
     private func dismissDialogsInDroppedEvents(_ events: [FyreHostQueuedEvent]) {
-        let dialogIDs = events.compactMap { event -> UInt64? in
-            if case .dialog(let request) = event { return request.id }
+        let requests = events.compactMap { event -> FyreDialogRequest? in
+            if case .dialog(let request) = event { return request }
             return nil
         }
-        guard !dialogIDs.isEmpty else { return }
+        guard !requests.isEmpty else { return }
         let host = self.host
         Task {
-            for requestID in dialogIDs {
-                await host.respondToDialog(requestID: requestID, response: .dismissed)
+            for request in requests {
+                await host.respondToDialog(requestID: request.id, response: request.answerWithoutUser)
             }
         }
     }
@@ -804,6 +833,9 @@ public final class FyreEngine {
         case .fileProgress(let progress):
             routeTabEvent(event, tabID: progress.tabID)
 
+        case .pageCanAsk(let tabID, _), .tabDestroyed(let tabID):
+            routeTabEvent(event, tabID: tabID)
+
         case .invalidControls(let invalid):
             routeTabEvent(event, tabID: invalid.tabID)
         }
@@ -825,9 +857,8 @@ public final class FyreEngine {
             FyreLoggers.engine.debug("Ignoring host event for unknown or closed tab \(tabID)")
             if case .dialog(let request) = event {
                 let host = self.host
-                let requestID = request.id
                 Task {
-                    await host.respondToDialog(requestID: requestID, response: .dismissed)
+                    await host.respondToDialog(requestID: request.id, response: request.answerWithoutUser)
                 }
             }
         }
@@ -863,6 +894,10 @@ public final class FyreEngine {
             session.receiveFile(offer)
         case .fileProgress(let progress):
             session.receiveProgress(progress)
+        case .pageCanAsk(_, let entryIndex):
+            session.navigation.entryThatCanAsk = entryIndex
+        case .tabDestroyed:
+            session.receiveEnd()
         case .invalidControls(let invalid):
             session.receiveInvalidControls(invalid)
         case .console(_, let level, let message):
@@ -1208,6 +1243,8 @@ private enum FyreHostQueuedEvent: Sendable {
     case dismissal(FyreDismissal)
     case file(FyreFileOffer)
     case fileProgress(FyreFileProgress)
+    case pageCanAsk(tabID: FyreTabID, entryIndex: Int?)
+    case tabDestroyed(FyreTabID)
     case invalidControls(FyreInvalidControls)
 }
 
@@ -1296,6 +1333,14 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidReportFile(_ progress: FyreFileProgress) {
         enqueue(.fileProgress(progress))
+    }
+
+    func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
+        enqueue(.pageCanAsk(tabID: tabID, entryIndex: entryIndex))
+    }
+
+    func hostDidDestroyTab(_ tabID: FyreTabID) {
+        enqueue(.tabDestroyed(tabID))
     }
 
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {

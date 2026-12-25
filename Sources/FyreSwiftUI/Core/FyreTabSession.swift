@@ -87,7 +87,13 @@ public final class FyreTabSession: Identifiable {
         var isInvalidated: Bool = false
         var watchdogTasks: [String: Task<Void, Never>] = [:]
         /// The calls of the page that native code has not answered yet.
-        var calls: [UInt64: Task<Void, Never>] = [:]
+        var calls: [UInt64: RunningCall] = [:]
+    }
+
+    private struct RunningCall: Sendable {
+        let work: Task<FyreCallResponse, Never>
+        /// Whether the user has to do something in a dialog of the system.
+        let opensDialog: Bool
     }
 
     public let id: FyreTabID
@@ -116,6 +122,22 @@ public final class FyreTabSession: Identifiable {
     /// The message at a control of a form whose value is wrong.
     @ObservationIgnored
     private(set) lazy var wrongValues = FyreWrongValues(session: self)
+
+    /// Lets a page ask before the user leaves it.
+    @ObservationIgnored
+    private(set) lazy var leaving = FyreLeaving(session: self)
+
+    /// Whether a script can close the tab, as in a window that a script has opened.
+    @ObservationIgnored
+    var isScriptClosable = false
+
+    /// Whether the tab is over, because a script has closed it, or because its only file is done. Then what is around it closes, too.
+    private(set) var isOver = false
+
+    #if os(iOS)
+    /// The styles of the page that let the system ask before the window closes. Then the client does not.
+    var dismissalDialogs: Set<UUID> = []
+    #endif
 
     /// What the styles on the page can open: sheets, covers, popovers, inspectors, alerts and confirmation dialogs.
     @ObservationIgnored
@@ -282,12 +304,15 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var pendingDialogs: [FyreDialogRequest] = []
 
+    /// The open dialog, and those that wait for it.
+    var dialogs: [FyreDialogRequest] { [activeDialog].compactMap(\.self) + pendingDialogs }
+
     @ObservationIgnored
     private var dialogPromotionTask: Task<Void, Never>?
 
     /// The answers that the engine has not taken yet, by the identifier of their request.
     @ObservationIgnored
-    private var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
+    private(set) var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
 
     @ObservationIgnored
     private var layoutUpdatePending: Bool = false
@@ -428,13 +453,13 @@ public final class FyreTabSession: Identifiable {
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
-            self.goHistory(delta: -popCount)
+            self.leaving.goBack(popCount)
         }
         self.navigation.onUserDismissSheet = { [weak self] in
-            self?.goBack()
+            self?.leaving.goBack(1)
         }
         self.navigation.onUserDismissFullScreenCover = { [weak self] in
-            self?.goBack()
+            self?.leaving.goBack(1)
         }
     }
 
@@ -451,17 +476,17 @@ public final class FyreTabSession: Identifiable {
 
     deinit {
         outboundContinuation.finish()
-        let (wasInvalidated, tasks) = lifecycleLock.withLock { state -> (Bool, [Task<Void, Never>]) in
-            let prev = state.isInvalidated
+        let (wasInvalidated, tasks, calls) = lifecycleLock.withLock { state in
+            let previous = (state.isInvalidated, Array(state.watchdogTasks.values), Array(state.calls.values))
             state.isInvalidated = true
-            let all = Array(state.watchdogTasks.values) + Array(state.calls.values)
             state.watchdogTasks.removeAll()
             state.calls.removeAll()
-            return (prev, all)
+            return previous
         }
         for task in tasks {
             task.cancel()
         }
+        for call in calls { call.work.cancel() }
         if !wasInvalidated {
             let pumpTask = outboundPumpTask
             let host = hostRef
@@ -485,13 +510,14 @@ public final class FyreTabSession: Identifiable {
         guard !alreadyInvalidated else { return }
 
         cancelAllWatchdogs()
-        for call in lifecycleLock.withLock({ $0.calls.values }) { call.cancel() }
+        for call in lifecycleLock.withLock({ $0.calls.values }) { call.work.cancel() }
         dialogPromotionTask?.cancel()
         dialogPromotionTask = nil
         endOfWait?.cancel()
         endOfWait = nil
         stopWaitingForCopy()
         wrongValues.end()
+        leaving.tabIsGone()
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -533,18 +559,12 @@ public final class FyreTabSession: Identifiable {
             hasMountedDestination = false
         }
 
-        var dialogsToDismiss: [FyreDialogRequest] = []
-        if let active = activeDialog {
-            dialogsToDismiss.append(active)
-            activeDialog = nil
-        }
-        if !pendingDialogs.isEmpty {
-            dialogsToDismiss.append(contentsOf: pendingDialogs)
-            pendingDialogs.removeAll()
-        }
+        let dialogs = dialogs
+        if activeDialog != nil { activeDialog = nil }
+        pendingDialogs.removeAll()
         syncPendingDialogCount()
 
-        for request in dialogsToDismiss {
+        for request in dialogs {
             sendDialogAnswer(.dismissed, to: request.id)
         }
 
@@ -650,6 +670,7 @@ public final class FyreTabSession: Identifiable {
                 #endif
             }
             if isNewPage {
+                closeDialogsOfCalls()
                 let previousFiles = pageFiles
                 // The events with its fonts come before the one that says whether the user has come back.
                 pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
@@ -837,6 +858,7 @@ public final class FyreTabSession: Identifiable {
             // It is still the same document, so both pages have the same files.
             isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageURL, pageFiles) }
         })
+        if event.kind != .sameDocumentReplace { leaving.engineHasMoved() }
         lastUsedNode = nil
         if arrival != .inSharedStack { sharedStack = nil }
         // What the same place on the screen has shown until now.
@@ -937,7 +959,7 @@ public final class FyreTabSession: Identifiable {
     func perform(_ move: NavigationCoordinator.Move, isLeaving: Bool = true) {
         switch move {
         case .none: break
-        case .go(let steps): goHistory(delta: steps, isLeaving: isLeaving)
+        case .go(let steps): leaving.goBack(-steps, isLeaving: isLeaving)
         case .open(let url): navigate(to: url)
         }
     }
@@ -964,14 +986,12 @@ public final class FyreTabSession: Identifiable {
     func receiveDialog(_ request: FyreDialogRequest) {
         guard !isInvalidated else {
             let host = engine.host
-            let requestID = request.id
             Task {
-                await host.respondToDialog(requestID: requestID, response: .dismissed)
+                await host.respondToDialog(requestID: request.id, response: request.answerWithoutUser)
             }
             return
         }
-        // The client does not ask yet whether to leave a page (#224).
-        guard request.kind != .leavePage else { return sendDialogAnswer(.accepted(text: nil), to: request.id) }
+        leaving.questionHasCome(request)
 
         if activeDialog == nil && pendingDialogs.isEmpty {
             activeDialog = request
@@ -988,17 +1008,23 @@ public final class FyreTabSession: Identifiable {
     func receiveCall(_ call: FyreCall) {
         guard !isInvalidated else { return }
         let engine = self.engine
-        let task = Task { [weak self] in
-            let response = await engine.response(to: call)
+        // Cancelling it closes a file picker or a share sheet that is still open.
+        let work = Task { await engine.response(to: call) }
+        lifecycleLock.withLock { $0.calls[call.id] = RunningCall(work: work, opensDialog: call.opensDialog) }
+        Task { [weak self] in
+            let response = await work.value
             // A page that is gone gets no answer.
-            guard let self, !Task.isCancelled else { return }
-            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
+            guard let self, lifecycleLock.withLock({ $0.calls.removeValue(forKey: call.id) }) != nil else { return }
             enqueueOutbound {
                 await engine.host.respondToCall(id: call.id, response: response)
             }
         }
-        // Cancelling it closes a file picker or a share sheet that is still open.
-        lifecycleLock.withLock { $0.calls[call.id] = task }
+    }
+
+    /// Another page is there, so nobody knows any more what a dialog of the system is about. For the page before, the user has
+    /// cancelled it. Its other calls go on, because it can come back.
+    private func closeDialogsOfCalls() {
+        for call in lifecycleLock.withLock({ $0.calls.values }) where call.opensDialog { call.work.cancel() }
     }
 
     /// Nobody waits for the answer to a dialog or a call any more, so it goes away without one.
@@ -1012,7 +1038,7 @@ public final class FyreTabSession: Identifiable {
                 promoteNextPendingDialogIfNeeded()
             }
         case .call:
-            lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.cancel()
+            lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.work.cancel()
         }
     }
 
@@ -1152,6 +1178,8 @@ public final class FyreTabSession: Identifiable {
 
         showNewPage()
         navigation.undoUserPop()
+        navigation.dropHeldStep()
+        leaving.engineHasMoved()
 
         lastNavigationFailure = failure
         lastFailedNavigationURL = failure.url
@@ -1219,6 +1247,7 @@ public final class FyreTabSession: Identifiable {
     func noteModalMounted(entryID: String) {
         mountedModalCounts[entryID, default: 0] += 1
         cancelWatchdog(forKey: "modal:\(entryID)")
+        leaving.viewsHaveChanged(of: entryID, areGone: false)
     }
 
     func noteModalUnmounted(entryID: String) {
@@ -1228,7 +1257,11 @@ public final class FyreTabSession: Identifiable {
         } else {
             mountedModalCounts[entryID] = count - 1
         }
+        leaving.viewsHaveChanged(of: entryID, areGone: true)
     }
+
+    /// Whether a page is in a native stack, a sheet or a cover now.
+    func hasViews(of entryID: String) -> Bool { mountedModalCounts[entryID] != nil || isDestinationMounted(entryID) }
 
     /// Registers a mounted `NavigationStack` destination entry using reference counting
     /// so overlapping push/pop transitions never misreport modal ownership.
@@ -1264,10 +1297,12 @@ public final class FyreTabSession: Identifiable {
 
     func noteDestinationMounted(entryID: String) {
         registerMountedDestination(entryID)
+        leaving.viewsHaveChanged(of: entryID, areGone: false)
     }
 
     func noteDestinationUnmounted(entryID: String) {
         unregisterMountedDestination(entryID)
+        leaving.viewsHaveChanged(of: entryID, areGone: true)
     }
 
     private func setWatchdog(_ task: Task<Void, Never>, forKey key: String) {
@@ -1523,6 +1558,7 @@ public final class FyreTabSession: Identifiable {
             wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.
             if let previous = pendingFocusNodeID { finishTextEdit(previous) }
+            leaving.focusHasMoved(from: pendingFocusNodeID, to: nodeID)
             pendingFocusNodeID = nodeID
         }
         store.noteFocus(nodeID)
@@ -1641,6 +1677,27 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// Lets the engine close the tab as soon as its pages agree. What the user has just typed arrives before that.
+    func requestClosing() {
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.closeTab(tabID, promptUnload: true)
+        }
+    }
+
+    /// The engine has closed the tab, because the user or a script wanted that.
+    func receiveEnd() {
+        if leaving.isClosing { leaving.tabIsGone() } else { end() }
+    }
+
+    /// Closes the tab, and what is around it.
+    func end() {
+        guard !isInvalidated, !isOver else { return }
+        isOver = true
+        Task { await engine.closeTab(self) }
+    }
+
     /// Reloads the current page in this tab.
     public func reload() {
         showConnecting()
@@ -1682,6 +1739,7 @@ public final class FyreTabSession: Identifiable {
         guard let request = activeDialog, request.id == requestID else { return }
         activeDialog = nil
         sendDialogAnswer(response, to: requestID)
+        leaving.questionIsAnswered(request, with: response)
         promoteNextPendingDialogIfNeeded()
     }
 
@@ -2259,6 +2317,17 @@ public final class FyreTabSession: Identifiable {
         let tabID = id
         enqueueOutbound(from: event.nodeID) {
             await host.dispatchInput(tabID: tabID, event: event)
+        }
+    }
+}
+
+private extension FyreCall {
+    /// Whether the user has to do something in a dialog of the system.
+    var opensDialog: Bool {
+        switch target {
+        case FyreCapabilityID.filePicker, FyreCapabilityID.share: true
+        case FyreCapabilityID.files: method == "save"
+        default: false
         }
     }
 }

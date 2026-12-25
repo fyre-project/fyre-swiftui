@@ -213,6 +213,7 @@ The engine has one history, as a browser. The client shows every page of it in a
 - **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
 - **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children. `FyreNodeStore` decides that once, when the stack comes. A message that a script puts next to it changes nothing, or whoever is typing would lose the keyboard.
 - **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+- **`FyreLeaving`** waits for the engine while a page can ask before the user leaves it, and brings a page back that the user has left too early. `FyreHold` keeps the native stack or sheet where it is meanwhile, and `FyreSurroundings` does the same for what the app has around the tab, with `FyreWindowGuard` for the windows of a Mac. While no page can ask, none of them does anything, so that every way back stays native.
 - **`PageBody`** puts the elements at the top of a page one below the other, in a `VStack`. SwiftUI does that by itself almost everywhere, but not for a pushed page on a Mac, nor for a sheet on a watch. So everything that covers the screen needs its own.
 
 After a change to any of them, run `StackHistoryTests`: a hundred users who do whatever comes to their mind, and a simple model that says what they have to see.

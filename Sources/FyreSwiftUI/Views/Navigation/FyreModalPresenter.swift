@@ -54,6 +54,21 @@ struct FyreModalPresenter: ViewModifier {
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
             .environment(\.fyreZOrder, zOrder)
             .modifier(FyreDialogPresenter(session: session, isOpen: isOpen))
+            .holdsSheet(isHeld(entry)) {
+                if entry == navigation.activeFullScreenCover {
+                    navigation.activeFullScreenCover = nil
+                } else {
+                    navigation.activeSheet = nil
+                }
+            }
+    }
+
+    private func isHeld(_ entry: NavigationCoordinator.StackEntry) -> Bool {
+        #if os(tvOS)
+        // The same button also goes back in a stack on the sheet.
+        guard navigation.frontEntry(of: entry) == entry else { return false }
+        #endif
+        return navigation.canAsk(beforeLeaving: entry)
     }
 }
 

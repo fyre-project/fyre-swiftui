@@ -44,6 +44,30 @@ struct StackHistoryTests {
         try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
     }
 
+    @Test("A user who stays on a page that asks finds every stack as it was", arguments: 1...60 as ClosedRange<UInt64>)
+    func pagesThatAsk(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User()
+        for _ in 0..<25 {
+            let before = user.model
+            let changes = [Step.change(isKnown: true), .change(isKnown: false), .change(isKnown: false)]
+            let step = (before.possibleSteps + changes).randomElement(using: &random)!
+            user.take(step)
+            if case .change(isKnown: true) = step {
+                #expect(await waitUntil { user.session.navigation.entryThatCanAsk != nil })
+            }
+            // Only the engine knows whether somebody has to be asked.
+            _ = await waitUntil(timeout: .seconds(2)) {
+                user.session.activeDialog != nil || user.isAtRest && user.screen == user.model.screen
+            }
+            if user.session.activeDialog != nil {
+                await user.answer(isLeaving: .random(using: &random), before: before)
+            }
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
     @Test("The tabs stay when the user goes back to a page that the client no longer keeps")
     func pageThatIsNotKept() async throws {
         let user = try await User()
@@ -82,12 +106,15 @@ private enum Step: CustomStringConvertible {
     /// The server answers with another page in place of this one.
     case replace(hasTabs: Bool)
     case popToRoot
+    /// The user types something, and from now on the page asks before the user leaves it. The client can still have to hear that.
+    case change(isKnown: Bool)
+    case answer(isLeaving: Bool)
 
     /// Whether the engine can do it without the client.
     var isOfScript: Bool {
         switch self {
         case .open, .replace, .popToRoot, .go(steps: -1): true
-        case .back, .choose, .go: false
+        case .back, .choose, .go, .change, .answer: false
         }
     }
 
@@ -99,6 +126,8 @@ private enum Step: CustomStringConvertible {
         case .go(let steps): "go(\(steps))"
         case .replace(let hasTabs): hasTabs ? "replace" : "replacePlain"
         case .popToRoot: "popToRoot"
+        case .change(let isKnown): isKnown ? "change" : "changeNow"
+        case .answer(let isLeaving): isLeaving ? "leave" : "stay"
         }
     }
 }
@@ -232,6 +261,8 @@ private struct Model {
             history = [number]
             index = 0
             return number
+        case .change, .answer:
+            return nil
         }
     }
 
@@ -435,7 +466,9 @@ private final class User {
             case .open(let hasTabs): load(number!, hasTabs: hasTabs, as: nil)
             case .replace(let hasTabs): load(number!, hasTabs: hasTabs, as: .replace)
             case .popToRoot: load(number!, hasTabs: true, as: .popToRoot)
-            case .back, .choose, .go: await host.goBack(tabID: session.id)
+            case .go: await host.goBack(tabID: session.id)
+            // No script does these.
+            case .back, .choose, .change, .answer: break
             }
         }
     }
@@ -464,7 +497,24 @@ private final class User {
             load(number!, hasTabs: hasTabs, as: .replace)
         case .popToRoot:
             load(number!, hasTabs: true, as: .popToRoot)
+        case .change:
+            host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: session.id)
+            session.dispatchCustomEvent(session.store.root!.id, name: "typed", isFromUser: true)
+        case .answer(let isLeaving):
+            session.respondToDialog(isLeaving ? .accepted(text: nil) : .dismissed)
         }
+    }
+
+    /// Answers the question of a page. A user who stays has to see what was there `before`, and types on. Until then, a server or a
+    /// script could not lead out of the page, and nobody would be asked.
+    func answer(isLeaving: Bool, before: Model) async {
+        if !isLeaving { model = before }
+        take(.answer(isLeaving: isLeaving))
+        guard !isLeaving, let page = session.store.root else { return }
+        // The answer does not wait in the queue of the client, so the next event could be faster.
+        #expect(await waitUntil { self.session.dialogAnswers.isEmpty })
+        session.dispatchCustomEvent(page.id, name: "typed", isFromUser: true)
+        await host.catchUp(with: session)
     }
 
     private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint?) {
