@@ -96,14 +96,6 @@ struct TextView: View {
         node.attributeValue(for: "format")
     }
 
-    private var currencyCode: String? {
-        guard let raw = node.attributeValue(for: "currencyCode")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else {
-            return nil
-        }
-        return raw
-    }
-
     private var nameStyle: PersonNameComponents.FormatStyle.Style {
         node.attributeValue(for: "nameStyle", strategy: PersonNameComponentsFormatStyleStyleParseStrategy()) ?? .medium
     }
@@ -330,7 +322,7 @@ struct TextView: View {
                 }
                 return ResolvedTextResult(text: SwiftUI.Text(innerText), plainText: innerText)
             case "currency":
-                if let code = currencyCode,
+                if let code = node.currencyCode,
                    !code.isEmpty,
                    let number = FyreNumberParsing.parseDouble(innerText) {
                     return ResolvedTextResult(

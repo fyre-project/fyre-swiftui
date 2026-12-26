@@ -241,7 +241,9 @@ extension FyreElementRegistry {
         registerView(
             "Stepper",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                observedAttributes: [
+                    "value", "in", "min", "max", "lowerBound", "upperBound", "step", "format", "currencyCode", "disabled",
+                ],
                 formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],

@@ -1215,13 +1215,13 @@ Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumV
 Spacer(minLength:)                            ios macos tvos watchos visionos                 | minLength
 Stepper(_:)                                   ios macos watchos visionos                      | value, children
 Stepper(_:value:in:step:)                     ios macos watchos visionos                      | value, in, step, children
-Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | missing: format
+Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | value, in, step, format, currencyCode, children
 Stepper(_:value:step:)                        ios macos watchos visionos                      | value, step, children
-Stepper(_:value:step:format:)                 ios macos watchos visionos                      | missing: format
+Stepper(_:value:step:format:)                 ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(label:)                               ios macos watchos visionos                      | value, children
-Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | missing: format
+Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | value, in, step, format, currencyCode, children
 Stepper(value:in:step:label:)                 ios macos watchos visionos                      | value, in, step, children
-Stepper(value:step:format:label:)             ios macos watchos visionos                      | missing: format
+Stepper(value:step:format:label:)             ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(value:step:label:)                    ios macos watchos visionos                      | value, step, children
 StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
