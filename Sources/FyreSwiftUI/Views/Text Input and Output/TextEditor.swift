@@ -55,10 +55,17 @@ struct TextEditor: View {
 
         var text = AttributedString()
         var markdown = ""
+        @ObservationIgnored var pictures = MarkdownPictures(in: AttributedString())
 
         func show(_ markdown: String) {
             text = TextEditor.attributedString(fromMarkdown: markdown)
+            pictures = MarkdownPictures(in: text)
             self.markdown = markdown
+        }
+
+        func take(_ newText: AttributedString) {
+            pictures.follow(from: text, to: newText)
+            text = newText
         }
     }
 
@@ -102,9 +109,10 @@ struct TextEditor: View {
         )
     }
 
+    private var displayedText: String { draftState.displayedText(authoritative: currentText) }
+
     private var shownRichText: AttributedString {
-        let displayed = draftState.displayedText(authoritative: currentText)
-        return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
+        richDraft.markdown == displayedText ? richDraft.text : Self.attributedString(fromMarkdown: displayedText)
     }
 
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
@@ -114,11 +122,12 @@ struct TextEditor: View {
             set: { newAttributed in
                 guard !isDisabled, !isFrozen else { return }
                 let isSame = newAttributed == shownRichText
+                if richDraft.markdown != displayedText { richDraft.show(displayedText) }
                 // SwiftUI often sets the same text again. If nobody takes it, a new color of the editor ends the word that the user composes.
-                richDraft.text = newAttributed
+                richDraft.take(newAttributed)
                 // The page keeps its own Markdown until there is an edit.
                 guard !isSame else { return }
-                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
+                let markdown = MarkdownText(newAttributed, pictures: richDraft.pictures, fontContext: fontResolutionContext)
                 richDraft.markdown = markdown.text
                 applyLocalEdit(
                     markdown.text,
@@ -177,7 +186,7 @@ struct TextEditor: View {
     /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so
     /// that the positions in it are not known.
     private var richMarkdown: MarkdownText? {
-        let markdown = MarkdownText(richDraft.text, fontContext: fontResolutionContext)
+        let markdown = MarkdownText(richDraft.text, pictures: richDraft.pictures, fontContext: fontResolutionContext)
         return markdown.text == richDraft.markdown ? markdown : nil
     }
 
@@ -310,12 +319,10 @@ struct TextEditor: View {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
-        guard var text = try? AttributedString(markdown: markdown, options: options) else { return AttributedString(markdown) }
-        for (number, (url, range)) in text.runs[\.imageURL].enumerated() {
-            let length = text[range].characters.count
-            text[range][MarkdownPicture.Attribute.self] = url.map { MarkdownPicture(url: $0, length: length, number: number) }
+        if let parsed = try? AttributedString(markdown: markdown, options: options) {
+            return parsed
         }
-        return text
+        return AttributedString(markdown)
     }
 
     static func markdown(from attributed: AttributedString, fontContext: Font.Context? = nil) -> String {

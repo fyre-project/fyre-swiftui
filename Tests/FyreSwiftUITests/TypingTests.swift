@@ -257,7 +257,8 @@ struct TypingTests {
         #expect(page.text == "Here is a map.")
         await page.select(selection)
         await page.type(typed)
-        #expect(await page.edits() == [Edit(markdown, revision: 1)])
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
         await page.close()
     }
 
@@ -272,14 +273,16 @@ struct TypingTests {
         await page.select(10..<10)
         page.editor?.paste(nil)
         await page.settle()
-        #expect(await page.edits().last?.text == "![a map](/map.png) heremap")
+        let copied = await page.edits().last?.text
+        #expect(copied == "![a map](/map.png) heremap")
 
         await page.select(0..<5)
         page.editor?.cut(nil)
         await page.select(8..<8)
         page.editor?.paste(nil)
         await page.settle()
-        #expect(await page.edits().last?.text == " heremap![a map](/map.png)")
+        let moved = await page.edits().last?.text
+        #expect(moved == " heremap![a map](/map.png)")
         await page.close()
     }
 

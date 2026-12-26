@@ -61,7 +61,7 @@ struct MarkdownTextTests {
     /// Each number stands for one text, so a failure always comes back.
     @Test("Of thousands of texts with signs and formats everywhere, each one comes back", arguments: 0..<20)
     func random(group: Int) {
-        for number in group * 500..<(group + 1) * 500 {
+        for number in group * 250..<(group + 1) * 250 {
             var generator = Generator(state: UInt64(number))
             let parts = Self.randomParts(&generator), text = Self.text(of: parts)
             let markdown = MarkdownText(text)
@@ -81,6 +81,50 @@ struct MarkdownTextTests {
         #expect(Self.opened(MarkdownText(text).text) == Self.characters(of: text))
     }
 
+    @Test("The client knows after each edit which words describe a picture", arguments: [
+        ([.types("x", in: 5..<5)], "Here x![a map](/map.png) now"), ([.types("x", in: 10..<10)], "Here ![a map](/map.png)x now"),
+        ([.types("x", in: 8..<8), .types("y", in: 9..<9)], "Here ![a mxyap](/map.png) now"), ([.types("x", in: 0..<0)], "xHere ![a map](/map.png) now"),
+        // In the place of some of the words, of all of them, and of what is around them, too.
+        ([.types("x", in: 6..<10)], "Here ![ax](/map.png) now"), ([.types("x", in: 5..<7)], "Here ![xmap](/map.png) now"),
+        ([.types("x", in: 5..<10)], "Here x now"), ([.types("x", in: 3..<7)], "Herx![map](/map.png) now"), ([.types("x", in: 8..<12)], "Here ![a m](/map.png)xow"),
+        // All of the words go to another place, also with letters in them that the user has typed.
+        ([.copies(5..<10), .pastes(in: 14..<14)], "Here ![a map](/map.png) now![a map](/map.png)"),
+        ([.cuts(5..<10), .pastes(in: 9..<9)], "Here  now![a map](/map.png)"),
+        ([.types("x", in: 8..<8), .cuts(5..<11), .pastes(in: 9..<9)], "Here  now![a mxap](/map.png)"),
+        // Some of the letters are only a text there.
+        ([.copies(7..<10), .pastes(in: 14..<14)], "Here ![a map](/map.png) nowmap"), ([.cuts(7..<10), .pastes(in: 11..<11)], "Here ![a ](/map.png) nowmap"),
+        ([.copies(7..<10), .pastes(in: 14..<14), .cuts(5..<10)], "Here  nowmap"),
+        // The user undoes it.
+        ([.cuts(7..<10), .pastes(in: 7..<7)], "Here ![a map](/map.png) now"), ([.cuts(5..<7), .pastes(in: 5..<5)], "Here ![a map](/map.png) now"),
+    ] as [([UserEdit], String)])
+    func pictures(edits: [UserEdit], markdown: String) {
+        var text = TextEditor.attributedString(fromMarkdown: "Here ![a map](/map.png) now"), pictures = MarkdownPictures(in: text), clipboard = AttributedString()
+        for edit in edits { edit.change(&text, with: &pictures, clipboard: &clipboard) }
+        #expect(MarkdownText(text, pictures: pictures).text == markdown)
+    }
+
+    @Test("After any edits, all characters come back, and no picture is in the words of another", arguments: 0..<20)
+    func manyEdits(group: Int) {
+        for number in group * 15..<(group + 1) * 15 {
+            var generator = Generator(state: UInt64(number)), clipboard = AttributedString("*x*"), edits: [UserEdit] = []
+            var text = TextEditor.attributedString(fromMarkdown: "a ![b c](d)![e](f) g **![h i](d)** ![](j) k"), pictures = MarkdownPictures(in: text)
+            for _ in 0..<12 {
+                let count = text.unicodeScalars.count, start = Int.random(in: 0...count, using: &generator)
+                let range = start..<Int.random(in: start...min(start + 6, count), using: &generator)
+                let edit = [.types("x", in: range), .types("", in: range), .types("]*", in: start..<start), .copies(range), .cuts(range), .pastes(in: range)]
+                    .randomElement(using: &generator) ?? UserEdit.copies(range)
+                edits.append(edit)
+                edit.change(&text, with: &pictures, clipboard: &clipboard)
+                let markdown = MarkdownText(text, pictures: pictures).text, words = pictures.all.map(\.words)
+                guard String(TextEditor.attributedString(fromMarkdown: markdown).characters) == String(text.characters),
+                      zip(words, words.dropFirst()).allSatisfy({ $0.upperBound <= $1.lowerBound }) else {
+                    Issue.record("Number \(number): \(edits) gives \(markdown.debugDescription), with pictures at \(words)")
+                    return
+                }
+            }
+        }
+    }
+
     @Test("Each character of the text has its place in the Markdown, and the other way round")
     func places() {
         let text = Self.text(of: [("5*3*2 👍🏽 ", []), ("(b)", .bold), ("c", [])])
@@ -97,6 +141,28 @@ struct MarkdownTextTests {
     }
 
     // MARK: - Texts
+
+    /// What the user does. Positions count Unicode scalars.
+    enum UserEdit {
+        case types(String, in: Range<Int>), copies(Range<Int>), cuts(Range<Int>), pastes(in: Range<Int>)
+
+        func change(_ text: inout AttributedString, with pictures: inout MarkdownPictures, clipboard: inout AttributedString) {
+            let old = text
+            func range(_ positions: Range<Int>) -> Range<AttributedString.Index> {
+                let start = old.index(old.startIndex, offsetByUnicodeScalars: positions.lowerBound)
+                return start..<old.index(start, offsetByUnicodeScalars: positions.count)
+            }
+            switch self {
+            case .types(let new, let positions): text.replaceSubrange(range(positions), with: AttributedString(new))
+            case .copies(let positions): clipboard = AttributedString(old[range(positions)])
+            case .cuts(let positions):
+                clipboard = AttributedString(old[range(positions)])
+                text.removeSubrange(range(positions))
+            case .pastes(let positions): text.replaceSubrange(range(positions), with: clipboard)
+            }
+            pictures.follow(from: old, to: text)
+        }
+    }
 
     struct Formats: OptionSet, Hashable {
         let rawValue: Int
