@@ -226,7 +226,8 @@ The engine has one history, as a browser. The client shows every page of it in a
 - **`FyreShownPage`** answers questions about one page: which stacks it has, in which one the user is, and which one of the next page is at the same place.
 - **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
 - **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children. What shows nothing itself, such as a `<WebForm>`, can be around it. `FyreNodeStore` decides that once, when the stack comes. A message that a script puts next to it changes nothing, or whoever is typing would lose the keyboard.
-- **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+- **`ShownPath`** is the path of a native stack as SwiftUI gets it: one change at a time, and the next one only when the stack has come to rest (`NativeStack`). While a page or an alert still moves, UIKit drops a new path without a word, SwiftUI takes the next page for the one that goes away, or the app hangs. What closes goes first.
+- **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own. Each opens the next one with `navigationDestination(item:)`, so the page that is further down has to change first.
 - **`FyreLeaving`** waits for the engine while a page can ask before the user leaves it, and brings a page back that the user has left too early. `FyreHold` keeps the native stack or sheet where it is meanwhile, and `FyreSurroundings` does the same for what the app has around the tab, with `FyreWindowGuard` for the windows of a Mac. While no page can ask, none of them does anything, so that every way back stays native.
 - **`PageBody`** puts the elements at the top of a page one below the other, in a `VStack`. SwiftUI does that by itself almost everywhere, but not for a pushed page on a Mac, nor for a sheet on a watch. So everything that covers the screen needs its own.
 
@@ -258,6 +259,7 @@ protocol RuntimeTextModifier {
 protocol RuntimeImageModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
+    var pixels: ImagePixels { get } // `.all` if the image needs each pixel of its file
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image
 }
 
@@ -278,7 +280,7 @@ An app does not see these protocols. It registers any `ViewModifier` with a clos
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
-5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms. If all that it does is change the environment, or the look of controls, use `registerInheritedModifier`. A view that opens in a stack then gets it from around the stack, as in SwiftUI (`InheritedModifierTests`).
 6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
 
 ### Modifiers That Come and Go
@@ -365,6 +367,8 @@ Anyone who gets a system log can read what is `.public` in it. Mark everything t
 A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
 
 Only the fetcher knows how long a file is good for. So each page asks for its images, fonts and models again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun, and `FyreFileVersion` which file is still there, so that the server does not send the same one again.
+
+An image only gets the pixels that its view needs on the screen. `FyreImageFile` decodes it and keeps the file, so that the client can decode it again when the view gets larger, and the server does not hear of that.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 

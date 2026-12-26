@@ -67,14 +67,15 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
 
     /// The stacks of a window on a Mac share one toolbar. If one of them loses its back button in the same update in which another
     /// gets one, the toolbar on macOS 15 keeps the old button or shows none. So a stack gets its first page one turn later there.
-    private var pathWithoutPage: [FyreStackItem]? {
-        if #unavailable(macOS 26) { [] } else { nil }
+    private var isFirstPageLate: Bool {
+        if #unavailable(macOS 26) { true } else { false }
     }
 
     var body: some View {
-        FollowsTab(items, empty: pathWithoutPage) { items in
+        FollowsTab(items, isFirstPageLate: isFirstPageLate) { items, stack in
             SwiftUI.NavigationStack(path: items) {
                 inThisStack(root)
+                    .modifier(FindsStack(stack: stack))
                     .navigationDestination(for: FyreStackItem.self) { item in
                         inThisStack(
                             SwiftUI.Group {
@@ -186,8 +187,28 @@ struct ClientPageView: View {
         }
         .environment(\.fyreClientStack, page.clientStack?.viewID)
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks().isEmpty))
+        #if os(macOS)
+        .modifier(PageWindowTitle(title: (entry ?? session.navigation.rootEntry)?.title))
+        #endif
     }
 }
+
+#if os(macOS)
+/// The window shows the title of the page, unless something on it has a `navigationTitle`. SwiftUI takes the first title
+/// that it finds, so this one comes after the page. The stack is for a page with several elements at its top.
+private struct PageWindowTitle: ViewModifier {
+    let title: String?
+
+    func body(content: Content) -> some View {
+        SwiftUI.VStack { content }
+            .overlay {
+                if let title, !title.isEmpty {
+                    SwiftUI.Color.clear.frame(width: 0, height: 0).navigationTitle(title)
+                }
+            }
+    }
+}
+#endif
 
 /// Nothing on a page answers the user while another page covers it, or while the engine is on another one.
 struct FrozenPage: ViewModifier {

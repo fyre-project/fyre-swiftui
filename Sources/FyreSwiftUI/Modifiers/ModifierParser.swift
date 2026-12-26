@@ -784,7 +784,7 @@ struct ModifierCollection: ViewModifier, Sendable {
             // A style that has a scale already mostly stays as it is. Room for more would take an eighth more time.
             let isScaled = viewState == .motion && modifiers.contains { StyleEffect.takes($0.modifier) }
             content
-                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, hasSpareSlots: !isScaled))
+                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: isScaled ? .none : .all))
                 .modifier(FyreFastStyleLayer(style: fast, effect: fast.effect))
         } else if !dynamic.isEmpty {
             Self.applyDynamic(dynamic, to: content)
@@ -998,7 +998,6 @@ struct ParsedModifier: @unchecked Sendable {
     let shapeModifier: AnyRuntimeShapeModifier?
     let viewModifier: AnyRuntimeViewModifier?
     let issue: ModifierResolutionIssue?
-    let textFont: FyreTextFont
 
     /// SwiftUI modifiers that receive an address the system gives the app, or choose the window that gets it.
     private static let appOnlyModifiers: Set<String> = [
@@ -1031,7 +1030,6 @@ struct ParsedModifier: @unchecked Sendable {
         self.imageModifier = imageResult.modifier
         self.shapeModifier = shapeResult.modifier
         self.viewModifier = viewResult.modifier
-        self.textFont = FyreTextFont(node)
 
         if textResult.modifier == nil
             && imageResult.modifier == nil
@@ -1177,27 +1175,20 @@ struct ParsedModifierCollection: @unchecked Sendable {
         _ text: SwiftUI.Text,
         fonts: FyrePageFonts? = nil
     ) -> (text: SwiftUI.Text, viewModifiers: ModifierCollection) {
-        let applied = applyToTextWithFontDisplay(text, fonts: fonts)
+        let applied = applyToTextWithVariant(text, fonts: fonts)
         return (applied.text, applied.viewModifiers)
     }
 
     @MainActor
-    func applyToTextWithFontDisplay(
+    func applyToTextWithVariant(
         _ text: SwiftUI.Text,
         fonts: FyrePageFonts? = nil
-    ) -> (
-        text: SwiftUI.Text,
-        viewModifiers: ModifierCollection,
-        shouldHideForBlockDisplay: Bool,
-        usesSizeDependentVariant: Bool
-    ) {
+    ) -> (text: SwiftUI.Text, viewModifiers: ModifierCollection, usesSizeDependentVariant: Bool) {
         var result = text
         var remainingViewModifiers: [AnyRuntimeViewModifier] = []
-        var font = FyreTextFont()
         var usesSizeDependentVariant = false
 
         for modifier in modifiers {
-            font.add(modifier.textFont)
             if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
                 result = textMod.textBody(content: result, fonts: fonts)
                 if let variant = textMod.usesSizeDependentVariant {
@@ -1216,12 +1207,7 @@ struct ParsedModifierCollection: @unchecked Sendable {
             }
         }
 
-        return (
-            result,
-            ModifierCollection(modifiers: remainingViewModifiers),
-            font.isHidden(in: fonts),
-            usesSizeDependentVariant
-        )
+        return (result, ModifierCollection(modifiers: remainingViewModifiers), usesSizeDependentVariant)
     }
 
     // MARK: - Image Application

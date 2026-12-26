@@ -29,6 +29,50 @@ struct DialogTests {
         await page.close()
     }
 
+    @Test("From the second dialog of a page on, the user can block all others, until another page opens")
+    func blocksFurtherDialogs() async throws {
+        let page = try await Page([])
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog != nil })
+        #expect(!page.hasButton("Block Dialogs"))
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        #expect(await waitUntil { page.dialog == nil })
+
+        page.ask(.confirm(message: "Sure?"), id: 2)
+        page.ask(.alert(message: "Still there?"), id: 3)
+        #expect(await waitUntil { page.dialog != nil && page.hasButton("Block Dialogs") })
+        #expect(page.key(of: "OK") == "\r")
+        page.press("Block Dialogs")
+        page.ask(.prompt(message: "Name?", defaultText: "Ada"), id: 4)
+        let blocked = await page.answers(4).sorted { $0.requestID < $1.requestID }.dropFirst()
+        #expect(Array(blocked) == (2...4).map { .init(requestID: $0, response: .dismissed) })
+        #expect(await waitUntil { page.dialog == nil })
+
+        // The questions of the client always come.
+        page.ask(.leavePage, id: 5)
+        #expect(await waitUntil { page.hasButton("Stay") })
+        page.press("Stay")
+        #expect(await page.answers(5).last == .init(requestID: 5, response: .dismissed))
+        #expect(await waitUntil { !page.hasButton("Stay") })
+
+        await page.showAnotherPage()
+        page.ask(.confirm(message: "Sure?"), id: 6)
+        #expect(await waitUntil { page.dialog != nil })
+        #expect(!page.hasButton("Block Dialogs"))
+        page.press("OK")
+        #expect(await page.answers(6).last == .init(requestID: 6, response: .accepted(text: nil)))
+        #expect(await waitUntil { page.dialog == nil })
+
+        // Also next to "Block Dialogs", Return is for OK, not only in a confirm.
+        page.ask(.alert(message: "Still there?"), id: 7)
+        #expect(await waitUntil { page.hasButton("Block Dialogs") })
+        #expect(page.key(of: "OK") == "\r")
+        page.press("OK")
+        #expect(await page.answers(7).last == .init(requestID: 7, response: .accepted(text: nil)))
+        await page.close()
+    }
+
     @Test("A dialog appears above an inspector")
     func appearsAboveInspector() async throws {
         let page = try await Page([.inspector])
@@ -418,6 +462,15 @@ private final class Page {
         }
     }
 
+    /// Shows a page with other elements, as after a link.
+    func showAnotherPage() async {
+        let other = FyreSubtreeNode(id: 100, kind: .document, children: [
+            FyreSubtreeNode(id: 101, kind: .element, tagName: "VStack")
+        ])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: other)])
+        #expect(await waitUntil { self.session.store.root?.id == 100 })
+    }
+
     var hasHeardDismiss: Bool {
         host.recordedInputs.contains {
             if case .customEvent(_, name: "dismiss", _, _) = $0.event { true } else { false }
@@ -468,9 +521,16 @@ private final class Page {
     }
 
     func press(_ title: String) {
-        let button = NSApp.windows.lazy.filter(\.isVisible).compactMap { self.button(title, in: $0) }.first
+        let button = shownButton(title)
         #expect(button != nil)
         button?.performClick(nil)
+    }
+
+    /// The key that presses a button.
+    func key(of title: String) -> String? { shownButton(title)?.keyEquivalent }
+
+    private func shownButton(_ title: String) -> NSButton? {
+        NSApp.windows.lazy.filter(\.isVisible).compactMap { self.button(title, in: $0) }.first
     }
 
     private func button(_ title: String, in window: NSWindow) -> NSButton? {

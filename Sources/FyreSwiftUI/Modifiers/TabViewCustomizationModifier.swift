@@ -75,7 +75,7 @@ private struct TabViewCustomizationModifierBody: View {
             content
                 .tabViewCustomization($customization)
                 .onEveryChange(of: customization) { _, _ in
-                    guard !frozen, let activeNode, let activeSession else { return }
+                    guard let activeNode, let activeSession, !activeSession.drops("change", of: activeNode, if: frozen) else { return }
                     activeSession.dispatchCustomEvent(
                         activeNode.id,
                         name: "change",

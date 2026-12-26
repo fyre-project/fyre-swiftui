@@ -75,6 +75,23 @@ struct AttributeReferenceTests {
         await page.close()
     }
 
+    /// SwiftUI says when an inspector is fully open, also if an app has closed it in the meantime.
+    @Test("An inspector does not stay open if the page closes it while it opens, and the page hears of nothing")
+    func closesAnOpeningInspector() async throws {
+        let page = try await Page("", style: Layer.inspector.style(isPresented: "attr(open)"), in: .styleAttribute)
+        await page.settle()
+        for _ in 0..<2 {
+            page.set("open", to: "true")
+            #expect(await waitUntil { page.isOpen(.inspector) })
+            page.set("open", to: nil)
+            #expect(await waitUntil { !page.isOpen(.inspector) })
+            await page.finishAnimation(of: .inspector)
+            #expect(!page.isOpen(.inspector))
+        }
+        #expect(page.events.isEmpty, "\(page.events)")
+        await page.close()
+    }
+
     @Test("The value, the type and the fallback say whether it is open", arguments: Source.allCases, [
         (#"open="""#, "attr(open)", false), (#"open="""#, "attr(open type(boolean))", true),
         (#"open="0""#, "attr(open type(boolean), true)", false), (#"open="maybe""#, "attr(open, true)", true),
@@ -375,16 +392,10 @@ private final class Page {
 
     var scrollOffset: CGFloat { views(NSScrollView.self).first?.contentView.bounds.minY ?? 0 }
 
-    /// Whether the page can move the focus into its field. On macOS 15, a search field does not get it back right after the user has
-    /// left it (#279).
+    /// Whether the page can move the focus into its field.
     func getsFocus(search: Bool = false) async -> Bool {
-        var hasFocus = false
-        await withKnownIssue("#279", isIntermittent: true) {
-            hasFocus = await waitUntil(timeout: .seconds(isMacOS15 ? 5 : 30)) { self.isInField(search: search) }
-            #expect(hasFocus)
-        } when: {
-            isMacOS15 && search
-        }
+        let hasFocus = await waitUntil { self.isInField(search: search) }
+        #expect(hasFocus)
         return hasFocus
     }
 

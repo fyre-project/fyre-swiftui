@@ -10,14 +10,55 @@ import Foundation
 struct FyreFontNames {
     /// The numbers of the names that a font is found by. The others say, for example, how bold it is.
     private static let numbers: Set<Int> = [1, 3, 4, 6, 16, 18, 20, 21, 25]
+    /// Those of them that name its family.
+    private static let familyNumbers: Set<Int> = [1, 16, 21]
 
     /// The file can be damaged, or made to do harm.
     private let file: [UInt8]
-    private let mark: String
 
     /// Returns the font with `mark` in front of its names, or `nil` if the file is damaged.
     static func adding(_ mark: String, to font: Data) -> Data? {
-        FyreFontNames(file: [UInt8](font), mark: mark).markedFont()
+        let file = FyreFontNames(file: [UInt8](font))
+        return file.replacingNames { face in
+            let instanceNames = file.instanceNames(in: face)
+            return file.nameTable(in: face) { number, platform, text in
+                numbers.contains(number) || instanceNames.contains(number) ? encoded(mark, platform: platform) + text : Array(text)
+            }
+        }
+    }
+
+    /// Returns the font as one of another `family`, or `nil` if the file is damaged. All its other names stay.
+    static func moving(_ font: Data, to family: String) -> Data? {
+        let file = FyreFontNames(file: [UInt8](font))
+        return file.replacingNames { face in
+            file.nameTable(in: face) { number, platform, text in
+                familyNumbers.contains(number) ? encoded(family, platform: platform) : Array(text)
+            }
+        }
+    }
+
+    /// Returns the font with this name alone, and with the weight and the slant of `face`. `nil` if the file is damaged or a
+    /// collection.
+    static func renaming(_ font: Data, to name: String, in family: String, as face: FyreFontFace) -> Data? {
+        let file = FyreFontNames(file: [UInt8](font))
+        guard file.faces == [0], var result = file.replacingNames({ _ in nameTable(name, in: family, as: face) }) else { return nil }
+        for table in FyreFontFace.tables {
+            // Core Text also takes a font without some of them.
+            guard let entry = file.entry(of: table, in: 0) else { continue }
+            guard let start = file.offset(at: entry + 8), let count = file.offset(at: entry + 12),
+                  let old = file.slice(at: start, count: count), let new = face.table(table, from: Array(old)) else { return nil }
+            result.replaceSubrange(start..<(start + count), with: new)
+            result.replaceSubrange((entry + 4)..<(entry + 8), with: bytes(of: checksum(of: new)))
+        }
+        return result
+    }
+
+    /// The names of a font that has only this one.
+    static func nameTable(_ name: String, in family: String, as face: FyreFontFace) -> [UInt8]? {
+        nameTable([(1, family), (2, face.label), (3, name), (4, name), (6, name)].map { number, name in
+            // In English, for Windows.
+            (key: [3, 1, 0x409, number], text: encoded(name, platform: 3))
+        })
     }
 
     /// Returns a font that has a mark with another one, which is as long.
@@ -34,16 +75,13 @@ struct FyreFontNames {
         return font
     }
 
-    private func markedFont() -> Data? {
+    /// The font with another table `name` for each of its faces.
+    private func replacingNames(_ nameTable: (_ face: Int) -> [UInt8]?) -> Data? {
         guard let faces else { return nil }
         var result = file
         for face in faces {
             // The new table goes to the end of the file. Then all others can stay where they are.
-            guard let entry = entry(of: "name", in: face), let old = offset(at: entry + 8),
-                  let table = nameTable(from: old, instanceNames: instanceNames(in: face))
-            else {
-                return nil
-            }
+            guard let entry = entry(of: "name", in: face), let table = nameTable(face) else { return nil }
             result += Array(repeating: 0, count: -result.count & 3)
             let place = [Self.checksum(of: table), UInt32(result.count), UInt32(table.count)]
             result.replaceSubrange((entry + 4)..<(entry + 16), with: place.flatMap(Self.bytes))
@@ -67,8 +105,12 @@ struct FyreFontNames {
         return matches.count == 1 ? matches[0] : nil
     }
 
-    private func nameTable(from old: Int, instanceNames: Set<Int>) -> [UInt8]? {
-        guard let count = short(at: old + 2), let texts = short(at: old + 4) else { return nil }
+    /// The names in the file, each with a new text.
+    private func nameTable(
+        in face: Int, changing change: (_ number: Int, _ platform: Int, _ text: ArraySlice<UInt8>) -> [UInt8]
+    ) -> [UInt8]? {
+        guard let entry = entry(of: "name", in: face), let old = offset(at: entry + 8),
+              let count = short(at: old + 2), let texts = short(at: old + 4) else { return nil }
         var names: [(key: [Int], text: [UInt8])] = []
         var size = 0
         for index in 0..<count {
@@ -77,15 +119,16 @@ struct FyreFontNames {
             // All names can be the same place in the file. So a small file could fill the memory.
             size += text.count
             guard size <= 1_000_000 else { return nil }
-            let isMarked = Self.numbers.contains(fields[3]) || instanceNames.contains(fields[3])
-            names.append((Array(fields[..<4]), isMarked ? encodedMark(platform: fields[0]) + text : Array(text)))
+            names.append((Array(fields[..<4]), change(fields[3], fields[0], text)))
         }
         // For a font without one of these, Core Text makes up a name from other parts of the file.
         for number in [1, 4, 6] where !names.contains(where: { $0.key[3] == number }) {
-            names.append(([3, 1, 0x409, number], encodedMark(platform: 3)))
+            names.append(([3, 1, 0x409, number], change(number, 3, [])))
         }
-        names.sort { $0.key.lexicographicallyPrecedes($1.key) }
+        return Self.nameTable(names.sorted { $0.key.lexicographicallyPrecedes($1.key) })
+    }
 
+    private static func nameTable(_ names: [(key: [Int], text: [UInt8])]) -> [UInt8]? {
         var list: [Int] = [0, names.count, 6 + 12 * names.count]
         var storage: [UInt8] = []
         var places: [[UInt8]: Int] = [:]
@@ -95,7 +138,7 @@ struct FyreFontNames {
             list += name.key + [name.text.count, place]
         }
         let shorts = list.compactMap(UInt16.init(exactly:))
-        return shorts.count == list.count ? shorts.flatMap(Self.bytes) + storage : nil
+        return shorts.count == list.count ? shorts.flatMap(bytes) + storage : nil
     }
 
     /// The numbers of the names that a variable font has for its bold, light and other instances:
@@ -111,8 +154,8 @@ struct FyreFontNames {
         return Set(stride(from: first + size - 2, to: file.count, by: size).prefix(count).compactMap(short))
     }
 
-    private func encodedMark(platform: Int) -> [UInt8] {
-        platform == 1 ? Array(mark.utf8) : mark.utf16.flatMap(Self.bytes)
+    private static func encoded(_ name: String, platform: Int) -> [UInt8] {
+        platform == 1 ? Array(name.utf8) : name.utf16.flatMap(bytes)
     }
 
     // MARK: - Numbers in the File

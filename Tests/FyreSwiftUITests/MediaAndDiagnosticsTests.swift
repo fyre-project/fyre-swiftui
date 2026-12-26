@@ -131,22 +131,21 @@ struct Phase2ImageLoaderTests {
     @Test("ImageIO decoding decodes valid PNGs, downsamples oversized dimensions, and rejects corrupt bytes")
     func imageIODecodeAndDownsample() throws {
         let smallPNG = try MediaTestFixtures.makePNGData(width: 12, height: 8)
-        let small = try FyreImageLoader.decodeImage(from: smallPNG, maxPixelDimension: 128)
+        let small = try FyreImageFile.decode(smallPNG, maxPixels: 128 * 128)
         #expect(small.pixelWidth == 12)
         #expect(small.pixelHeight == 8)
         #expect(small.byteCost >= 12 * 8 * 4)
 
         let largePNG = try MediaTestFixtures.makePNGData(width: 128, height: 64)
-        let downsampled = try FyreImageLoader.decodeImage(from: largePNG, maxPixelDimension: 32)
-        #expect(max(downsampled.pixelWidth, downsampled.pixelHeight) == 32)
+        let downsampled = try FyreImageFile.decode(largePNG, maxPixels: 512)
         #expect(downsampled.pixelWidth == 32)
         #expect(downsampled.pixelHeight == 16)
 
         #expect(throws: FyreImageLoadError.emptyResponse) {
-            _ = try FyreImageLoader.decodeImage(from: Data())
+            _ = try FyreImageFile.decode(Data())
         }
         #expect(throws: FyreImageLoadError.decodeFailed) {
-            _ = try FyreImageLoader.decodeImage(from: Data("not-a-valid-image".utf8))
+            _ = try FyreImageFile.decode(Data("not-a-valid-image".utf8))
         }
     }
 
@@ -262,7 +261,7 @@ struct Phase2ImageLoaderTests {
             maxEntries: 2,
             maxMemoryBytes: 1024 * 1024,
             maxDownloadBytes: 1024 * 1024,
-            maxPixelDimension: 1024
+            maxPixels: 1024 * 1024
         )
         let loader = FyreImageLoader(fetcher: fetcher, configuration: config)
 
@@ -280,7 +279,7 @@ struct Phase2ImageLoaderTests {
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
-        let decodedSample = try FyreImageLoader.decodeImage(from: bigPNG)
+        let decodedSample = try FyreImageFile.decode(bigPNG)
         let byteFetcher = StubImageFetcher(responses: [
             urlA: .success(FyreImageFetchResponse(data: bigPNG)),
             urlB: .success(FyreImageFetchResponse(data: bigPNG)),
@@ -291,7 +290,7 @@ struct Phase2ImageLoaderTests {
                 maxEntries: 10,
                 maxMemoryBytes: decodedSample.byteCost + 16,
                 maxDownloadBytes: 1024 * 1024,
-                maxPixelDimension: 1024
+                maxPixels: 1024 * 1024
             )
         )
         _ = try await byteLoader.loadImage(from: urlA)
@@ -327,7 +326,7 @@ struct Phase2ImageLoaderTests {
                 maxEntries: 8,
                 maxMemoryBytes: 1024 * 1024,
                 maxDownloadBytes: max(1, png.count - 1),
-                maxPixelDimension: 1024
+                maxPixels: 1024 * 1024
             )
         )
         await #expect(throws: FyreImageLoadError.responseTooLarge(limitBytes: max(1, png.count - 1))) {
@@ -349,7 +348,7 @@ struct Phase2ImageLoaderTests {
                 maxEntries: 8,
                 maxMemoryBytes: 1024 * 1024,
                 maxDownloadBytes: png.count,
-                maxPixelDimension: 16
+                maxPixels: 128
             )
         )
 
@@ -365,7 +364,8 @@ struct Phase2ImageLoaderTests {
         await #expect(throws: FyreImageLoadError.responseTooLarge(limitBytes: png.count)) {
             _ = try await loader.loadImage(from: tooManyBytes)
         }
-        let tooManyPixels = try address(of: MediaTestFixtures.makePNGData(width: 4097, height: 1))
+        // The start of a PNG file with 40,000 x 30,000 pixels.
+        let tooManyPixels = try #require(URL(string: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAnEAAAHUwCAIAAABDdHdX"))
         await #expect(throws: FyreImageLoadError.decodeFailed) {
             _ = try await FyreImageLoader(fetcher: fetcher).loadImage(from: tooManyPixels)
         }
@@ -514,7 +514,7 @@ struct Phase2ImageLoaderTests {
             maxEntries: 8,
             maxMemoryBytes: 1024 * 1024,
             maxDownloadBytes: 1024,
-            maxPixelDimension: 1024
+            maxPixels: 1024 * 1024
         )
         let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(configuration: configuration))
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
@@ -929,7 +929,7 @@ struct Phase2FontRegistryTests {
             try await registry.loadFont(blockDescriptor)
         }
         let enteredBlock = await waitUntil {
-            registry.resolveCustomFont(family: "BlockedWebFont").shouldHideForBlockDisplay
+            registry.resolveCustomFont(family: "BlockedWebFont").coreTextName != "BlockedWebFont"
         }
         #expect(enteredBlock == true)
 
@@ -937,7 +937,6 @@ struct Phase2FontRegistryTests {
         _ = try await loadTask.value
 
         let afterLoad = registry.resolveCustomFont(family: "BlockedWebFont")
-        #expect(afterLoad.shouldHideForBlockDisplay == false)
         #expect(afterLoad.matchedAlias == true)
     }
 

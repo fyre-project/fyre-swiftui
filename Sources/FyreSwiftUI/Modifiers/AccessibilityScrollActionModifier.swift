@@ -41,7 +41,7 @@ private struct AccessibilityScrollActionBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityScrollAction { edge in
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             let edgeValue: String
             switch edge {
             case .top:

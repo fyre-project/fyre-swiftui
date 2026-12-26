@@ -84,7 +84,7 @@ private struct FocusedBoolBody<Content: View>: View {
             content
                 .focused($isFocused)
                 .onEveryChange(of: isFocused) { _, newValue in
-                    guard !effectiveFrozen else { return }
+                    guard !activeSession.drops(newValue ? "focus" : "blur", of: activeNode, if: effectiveFrozen) else { return }
                     if suppressedEchoValue == newValue {
                         suppressedEchoValue = nil
                         return
@@ -155,7 +155,8 @@ private struct FocusedEqualsBody<Content: View>: View {
             inArea
                 .focused($focusedField, equals: equals)
                 .onEveryChange(of: focusedField) { _, newValue in
-                    guard !effectiveFrozen else { return }
+                    let event = newValue == equals ? "focus" : "blur"
+                    guard !activeSession.drops(event, of: activeNode, if: effectiveFrozen) else { return }
                     if hasSuppressedEcho, suppressedEchoTarget == newValue {
                         hasSuppressedEcho = false
                         suppressedEchoTarget = nil

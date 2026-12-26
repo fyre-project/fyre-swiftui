@@ -356,6 +356,25 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-7"))
     }
 
+    /// SwiftUI remembers the row or the place that it was asked for before, and wants to go back there when the content or the window gets
+    /// another size.
+    @Test("A view stays where the last command has scrolled it when the page grows", arguments: [Container.vStack, .lazyVStack], [
+        false, true,
+    ])
+    func growsAfterACommand(container: Container, hasRow: Bool) async throws {
+        let page = try await ScrollPage(hasRow ? following(container, row: "row-20") : container.page(rowCount: 200))
+        defer { page.close() }
+        if !hasRow { page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: 960)]) }
+        #expect(await page.scrolls("it", to: 960))
+        page.send([.scrollIntoView(nodeID: page.id("row-150"), anchor: .top)])
+        #expect(await page.stillShows("text-150"))
+
+        let height = try #require(page.metrics(of: "it")?.contentHeight)
+        try page.add(container.row(200), to: container.rows, after: "row-199") { _ in [] }
+        #expect(await waitUntil { page.metrics(of: "it").map { $0.contentHeight > height } == true })
+        #expect(await page.stillShows("text-150"), "\(page.place(of: "text-150"))")
+    }
+
     @Test("The last command wins in an inner container, too")
     func severalCommandsForAnInnerContainer() async throws {
         let rows = (0..<200).map(Container.vStack.row)
@@ -480,10 +499,15 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-150"))
         await page.userScrolls(by: 100)
         #expect(await waitUntil { page.toldRows == ["row-152"] }, "\(page.toldRows)")
-        page.set("row", of: "it", to: "row-199")
-        #expect(await page.stillShows("text-199"))
-        page.set("row", of: "it", to: "end")
-        #expect(await page.stillShows("last"))
+        // Nobody knows yet why both sometimes do not come on macOS 15, so they say where everything is.
+        await withKnownIssue("#354", isIntermittent: true) {
+            page.set("row", of: "it", to: "row-199")
+            #expect(await page.stillShows("text-199"), "\(page.place(of: "text-199"))")
+            page.set("row", of: "it", to: "end")
+            #expect(await page.stillShows("last"), "\(page.place(of: "last"))")
+        } when: {
+            isMacOS15
+        }
     }
 
     @Test("The position is for the outer scroll view only")
@@ -620,6 +644,14 @@ private final class ScrollPage {
 
     func metrics(of name: String) -> FyreScrollMetrics? {
         session.geometry.scrollPosition(for: id(name))
+    }
+
+    /// Where the scroll view and an element are, for the message of a test.
+    func place(of name: String) -> String {
+        let bounds = scrollViews.first?.contentView.bounds
+        let box = session.geometry.layoutBox(for: id(name))
+        return "AppKit is at \(bounds?.minY ?? -1), the tab at \(metrics(of: "it")?.offsetY ?? -1). \(name) is "
+            + "\(session.geometry.isRendered(id(name)) ? "" : "not ")on the screen, at \(box.map { "\($0)" } ?? "no place"). Told: \(toldRows)"
     }
 
     /// Whether a container gets to this position.

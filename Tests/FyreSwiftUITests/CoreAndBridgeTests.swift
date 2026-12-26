@@ -13,6 +13,16 @@ import FyreTestSupport
 
 // MARK: - Local Test Doubles & Helpers
 
+/// The place in the paint order that the engine has last heard of, for each element on the screen.
+private final class PaintPlaces: Sendable {
+    private let places = Mutex<[FyreNodeID: Int]>([:])
+    var all: [FyreNodeID: Int] { places.withLock { $0 } }
+    func hear(_ report: GeometrySnapshot.Report) {
+        guard case .element(let id, let geometry) = report, geometry.isRendered else { return }
+        places.withLock { $0[id] = geometry.zOrder }
+    }
+}
+
 private final class ObservationFlag: Sendable {
     private let flag = Mutex(false)
     var value: Bool { flag.withLock { $0 } }
@@ -927,6 +937,63 @@ struct CoreAndBridgeTests {
         #expect(session.store.node(for: 10) === initialNode)
         #expect(session.geometry.layoutBox(for: 30) == topRect)
 
+        await engine.shutdown()
+    }
+
+    @Test("New rows leave the places of the other elements in the paint order, which stays that of the page")
+    func paintOrderKeepsItsPlaces() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        let places = PaintPlaces()
+        session.geometry.onReport { places.hear($0) }
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        func text(_ id: FyreNodeID) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: "Text", attributes: ["verbatim": "\(id)"])
+        }
+        func stack(_ id: FyreNodeID, _ children: [FyreSubtreeNode]) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: "VStack", children: children)
+        }
+        let page = stack(2, [text(10), stack(20, [text(30), text(40)]), text(50)])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [page]))])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 800))
+        defer { window.close() }
+
+        /// The elements, in the order of the page.
+        var ids: [FyreNodeID] = [2, 10, 20, 30, 40, 50]
+        func isInOrder() -> Bool {
+            let all = places.all
+            let known = ids.compactMap { all[$0] }
+            return known.count == ids.count && zip(known, known.dropFirst()).allSatisfy(<)
+        }
+        #expect(await waitUntil { isInOrder() })
+        let before = places.all
+
+        // Each new row is the first of the list. Twenty of them are more than fit in the room between two elements.
+        for row in 0..<20 {
+            let id = FyreNodeID(100 + row)
+            host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: 20, previousSiblingID: nil, node: text(id))])
+            ids.insert(id, at: 3)
+            #expect(await waitUntil { isInOrder() }, "after \(row + 1) rows: \(places.all)")
+            if row == 0 {
+                #expect(ids.filter { $0 != id }.allSatisfy { places.all[$0] == before[$0] })
+            }
+        }
+
+        // A script moves the last text to the front of the list.
+        host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: 50), .insertSubtree(parentID: 20, previousSiblingID: nil, node: text(50))])
+        ids.removeAll { $0 == 50 }
+        ids.insert(50, at: 3)
+        #expect(await waitUntil { isInOrder() }, "after the move: \(places.all)")
+
+        // The page comes anew, with the first text at its end.
+        let rows = ids[3...].filter { $0 >= 100 }
+        let list = stack(20, [text(50)] + rows.map(text) + [text(30), text(40)])
+        let anew = FyreSubtreeNode(id: 1, kind: .document, children: [stack(2, [list, text(10)])])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: anew)])
+        ids.removeAll { $0 == 10 }
+        ids.append(10)
+        #expect(await waitUntil { isInOrder() }, "after the page has come anew: \(places.all)")
         await engine.shutdown()
     }
 

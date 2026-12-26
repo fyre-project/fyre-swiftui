@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 import FyreBridge
 import FyreSwiftUI
 import FyreShowcaseKit
@@ -43,6 +46,17 @@ struct FyreShowcaseApp: App {
             || NSClassFromString("XCTestCase") != nil
     }
 
+    #if os(macOS)
+    /// The tests open and close windows of their own, so the app that hosts them does not end with the last one.
+    private final class Delegate: ShowcaseAppDelegate {
+        override func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
+            FyreShowcaseApp.isRunningUnitTests ? false : super.applicationShouldTerminateAfterLastWindowClosed(app)
+        }
+    }
+
+    @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
+    #endif
+
     var body: some Scene {
         WindowGroup("Fyre Showcase") {
             if Self.isRunningUnitTests {
@@ -84,6 +98,7 @@ struct FyreShowcaseApp: App {
         .defaultSize(width: 1200, height: 800)
         // The system can take its time to open the window, and then it comes in the middle of a test.
         .defaultLaunchBehavior(Self.isRunningUnitTests ? .suppressed : .automatic)
+        .commands { ShowcaseCommands() }
         #endif
 
         #if os(visionOS)

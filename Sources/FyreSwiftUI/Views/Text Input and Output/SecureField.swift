@@ -30,7 +30,8 @@ struct SecureField: View {
     }
 
     private func submit() {
-        guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        guard !isDisabled, activeSession?.drops("submit", of: node, if: isFrozen) != true else { return }
         activeSession?.submit(node.id, isInAlert: isInAlert)
     }
 
@@ -78,7 +79,7 @@ struct SecureField: View {
         .equatable()
         .modifier(FyreTextTraits(node: node))
         .focused($isFocused)
-        .onSubmit(submit)
+        .onSteadySubmit(submit)
         .onAppear {
             draftState.syncFromAuthoritative(currentText)
             KeyboardFocus.moveToNewControl(
@@ -97,8 +98,9 @@ struct SecureField: View {
             }
         }
         .onEveryChange(of: isFocused) { _, focused in
-            guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-            guard let activeSession else { return }
+            let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+            guard let activeSession,
+                  !activeSession.drops(focused ? "focus" : "blur", of: node, if: isFrozen) else { return }
             if focused {
                 guard !isDisabled else {
                     isFocused = false

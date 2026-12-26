@@ -82,7 +82,7 @@ private struct OnChangeModifierBody<Content: View>: View {
         let observedValue = activeNode?.attributeValue(for: attributeName)
 
         content.onChange(of: observedValue, initial: initial) { oldValue, newValue in
-            guard !frozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,

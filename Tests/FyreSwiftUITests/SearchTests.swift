@@ -239,6 +239,22 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("A token shows the element of the template that has its id as its tag, and else its label")
+    func showsTokensByTag() async throws {
+        let tab = try await TestTab(.stack("""
+        <List query="" tokens='[{"id":"ann","label":"From Ann"},{"id":"file","label":"Has a file"},{"id":"bob","label":"From Bob"}]'
+              style="searchable(text: attr(query), tokens: attr(tokens), token: :token)">
+            <Label template="token" tag="ann" systemImage="person">Ann</Label>
+            <Text template="token" tag="file">Attachment</Text>
+            <Text>0</Text>
+        </List>
+        """))
+        // A narrow toolbar shows a button for the search, and no field.
+        tab.window.window.setContentSize(NSSize(width: 700, height: 400))
+        #expect(await waitUntil { tokens(in: tab.window.window) == ["Ann", "Attachment", "From Bob"] })
+        await tab.close()
+    }
+
     @Test("The page opens and closes the search, and hears when the user does, as with isPresented in SwiftUI")
     func presentsSearch() async throws {
         let model = PresentedSearch()
@@ -329,6 +345,17 @@ private func searchField(in window: NSWindow) -> NSSearchField? {
         views += view.subviews
     }
     return nil
+}
+
+/// What the tokens of the search field show.
+@MainActor
+private func tokens(in window: NSWindow) -> [String] {
+    let text = searchField(in: window)?.attributedStringValue ?? NSAttributedString()
+    var tokens: [String] = []
+    text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+        if let cell = (value as? NSTextAttachment)?.attachmentCell as? NSCell { tokens.append(cell.stringValue) }
+    }
+    return tokens
 }
 
 enum SearchModifiers: String, CaseIterable {

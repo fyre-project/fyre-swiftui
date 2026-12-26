@@ -136,6 +136,10 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PageImagesTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/ImageSizeTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/ImageFileTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
@@ -147,6 +151,8 @@ targets:
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/SheetFormTests.swift
+        destinationFilters: [iOS]
+      - path: ../../Tests/FyreSwiftUITests/ActionTests.swift
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/FileNameTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
@@ -190,6 +196,7 @@ targets:
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
+      - path: ../../Tests/FyreRenderingTests/InheritedModifierTests.swift
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources

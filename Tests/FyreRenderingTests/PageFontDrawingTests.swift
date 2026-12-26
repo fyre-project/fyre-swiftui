@@ -158,6 +158,58 @@ struct PageFontDrawingTests {
         }
     }
 
+    @Test("A bold `<Label>` finds the bold font of its page, also if the file is of another family")
+    func boldFileOfAnotherFamily() async throws {
+        func address(_ file: Data) -> String { "data:font/ttf;base64,\(file.base64EncodedString())" }
+        // SwiftUI finds this one by the name in the file.
+        let registry = FyreFontRegistry()
+        try registry.registerFont(data: BoxFont.file(named: "Boxbold", isBold: true))
+        defer { registry.unregisterAll() }
+        try await expectMatch("""
+        <vml>
+            <head>
+                <FontFace family="Brand" src="\(address(BoxFont.file(width: 1000)))"/>
+                <FontFace family="Brand" weight="bold" src="\(address(BoxFont.file(named: "Boxbold", isBold: true)))"/>
+            </head>
+            <body><Label style='font(.custom("Brand", size: 40)).bold().background(.blue)'>A</Label></body>
+        </vml>
+        """) {
+            SwiftUI.Label { SwiftUI.Text("A") } icon: { EmptyView() }.font(.custom("Boxbold-Bold", size: 40)).bold().background(.blue)
+        }
+    }
+
+    @Test("A variable font of a page has the same weights as in SwiftUI")
+    func variableFont() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <vml>
+            <head><style>@font-face { font-family: "Brand"; src: url("/brand.ttf"); font-weight: 100 900; }</style></head>
+            <body><VStack style='font(.custom("Brand", size: 30))'>
+                <Text style="background(.blue)">A</Text>
+                <HStack style="fontWeight(.medium)"><Text style="background(.blue)">A</Text></HStack>
+                <Text style="bold().background(.blue)">A</Text>
+            </VStack></body>
+        </vml>
+        """)
+        let server = FileServer(files: ["https://app.example/brand.ttf": BoxFont.variableFile()])
+        let engine = FyreEngine(host: host, fontRegistry: FyreFontRegistry(fetcher: server))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+
+        // SwiftUI finds this one by the name in the file.
+        let ownFonts = FyreFontRegistry()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.registerFont(data: BoxFont.variableFile(named: "Boxvary"))
+        #expect(try await Self.does(page, lookLike: SwiftUI.VStack {
+            SwiftUI.Text("A").background(.blue)
+            SwiftUI.HStack { SwiftUI.Text("A").background(.blue) }.fontWeight(.medium)
+            SwiftUI.Text("A").bold().background(.blue)
+        }.font(.custom("Boxvary-Regular", size: 30))))
+        await engine.shutdown()
+    }
+
     // MARK: - Text That Something Else Makes Bold or Italic
 
     /// Fonts of the page, and fonts that the app loads itself.
@@ -213,6 +265,31 @@ struct PageFontDrawingTests {
         await page.engine.shutdown()
     }
 
+    @Test("While a stack waits for its font, its picture is there, and VoiceOver can read its text")
+    func waitingStack() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <HStack style='font(.custom("Brand", size: 20))'>
+            <FontFace family="Brand" src="regular.ttf" display="block"/>
+            <Image systemName="cart"/>
+            <Text>Your cart</Text>
+        </HStack>
+        """)
+        let engine = FyreEngine(host: host, fontRegistry: patientFonts(from: FileServer()))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+        #expect(try await Self.does(page, lookLike: SwiftUI.HStack {
+            SwiftUI.Image(systemName: "cart")
+            SwiftUI.Text("Your cart").opacity(0)
+        }.font(.custom("There is no such font", size: 20))))
+        #if os(macOS)
+        #expect(page.accessibilityElements.flatMap(\.all).contains { $0.label == "Your cart" || $0.value == "Your cart" })
+        #endif
+        await engine.shutdown()
+    }
+
     @Test("A text that waits for its bold font takes the space of the regular one, and VoiceOver can read it")
     func waitingText() async throws {
         let host = LocalVMLMockHost()
@@ -266,7 +343,7 @@ struct PageFontDrawingTests {
         host.registerRoute("/", vml: """
         <VStack>
             \(isFontOfApp ? "" : faces)
-            <\(control) value="Ada" style='font(.custom("Brand", size: 20)).bold()'/>
+            <\(control) id="field" value="Ada" style='font(.custom("Brand", size: 20)).bold()'/>
         </VStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": FontRows.file("regular", named: "Apptype")])
@@ -276,22 +353,57 @@ struct PageFontDrawingTests {
         let engine = FyreEngine(host: host, fontRegistry: fonts)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
+        let field = try #require(session.store.root?.descendant("field"))
         let page = Self.window(FyreView(session: session))
         defer { page.close() }
-        #expect(await waitUntil { page.fontOfControl?.contains("Apptype") == true })
-        let font = page.fontOfControl
+        #expect(await waitUntil { page.fontOfControl?.fontName.contains("Apptype") == true })
+
+        // SwiftUI hears of the focus and of the cursor a moment later.
+        page.beginTyping()
+        #expect(await waitUntil { page.isTyping && session.focusedTextControlID == field.id })
+        page.moveCursor(to: 1)
+        page.type("x")
+        #expect(await waitUntil { field.typedText == "Axda" })
+        server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
+        if isFontOfApp { try await fonts.loadFont(FontRows.descriptor("bold")) }
+        #expect(await waitUntil { page.fontOfControl?.isBold == true })
+        #expect(page.isTyping)
+        #expect(page.cursor == 2)
+        page.type("y")
+        #expect(await waitUntil { page.typedText == "Axyda" })
+        #expect(page.cursor == 3)
+        await engine.shutdown()
+    }
+
+    @Test("A field in which the user types shows a new font and color of the elements around it at once", arguments: [
+        "TextField", "SecureField",
+    ], ["", "onSubmit(action: sent)"])
+    func changedSurroundings(control: String, style: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack id="stack" style="font(.system(size: 20)).foregroundStyle(.blue)">
+            <\(control) id="field" value="Ada" style="\(style)"/>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let stack = try #require(session.store.root?.descendant("stack")), field = try #require(stack.descendant("field"))
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
 
         page.beginTyping()
         #expect(await waitUntil { page.isTyping })
-        page.moveCursor(to: 1)
-        server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
-        if isFontOfApp { try await fonts.loadFont(FontRows.descriptor("bold")) }
-        #expect(await waitUntil { page.fontOfControl != font && page.fontOfControl?.contains("Apptype-Bold") == true })
-        #expect(page.isTyping)
-        #expect(page.cursor == 1)
         page.type("x")
-        #expect(await waitUntil { page.typedText == "Axda" })
-        #expect(page.cursor == 2)
+        // In some fields, the first letter replaces the old text.
+        #expect(await waitUntil { field.typedText.contains("x") })
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: stack.id, name: "style", value: "font(.system(size: 40)).foregroundStyle(.red)"),
+        ])
+        #expect(await waitUntil { page.fontOfControl?.pointSize == 40 })
+        let color = try #require(page.colorOfControl?.resolve(in: EnvironmentValues()))
+        #expect(color.red > color.blue)
+        #expect(page.isTyping)
         await engine.shutdown()
     }
     #endif
@@ -435,7 +547,8 @@ private extension HostedWindow {
 
     private var editor: NSTextView? { control as? NSTextView ?? (control as? NSTextField)?.currentEditor() as? NSTextView }
 
-    var fontOfControl: String? { ((control as? NSTextField)?.font ?? (control as? NSTextView)?.font)?.fontName }
+    var fontOfControl: NSFont? { (control as? NSTextField)?.font ?? (control as? NSTextView)?.font }
+    var colorOfControl: Color? { (control as? NSTextField)?.textColor.map(Color.init(nsColor:)) }
     var isTyping: Bool { editor.map { $0 === window.firstResponder } == true }
     var typedText: String? { editor?.string }
     var cursor: Int? { editor.map { $0.selectedRange() }.flatMap { $0.length == 0 ? $0.location : nil } }
@@ -443,6 +556,10 @@ private extension HostedWindow {
     func beginTyping() { window.makeFirstResponder(control) }
     func moveCursor(to place: Int) { editor?.setSelectedRange(NSRange(location: place, length: 0)) }
     func type(_ text: String) { editor?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+}
+
+private extension NSFont {
+    var isBold: Bool { fontDescriptor.symbolicTraits.contains(.bold) }
 }
 #elseif !os(tvOS)
 /// What the user does in the only text field or text editor of the page.
@@ -458,7 +575,8 @@ private extension HostedWindow {
         return nil
     }
 
-    var fontOfControl: String? { ((control as? UITextField)?.font ?? (control as? UITextView)?.font)?.fontName }
+    var fontOfControl: UIFont? { (control as? UITextField)?.font ?? (control as? UITextView)?.font }
+    var colorOfControl: Color? { (control as? UITextField)?.textColor.map(Color.init(uiColor:)) }
     var isTyping: Bool { control?.isFirstResponder == true }
     var typedText: String? {
         control.flatMap { control in
@@ -480,11 +598,21 @@ private extension HostedWindow {
     }
     func type(_ text: String) { control?.insertText(text) }
 }
+
+private extension UIFont {
+    var isBold: Bool { fontDescriptor.symbolicTraits.contains(.traitBold) }
+}
 #endif
 
 private extension FyreSubtreeNode {
     func descendant(_ id: String) -> FyreSubtreeNode? {
         attributes["id"] == id ? self : children.lazy.compactMap { $0.descendant(id) }.first
+    }
+}
+
+private extension FyreNode {
+    func descendant(_ id: String) -> FyreNode? {
+        explicitID == id ? self : children.lazy.compactMap { $0.descendant(id) }.first
     }
 }
 #endif

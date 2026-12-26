@@ -42,7 +42,7 @@ private struct AccessibilityAdjustableActionBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityAdjustableAction { direction in
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             let directionValue: String
             switch direction {
             case .increment:

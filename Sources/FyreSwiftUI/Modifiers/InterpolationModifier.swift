@@ -14,6 +14,14 @@ enum InterpolationModifier: RuntimeImageModifier {
         self = .interpolation(value)
     }
 
+    /// Without interpolation, each pixel on the screen is one of the file.
+    var pixels: ImagePixels {
+        switch self {
+        case .interpolation(.none): .all
+        default: .unchanged
+        }
+    }
+
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         switch self {
         case .interpolation(let value):

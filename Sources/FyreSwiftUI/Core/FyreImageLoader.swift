@@ -64,34 +64,13 @@ enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     }
 }
 
-/// Decoded, thread-safe CoreGraphics image ready for zero-copy SwiftUI presentation.
-struct FyreDecodedImage: @unchecked Sendable {
-    let cgImage: CGImage
-    let pixelWidth: Int
-    let pixelHeight: Int
-    let byteCost: Int
-
-    init(cgImage: CGImage) {
-        self.cgImage = cgImage
-        self.pixelWidth = cgImage.width
-        self.pixelHeight = cgImage.height
-        let computed = cgImage.bytesPerRow.multipliedReportingOverflow(by: cgImage.height)
-        self.byteCost = computed.overflow ? Int.max : max(0, computed.partialValue)
-    }
-
-    /// Converts the decoded bitmap into a `SwiftUI.Image` at the requested display scale.
-    func swiftUIImage(scale: CGFloat) -> SwiftUI.Image {
-        let safeScale = (scale.isFinite && scale > 0) ? scale : 1.0
-        return SwiftUI.Image(decorative: cgImage, scale: safeScale, orientation: .up)
-    }
-}
-
 /// Cache and decoding safety limits for ``FyreImageLoader``.
 struct FyreImageLoaderConfiguration: Sendable, Equatable {
     var maxEntries: Int
     var maxMemoryBytes: Int
     var maxDownloadBytes: Int
-    var maxPixelDimension: Int
+    /// An image with more pixels is decoded smaller.
+    var maxPixels: Int
 
     static var `default`: FyreImageLoaderConfiguration {
         #if os(watchOS)
@@ -99,14 +78,14 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
             maxEntries: 16,
             maxMemoryBytes: 16 * 1024 * 1024,
             maxDownloadBytes: 8 * 1024 * 1024,
-            maxPixelDimension: 1024
+            maxPixels: 1024 * 1024
         )
         #else
         return FyreImageLoaderConfiguration(
             maxEntries: 64,
             maxMemoryBytes: 64 * 1024 * 1024,
             maxDownloadBytes: 20 * 1024 * 1024,
-            maxPixelDimension: 4096
+            maxPixels: 4096 * 4096
         )
         #endif
     }
@@ -115,17 +94,17 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
         maxEntries: Int,
         maxMemoryBytes: Int,
         maxDownloadBytes: Int,
-        maxPixelDimension: Int
+        maxPixels: Int
     ) {
         self.maxEntries = max(0, maxEntries)
         self.maxMemoryBytes = max(0, maxMemoryBytes)
         self.maxDownloadBytes = max(1, maxDownloadBytes)
-        self.maxPixelDimension = max(1, maxPixelDimension)
+        self.maxPixels = max(1, maxPixels)
     }
 }
 
-/// Bounded, off-main-actor image loader with request coalescing, `ImageIO` decoding,
-/// pixel-dimension capping, and deterministic LRU + memory-budget eviction.
+/// Bounded, off-main-actor image loader with request coalescing, and deterministic LRU + memory-budget eviction.
+/// ``FyreImageFile`` decodes the images.
 ///
 /// Synchronous cache reads (`cachedImage(from:for:)`) allow `<AsyncImage>` views to render cached
 /// bitmaps on the very first frame without flicker, while misses coalesce concurrent callers
@@ -141,14 +120,14 @@ final class FyreImageLoader: Sendable {
         /// Which file it is from.
         let version: FyreFileVersion
         /// When the server was asked last, and has answered or not.
-        var time = ContinuousClock.now
+        var time: ContinuousClock.Instant
         let byteCost: Int
         var lastAccessTick: UInt64
     }
 
     /// An image that the loader has no more room for. As long as a view shows it, other pages can have it, too.
     private struct EvictedImage: Sendable {
-        weak var image: CGImage?
+        weak var file: FyreImageFile?
         let version: FyreFileVersion
         var time: ContinuousClock.Instant
     }
@@ -186,9 +165,9 @@ final class FyreImageLoader: Sendable {
         func known(
             _ download: FyreDownload
         ) -> (image: FyreDecodedImage, version: FyreFileVersion, time: ContinuousClock.Instant)? {
-            if let entry = entries[download] { return (entry.image, entry.version, entry.time) }
-            guard let old = evicted[download], let image = old.image else { return nil }
-            return (FyreDecodedImage(cgImage: image), old.version, old.time)
+            if let entry = entries[download] { return (entry.image.file.largest ?? entry.image, entry.version, entry.time) }
+            guard let old = evicted[download], let image = old.file?.largest else { return nil }
+            return (image, old.version, old.time)
         }
 
         mutating func remove(_ download: FyreDownload) -> CacheEntry? {
@@ -204,10 +183,10 @@ final class FyreImageLoader: Sendable {
         ) {
             // Such an address is as large as its image, and there is no server to ask.
             guard !download.url.isDataURL else { return }
-            evicted[download] = EvictedImage(image: image.cgImage, version: version, time: time)
+            evicted[download] = EvictedImage(file: image.file, version: version, time: time)
             // Not each time, because a page can have thousands of images.
             guard evicted.count > maxEvicted else { return }
-            evicted = evicted.filter { $0.value.image != nil }
+            evicted = evicted.filter { $0.value.file != nil }
             maxEvicted = max(100, 2 * evicted.count)
         }
     }
@@ -307,8 +286,33 @@ final class FyreImageLoader: Sendable {
     }
 
     /// The same for a page that has begun at `start`. It asks again for an image that the loader has from before.
-    func loadImage(from url: URL, for page: URL?, since start: ContinuousClock.Instant?) async throws -> FyreDecodedImage {
-        let download = FyreDownload(url, for: page)
+    ///
+    /// The image has enough pixels for a view that has `pixels` on the screen, or without them all that are in its file.
+    func loadImage(
+        from url: URL, for page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize? = nil
+    ) async throws -> FyreDecodedImage {
+        let image = try await loadAnySize(from: FyreDownload(url, for: page), for: page, since: start, pixels: pixels)
+        let halvings = image.file.halvings(for: pixels)
+        return halvings < image.halvings ? try await resize(image, halved: halvings) : image
+    }
+
+    /// The same image with more pixels, or with fewer. The server has nothing to do with it.
+    func resize(_ image: FyreDecodedImage, halved halvings: Int) async throws -> FyreDecodedImage {
+        let resized = try await image.file.image(halved: halvings)
+        let evicted = state.withLock { state -> [CacheEntry] in
+            // The next page shows the one with the most pixels first.
+            guard let download = image.file.download, let known = state.known(download), known.image.file === image.file,
+                  halvings < state.entries[download]?.image.halvings ?? .max else { return [] }
+            return insertIntoCacheLocked(download, image: resized, version: known.version, time: known.time, state: &state)
+        }
+        withExtendedLifetime(evicted) {}
+        return resized
+    }
+
+    /// The image as somebody has it already. If nobody has, it gets as many pixels as the first one needs who asks for it.
+    private func loadAnySize(
+        from download: FyreDownload, for page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize?
+    ) async throws -> FyreDecodedImage {
         if let cached = state.withLock({ $0.image(from: download, since: start) }) {
             return cached
         }
@@ -317,7 +321,7 @@ final class FyreImageLoader: Sendable {
         let signpost = FyreSignposts.beginInterval("ImageLoad")
         defer { FyreSignposts.endInterval("ImageLoad", signpost) }
 
-        let (entryID, sharedTask) = acquireOrCreateInFlight(for: download, on: page, since: start)
+        let (entryID, sharedTask) = acquireOrCreateInFlight(for: download, on: page, since: start, pixels: pixels)
         let released = Mutex<Bool>(false)
 
         let releaseWaiter: @Sendable () -> Void = { [weak self] in
@@ -336,77 +340,6 @@ final class FyreImageLoader: Sendable {
         } onCancel: {
             releaseWaiter()
         }
-    }
-
-    /// Hard pre-decode header dimension ceiling (4096×4096 pixels) preventing decompression bombs
-    /// from allocating gigabytes of bitmap memory inside ImageIO before thumbnailing.
-    static let maxPreDecodeSourceDimension: Int = 4096
-
-    /// Decodes raw image bytes off the main actor using `ImageIO`, enforcing the pre-decode
-    /// `<= 4096×4096` source dimension ceiling, rejecting SVG payloads, honoring EXIF orientation,
-    /// and downsampling when either dimension exceeds `maxPixelDimension`.
-    static func decodeImage(
-        from data: Data,
-        maxPixelDimension: Int = FyreImageLoaderConfiguration.default.maxPixelDimension
-    ) throws -> FyreDecodedImage {
-        guard !data.isEmpty else {
-            throw FyreImageLoadError.emptyResponse
-        }
-        let sourceOptions: [CFString: Any] = [
-            kCGImageSourceShouldCache: false
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
-            throw FyreImageLoadError.decodeFailed
-        }
-        if let uti = CGImageSourceGetType(source) as String?,
-           uti.lowercased().contains("svg")
-        {
-            throw FyreImageLoadError.decodeFailed
-        }
-
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let pixelWidth = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
-        let pixelHeight = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
-        let orientation = (props?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        let maxSide = max(pixelWidth, pixelHeight)
-        let preDecodeCeiling = max(Self.maxPreDecodeSourceDimension, maxPixelDimension)
-        guard pixelWidth >= 0,
-              pixelHeight >= 0,
-              pixelWidth <= preDecodeCeiling,
-              pixelHeight <= preDecodeCeiling
-        else {
-            throw FyreImageLoadError.decodeFailed
-        }
-        let safeMaxDim = max(1, min(maxPixelDimension, Self.maxPreDecodeSourceDimension))
-
-        let cgImage: CGImage?
-        if maxSide > safeMaxDim {
-            let thumbnailOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: safeMaxDim,
-                kCGImageSourceShouldCacheImmediately: true
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
-        } else if orientation != 1, maxSide > 0 {
-            let orientedOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxSide,
-                kCGImageSourceShouldCacheImmediately: true
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, orientedOptions as CFDictionary)
-        } else {
-            let decodeOptions: [CFString: Any] = [
-                kCGImageSourceShouldCacheImmediately: true
-            ]
-            cgImage = CGImageSourceCreateImageAtIndex(source, 0, decodeOptions as CFDictionary)
-        }
-
-        guard let decoded = cgImage else {
-            throw FyreImageLoadError.decodeFailed
-        }
-        return FyreDecodedImage(cgImage: decoded)
     }
 
     /// Returns the bytes of the image in an address like `data:image/png;base64,iVBOR...`.
@@ -430,7 +363,7 @@ final class FyreImageLoader: Sendable {
     // MARK: - Internal Coalescing & LRU Storage
 
     private func acquireOrCreateInFlight(
-        for download: FyreDownload, on page: URL?, since start: ContinuousClock.Instant?
+        for download: FyreDownload, on page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize?
     ) -> (UUID, Task<FyreDecodedImage, any Error>) {
         state.withLock { state in
             // It can have come since the caller has looked.
@@ -469,7 +402,10 @@ final class FyreImageLoader: Sendable {
                     let image = if let old, old.version.digest == version.digest {
                         old.image
                     } else {
-                        try Self.decodeImage(from: data, maxPixelDimension: config.maxPixelDimension)
+                        try FyreImageFile.decode(
+                            data, from: download, for: pixels, replacing: old?.image,
+                            mayBeKept: version.mayBeKept, maxPixels: config.maxPixels
+                        )
                     }
                     self?.completeInFlight(download, entryID: entryID, image: image, version: version)
                     return image
@@ -536,22 +472,25 @@ final class FyreImageLoader: Sendable {
         _ download: FyreDownload,
         image: FyreDecodedImage,
         version: FyreFileVersion,
+        time: ContinuousClock.Instant = .now,
         state: inout State
     ) -> [CacheEntry] {
         var evicted = state.remove(download).map { [$0] } ?? []
 
-        // The address of an embedded image is as large as its file, and stays in memory too.
-        let addressCost = download.url.isDataURL ? download.url.absoluteString.utf8.count : 0
+        // The file stays, in memory or on the disk. So does the address of an embedded image, which is as large as its file.
+        let fileCost = image.file.byteCount + (download.url.isDataURL ? download.url.absoluteString.utf8.count : 0)
         guard configuration.maxEntries > 0,
               configuration.maxMemoryBytes > 0,
-              image.byteCost <= configuration.maxMemoryBytes - addressCost else {
-            state.evict(image, from: download, version: version)
+              image.byteCost <= configuration.maxMemoryBytes - fileCost else {
+            state.evict(image, from: download, version: version, time: time)
             return evicted
         }
-        let byteCost = image.byteCost + addressCost
+        let byteCost = image.byteCost + fileCost
 
         let tick = state.nextTick()
-        state.entries[download] = CacheEntry(image: image, version: version, byteCost: byteCost, lastAccessTick: tick)
+        state.entries[download] = CacheEntry(
+            image: image, version: version, time: time, byteCost: byteCost, lastAccessTick: tick
+        )
         state.totalBytes += byteCost
 
         while state.entries.count > configuration.maxEntries

@@ -120,8 +120,8 @@ struct TextEditor: View {
         Binding(
             get: { shownRichText },
             set: { newAttributed in
-                guard !isDisabled, !isFrozen else { return }
                 let isSame = newAttributed == shownRichText
+                guard !isDisabled, isSame ? !isFrozen : activeSession?.drops("input", of: node, if: isFrozen) != true else { return }
                 if richDraft.markdown != displayedText { richDraft.show(displayedText) }
                 // SwiftUI often sets the same text again. If nobody takes it, a new color of the editor ends the word that the user composes.
                 richDraft.take(newAttributed)
@@ -213,7 +213,7 @@ struct TextEditor: View {
 
     private func reportSelection() {
         let text = draftState.displayedText(authoritative: currentText)
-        guard !isFrozen, text == currentText else { return }
+        guard text == currentText, activeSession?.drops("selectionchange", of: node, if: isFrozen) != true else { return }
         // In a rich text editor, the positions of the page are those in its Markdown.
         let markdown = isRichEditor ? richMarkdown : nil
         guard !isRichEditor || markdown != nil else { return }
@@ -278,7 +278,8 @@ struct TextEditor: View {
                 }
             }
             .onEveryChange(of: isFocused) { _, focused in
-                guard !isFrozen, let activeSession else { return }
+                guard let activeSession,
+                      !activeSession.drops(focused ? "focus" : "blur", of: node, if: isFrozen) else { return }
                 if focused {
                     guard !isDisabled else {
                         isFocused = false

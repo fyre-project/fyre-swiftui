@@ -5,12 +5,12 @@ import AppKit
 import FyreShowcaseKit
 
 #if os(macOS)
-private final class FyrePreviewAppDelegate: NSObject, NSApplicationDelegate {
-    func applicationWillFinishLaunching(_ notification: Notification) {
+private final class FyrePreviewAppDelegate: ShowcaseAppDelegate {
+    @objc func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    @objc func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
     }
@@ -62,6 +62,7 @@ struct FyrePreviewApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1200, height: 800)
+        .commands { ShowcaseCommands() }
         #endif
     }
 }

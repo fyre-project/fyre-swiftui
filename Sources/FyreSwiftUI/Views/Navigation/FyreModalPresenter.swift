@@ -28,14 +28,14 @@ struct FyreModalPresenter: ViewModifier {
 
     private var sheet: Binding<NavigationCoordinator.StackEntry?> {
         Binding(
-            get: { session.itemWithModals == item ? navigation.activeSheet : nil },
-            set: { if session.itemWithModals == item { navigation.activeSheet = $0 } }
+            get: { session.showsModals(item) ? navigation.activeSheet : nil },
+            set: { if session.showsModals(item) { navigation.activeSheet = $0 } }
         )
     }
 
     /// The system shows no cover next to a sheet, only on top of it.
     private func cover(isOnSheet: Bool) -> Binding<NavigationCoordinator.StackEntry?> {
-        func isHere() -> Bool { session.itemWithModals == item && (navigation.activeSheet != nil) == isOnSheet }
+        func isHere() -> Bool { session.showsModals(item) && (navigation.activeSheet != nil) == isOnSheet }
         return Binding(
             get: { isHere() ? navigation.activeFullScreenCover : nil },
             set: { if isHere() { navigation.activeFullScreenCover = $0 } }

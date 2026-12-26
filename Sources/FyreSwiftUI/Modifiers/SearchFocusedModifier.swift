@@ -64,6 +64,29 @@ extension SearchFocusedModifier: RuntimeViewModifier {
     }
 }
 
+/// On macOS 15, a search field needs a quarter of a second to close when it has lost the focus, and SwiftUI loses the next focus that comes
+/// before that is over.
+@MainActor
+private final class ClosingSearchField {
+    private var end = ContinuousClock.now
+
+    func begin() { end = .now + .milliseconds(400) }
+
+    /// Runs `moveFocus` as soon as the field can take the focus.
+    func whenOver(_ moveFocus: @escaping @MainActor () -> Void) {
+        #if os(macOS)
+        if #unavailable(macOS 26), end > .now {
+            Task {
+                try? await Task.sleep(until: end)
+                moveFocus()
+            }
+            return
+        }
+        #endif
+        moveFocus()
+    }
+}
+
 // MARK: - Boolean Search Focus
 
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
@@ -77,6 +100,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @FocusState private var isSearchFocused: Bool
     @State private var isSyncingFromAuthoritative = false
+    @State private var closing = ClosingSearchField()
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -88,11 +112,12 @@ private struct SearchFocusedBoolBody<Content: View>: View {
             content
                 .searchFocused($isSearchFocused)
                 .onEveryChange(of: isSearchFocused) { _, newValue in
+                    if !newValue { closing.begin() }
                     if isSyncingFromAuthoritative {
                         isSyncingFromAuthoritative = false
                         return
                     }
-                    guard !frozen else { return }
+                    guard !activeSession.drops(newValue ? "focus" : "blur", of: activeNode, if: frozen) else { return }
 
                     if newValue {
                         activeSession.setFocus(activeNode.id)
@@ -110,11 +135,14 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                         isSearchFocused = authoritativeValue
                     }
                 }
-                .onEveryChange(of: authoritativeValue) { _, newAuthoritative in
+                .onEveryChange(of: authoritativeValue) {
                     guard !frozen else { return }
-                    if isSearchFocused != newAuthoritative {
-                        isSyncingFromAuthoritative = true
-                        isSearchFocused = newAuthoritative
+                    closing.whenOver {
+                        let newAuthoritative = binding.value(on: activeNode)
+                        if isSearchFocused != newAuthoritative {
+                            isSyncingFromAuthoritative = true
+                            isSearchFocused = newAuthoritative
+                        }
                     }
                 }
         } else {
@@ -137,6 +165,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @FocusState private var focusedField: String?
     @State private var isSyncingFromAuthoritative = false
+    @State private var closing = ClosingSearchField()
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -148,11 +177,12 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
             content
                 .searchFocused($focusedField, equals: equals)
                 .onEveryChange(of: focusedField) { _, newValue in
+                    if newValue != equals { closing.begin() }
                     if isSyncingFromAuthoritative {
                         isSyncingFromAuthoritative = false
                         return
                     }
-                    guard !frozen else { return }
+                    guard !activeSession.drops(newValue == equals ? "focus" : "blur", of: activeNode, if: frozen) else { return }
 
                     if newValue == equals {
                         activeSession.setFocus(activeNode.id)
@@ -169,12 +199,14 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         focusedField = desired
                     }
                 }
-                .onEveryChange(of: authoritativeValue) { _, newAuthoritative in
+                .onEveryChange(of: authoritativeValue) {
                     guard !frozen else { return }
-                    let desired: String? = (newAuthoritative == equals) ? equals : nil
-                    if focusedField != desired {
-                        isSyncingFromAuthoritative = true
-                        focusedField = desired
+                    closing.whenOver {
+                        let desired: String? = binding.text(on: activeNode) == equals ? equals : nil
+                        if focusedField != desired {
+                            isSyncingFromAuthoritative = true
+                            focusedField = desired
+                        }
                     }
                 }
         } else {

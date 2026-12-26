@@ -559,7 +559,7 @@ struct DownloadsOfSitesTests {
         let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
         defer { server.stop() }
         let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
-            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixelDimension: 100
+            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixels: 10_000
         ))
         let urls = ["a", "b"].map { server.url.appending(path: $0) }
         var images: [FyreDecodedImage] = []
@@ -720,9 +720,12 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && loading == [2] })
         server.hold()
         open(isReload ? 0 : 1, image: 3)
-        #expect(await waitUntil { server.paths.count == 2 })
-        #expect(loading == (header.contains("no-store") ? [2, 4] : [2]))
+        // On a busy Mac, the request can be at the server before the placeholder is on the screen.
+        let placeholders: [FyreNodeID] = header.contains("no-store") ? [2, 4] : [2]
+        #expect(await waitUntil { server.paths.count == 2 && loading.count == placeholders.count })
         server.release()
+        #expect(await waitUntil { engine.imageLoader.inFlightRequestCount == 0 })
+        #expect(loading == placeholders)
         window.close()
         await engine.shutdown()
     }
@@ -894,6 +897,21 @@ struct FontsOfSitesTests {
         #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
     }
 
+    @Test("A bold stack finds the bold font of the app, whatever the file says about itself", arguments: [
+        BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxthin"),
+    ])
+    func boldFontOfApp(bold: Data) throws {
+        let registry = FyreFontRegistry()
+        defer { registry.unregisterAll() }
+        for (weight, file) in [(.regular, BoxFont.file(named: "Boxthin", width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
+            registry.bindAlias(
+                for: FyreFontFaceDescriptor(family: "Brand", weight: weight), registered: try registry.registerFont(data: file)
+            )
+        }
+        let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
+        #expect([false, true].map { ImageRenderer(content: SwiftUI.HStack { text }.bold($0)).cgImage?.width } == [20, 40])
+    }
+
     @Test("When the app loads a new version of its font, a text gets that, also with the same names in the file")
     func newVersionOfFontOfApp() async throws {
         let server = FileServer(files: [
@@ -928,10 +946,9 @@ struct FontsOfSitesTests {
                 return Task { try await registry.loadFont(descriptor) }
             }
             func isHidden(inBoldStack isInBoldStack: Bool) -> Bool {
-                let font = registry.resolveCustomFont(family: "Brand")
-                let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+                let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
                 let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isInBoldStack)).cgImage
-                return font.shouldHideForBlockDisplay || image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
+                return image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
             }
 
             let bold = load("bold", .bold)
@@ -1082,6 +1099,57 @@ struct FontsOfSitesTests {
         #expect(faces[1].map { CTFontGetBoundingBox($0) } == faces[0].map { CTFontGetBoundingBox($0) })
     }
 
+    @Test("With another weight and slant, a font looks the same", arguments: [
+        "Arial.ttf", "Arial Narrow Bold Italic.ttf", "Impact.ttf", "STIXGeneral.otf", "STIXGeneralBol.otf",
+    ])
+    func otherFace(file: String) throws {
+        let data = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        func font(_ data: Data) throws -> CTFont {
+            CTFontCreateWithFontDescriptor(try #require(CTFontManagerCreateFontDescriptorFromData(data as CFData)), 20, nil)
+        }
+        let old = try font(data)
+        for (weight, style) in [(.regular, .normal), (.bold, .normal), (.regular, .italic)] as [(FyreFontWeight, FyreFontStyle)] {
+            let face = FyreFontFace(weight: weight, style: style)
+            let new = try font(try #require(FyreFontNames.renaming(data, to: "Copy-Name", in: "Copy", as: face)))
+            #expect(CTFontCopyPostScriptName(new) as String == "Copy-Name")
+            #expect(CTFontCopyFamilyName(new) as String == "Copy")
+            let traits = CTFontGetSymbolicTraits(new)
+            #expect(traits.contains(.traitBold) == (weight == .bold))
+            #expect(traits.contains(.traitItalic) == (style == .italic))
+            #expect(CTFontGetBoundingBox(new) == CTFontGetBoundingBox(old))
+            #expect([CTFontGetAscent, CTFontGetDescent, CTFontGetLeading].allSatisfy { $0(new) == $0(old) })
+        }
+    }
+
+    @Test("In another family, the fonts of a file keep their own names", arguments: ["STIXTwoText.ttf", "Rockwell.ttc"])
+    func otherFamily(file: String) throws {
+        let data = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        let moved = try #require(FyreFontNames.moving(data, to: "Other"))
+        let fonts = try [data, moved].map { data in
+            let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])
+            return descriptors.map { CTFontCreateWithFontDescriptor($0, 20, nil) }
+        }
+        #expect(fonts[0].count > 1)
+        #expect(fonts[1].map { CTFontCopyPostScriptName($0) as String } == fonts[0].map { CTFontCopyPostScriptName($0) as String })
+        #expect(fonts[1].map { CTFontCopyFamilyName($0) as String } == fonts[0].map { _ in "Other" })
+        #expect(fonts[1].map { CTFontCopyTraits($0) as NSDictionary } == fonts[0].map { CTFontCopyTraits($0) as NSDictionary })
+    }
+
+    @Test("In a file with several fonts, only the weight and the slant count, and not the names", arguments: [
+        ("NotoSansSyriac-Regular.ttf", ["NotoSansSyriac-Regular", "NotoSansSyriac-Regular_Bold", "NotoSansSyriac-Regular"]),
+        ("Rockwell.ttc", ["Rockwell-Regular", "Rockwell-Bold", "Rockwell-Italic"]),
+        // This one also has wide and narrow fonts, but Core Text says the same width for all.
+        ("Skia.ttf", ["Skia-Regular", "Skia-Regular_Bold", "Skia-Regular"]),
+    ])
+    func fontsInFile(file: String, names: [String]) async throws {
+        let (registry, _) = makeRegistry(try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)")))
+        let loaded = try await registry.loadFile(for: font(), on: first)
+        #expect(loaded.font.members.count > 3)
+        let faces = [(.regular, .normal), (.bold, .normal), (.regular, .italic)] as [(FyreFontWeight, FyreFontStyle)]
+        let entries = faces.map { FyreFontRegistry.entry(for: FyreFontFace(weight: $0, style: $1), in: loaded, among: []) }
+        #expect(entries.map { $0?.postScriptName } == names.map { loaded.font.mark + $0 })
+    }
+
     @Test("An invisible copy of a font takes the same space, and shows nothing", arguments: [
         "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "Rockwell.ttc",
     ])
@@ -1089,7 +1157,8 @@ struct FontsOfSitesTests {
         let data = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
         let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor]
         let font = CTFontCreateWithFontDescriptor(try #require(descriptors?.first), 20, nil)
-        let copiedFile = FyreInvisibleFont.file(like: font, name: "Copy-Bold", family: "Copy", weight: 700, isItalic: false)
+        let bold = FyreFontFace(weight: .bold, style: .normal)
+        let copiedFile = FyreInvisibleFont.file(like: font, named: "Copy-Bold", in: "Copy", as: bold)
         let descriptor = CTFontManagerCreateFontDescriptorFromData(try #require(copiedFile) as CFData)
         let copy = CTFontCreateWithFontDescriptor(try #require(descriptor), 20, nil)
         #expect(CTFontCopyPostScriptName(copy) as String == "Copy-Bold")
@@ -1135,25 +1204,33 @@ struct FontsOfSitesTests {
         file += Data(count: 5_000_000)
         let descriptor = try #require(CTFontManagerCreateFontDescriptorFromData(file as CFData))
         let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
-        #expect(FyreInvisibleFont.file(like: font, name: "Copy", family: "Copy", weight: 700, isItalic: false) == nil)
+        let bold = FyreFontFace(weight: .bold, style: .normal)
+        #expect(FyreInvisibleFont.file(like: font, named: "Copy", in: "Copy", as: bold) == nil)
     }
 
     @Test("A damaged font does no harm")
     func damagedFonts() {
+        let face = FyreFontFace(weight: .bold, style: .italic)
+        func change(_ font: Data) -> Bool {
+            [
+                FyreFontNames.adding("Mark", to: font), FyreFontNames.moving(font, to: "Mark"),
+                FyreFontNames.renaming(font, to: "Mark", in: "Mark", as: face),
+            ].allSatisfy { $0 != nil }
+        }
         let font = BoxFont.file()
-        #expect(FyreFontNames.adding("Mark", to: font) != nil)
+        #expect(change(font))
         for index in font.indices {
-            _ = FyreFontNames.adding("Mark", to: font.prefix(index))
+            _ = change(font.prefix(index))
             for value in [0, 1, 0x7F, 0xFF] as [UInt8] {
                 var damaged = font
                 damaged[index] = value
-                _ = FyreFontNames.adding("Mark", to: damaged)
+                _ = change(damaged)
                 if let descriptor = CTFontManagerCreateFontDescriptorFromData(damaged as CFData) {
                     let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
-                    _ = FyreInvisibleFont.file(like: font, name: "Mark", family: "Mark", weight: 700, isItalic: true)
+                    _ = FyreInvisibleFont.file(like: font, named: "Mark", in: "Mark", as: face)
                 }
                 // The same as the first font of a collection.
-                _ = FyreFontNames.adding("Mark", to: Data("ttcf".utf8) + [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16] + damaged)
+                _ = change(Data("ttcf".utf8) + [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16] + damaged)
             }
         }
     }

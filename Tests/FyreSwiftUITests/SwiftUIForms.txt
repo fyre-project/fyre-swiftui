@@ -1,5 +1,6 @@
-# Every form of SwiftUI's modifiers, written by scripts/swiftui-coverage.py. Do not edit.
-# A form is its argument labels, without those that take code. A view comes as a template, which a page gives.
+# Every form of SwiftUI's modifiers, and each action of its modifiers and views, written by
+# scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take code. A view
+# comes as a template, which a page gives.
 
 [forms]
 accessibilityAction(_:)                       ios macos tvos watchos visionos
@@ -767,3 +768,106 @@ writingDirection(strategy:)                   ios:26 macos:26 tvos:26 watchos:26
 writingToolsAffordanceVisibility(_:)          ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
 writingToolsBehavior(_:)                      ios macos visionos:2.4
 zIndex(_:)                                    ios macos tvos watchos visionos
+
+[actions]
+accessibilityAction(_:)                       ios macos tvos watchos visionos
+accessibilityAction(action:)                  ios macos tvos watchos visionos
+accessibilityAdjustableAction(_:)             ios macos tvos watchos visionos
+accessibilityScrollAction(_:)                 ios macos tvos watchos visionos
+accessibilityZoomAction(_:)                   ios macos tvos watchos visionos
+Button(action:)                               ios macos tvos watchos visionos
+contextMenu(primaryAction:)                   ios macos visionos
+continuityDevicePicker(onDidConnect:)         tvos
+cuttable(action:)                             ios:27 macos
+digitalCrownRotation(onChange:)               watchos
+digitalCrownRotation(onIdle:)                 watchos
+dropDestination(action:)                      ios macos tvos watchos visionos
+dropDestination(isTargeted:)                  visionos
+exportableToServices(onEdit:)                 macos
+exportsItemProviders(onEdit:)                 macos
+fileExporter(onCancellation:)                 ios macos visionos
+fileExporter(onCompletion:)                   ios macos visionos
+fileImporter(onCancellation:)                 ios macos visionos
+fileImporter(onCompletion:)                   ios macos visionos
+fileMover(onCancellation:)                    ios macos visionos
+fileMover(onCompletion:)                      ios macos visionos
+fullScreenCover(onDismiss:)                   ios tvos watchos visionos
+HelpLink(action:)                             macos
+importableFromServices(action:)               macos
+importsItemProviders(onImport:)               macos
+manipulable(onChanged:)                       visionos:26
+manipulationGesture(onChanged:)               visionos:26
+Menu(primaryAction:)                          ios macos tvos visionos
+onAppear(perform:)                            ios macos tvos watchos visionos
+onCameraCaptureEvent(action:)                 ios
+onCameraCaptureEvent(primaryAction:)          ios
+onCameraCaptureEvent(secondaryAction:)        ios
+onChange(_:)                                  ios macos tvos watchos visionos
+onCommand(perform:)                           macos
+onContinueUserActivity(perform:)              ios macos tvos watchos visionos
+onContinuousHover(perform:)                   ios macos tvos visionos
+onCopyCommand(perform:)                       macos
+onCutCommand(perform:)                        macos
+onDelete(perform:)                            ios macos tvos watchos visionos
+onDeleteCommand(perform:)                     macos
+onDisappear(perform:)                         ios macos tvos watchos visionos
+onDragSessionUpdated(_:)                      ios:27 macos:26 visionos:27
+onDrop(perform:)                              ios macos visionos
+onDropSessionUpdated(_:)                      ios:27 macos:26 visionos:27
+onExitCommand(perform:)                       macos tvos
+onGeometryChange(action:)                     ios macos tvos watchos visionos
+onGeometryChange3D(action:)                   visionos
+onHingeChange(_:)                             ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+onHover(perform:)                             ios macos visionos
+onImmersionChange(_:)                         visionos
+onInsert(perform:)                            ios macos tvos watchos visionos
+onInteractiveResizeChange(_:)                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
+onKeyPress(action:)                           ios macos tvos visionos
+onLongPressGesture(onPressingChanged:)        ios macos tvos watchos visionos
+onLongPressGesture(perform:)                  ios macos tvos watchos visionos
+onLongTouchGesture(onTouchingChanged:)        tvos
+onLongTouchGesture(perform:)                  tvos
+onModifierKeysChanged(_:)                     macos
+onMove(perform:)                              ios macos tvos watchos visionos
+onMoveCommand(perform:)                       macos tvos
+onOpenURL(perform:)                           ios macos tvos watchos visionos
+onPasteCommand(perform:)                      macos
+onPencilDoubleTap(perform:)                   ios macos visionos:26.2
+onPencilSqueeze(perform:)                     ios macos visionos:26.2
+onPlayPauseCommand(perform:)                  tvos
+onPreferenceChange(perform:)                  ios macos tvos watchos visionos
+onReceive(perform:)                           ios macos tvos watchos visionos
+onScrollGeometryChange(action:)               ios macos tvos watchos visionos
+onScrollPhaseChange(_:)                       ios macos tvos watchos visionos
+onScrollTargetVisibilityChange(_:)            ios macos tvos watchos visionos
+onScrollVisibilityChange(_:)                  ios macos tvos watchos visionos
+onSubmit(_:)                                  ios macos tvos watchos visionos
+onTapGesture(perform:)                        ios macos tvos watchos visionos
+onVolumeViewpointChange(_:)                   visionos
+onWorldRecenter(action:)                      visionos:26
+PasteButton(onPaste:)                         ios macos visionos
+PasteButton(payloadAction:)                   ios macos visionos
+pasteDestination(action:)                     ios:27 macos
+photosPickerOnPrimaryAction(_:)               ios:27.3 macos:27.3 visionos:27.3
+photosPickerOnSecondaryAction(_:)             ios:27.3 macos:27.3 visionos:27.3
+photosReferenceImageViewer(onProcessingCompletion:)  ios:27 macos:27
+photosSharedAlbumCreationSheet(onCompletion:)  ios:27 macos:27 visionos:27
+photosSharedAlbumCustomizationSheet(onCompletion:)  ios:27 macos:27 visionos:27
+photosSharedAlbumPostingSheet(completion:)    ios:27 macos:27 visionos:27
+refreshable(action:)                          ios macos tvos watchos visionos
+renameAction(_:)                              ios macos tvos watchos visionos
+reorderContainer(move:)                       ios:27 macos:27 watchos:27 visionos:27
+sheet(onDismiss:)                             ios macos tvos watchos visionos
+SignInWithAppleButton(onCompletion:)          ios macos tvos watchos visionos
+Slider(onEditingChanged:)                     ios macos watchos visionos
+Stepper(onDecrement:)                         ios macos watchos visionos
+Stepper(onEditingChanged:)                    ios macos watchos visionos
+Stepper(onIncrement:)                         ios macos watchos visionos
+SubscriptionView(action:)                     ios macos tvos watchos visionos
+swipeActions(onPresentationChanged:)          ios:27 macos:27 watchos:27 visionos:27
+task(_:)                                      ios macos tvos watchos visionos
+task(action:)                                 ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4
+TextField(onCommit:)                          visionos
+TextField(onEditingChanged:)                  visionos
+TextFieldLink(onSubmit:)                      watchos
+userActivity(_:)                              ios macos tvos watchos visionos

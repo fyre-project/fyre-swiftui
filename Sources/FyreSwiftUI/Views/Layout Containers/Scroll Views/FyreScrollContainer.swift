@@ -21,7 +21,7 @@ struct FyreScrollContainer: ViewModifier {
 
     /// Does not update the view, because it changes at every step of a scroll.
     private final class Movement {
-        enum Mover { case user, pageOrClient }
+        enum Mover { case user, pageOrClient, layout }
 
         var position: Position?
         var phase = ScrollPhase.idle
@@ -158,8 +158,11 @@ struct FyreScrollContainer: ViewModifier {
 
     /// Whether the user has scrolled from `last` to `position`, and not the page, the client or a new layout.
     private func isMovedByUser(from last: Position?, to position: Position) -> Bool {
-        guard var old = last?.metrics, (old.offsetX, old.offsetY) != (position.metrics.offsetX, position.metrics.offsetY)
-        else { return false }
+        guard var old = last?.metrics else { return false }
+        if (old.offsetX, old.offsetY) == (position.metrics.offsetX, position.metrics.offsetY) {
+            if movement.mover == nil, movesNext(from: old, to: position.metrics) { movement.mover = .layout }
+            return false
+        }
         switch movement.phase {
         case .tracking, .interacting, .decelerating:
             return true
@@ -169,9 +172,8 @@ struct FyreScrollContainer: ViewModifier {
             // SwiftUI names no phase for a list and for a tap on the status bar. There, the first step says who it is.
             if hasUserJustScrolled {
                 movement.mover = .user
-            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY), !position.metrics.isBehindEnd {
-                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content. In a window
-                // that grows, SwiftUI on macOS 15 also takes it back there once more.
+            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY) {
+                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content.
                 old.offsetX = position.metrics.offsetX
                 old.offsetY = position.metrics.offsetY
                 if old == position.metrics { movement.mover = .user }
@@ -190,6 +192,18 @@ struct FyreScrollContainer: ViewModifier {
         #endif
     }
 
+    /// Whether the layout moves the view next, which has another size now, but is still at the same place: when the window grows, or when
+    /// rows come or go above the screen. macOS 15 goes back and forth then, while it guesses how long the content is.
+    private func movesNext(from old: FyreScrollMetrics, to new: FyreScrollMetrics) -> Bool {
+        if !node.hasRows { return old != new }
+        // A list also gets longer while the user scrolls.
+        #if os(macOS)
+        return (old.viewportWidth, old.viewportHeight) != (new.viewportWidth, new.viewportHeight)
+        #else
+        return false
+        #endif
+    }
+
     /// Who moves the view from now on. What the user has done before does not count any more.
     private func setMover(_ mover: Movement.Mover?) {
         movement.mover = mover
@@ -202,6 +216,12 @@ struct FyreScrollContainer: ViewModifier {
     private func scrollByPage() {
         setMover(.pageOrClient)
         waitForRest(.milliseconds(100))
+    }
+
+    /// SwiftUI goes back to what `position` has asked for whenever the content or the view gets another size. So a scroll with a
+    /// `ScrollViewProxy` has to take that away.
+    private func clearPosition() {
+        position = rowExchange.request == nil ? ScrollPosition() : ScrollPosition(idType: FyreRenderID.self)
     }
 
     // MARK: - The first row
@@ -230,6 +250,7 @@ struct FyreScrollContainer: ViewModifier {
     private func scrollToAttributeTarget(with proxy: ScrollViewProxy) {
         guard let target = AttributeTarget(of: node) else { return }
         scrollByPage()
+        clearPosition()
         if let row = node.descendant(withID: target.row) {
             proxy.scrollTo(row, anchor: target.anchor)
         } else {
@@ -320,6 +341,7 @@ struct FyreScrollContainer: ViewModifier {
                 }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
+                clearPosition()
                 // The view of a container inside this one may only exist after this one has scrolled to it.
                 let inner = container(insideFor: command, in: liveSession)
                 scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
@@ -515,11 +537,6 @@ extension FyreNode {
 }
 
 private extension FyreScrollMetrics {
-    /// Whether there is nothing of the content any more at the lower or the right edge.
-    var isBehindEnd: Bool {
-        offsetX > max(contentWidth - viewportWidth, 0) + 1 || offsetY > max(contentHeight - viewportHeight, 0) + 1
-    }
-
     /// Whether this is the place where a scroll to this position ends. Nothing scrolls beyond the end.
     func isScrolled(toX x: Double, y: Double) -> Bool {
         abs(offsetX - max(min(x, contentWidth - viewportWidth), 0)) < 1

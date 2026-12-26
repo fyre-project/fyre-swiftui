@@ -259,7 +259,7 @@ struct FyreTransferElement {
         adding detail: FyreTransferDetail = FyreTransferDetail()
     ) -> Bool {
         let items = items.map { $0.filter(isUseful) }.filter { !$0.isEmpty }
-        guard !isFrozen, !items.isEmpty else { return false }
+        guard !items.isEmpty, !session.drops(event, of: node, if: isFrozen) else { return false }
         let loading = FyreTransferItem.load(items)
         // What the user does last counts, for example in a form. So it must not overtake something that takes longer.
         let earlier = files.transfers[node.id]
@@ -295,15 +295,22 @@ struct FyreTransferElement {
 
     func send(_ detail: FyreTransferDetail, as event: String) {
         // The tab can have gone on to another page in the meantime, which must not hear of it.
-        guard !isFrozen, session.pageFiles === files, let json = try? FyrePageJSON.text(detail) else { return }
+        guard !session.drops(event, of: node, if: isFrozen || session.pageFiles !== files),
+              let json = try? FyrePageJSON.text(detail) else { return }
         // A wrong control has its files now.
         session.wrongValues.end()
         session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true, isPress: false)
     }
 
+    /// Tells the page that the user has closed a dialog for files without choosing.
+    func sendCancellation(as event: String?) {
+        guard let event, !session.drops(event, of: node, if: isFrozen || session.pageFiles !== files) else { return }
+        session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true, isPress: false)
+    }
+
     /// Tells the page whether a dialog has done its work. The error itself can name a folder.
     func send(success: Bool, as event: String) {
-        guard !isFrozen, session.pageFiles === files else { return }
+        guard !session.drops(event, of: node, if: isFrozen || session.pageFiles !== files) else { return }
         session.dispatchCustomEvent(node.id, name: event, detail: ["success": success], isFromUser: true, isPress: false)
     }
 

@@ -16,6 +16,8 @@ import FyreBridge
 /// * `date` (`2026-12-24` or `2026-12-24T18:30`, in the time zone of the user or in one that it names, such as `Z`)
 /// * `dateStyle` (`time`, `date`, `relative`, `offset`, `timer`)
 /// * `date:start` / `dateStart` and `date:end` / `dateEnd`
+/// * `timerInterval:start` / `timerIntervalStart` and `timerInterval:end` / `timerIntervalEnd`, with `pauseTime`,
+///   `countsDown` and `showsHours`, as `Text(timerInterval:)`
 /// * `value`
 /// * `format` (`dateTime`, `url`, `iso8601`, `number`, `percent`, `currency`, `name`)
 /// * `currencyCode`
@@ -102,22 +104,20 @@ struct TextView: View {
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
         let resolved = buildText(using: parser, session: context.session, fonts: fonts)
-        let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
-            (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
+        let (styledText, viewModifiers, usesSizeDependentVariant): (SwiftUI.Text, ModifierCollection, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
                     ?? ModifierParser.parseStatic(for: node)
                 if parsed.hasIssues {
                     FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
                 }
-                return parsed.applyToTextWithFontDisplay(resolved.text, fonts: fonts)
+                return parsed.applyToTextWithVariant(resolved.text, fonts: fonts)
             } else {
-                return (resolved.text, .empty, false, false)
+                return (resolved.text, .empty, false)
             }
         }()
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
-            .opacity(shouldHideForBlockDisplay ? 0 : 1)
             .modifier(viewModifiers.on(node))
             .modifier(PageLinks(node: node, session: context.session))
             .onAppear {
@@ -257,6 +257,15 @@ struct TextView: View {
             }
             let plain = "\(lower.formatted(.iso8601))…\(upper.formatted(.iso8601))"
             return ResolvedTextResult(text: SwiftUI.Text(lower...upper), plainText: plain)
+        } else if let interval = node.timerInterval(in: surroundings.timeZone, session: session) {
+            let text = SwiftUI.Text(
+                timerInterval: interval,
+                pauseTime: readDate("pauseTime"),
+                countsDown: node.explicitBool(for: "countsDown", session: session) ?? true,
+                showsHours: node.explicitBool(for: "showsHours", session: session) ?? true
+            )
+            let plain = "\(interval.lowerBound.formatted(.iso8601))…\(interval.upperBound.formatted(.iso8601))"
+            return ResolvedTextResult(text: text, plainText: plain)
         } else if let markdown {
             let options = AttributedString.MarkdownParsingOptions(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace

@@ -127,8 +127,8 @@ let package = Package(
                 "FyreShowcaseKit",
                 "FyreTestSupport",
             ],
-            // CoverageTests reads them next to itself.
-            exclude: ["SwiftUICoverage.txt", "SwiftUIForms.txt"]
+            // CoverageTests and XcodeProjectTests read them next to themselves.
+            exclude: ["NotOnIOS.txt", "SwiftUICoverage.txt", "SwiftUIForms.txt"]
         ),
         .testTarget(
             name: "FyreRenderingTests",

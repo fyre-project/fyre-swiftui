@@ -153,7 +153,7 @@ extension FyreNode {
     }
 
     /// Brings the values of selected rows into the order of the rows. What the Swift code of an element names comes last.
-    fileprivate func inOrder(_ values: Set<String>) -> [String] {
+    func inOrder(_ values: Set<String>) -> [String] {
         var rest = values
         var inOrder: [String] = []
         var stack = [self]

@@ -1,10 +1,11 @@
 import SwiftUI
 import FyreBridge
 
-/// Sheet presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
+/// Sheet presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events. `onDismiss:` names
+/// an event for when the sheet has gone, also if the page has closed it.
 @MainActor
 enum SheetModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference, onDismiss: String?)
 }
 
 extension SheetModifier: RuntimeViewModifier {
@@ -13,7 +14,7 @@ extension SheetModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
-            allowedLabels: ["isPresented", "content"],
+            allowedLabels: ["isPresented", "content", "onDismiss"],
             maxUnlabeled: 0,
             modifier: "SheetModifier"
         )
@@ -37,7 +38,8 @@ extension SheetModifier: RuntimeViewModifier {
                 reason: "expected a template slot identifier"
             )
         }
-        self = .isPresented(isPresented: isPresented, content: content)
+        let onDismiss = try syntax.argument(named: "onDismiss").map { try FyreEventName($0, modifier: "SheetModifier").rawValue }
+        self = .isPresented(isPresented: isPresented, content: content, onDismiss: onDismiss)
     }
 
     @ViewBuilder
@@ -70,18 +72,20 @@ private struct SheetModifierBody: View {
                 isFrozenSnapshot: frozen
             )
             switch modifier {
-            case .isPresented(let isPresented, let sheetContent):
+            case .isPresented(let isPresented, let sheetContent, let onDismiss):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [sheetContent], isSheet: true)
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
-                    content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
+                    content.sheet(isPresented: binding, onDismiss: {
+                        activeSession.sheetDidClose(of: activeNode, as: onDismiss, isFrozen: frozen)
+                    }, content: {
                         SwiftUI.VStack { sheetContent }
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
-                            .environment(\.fyreOpener, activeNode)
+                            .opened(by: activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
-                    }
+                    })
                 }
             }
         } else {
