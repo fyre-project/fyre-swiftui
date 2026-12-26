@@ -247,6 +247,45 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A picture stays in a rich text for as long as its words", .enabled(if: TextControl.hasRichText), arguments: [
+        (8..<8, "x", "Here is x![a map](/map.png)."), (13..<13, "x", "Here is ![a map](/map.png)x."), (11..<11, "x", "Here is ![a mxap](/map.png)."),
+        (0..<0, "x", "xHere is ![a map](/map.png)."), (9..<13, "x", "Here is ![ax](/map.png)."), (8..<13, "x", "Here is x."),
+    ])
+    func keepsPictures(selection: Range<Int>, typed: String, markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("Here is ![a map](/map.png).", to: 0)
+        #expect(page.text == "Here is a map.")
+        await page.select(selection)
+        await page.type(typed)
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
+        await page.close()
+    }
+
+    @Test("A picture goes with its words to another place, and a copy of some letters is only a text", .enabled(if: TextControl.hasRichText))
+    func movesPicture() async throws {
+        let clipboard = Clipboard()
+        defer { clipboard.close() }
+        let page = try await Page(.richTextEditor)
+        await page.answer("![a map](/map.png) here", to: 0)
+        await page.select(2..<5)
+        page.editor?.copy(nil)
+        await page.select(10..<10)
+        page.editor?.paste(nil)
+        await page.settle()
+        let copied = await page.edits().last?.text
+        #expect(copied == "![a map](/map.png) heremap")
+
+        await page.select(0..<5)
+        page.editor?.cut(nil)
+        await page.select(8..<8)
+        page.editor?.paste(nil)
+        await page.settle()
+        let moved = await page.edits().last?.text
+        #expect(moved == " heremap![a map](/map.png)")
+        await page.close()
+    }
+
     @Test("A pasted text looks at once as it does when the page opens again", .enabled(if: TextControl.hasRichText))
     func pastesOnlyMarkdown() async throws {
         let text = NSMutableAttributedString(string: "big ", attributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: NSColor.red])

@@ -9,8 +9,9 @@ import Foundation
 /// turn into text. Foundation follows the rules of CommonMark for this, with some of GitHub's and some of its own.
 struct MarkdownSigns {
     private struct Sign {
-        /// A character of the user, one of code or HTML, where nothing has a meaning, or a mark of the client.
-        enum Role { case text, verbatim, opening, closing, other }
+        /// A character of the user, one of code or HTML, where nothing has a meaning, one that stands for a picture without words, or a
+        /// mark of the client.
+        enum Role { case text, verbatim, picture, opening, closing, other }
 
         let scalar: Unicode.Scalar
         let role: Role
@@ -21,7 +22,7 @@ struct MarkdownSigns {
         /// It is a letter that is written as a number, such as `&#97;`, because a mark next to it would not count otherwise.
         var isNumber = false
 
-        var isMark: Bool { role != .text && role != .verbatim }
+        var isMark: Bool { role == .opening || role == .closing || role == .other }
     }
 
     private struct Marks: OptionSet {
@@ -62,11 +63,12 @@ struct MarkdownSigns {
         openMarks.removeLast()
     }
 
-    mutating func openLink() {
-        append(["["], as: .other)
+    mutating func openLink(isPicture: Bool = false) {
+        append(isPicture ? ["!", "["] : ["["], as: .other)
         openMarks.append("[")
     }
 
+    /// Ends a link or a picture.
     mutating func closeLink(to address: URL) {
         var text = address.absoluteString.replacing(/&(?=#?\w+;)/, with: "&amp;"), depth = 0
         let isBalanced = text.allSatisfy {
@@ -79,6 +81,10 @@ struct MarkdownSigns {
     }
 
     mutating func append(_ text: ArraySlice<Unicode.Scalar>, isHTML: Bool) { append(text, as: isHTML ? .verbatim : .text) }
+
+    mutating func append(wordsOfPicture words: ArraySlice<Unicode.Scalar>) {
+        append(words, as: words.elementsEqual(["\u{fffc}"]) ? .picture : .text)
+    }
 
     mutating func append(code: ArraySlice<Unicode.Scalar>) {
         // As many backticks go around code as are nowhere next to each other in it.
@@ -113,6 +119,7 @@ struct MarkdownSigns {
         text.reserveCapacity(signs.count)
         places.reserveCapacity(signs.count)
         for sign in signs {
+            guard sign.role != .picture else { places.append(position..<position); continue }
             let start = position, isPair = UTF16.width(sign.scalar) == 2
             if sign.isNumber {
                 let number = "&#\(sign.scalar.value);".unicodeScalars
@@ -249,7 +256,7 @@ struct MarkdownSigns {
         let lastAngle = signs.lastIndex { $0.scalar == ">" } ?? 0
         var hasBracket = false, addresses: [Int] = []
         for index in signs.indices where signs[index].role == .text && signs[index].scalar.isASCIISign && !signs[index].isEscaped {
-            let next = index + 1 < signs.count ? signs[index + 1] : nil
+            let next = index + 1 < signs.count ? signs[index + 1] : nil, previous = index > 0 ? signs[index - 1] : nil
             let isEscaped: Bool
             switch signs[index].scalar {
             case "\\": isEscaped = next.map { $0.isNumber || $0.scalar.isASCIISign || $0.scalar == "\n" || $0.scalar == "\r" } ?? false
@@ -257,9 +264,9 @@ struct MarkdownSigns {
                 isEscaped = signs[index].around.contains(.link)
                 hasBracket = true
             case "]": isEscaped = signs[index].around.contains(.link) || hasBracket && (next?.scalar == "(" || next?.isMark == true && next?.scalar == "[")
-            // `![a](b)` is a picture, and `^[a](b)` a text with attributes, which only Foundation knows.
+            // `![a](b)` is a picture, `^[a](b)` a text with attributes, which only Foundation knows, and `[^a]` a footnote.
             case "!": isEscaped = next?.scalar == "[" && next?.isMark == true
-            case "^": isEscaped = next?.scalar == "["
+            case "^": isEscaped = next?.scalar == "[" || previous?.scalar == "[" && previous?.isMark == true
             case "<": isEscaped = index < lastAngle && next.map { $0.scalar.isASCIILetter && !$0.isNumber || "/!?".unicodeScalars.contains($0.scalar) } ?? false
             case "&": isEscaped = isEntity(at: index)
             case ":", ".":
