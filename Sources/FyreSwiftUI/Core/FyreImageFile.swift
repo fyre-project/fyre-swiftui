@@ -44,6 +44,13 @@ final class FyreImageFile: Sendable {
     private static let smallestSide: CGFloat = 200
     /// Not every graphics chip draws an image with a longer side.
     private static let longestSide: CGFloat = 8192
+    /// The formats where a smaller image takes less memory if it comes right out of the file: 1.5 bytes for each pixel. In a thumbnail that
+    /// is 4 bytes, and a Mac needs them twice. On other systems, the thumbnail of a JPEG file takes no memory of the app.
+    #if os(macOS)
+    private static let formatsWithoutThumbnail = ["public.jpeg", "public.heic", "public.avif"]
+    #else
+    private static let formatsWithoutThumbnail = ["public.heic", "public.avif"]
+    #endif
 
     /// Where the file is from. `nil` for an address that holds the image itself, because it is as large as that.
     let download: FyreDownload?
@@ -56,6 +63,8 @@ final class FyreImageFile: Sendable {
     let isSmall: Bool
 
     private let isUpright: Bool
+    /// Whether each smaller image is a thumbnail.
+    private let usesThumbnails: Bool
     private let maxPixels: Int
     /// Empty for a small image, because nobody needs the file again.
     private let data: Data
@@ -79,6 +88,8 @@ final class FyreImageFile: Sendable {
         self.download = download?.url.isDataURL == true ? nil : download
         let orientation = number(kCGImagePropertyOrientation)
         isUpright = orientation <= 1
+        // A thumbnail can be upright when the photo in the file is not. SwiftUI could turn the image, too, but gets a tile wrong then.
+        usesThumbnails = !isUpright || !Self.formatsWithoutThumbnail.contains(type)
         // From 5 on, the photo lies on its side.
         (width, height) = orientation > 4 ? (size.1, size.0) : size
         isSmall = CGFloat(max(width, height)) < 2 * Self.smallestSide
@@ -110,16 +121,19 @@ final class FyreImageFile: Sendable {
         guard let pixels, !isSmall else { return halvings }
         // With fewer than 1.4 pixels for each one on the screen, an image looks soft.
         let needed = 1.4 * max(pixels.width / CGFloat(width), pixels.height / CGFloat(height)) * side(halved: 0)
-        while side(halved: halvings + 1) >= max(needed, Self.smallestSide) { halvings += 1 }
+        while side(halved: halvings + step) >= max(needed, Self.smallestSide) { halvings += step }
         return halvings
     }
 
     /// How often the client halves the number of pixels at least.
     private var fewestHalvings: Int {
         var halvings = 0
-        while (width * height) >> halvings > maxPixels || side(halved: halvings) > Self.longestSide { halvings += 1 }
+        while (width * height) >> halvings > maxPixels || side(halved: halvings) > Self.longestSide { halvings += step }
         return halvings
     }
+
+    /// Without a thumbnail, both sides become half as long at once.
+    private var step: Int { usesThumbnails ? 1 : 2 }
 
     /// The longer side of the image.
     private func side(halved halvings: Int) -> CGFloat {
@@ -152,8 +166,11 @@ final class FyreImageFile: Sendable {
         var image: CGImage?
         defer { decoded.withLock { $0[halvings] = Decoded(image: image) } }
         guard let source = Self.source(of: data) else { throw FyreImageLoadError.decodeFailed }
-        image = if halvings == 0, isUpright {
-            CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        // ImageIO can divide the sides of an image by 2, 4 and 8.
+        image = if halvings == 0 && isUpright || !usesThumbnails && halvings <= 6 {
+            CGImageSourceCreateImageAtIndex(source, 0, [
+                kCGImageSourceSubsampleFactor: 1 << (halvings / 2), kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary)
         } else {
             CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
