@@ -78,8 +78,6 @@ extension ShowcaseFixtures {
                             <Text style="font(.body)">Long List With a Note</Text>
                             <Text style="font(.caption).foregroundStyle(.secondary)">What you type and the place in the list are still there when you come back</Text>
                         </VStack>
-                        <Spacer />
-                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
                     </HStack>
                 </NavigationLink>
                 <NavigationLink id="nav-link-draft" destination="/navigation/draft" style="buttonStyle(.plain)">
@@ -89,8 +87,6 @@ extension ShowcaseFixtures {
                             <Text style="font(.body)">Page That Asks</Text>
                             <Text style="font(.caption).foregroundStyle(.secondary)">Once you have changed something, it asks before you leave it</Text>
                         </VStack>
-                        <Spacer />
-                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
                     </HStack>
                 </NavigationLink>
             </Section>
@@ -104,8 +100,6 @@ extension ShowcaseFixtures {
                             <Text style="font(.body)">URL NavigationLink (/detail/1)</Text>
                             <Text style="font(.caption).foregroundStyle(.secondary)">Declarative destination="/detail/1" calls session.navigate(to:) directly</Text>
                         </VStack>
-                        <Spacer />
-                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
                     </HStack>
                 </NavigationLink>
                 <NavigationLink id="nav-link-inline">
@@ -130,7 +124,7 @@ extension ShowcaseFixtures {
 
             <Section>
                 <Text template="header">Files From the Server</Text>
-                <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.plain)">
+                <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.plain).navigationLinkIndicatorVisibility(.hidden)">
                     <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
                         <Image systemName="doc.circle.fill" style="font(.title2).foregroundStyle(.red)" />
                         <VStack alignment="leading" spacing="2">

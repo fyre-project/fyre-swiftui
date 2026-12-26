@@ -25,8 +25,10 @@ extension View {
         namespace: Namespace.ID? = nil
     ) -> some View {
         self
-            // What opens above a stack or a toolbar is no longer in it.
+            // What opens above a stack, a column, a list or a toolbar is no longer in it.
             .environment(\.fyreNearestStack, nil)
+            .environment(\.fyreIsInColumn, false)
+            .environment(\.fyreIsInList, false)
             .environment(\.fyreIsInToolbar, false)
             .environment(session)
             .environment(session.engine)

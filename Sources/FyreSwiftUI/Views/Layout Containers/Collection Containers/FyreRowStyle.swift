@@ -7,17 +7,16 @@ import SwiftUI
 /// from the type that a row is one view.
 struct FyreRowStyle: ViewModifier {
     let row: FyreNode
-    /// The `<Group>` and `<Section>` elements around the row, from the outside to the inside.
-    let groups: [FyreNode]
+    let container: FyreRowContainer
     /// The view of the row, if its Swift code can have such a style too.
     private var view: _VariadicView.Children.Element?
 
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
 
-    init(row: FyreNode, groups: [FyreNode]) {
+    init(row: FyreNode, container: FyreRowContainer) {
         self.row = row
-        self.groups = groups
+        self.container = container
     }
 
     /// The same with the style in the Swift code of `view`.
@@ -36,6 +35,9 @@ struct FyreRowStyle: ViewModifier {
             .deleteDisabled(values.isDeleteDisabled)
             .moveDisabled(values.isMoveDisabled)
             .selectionDisabled(values.isSelectionDisabled)
+            #if os(macOS)
+            .tag(FyreLinkInList(container.followsLinks ? row.linkInRow : nil))
+            #endif
             .itemProvider(values.itemProvider)
             #if os(iOS) || os(macOS) || os(visionOS)
             .listRowSeparator(values.topSeparator, edges: .top)
@@ -56,8 +58,8 @@ struct FyreRowStyle: ViewModifier {
     /// For SwiftUI the innermost modifier counts. So the ones further inside replace the values of the others.
     private var values: Values {
         var values = Values()
-        values.isSelectionDisabled = row.rowValue == nil && view?.stringTag == nil
-        for node in groups + [row] where node.hasEffectiveStyle {
+        values.isSelectionDisabled = container.followsLinks ? row.linkInRow == nil : row.rowValue == nil && view?.stringTag == nil
+        for node in container.groups + [row] where node.hasEffectiveStyle {
             let parsed = (modifierParser ?? fyreContext.modifierParser)?.parse(for: node)
                 ?? ModifierParser.parseStatic(for: node)
             for modifier in parsed.modifiers.reversed() {

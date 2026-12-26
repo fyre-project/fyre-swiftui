@@ -274,7 +274,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Whether the same tap or key has already pressed a button.
     @ObservationIgnored
-    private var hasJustActivated = false
+    private(set) var hasJustActivated = false
 
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     private(set) var outboundEditRevision: UInt64 = 0

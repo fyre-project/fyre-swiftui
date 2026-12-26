@@ -12,6 +12,8 @@ A `<NavigationLink>` opens the next page. It slides in over the one before, with
 </List>
 ```
 
+The link looks like SwiftUI's own one. On an iPhone, its row has an arrow at the end. A link to a place on the page, such as `#prices`, or to another website has none, because nothing slides in. `navigationLinkIndicatorVisibility` shows the arrow or hides it, for example for a file. In a list on a Mac, the row stays selected until the user comes back. If the page itself is to say which row that is, give the `<List>` a `selection`.
+
 The page hears the tap first, as a `click`. So the router of a framework can stop it and show the next page itself, which slides in, too.
 
 In every other way, the next page comes in place of the last one, without an animation, as if the app only showed something else. That goes for a form, a redirect, and a script with `location.href` or `pushState`. What both pages have stays on the screen, such as the tabs, a sidebar and the keyboard, and the page begins at its start.

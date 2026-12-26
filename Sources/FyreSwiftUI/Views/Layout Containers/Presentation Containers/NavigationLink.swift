@@ -3,6 +3,7 @@
 //  FyreSwiftUI
 //
 
+import FyreBridge
 import Foundation
 import SwiftUI
 
@@ -10,6 +11,9 @@ import SwiftUI
 ///
 /// The page hears a tap as a `click`, and a script can stop it. If none does, the engine opens the address. Without an address, only a
 /// script knows where the link leads.
+///
+/// It looks like SwiftUI's own link, in a list with its arrow. One to another website or to a place on the page has no arrow, because
+/// nothing slides in. The modifier `navigationLinkIndicatorVisibility` counts more.
 ///
 /// ## Attributes
 /// * `destination` - Where the link leads. The address can be relative to the page. Another website opens in the browser.
@@ -24,37 +28,56 @@ struct NavigationLink: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreNearestStack) private var nearestStack
+    @Environment(\.fyreIsInStackOrColumn) private var isInStackOrColumn
+    @Environment(\.fyreIsInMenu) private var isInMenu
+    @Environment(\.navigationLinkIndicatorVisibility) private var arrow
+    #if os(macOS)
+    @Environment(\.fyreIsInList) private var isInList
+    #endif
 
-    private var address: String? {
-        let address = node.attributeValue(for: "destination")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return address?.isEmpty == false ? address : nil
-    }
+    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
     var body: some View {
-        if address == nil, node.attributeValue(for: "value") == nil, node.hasTemplate("destination") {
-            // The view is an item of the stack, or SwiftUI closes it when a page appears in front of it.
-            let id = FyreOpenedView.ID(of: node, template: "destination")
-            if let nearestStack, nearestStack.takesItems {
-                SwiftUI.NavigationLink(value: FyreStackItem.view(id)) { labelView }
-            } else if let nearestStack {
-                SwiftUI.Button { (session ?? fyreContext.session)?.openLink(id, in: nearestStack.id) } label: { labelView }
+        if node.isLinkToPage || nearestStack?.takesItems == false {
+            if isInStackOrColumn, !isInMenu {
+                let hasNoArrow = arrow == .automatic && activeSession?.opensPage(node) == false
+                link.navigationLinkIndicatorVisibility(hasNoArrow ? .hidden : arrow)
             } else {
-                SwiftUI.NavigationLink {
-                    node.childrenViews(in: "destination")
-                        .opened(by: node)
-                        .environment(\.fyreIsInToolbar, false)
-                } label: {
-                    labelView
-                }
+                SwiftUI.Button(action: tap) { labelView }
             }
+        } else if nearestStack != nil {
+            // The view is an item of the stack, or SwiftUI closes it when a page appears in front of it.
+            SwiftUI.NavigationLink(value: FyreStackItem.view(node.viewOfLink)) { labelView }
         } else {
-            SwiftUI.Button {
-                guard !node.isDisabled else { return }
-                FyreControlHelpers.activate(node, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
+            SwiftUI.NavigationLink {
+                node.childrenViews(in: "destination")
+                    .opened(by: node)
+                    .environment(\.fyreIsInToolbar, false)
             } label: {
                 labelView
             }
         }
+    }
+
+    @ViewBuilder
+    private var link: some View {
+        #if os(macOS)
+        if isInList {
+            // There, a link that only asks opens its view all the same. If it has a value, the list selects the row, and nothing opens.
+            SwiftUI.NavigationLink(value: FyreLinkInList(node)) { labelView }
+                // The list says nothing when the user clicks a row that is selected already, or uses VoiceOver.
+                .simultaneousGesture(TapGesture().onEnded(tap))
+                .accessibilityAction { tap() }
+        } else {
+            LinkThatAsks(ask: tap) { labelView }
+        }
+        #else
+        LinkThatAsks(ask: tap) { labelView }
+        #endif
+    }
+
+    private func tap() {
+        node.followLink(in: session, stack: nearestStack, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
     }
 
     @ViewBuilder
@@ -66,7 +89,7 @@ struct NavigationLink: View {
                 node.childrenViews()
             } else if let title = node.attributeValue(for: "title") {
                 SwiftUI.Text(title)
-            } else if let address {
+            } else if let address = node.linkAddress {
                 SwiftUI.Text(address)
             } else {
                 EmptyView()
@@ -77,5 +100,100 @@ struct NavigationLink: View {
     @MainActor
     static func hasRenderableLabelChildren(in node: FyreNode) -> Bool {
         !node.renderableNonTemplateChildren().isEmpty
+    }
+}
+
+/// SwiftUI's own link, which opens nothing by itself.
+///
+/// Only the older one of its links asks before it opens something, with `isActive`. SwiftUI warns of that, unless `body` is deprecated, too.
+private struct LinkThatAsks<Label: View>: View {
+    let ask: () -> Void
+    @ViewBuilder let label: Label
+
+    /// An iPhone lets go of the row when the link updates.
+    @State private var taps = 0
+
+    @available(iOS, deprecated: 16.0)
+    @available(macOS, deprecated: 13.0)
+    @available(tvOS, deprecated: 16.0)
+    @available(watchOS, deprecated: 9.0)
+    @available(visionOS, deprecated: 1.0)
+    var body: some View {
+        let _ = taps
+        SwiftUI.NavigationLink(isActive: Binding(get: { false }, set: { isActive in
+            guard isActive else { return }
+            taps += 1
+            ask()
+        })) {
+            EmptyView()
+        } label: {
+            label
+        }
+    }
+}
+
+extension FyreNode {
+    /// Where a `<NavigationLink>` leads.
+    fileprivate var linkAddress: String? {
+        let address = attributeValue(for: "destination")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return address?.isEmpty == false ? address : nil
+    }
+
+    /// Whether the page hears of this `<NavigationLink>`. It does not if the link has its view inside.
+    fileprivate var isLinkToPage: Bool {
+        linkAddress != nil || attributeValue(for: "value") != nil || !hasTemplate("destination")
+    }
+
+    /// The view inside of this `<NavigationLink>`.
+    fileprivate var viewOfLink: FyreOpenedView.ID { FyreOpenedView.ID(of: self, template: "destination") }
+
+    /// The user has chosen this `<NavigationLink>`. In a list on a Mac, one click can come twice: from the link and from the list.
+    func followLink(
+        in session: FyreTabSession?, stack: FyreNearestStack?, fyreContext: FyreRenderContext, isFrozenSnapshot: Bool
+    ) {
+        let activeSession = session ?? fyreContext.session
+        guard !ancestors.contains(where: \.isDisabled), activeSession?.hasJustActivated != true else { return }
+        if isLinkToPage {
+            FyreControlHelpers.activate(self, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
+        } else if let stack, !stack.takesItems {
+            activeSession?.openLink(viewOfLink, in: stack.id)
+        }
+    }
+}
+
+extension FyreTabSession {
+    /// Whether a link opens another page in the app, and not another website or a place on its own page. Where one without an address
+    /// leads, only a script knows.
+    func opensPage(_ link: FyreNode) -> Bool {
+        guard let address = link.linkAddress else { return true }
+        // Nearly every address is a path on the same site.
+        if address.hasPrefix("/"), !address.contains("#"), !["/", "\\"].contains(address.dropFirst().first) { return true }
+        guard let page = pageURL(of: link), let target = FyreAddress(address, relativeTo: page)?.url.absoluteString,
+              engine.isOwnSite(target) else { return false }
+        return !target.contains("#") || target.prefix { $0 != "#" } != page.absoluteString.prefix { $0 != "#" }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether an element is in a column of a split view.
+    @Entry var fyreIsInColumn = false
+    @Entry var fyreIsInList = false
+
+    /// Without a stack around it, or a next column, SwiftUI turns its own link off.
+    var fyreIsInStackOrColumn: Bool { fyreNearestStack?.isAround ?? fyreIsInColumn }
+}
+
+/// The link in a row of a `<List>` on a Mac. The list knows the row by it.
+struct FyreLinkInList: Hashable {
+    /// With it, the row stays selected when the next page brings the same list.
+    private let address: String?
+    /// The element of a link without an address.
+    private let nodeID: FyreNodeID?
+
+    /// `nil` stands for all rows without a link.
+    @MainActor
+    init(_ link: FyreNode?) {
+        address = link?.linkAddress
+        nodeID = address == nil ? link?.id : nil
     }
 }
