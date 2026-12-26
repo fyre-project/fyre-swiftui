@@ -108,8 +108,9 @@ private struct GroupedHoverEffectBody<Content: View>: View {
 #endif
 
 /// Disambiguates `View.hoverEffect(_ effect: HoverEffect)` from the newer
-/// 2-parameter `hoverEffect(_: some CustomHoverEffect, isEnabled:)` overload
-/// so binaries built with Xcode 27 SDK run cleanly on iOS 18 runtimes.
+/// 2-parameter `hoverEffect(_: some CustomHoverEffect, isEnabled:)` overload.
+/// That one needs `HoverEffect : CustomHoverEffect`, which SwiftUI only has since version 27.
+/// So an app that is built with Xcode 27 would not even start on iOS 26.
 @MainActor
 private func applyConcreteHoverEffect<R: View>(_ apply: (HoverEffect) -> R, _ effect: HoverEffect) -> R {
     apply(effect)
