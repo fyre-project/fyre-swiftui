@@ -72,6 +72,20 @@ extension ContextMenuModifier: RuntimeViewModifier {
     }
 }
 
+#if os(iOS) || os(macOS) || os(visionOS)
+extension ContextMenuModifier: FyreElementModifier {
+    static var tagNames: [String] { ["TableRow"] }
+
+    func problem(on tagName: String) -> (message: String, hint: String)? {
+        guard case .selectionMenu = self else { return nil }
+        return (
+            "contextMenu(menu:) is for a whole <Table> or <List>, not for a <\(tagName)>.",
+            "Write contextMenu(menuItems:) on the <\(tagName)>, or contextMenu(menu:) on the <Table>."
+        )
+    }
+}
+#endif
+
 private struct ContextMenuModifierBody<Content: View>: View {
     let modifier: ContextMenuModifier
     let content: Content

@@ -116,6 +116,7 @@ private struct SelectableTable: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreNamespace) private var fyreNamespace
 
     @State private var latchedMultiSelect: Bool
     /// How the user has arranged the columns, until the page asks for something else.
@@ -205,8 +206,16 @@ private struct SelectableTable: View {
     }
 
     private var tableRows: some TableRowContent<FyreTableRowItem> {
-        ForEach(rows) { row in
-            SwiftUI.TableRow(row).selectionDisabled(row.node.isDisabled || row.node.rowValue == nil)
+        let table = (session ?? fyreContext.session).map {
+            FyreTableRowContext(
+                session: $0, namespace: fyreNamespace ?? fyreContext.namespace,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+            )
+        }
+        return ForEach(rows) { row in
+            SwiftUI.TableRow(row)
+                .selectionDisabled(row.node.isDisabled || row.node.rowValue == nil)
+                .fyreModifiers(of: row, in: table)
         }
     }
 
@@ -354,7 +363,8 @@ extension Table {
                 )
             }
             let cells = child.children.filter { $0.templateName == nil && $0.isRenderableInContainer }
-            items.append(FyreTableRowItem(id: uniqueID, node: child, cells: cells))
+            let modifiers = child.elementModifiers(session: session)
+            items.append(FyreTableRowItem(id: uniqueID, node: child, cells: cells, modifiers: modifiers))
         }
         return items
     }
@@ -399,6 +409,8 @@ struct FyreTableRowItem: Identifiable {
     let id: String
     let node: FyreNode
     let cells: [FyreNode]
+    /// What the style of the row says about it.
+    let modifiers: [any FyreElementModifier]
 }
 
 extension TableColumnCustomization<FyreTableRowItem> {

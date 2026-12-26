@@ -46,3 +46,13 @@ struct SystemModifier<Modifier: RuntimeViewModifier & Sendable>: RuntimeViewModi
         }
     }
 }
+
+/// A `SystemModifier` of any modifier.
+@MainActor
+protocol FyreSystemModifier {
+    var wrapped: any ViewModifier { get }
+}
+
+extension SystemModifier: FyreSystemModifier {
+    var wrapped: any ViewModifier { modifier }
+}

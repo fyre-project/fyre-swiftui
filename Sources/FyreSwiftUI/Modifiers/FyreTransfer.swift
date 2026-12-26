@@ -91,8 +91,9 @@ enum FyreTransferItem {
     }
 }
 
-#if os(iOS)
-/// For `pasteDestination`, which has no item providers. What is on the clipboard stays there, so SwiftUI can ask again.
+#if os(iOS) || os(macOS) || os(visionOS)
+/// For `pasteDestination` and the rows of a table, which have no item providers. What is on the clipboard stays there, so SwiftUI
+/// can ask again.
 extension FyreTransferItem: Transferable {
     private enum Mismatch: Error {
         case webAddress, copy
