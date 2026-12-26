@@ -172,7 +172,7 @@ struct StackTests {
     }
 
     /// Two tabs with a stack in each of them, and what every page has in both.
-    private static func tabs(inbox: String, settings: String, attributes: String = "") -> String {
+    private nonisolated static func tabs(inbox: String, settings: String, attributes: String = "") -> String {
         """
         <TabView id="tabs" \(attributes)>
             <Tab title="Inbox" value="inbox"><NavigationStack>\(inbox)</NavigationStack></Tab>
@@ -181,12 +181,12 @@ struct StackTests {
         """
     }
 
-    private static func screen(_ text: String, linkTo path: String? = nil) -> String {
+    private nonisolated static func screen(_ text: String, linkTo path: String? = nil) -> String {
         let link = path.map { "<NavigationLink id=\"\($0)\" destination=\"\($0)\"><Text>\($0)</Text></NavigationLink>" } ?? ""
         return "<VStack style=\"navigationTitle('\(text)')\"><TextField id=\"field-\(text)\" prompt=\"\(text)\"/>\(link)</VStack>"
     }
 
-    private static let linkWithDestination = """
+    private nonisolated static let linkWithDestination = """
     <NavigationLink id="link">
         <Text>Open</Text>
         <VStack template="destination">\(screen("Inside", linkTo: "/2"))</VStack>
@@ -508,6 +508,64 @@ struct StackTests {
         #expect(await waitUntil { site.fields == ["One", "Two"] && site.ownBackButton != nil })
         let buttons = site.window.toolbarAccessibilityElements.flatMap(\.all).filter { $0.role.hasPrefix("AXButton") }
         #expect(buttons.filter { $0.label == "Back" }.count == 1)
+        await site.close()
+    }
+
+    // MARK: - Pages That Leave Memory
+
+    enum Loss: CaseIterable { case memoryIsShort, tooManyPages }
+
+    @Test("When the first page leaves memory, the page in front keeps its views and the keyboard", arguments: [
+        tabs(inbox: screen("Inbox"), settings: screen("Settings")),
+        "<TabView><Tab title='Inbox' value='inbox'>\(screen("Inbox"))</Tab></TabView>",
+        "<NavigationSplitView>\(screen("Boxes"))\(screen("Letter"))</NavigationSplitView>",
+        "<Text>Saved</Text><NavigationStack>\(screen("Form"))</NavigationStack>",
+        "<NavigationStack>\(screen("List"))</NavigationStack>",
+    ])
+    func firstPageLeavesMemory(page: String) async throws {
+        try await expectNoteStays(in: Site(["/": page]), after: .memoryIsShort)
+    }
+
+    @Test("The same with a page of tabs that is not the first one", arguments: Loss.allCases)
+    func tabsLeaveMemory(loss: Loss) async throws {
+        let site = try await Site([
+            "/": Self.screen("Login"), "/home": Self.tabs(inbox: Self.screen("Inbox"), settings: Self.screen("Settings")),
+        ])
+        site.open("/home")
+        #expect(await waitUntil { site.fields == ["Inbox"] && site.ownBackButton != nil })
+        try await expectNoteStays(in: site, after: loss)
+    }
+
+    /// The view is in the stack only as long as the client has the page of the link.
+    @Test("The same with the view of a link between them, which is still there when the user comes back", arguments: Loss.allCases)
+    func viewOfLinkLeavesMemory(loss: Loss) async throws {
+        let site = try await Site(["/": "<VStack>\(Self.screen("List"))\(Self.linkWithDestination)</VStack>"])
+        try site.press("Open")
+        #expect(await waitUntil { site.fields == ["Inside"] })
+        try await expectNoteStays(in: site, after: loss)
+    }
+
+    /// Opens another page, takes away what is behind it, and goes back.
+    private func expectNoteStays(in site: Site, after loss: Loss) async throws {
+        let (path, fields) = (site.path, await waitUntilStill { site.fields })
+        site.show(Self.screen("Note"), at: "/note", as: .push)
+        #expect(await waitUntil { site.fields == ["Note"] && site.hasBackButton })
+        let field = try #require(site.field)
+        site.window.window.makeFirstResponder(field)
+
+        switch loss {
+        case .memoryIsShort: site.session.handleMemoryPressure()
+        case .tooManyPages: site.session.navigation.maxCoveredPages = 0
+        }
+        _ = await waitUntilStill {
+            site.window.layout()
+            return site.field.map(ObjectIdentifier.init)
+        }
+        #expect(site.field === field)
+        #expect(field.currentEditor() != nil)
+
+        try await site.goBack()
+        #expect(await waitUntil { site.path == path && site.fields == fields })
         await site.close()
     }
 
