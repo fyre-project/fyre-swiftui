@@ -31,7 +31,7 @@ extension FyreTCKTests {
             let id: Comment = "\(try testCase.string("id"))"
             #expect(try FyreFileName.clean(name) == testCase.string("name"), id)
         }
-        #expect(count == 11)
+        #expect(count == 14)
     }
 
     /// The name in a header, if it stands there as a script would write it.

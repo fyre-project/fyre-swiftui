@@ -22,12 +22,14 @@ struct FileNameTests {
         #expect(FyreFileName(name, mimeType: type, in: .current).text == expected)
     }
 
-    @Test("Nothing in a name leads elsewhere, or is invisible", arguments: [
+    @Test("Nothing in a name leads elsewhere, is invisible, or is forbidden on some system", arguments: [
         ("../../x", "x"),
         (#"C:\Windows\a.csv"#, "a.csv"),
-        ("invoice\u{202E}fdp.exe", "invoicefdp.exe"),
-        ("\u{2066}a\u{61C}b\u{200F}.csv", "ab.csv"),
-        ("a\0b\n\u{1B}c\u{85}.csv", "abc.csv"),
+        ("invoice\u{202E}fdp.exe", "invoice_fdp.exe"),
+        ("\u{2066}a\u{61C}b\u{200F}.csv", "_a_b_.csv"),
+        ("a\0b\n\u{1B}c\u{85}.csv", "a_b__c_.csv"),
+        ("a\u{200B}b\u{AD}c.csv", "a_b_c.csv"),
+        (#"10:30 "a*b" <c>?|.csv"#, "10_30 _a_b_ _c___.csv"),
         (".a.csv. . ", "a.csv"),
         ("..", ""),
         ("files/", ""),

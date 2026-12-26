@@ -35,23 +35,25 @@ struct FyreFileName: Sendable, Equatable {
     /// Anything longer is no ending that a system would know.
     private static let maximumEndingBytes = 32
 
-    /// Leaves out folders, signs that nobody sees, and dots and white space at both ends. The engine has done the same with the
-    /// name from a server.
+    /// Leaves out folders, and dots and white space at both ends. Writes `_` for what a system forbids and what could deceive the user. The
+    /// engine has done the same with the name from a server.
     static func clean(_ name: String) -> String {
         let signs = name.unicodeScalars
         let start = signs.lastIndex { $0 == "/" || $0 == "\\" }.map(signs.index(after:)) ?? signs.startIndex
-        let visible = signs[start...].filter { !isHidden($0) }
-        guard let first = visible.firstIndex(where: { !isEmpty($0) }), let last = visible.lastIndex(where: { !isEmpty($0) }) else {
+        let allowed = String.UnicodeScalarView(signs[start...].map { isForbidden($0) ? "_" : $0 })
+        guard let first = allowed.firstIndex(where: { !isEmpty($0) }), let last = allowed.lastIndex(where: { !isEmpty($0) }) else {
             return ""
         }
-        return shortened(String(visible[first...last]))
+        return shortened(String(allowed[first...last]))
     }
 
-    /// Control characters, line breaks, and signs that change the direction of the text.
-    private static func isHidden(_ sign: Unicode.Scalar) -> Bool {
+    /// Signs that no file can have on some system, control characters, line breaks, and signs that nobody sees or that change the direction
+    /// of the text.
+    private static func isForbidden(_ sign: Unicode.Scalar) -> Bool {
         switch sign.value {
-        case 0...0x1F, 0x7F...0x9F, 0x061C, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069: true
-        default: false
+        case 0...0x1F, 0x7F...0x9F, 0xAD, 0x061C, 0x200B...0x200F, 0x2028...0x202E, 0x2060...0x206F: true
+        case 0xFEFF, 0xFFF9...0xFFFB, 0xE0001...0xE007F: true
+        default: ["\"", "*", ":", "<", ">", "?", "|"].contains(sign)
         }
     }
 
