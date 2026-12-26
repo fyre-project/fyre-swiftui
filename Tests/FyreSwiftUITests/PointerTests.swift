@@ -73,9 +73,10 @@ struct PointerTests {
         #expect(await waitUntil { isBold("detail") })
         page.session.goBack()
         #expect(await waitUntil { isBold("home") })
-        // The engine has kept the page, and forgets with each page where the pointer was.
+        // The engine has kept the page, and forgets with each page where the pointer was. If the next page takes a moment, its screen is already
+        // there without it, and then the pointer is not over this page any more.
         #expect(page.node("home") === home)
-        #expect(page.changes(of: home) == [true, true])
+        #expect([[true, true], [true, false, true]].contains(page.changes(of: home)))
         await page.close()
     }
 
