@@ -1050,11 +1050,11 @@ LinearGradient(stops:startPoint:endPoint:)    ios macos tvos watchos visionos   
 Link(_:destination:)                          ios macos tvos watchos visionos                 | destination, children
 Link(destination:label:)                      ios macos tvos watchos visionos                 | destination, children
 List(_:children:rowContent:)                  ios macos visionos                              | <DisclosureGroup>
-List(_:children:selection:rowContent:)        ios macos visionos                              | selection, <DisclosureGroup>; missing: selecting a row inside one
+List(_:children:selection:rowContent:)        ios macos visionos                              | selection, <DisclosureGroup>
 List(_:editActions:rowContent:)               ios macos tvos watchos visionos                 | children, onDelete(), onMove()
 List(_:editActions:selection:rowContent:)     ios macos tvos visionos                         | selection, children, onDelete(), onMove()
 List(_:id:children:rowContent:)               ios macos visionos                              | <DisclosureGroup>
-List(_:id:children:selection:rowContent:)     ios macos visionos                              | selection, <DisclosureGroup>; missing: selecting a row inside one
+List(_:id:children:selection:rowContent:)     ios macos visionos                              | selection, <DisclosureGroup>
 List(_:id:editActions:rowContent:)            ios macos tvos watchos visionos                 | children, onDelete(), onMove()
 List(_:id:editActions:selection:rowContent:)  ios macos tvos visionos                         | selection, children, onDelete(), onMove()
 List(_:id:rowContent:)                        ios macos tvos watchos visionos                 | children

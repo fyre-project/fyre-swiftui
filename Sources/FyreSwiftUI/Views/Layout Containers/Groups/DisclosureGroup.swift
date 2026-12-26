@@ -14,6 +14,7 @@ struct DisclosureGroup: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreRowContainer) private var rowContainer
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     @State private var localExpanded: Bool
@@ -64,9 +65,14 @@ struct DisclosureGroup: View {
 
     var body: some View {
         SwiftUI.DisclosureGroup(isExpanded: isExpandedBinding) {
-            node.childrenViews(in: "content", default: true)
+            if let rowContainer {
+                rows(in: rowContainer)
+            } else {
+                node.childrenViews(in: "content", default: true)
+            }
         } label: {
             node.childrenViews(in: "label")
+                .environment(\.fyreRowContainer, nil)
         }
         .onEveryChange(of: authoritativeExpanded) { _, newValue in
             hasLocalOverride = false
@@ -74,6 +80,11 @@ struct DisclosureGroup: View {
                 localExpanded = newValue
             }
         }
+    }
+
+    private func rows(in container: FyreRowContainer) -> FyreRows {
+        let children = node.childNodes(in: "content", default: true).filter { $0.isRenderableInContainer && !$0.isEmptyView }
+        return FyreRows(parent: node, items: FyreNode.disambiguatedChildren(children), container: container, isEditable: false)
     }
 
     @MainActor
