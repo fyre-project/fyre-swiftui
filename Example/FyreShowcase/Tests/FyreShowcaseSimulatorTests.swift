@@ -1545,6 +1545,39 @@ struct TapIntoTextTests {
     }
 }
 
+#if os(iOS)
+@MainActor
+@Suite("Pasting", .oneAtATime)
+struct PasteTests {
+    @Test("If something that people paste does not come, the page gets the rest, and hears that something is missing", arguments: [
+        ("text text", 2), ("text lost", 1), ("lost", 0),
+    ])
+    @available(iOS 27, *)
+    func missing(things: String, texts: Int) async throws {
+        let page = try await FilePage("""
+        <Text focus="true" style="frame(width: 200, height: 80).focusable().focused(attr(focus)).pasteDestination(action: pasted)">Here</Text>
+        """)
+        let things = things.split(separator: " ").map { thing in
+            guard thing == "lost" else { return NSItemProvider(object: "tea" as NSString) }
+            let provider = NSItemProvider()
+            provider.registerDataRepresentation(for: .png, visibility: .all) { finish in
+                finish(nil, URLError(.networkConnectionLost))
+                return nil
+            }
+            return provider
+        }
+        UIPasteboard.general.setItemProviders(things, localOnly: true, expirationDate: nil)
+        // Nobody takes it before the element has the focus.
+        let paste = #selector(UIResponderStandardEditActions.paste)
+        #expect(await waitUntil { UIApplication.shared.sendAction(paste, to: nil, from: nil, for: nil) })
+        let event = try #require(await page.event("pasted"))
+        #expect(event.text == Array(repeating: "tea", count: texts))
+        #expect(event.fields["success"] as? Bool == (texts == things.count))
+        await page.close()
+    }
+}
+#endif
+
 @MainActor
 @Suite("Coming back to a text", .oneAtATime)
 struct ReturnToTextTests {
