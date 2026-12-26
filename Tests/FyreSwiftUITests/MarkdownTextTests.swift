@@ -81,6 +81,34 @@ struct MarkdownTextTests {
         #expect(Self.opened(MarkdownText(text).text) == Self.characters(of: text))
     }
 
+    /// Of a link, Foundation only says which words it has.
+    @Test("A picture inside of a link stays there", arguments: [
+        "[![a map](/map.png)](/shop)", "Our shop: [![a map](/map.png)](/shop)!", "[Go to ![a map](/map.png) now](/shop)",
+        "[![a](b)![c](d) ![e](f)](g)", "[![a](b)](c)[![a](b)](d)", "[a](b) **[![c](d)](e)** ![f](g)", "é\n👍🏽 [👍🏽 ![é\n](a)](b) c",
+        #"[\[a\] ![b \*c\* \]](d)](e_\(f)"#, "[![](/map.png)](/shop) [a ![](b)](c)", "`[![](a)](b)` [![c](d)](e)", "[![a](b)",
+    ])
+    func linkedPictures(markdown: String) {
+        let text = TextEditor.attributedString(fromMarkdown: markdown)
+        #expect(MarkdownText(text).text == markdown)
+    }
+
+    @Test("A picture inside of a link is also found in a text from another system, whose lines end with two signs")
+    func linkedPictureAfterLineBreaks() {
+        let text = TextEditor.attributedString(fromMarkdown: "a\r\nb\r\n[![c](d)](e)")
+        #expect(MarkdownText(text).text == "a\nb\n[![c](d)](e)")
+    }
+
+    @Test("The client knows after each edit which words of a link describe a picture", arguments: [
+        ([.types("x", in: 5..<5)], "Here x[![a map](/map.png)](/shop) now"), ([.types("x", in: 8..<8)], "Here [![a mxap](/map.png)](/shop) now"),
+        ([.types("x", in: 6..<10)], "Here [![ax](/map.png)](/shop) now"), ([.types("x", in: 5..<10)], "Here x now"),
+        ([.cuts(5..<10), .pastes(in: 9..<9)], "Here  now[![a map](/map.png)](/shop)"),
+        // Some of the letters are only a text there, but still a link.
+        ([.copies(7..<10), .pastes(in: 14..<14)], "Here [![a map](/map.png)](/shop) now[map](/shop)"),
+    ] as [([UserEdit], String)])
+    func editsOfLinkedPictures(edits: [UserEdit], markdown: String) {
+        #expect(Self.markdown(of: "Here [![a map](/map.png)](/shop) now", after: edits) == markdown)
+    }
+
     @Test("The client knows after each edit which words describe a picture", arguments: [
         ([.types("x", in: 5..<5)], "Here x![a map](/map.png) now"), ([.types("x", in: 10..<10)], "Here ![a map](/map.png)x now"),
         ([.types("x", in: 8..<8), .types("y", in: 9..<9)], "Here ![a mxyap](/map.png) now"), ([.types("x", in: 0..<0)], "xHere ![a map](/map.png) now"),
@@ -98,9 +126,13 @@ struct MarkdownTextTests {
         ([.cuts(7..<10), .pastes(in: 7..<7)], "Here ![a map](/map.png) now"), ([.cuts(5..<7), .pastes(in: 5..<5)], "Here ![a map](/map.png) now"),
     ] as [([UserEdit], String)])
     func pictures(edits: [UserEdit], markdown: String) {
-        var text = TextEditor.attributedString(fromMarkdown: "Here ![a map](/map.png) now"), pictures = MarkdownPictures(in: text), clipboard = AttributedString()
+        #expect(Self.markdown(of: "Here ![a map](/map.png) now", after: edits) == markdown)
+    }
+
+    private static func markdown(of markdown: String, after edits: [UserEdit]) -> String {
+        var text = TextEditor.attributedString(fromMarkdown: markdown), pictures = MarkdownPictures(in: text), clipboard = AttributedString()
         for edit in edits { edit.change(&text, with: &pictures, clipboard: &clipboard) }
-        #expect(MarkdownText(text, pictures: pictures).text == markdown)
+        return MarkdownText(text, pictures: pictures).text
     }
 
     @Test("After any edits, all characters come back, and no picture is in the words of another", arguments: 0..<20)
@@ -167,13 +199,14 @@ struct MarkdownTextTests {
     struct Formats: OptionSet, Hashable {
         let rawValue: Int
         static let bold = Self(rawValue: 1), italic = Self(rawValue: 2), strikethrough = Self(rawValue: 4)
-        static let code = Self(rawValue: 8), link = Self(rawValue: 16), otherLink = Self(rawValue: 32)
+        static let code = Self(rawValue: 8), link = Self(rawValue: 16), otherLink = Self(rawValue: 32), picture = Self(rawValue: 64)
     }
 
     typealias Part = (text: String, formats: Formats)
 
     private static func text(of parts: [Part]) -> AttributedString {
-        parts.reduce(into: AttributedString()) { result, part in
+        parts.enumerated().reduce(into: AttributedString()) { result, element in
+            let (index, part) = element
             var text = AttributedString(part.text), intent = InlinePresentationIntent()
             if part.formats.contains(.bold) { intent.insert(.stronglyEmphasized) }
             if part.formats.contains(.italic) { intent.insert(.emphasized) }
@@ -182,11 +215,12 @@ struct MarkdownTextTests {
             if !intent.isEmpty { text.inlinePresentationIntent = intent }
             if part.formats.contains(.link) { text.link = URL(string: "https://fyre.dev/a_(b)") }
             if part.formats.contains(.otherLink) { text.link = URL(string: "/x?a=1&lt;=2)") }
+            if part.formats.contains(.picture) { text.imageURL = URL(string: "/\(index).png") }
             result += text
         }
     }
 
-    /// A character, and what the user sees of its formats. A space shows none, and Foundation finds no code in a link.
+    /// A character, and what the user sees of its formats. A space shows none, and Foundation finds no code in a link or a picture.
     struct Sign: Equatable {
         let character: Unicode.Scalar
         var intent: UInt = 0
@@ -200,7 +234,7 @@ struct MarkdownTextTests {
         text.runs.flatMap { run in
             text[run.range].unicodeScalars.map { character in
                 guard !character.properties.isWhitespace else { return Sign(character: character) }
-                let seen: InlinePresentationIntent = run.link == nil ? [.code] : []
+                let seen: InlinePresentationIntent = run.link == nil && run.imageURL == nil ? [.code] : []
                 let intent = (run.inlinePresentationIntent ?? []).intersection(seen.union([.stronglyEmphasized, .emphasized, .strikethrough]))
                 return Sign(character: character, intent: intent.rawValue, link: run.link, picture: run.imageURL)
             }
@@ -233,7 +267,7 @@ struct MarkdownTextTests {
                 let kind = [signs, signs, letters, letters, spaces].randomElement(using: &generator)!
                 return kind.randomElement(using: &generator)!
             }.joined()
-            var formats = Bool.random(using: &generator) ? Formats(rawValue: Int.random(in: 0..<64, using: &generator)) : []
+            var formats = Bool.random(using: &generator) ? Formats(rawValue: Int.random(in: 0..<128, using: &generator)) : []
             if formats.contains(.link) { formats.remove(.otherLink) }
             return (text, formats)
         }

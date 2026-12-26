@@ -296,6 +296,21 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A picture inside of a link stays in a rich text, too", .enabled(if: TextControl.hasRichText), arguments: [
+        (0..<0, "xOur shop: [![a map](/map.png)](/shop)."), (13..<13, "Our shop: [![a mxap](/map.png)](/shop)."),
+        (16..<16, "Our shop: [![a map](/map.png)](/shop).x"), (10..<15, "Our shop: [x](/shop)."),
+    ])
+    func keepsLinkedPictures(selection: Range<Int>, markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("Our shop: [![a map](/map.png)](/shop).", to: 0)
+        #expect(page.text == "Our shop: a map.")
+        await page.select(selection)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
+        await page.close()
+    }
+
     @Test("A picture goes with its words to another place, and a copy of some letters is only a text", .enabled(if: TextControl.hasRichText))
     func movesPicture() async throws {
         let clipboard = Clipboard()
