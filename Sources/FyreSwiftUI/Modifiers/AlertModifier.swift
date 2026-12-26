@@ -87,7 +87,7 @@ private struct AlertModifierBody: View {
             }
             switch modifier {
             case .titleIsPresentedActions(let title, _, let actions):
-                FyreStylePresentation(isPresented: binding, isAlert: true, formsInside: forms([actions])) { isPresented, _ in
+                FyreStylePresentation(isPresented: binding, kind: .alert, formsInside: forms([actions])) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)
@@ -99,7 +99,7 @@ private struct AlertModifierBody: View {
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
-                FyreStylePresentation(isPresented: binding, isAlert: true, formsInside: forms([actions, message])) { isPresented, _ in
+                FyreStylePresentation(isPresented: binding, kind: .alert, formsInside: forms([actions, message])) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)

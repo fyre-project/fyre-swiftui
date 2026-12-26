@@ -139,6 +139,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) lazy var wrongValues = FyreWrongValues(session: self)
 
+    /// Holds back what the page opens while an alert opens.
+    @ObservationIgnored
+    private(set) lazy var alerts = FyreAlerts(session: self)
+
     /// Lets a page ask before the user leaves it.
     @ObservationIgnored
     private(set) lazy var leaving = FyreLeaving(session: self)

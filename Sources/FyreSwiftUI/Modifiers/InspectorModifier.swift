@@ -68,6 +68,7 @@ private struct InspectorModifierBody: View {
                 let isSheet = horizontalSizeClass == .compact
                 FyreStylePresentation(
                     isPresented: isSheet && effectiveFrozen ? .constant(false) : binding.readOnly(effectiveFrozen),
+                    kind: isSheet ? .modal : .partOfPage,
                     formsInside: FyreStyleContent(
                         opener: activeNode, session: activeSession, isPresented: isPresented, slots: [inspectorContent],
                         isSheet: isSheet

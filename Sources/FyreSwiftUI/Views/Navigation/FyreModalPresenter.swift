@@ -8,6 +8,10 @@ struct FyreModalPresenter: ViewModifier {
     let item: FyreStackItem?
 
     @Environment(\.fyreNamespace) private var fyreNamespace
+    @State private var opened = OpenedPages()
+
+    /// The turn of the main thread since which SwiftUI has had each page open.
+    private final class OpenedPages { var turns: [NavigationCoordinator.StackEntry.ID: Int] = [:] }
 
     private var navigation: NavigationCoordinator { session.navigation }
 
@@ -28,7 +32,7 @@ struct FyreModalPresenter: ViewModifier {
 
     private var sheet: Binding<NavigationCoordinator.StackEntry?> {
         Binding(
-            get: { session.showsModals(item) ? navigation.activeSheet : nil },
+            get: { session.showsModals(item) ? unlessAlertOpens(navigation.activeSheet) : nil },
             set: { if session.showsModals(item) { navigation.activeSheet = $0 } }
         )
     }
@@ -37,9 +41,16 @@ struct FyreModalPresenter: ViewModifier {
     private func cover(isOnSheet: Bool) -> Binding<NavigationCoordinator.StackEntry?> {
         func isHere() -> Bool { session.showsModals(item) && (navigation.activeSheet != nil) == isOnSheet }
         return Binding(
-            get: { isHere() ? navigation.activeFullScreenCover : nil },
+            get: { isHere() ? unlessAlertOpens(navigation.activeFullScreenCover) : nil },
             set: { if isHere() { navigation.activeFullScreenCover = $0 } }
         )
+    }
+
+    /// While an alert opens, no other page can, see ``FyreAlerts``.
+    private func unlessAlertOpens(_ entry: NavigationCoordinator.StackEntry?) -> NavigationCoordinator.StackEntry? {
+        guard let entry, session.alerts.allows(openSince: opened.turns[entry.id]) else { return nil }
+        opened.turns[entry.id] = opened.turns[entry.id] ?? MainThreadTurn.current
+        return entry
     }
 
     private func coverContent(_ entry: NavigationCoordinator.StackEntry, zOrder: Int) -> some View {
