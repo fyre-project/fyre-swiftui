@@ -217,10 +217,10 @@ extension FyreNode {
         attributeValue(for: "tag") ?? explicitID.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// The first link in this row, without those in a menu or in something else that opens.
+    /// The first link in this row, without those in a menu, in something else that opens, or in a row of its own.
     var linkInRow: FyreNode? {
         firstElement(where: { $0.tagName == "NavigationLink" }, in: { node in
-            node.tagName == "Menu" ? [] : node.shownChildren.filter { $0.templateName == nil }
+            ["Menu", "DisclosureGroup"].contains(node.tagName) ? [] : node.shownChildren.filter { $0.templateName == nil }
         })
     }
 
