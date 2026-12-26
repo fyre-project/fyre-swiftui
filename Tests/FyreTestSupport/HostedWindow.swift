@@ -414,9 +414,9 @@ public final class HostedWindow<Content: View> {
         // While something moves, UIKit locks the focus, and for good if a stack goes away in the middle of a push. So whatever still
         // moves comes to its end at once, and the content goes after that.
         window.layer.speed = 1_000
-        if isMoving(hosting) {
+        if isMoving {
             Task {
-                _ = await waitUntil { !isMoving(hosting) }
+                _ = await waitUntil { !isMoving }
                 window.rootViewController = nil
             }
             return
@@ -427,6 +427,8 @@ public final class HostedWindow<Content: View> {
 
     #if os(tvOS)
     /// Whether a page, a sheet or an alert still opens or closes.
+    public var isMoving: Bool { isMoving(hosting) }
+
     private func isMoving(_ controller: UIViewController) -> Bool {
         controller.transitionCoordinator != nil
             || (controller.children + [controller.presentedViewController].compactMap(\.self)).contains(where: isMoving)

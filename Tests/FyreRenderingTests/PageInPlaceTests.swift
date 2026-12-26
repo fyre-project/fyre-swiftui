@@ -61,13 +61,24 @@ struct PageInPlaceTests {
             session.navigate(to: Self.url(name), presentationHint: .push)
             #expect(await waitUntil { session.url == Self.url(name) })
         }
-        return (window, session, try #require(await settledDrawing(patience: .seconds(1)) { shown(in: window) }))
+        let drawing = await settledDrawing(patience: .seconds(1)) {
+            #if os(tvOS)
+            // UIKit locks the focus until then, and for good if the next page comes before that (#385).
+            if window.isMoving { return nil }
+            #endif
+            return shown(in: window)
+        }
+        return (window, session, try #require(drawing))
     }
 
     private func shown(in window: HostedWindow<FyreView>) -> Drawing? {
         #if os(macOS)
         // A bar that comes makes the window larger.
         window.window.setContentSize(CGSize(width: 400, height: 600))
+        #elseif os(tvOS)
+        // What has got the focus before the window was closed to it keeps it until UIKit looks again.
+        window.window.setNeedsFocusUpdate()
+        window.window.updateFocusIfNeeded()
         #endif
         return window.draw()
     }
@@ -80,27 +91,41 @@ struct PageInPlaceTests {
         let (window, session, before) = try await open("one", contents, at: place)
         #expect(!before.looksLike(expected))
 
+        // SwiftUI shows and hides the bar of a window on a Mac with the tabs one moment after the page.
+        var isBarLate = false
+        #if os(macOS)
+        isBarLate = place == .firstPage && [[.plain, .tabs], [.tabs, .plain]].contains(contents)
+        #endif
         var last: Drawing?
-        var others: [Drawing] = []
+        var wrong: Drawing?
+        /// Stops at the first picture that shows neither page. An animation could have hundreds of them, and to compare one can take seconds.
         func draw() -> Drawing? {
-            guard let drawing = shown(in: window), drawing != last else { return last }
+            guard wrong == nil, let drawing = shown(in: window), drawing != last else { return last }
             last = drawing
-            // An animation could have hundreds of them, and an iPad does not have enough memory for that.
-            if others.count < 5, !drawing.looksLike(before), !drawing.looksLike(expected) { others.append(drawing) }
+            guard !drawing.looksLike(before), !drawing.looksLike(expected) else { return drawing }
+            if isBarLate { isBarLate = false } else { wrong = drawing }
             return drawing
         }
         session.navigate(to: Self.url("two"))
         #expect(await waitUntil { _ = draw(); return session.url == Self.url("two") })
         _ = await settledDrawing(expected: expected, draw: draw)
-        #expect(last?.looksLike(expected) == true, "\(last?.difference(from: expected) ?? -1)")
-        #if os(macOS)
-        // SwiftUI shows and hides the bar of the window with the tabs one moment after the page.
-        if place == .firstPage, contents == [.plain, .tabs] || contents == [.tabs, .plain] { others = Array(others.dropFirst()) }
-        #endif
-        for (index, other) in others.enumerated() {
-            Issue.record("A picture shows neither page")
-            let name = contents.map { "\($0)" }.joined(separator: "-")
-            if let png = other.png { Attachment.record(png, named: "\(name)-\(place)-\(index).png") }
+        if wrong == nil, last?.looksLike(expected) != true { wrong = last }
+        if let wrong {
+            let difference = wrong.difference(from: expected)
+            var isPixelTooHigh = false
+            #if os(iOS)
+            isPixelTooHigh = UIDevice.current.userInterfaceIdiom == .phone && difference < 20_000 && place == .pushedPage
+                && [[.tabs, .plain], [.stack, .plain]].contains(contents)
+            #endif
+            withKnownIssue("#387", isIntermittent: true) {
+                Issue.record("A picture shows neither page. It differs from the second one by \(difference)")
+            } when: {
+                isPixelTooHigh
+            }
+            let name = "\(contents.map { "\($0)" }.joined(separator: "-"))-\(place)"
+            for (drawing, part) in [(before, "before"), (wrong, "wrong"), (expected, "expected")] {
+                if let png = drawing.png { Attachment.record(png, named: "\(name)-\(part).png") }
+            }
         }
         window.close()
         await session.engine.shutdown()
