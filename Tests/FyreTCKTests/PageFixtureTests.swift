@@ -14,7 +14,7 @@ extension FyreTCKTests {
     func addresses() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("security/url_and_injection.json"))
         let cases = try fixture.objects("address_cases")
-        #expect(cases.count == 185)
+        #expect(cases.count == 190)
         let wrong = try cases.filter { testCase in
             let expected = try testCase.object("expected")
             let resolved = try Self.followedAddress(in: testCase)?.absoluteString
@@ -187,7 +187,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 35)
+        #expect(cases.count == 36)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")

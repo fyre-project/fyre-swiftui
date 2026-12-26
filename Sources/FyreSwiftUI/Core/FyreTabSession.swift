@@ -1744,7 +1744,10 @@ public final class FyreTabSession: Identifiable {
     public var canGoBack: Bool { navigation.topEntry != navigation.rootEntry }
 
     /// Navigates this tab to `url`. An address of another website opens in the browser.
-    public func navigate(to url: URL) {
+    ///
+    /// The page comes in place of the one in front, without a transition. With a `presentationHint`, it slides in on top of that, or
+    /// comes on a sheet. If the page has a hint of its own, that one counts.
+    public func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil) {
         engine.addFirstSite(of: url)
         requestedURL = url
         guard engine.canShow(url, relativeTo: pageURL) else { return openOutside(url) }
@@ -1764,7 +1767,7 @@ public final class FyreTabSession: Identifiable {
         let sitesAreKnown = engine.maintenanceTask
         enqueueOutbound {
             await sitesAreKnown?.value
-            await host.navigate(tabID: tabID, url: url)
+            await host.navigate(tabID: tabID, url: url, presentationHint: presentationHint)
         }
     }
 

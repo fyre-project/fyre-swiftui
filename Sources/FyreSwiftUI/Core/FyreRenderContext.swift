@@ -199,7 +199,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func navigate(to url: URL) {
+    public func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil) {
         guard !drops("navigate", of: node?.id) else { return }
         guard let session else {
             FyreDiagnostics.emit(
@@ -212,7 +212,7 @@ public struct FyreRenderContext: @unchecked Sendable {
             )
             return
         }
-        session.navigate(to: url)
+        session.navigate(to: url, presentationHint: presentationHint)
     }
 
     /// Whether the page of this context is frozen, so that `event` goes nowhere.

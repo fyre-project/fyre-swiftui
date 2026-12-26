@@ -223,7 +223,8 @@ extension Fixture {
             entryIndex: try int("entry_index"),
             entryKey: try string("entry_key"),
             presentationHint: try choice("presentation_hint", of: hints),
-            isRestored: try bool("is_restored")
+            isRestored: try bool("is_restored"),
+            sourceNodeID: try optional("source_node_id", as: NSNumber.self)?.uint64Value
         )
     }
 
@@ -407,6 +408,8 @@ extension Fixture {
                     value: try attribute.optional("value")
                 )
             } ?? [],
+            linkAttributes: try optional("link_attributes") ?? [],
+            linkOpens: has("link_opens") ? try choice("link_opens", of: [.inPlace, .push, .inBrowser]) : .inPlace,
             selectionStartAttribute: try optional("selection_start_attribute") ?? "",
             selectionEndAttribute: try optional("selection_end_attribute") ?? "",
             defaultAriaRole: try optional("default_aria_role") ?? "",

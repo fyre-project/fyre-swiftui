@@ -324,7 +324,7 @@ public struct RenderCommit: Sendable, Equatable {
     }
 }
 
-/// Native presentation transition hint attached to a navigation event.
+/// How the client shows a new entry of the history. Without a hint, it comes in place of the last one, without a transition.
 public enum FyrePresentationHint: String, Sendable, Equatable, Hashable {
     case push
     case replace
@@ -352,6 +352,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
     public let presentationHint: FyrePresentationHint?
     /// Whether this is the page that the user has left, with the same elements and the same node IDs.
     public let isRestored: Bool
+    /// The link that has led to this new entry, or the button that has sent the form. It belongs to the page before.
+    public let sourceNodeID: FyreNodeID?
 
     public init(
         tabID: FyreTabID,
@@ -361,7 +363,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         entryIndex: Int = 0,
         entryKey: String = "",
         presentationHint: FyrePresentationHint? = nil,
-        isRestored: Bool = false
+        isRestored: Bool = false,
+        sourceNodeID: FyreNodeID? = nil
     ) {
         self.tabID = tabID
         self.kind = kind
@@ -371,6 +374,7 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         self.entryKey = entryKey
         self.presentationHint = presentationHint
         self.isRestored = isRestored
+        self.sourceNodeID = sourceNodeID
     }
 }
 
@@ -1104,6 +1108,15 @@ public struct FyreStateAttribute: Sendable, Equatable, Hashable {
     }
 }
 
+/// How the page comes to which a link leads.
+public enum FyreLinkOpens: UInt8, Sendable, Equatable, Hashable {
+    /// It takes the place of the page with the link, without a transition.
+    case inPlace = 0
+    case push = 1
+    /// It opens outside of the app, also if it belongs to one of the app's own sites.
+    case inBrowser = 2
+}
+
 /// Complete declarative specification for a single dialect element registered in a
 /// ``FyreDialectManifest`` (`ElementDefinitionSpec` on the wire).
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
@@ -1138,6 +1151,10 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     /// The attributes that say something about the element, such as `axis="vertical"`. `disabled` and `aria-disabled` mean
     /// the same for every element without this, and so do `required`, `readonly` and `multiple` for every control.
     public let stateAttributes: [FyreStateAttribute]
+    /// The attributes that hold the address of a link. The first one that is not blank counts.
+    public let linkAttributes: [String]
+    /// With ``FyreLinkOpens/push``, the element is a link without an address, too. Then only a script knows where it leads.
+    public let linkOpens: FyreLinkOpens
     /// The attribute that holds where the selection of a text starts, or an empty string.
     public let selectionStartAttribute: String
     /// The attribute that holds where the selection of a text ends, or an empty string.
@@ -1165,6 +1182,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         defaultMin: String? = nil,
         defaultMax: String? = nil,
         stateAttributes: [FyreStateAttribute] = [],
+        linkAttributes: [String] = [],
+        linkOpens: FyreLinkOpens = .inPlace,
         selectionStartAttribute: String = "",
         selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
@@ -1189,6 +1208,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.defaultMin = defaultMin
         self.defaultMax = defaultMax
         self.stateAttributes = stateAttributes
+        self.linkAttributes = linkAttributes
+        self.linkOpens = linkOpens
         self.selectionStartAttribute = selectionStartAttribute
         self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
