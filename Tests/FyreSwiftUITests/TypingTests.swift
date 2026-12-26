@@ -201,6 +201,28 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A new color or font leaves the cursor where the user has moved it", arguments: TextControl.withSelection, [false, true])
+    func keepsCursorWithNewLook(control: TextControl, hasSelectionOfPage: Bool) async throws {
+        let page = try await Page(control)
+        await page.type("abcd")
+        if hasSelectionOfPage { await page.answer("abcd", to: 0, selecting: 0..<2) }
+        // First around the control, and then on it.
+        for (id, color, size) in [(Page.parentID, "red", 30), (Page.controlID, "blue", 40)] as [(FyreNodeID, String, CGFloat)] {
+            for style in ["foregroundStyle(.\(color))", "foregroundStyle(.\(color)).font(.system(size: \(size)))"] {
+                await page.select(1..<1)
+                page.change([.setAttribute(nodeID: id, name: "style", value: style)])
+                await page.settle()
+                #expect(page.selection == NSRange(location: 1, length: 0), "\(style) on \(id)")
+            }
+            // SwiftUI alone is also one change late in a rich text editor.
+            #expect(page.fontSize == size || control == .richTextEditor)
+        }
+        await page.select(1..<1)
+        await page.type("x")
+        #expect(page.text == "axbcd")
+        await page.close()
+    }
+
     @Test("A selection leaves a composition alone", arguments: TextControl.withSelection)
     func selectsAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
@@ -906,6 +928,7 @@ private final class Page {
     }
 
     var selection: NSRange? { editor?.selectedRange() }
+    var fontSize: CGFloat? { ((field as? NSTextField)?.font ?? (field as? NSTextView)?.font)?.pointSize }
 
     /// How each character of a rich text looks. Nobody sees what a space looks like.
     var looks: [String] {
