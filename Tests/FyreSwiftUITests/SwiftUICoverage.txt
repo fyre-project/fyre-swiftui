@@ -916,7 +916,7 @@ Button(_:role:)                               ios macos tvos watchos visionos   
 Button(_:systemImage:)                        ios macos tvos watchos visionos                 | <Label systemImage>
 Button(_:systemImage:role:)                   ios macos tvos watchos visionos                 | role, <Label systemImage>
 Button(label:)                                ios macos tvos watchos visionos                 | children
-Button(role:)                                 ios macos tvos watchos visionos                 | missing: the label that SwiftUI gives a role, for a button without content
+Button(role:)                                 ios macos tvos watchos visionos                 | role
 Button(role:label:)                           ios macos tvos watchos visionos                 | role, children
 Canvas(opaque:colorMode:rendersAsynchronously:)  ios macos tvos watchos visionos                 | takes code
 Canvas(opaque:colorMode:rendersAsynchronously:symbols:)  ios macos tvos watchos visionos                 | takes code
