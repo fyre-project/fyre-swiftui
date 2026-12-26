@@ -50,7 +50,7 @@ struct MarkdownTextTests {
         ([("  let *x*\n", .code), (" y ", .code)], "`  let *x*`\n`  y  `"),
         ([("read ", .link), ("this", [.link, .bold])], "[read **this**](https://fyre.dev/a_(b))"),
         ([("wow!", []), ("[a]", .link)], #"wow\![\[a\]](https://fyre.dev/a_(b))"#),
-        ([("a", .otherLink)], #"[a](/x?a=1&amp;lt;=2\))"#),
+        ([("a", .otherLink)], #"[a](/x?a=1&amp;lt;=2\) "a \"*b* _c_\" `d` ~~ <e> &amp; [f](g)")"#),
     ] as [([Part], String)])
     func formats(parts: [Part], markdown: String) {
         let text = Self.text(of: parts)
@@ -261,6 +261,8 @@ struct MarkdownTextTests {
 
     typealias Part = (text: String, formats: Formats)
 
+    private static let title = #""a \"*b* _c_\" `d` ~~ <e> &amp; [f](g)""#
+
     private static func text(of parts: [Part]) -> AttributedString {
         parts.enumerated().reduce(into: AttributedString()) { result, element in
             let (index, part) = element
@@ -271,8 +273,14 @@ struct MarkdownTextTests {
             if part.formats.contains(.code) { intent.insert(.code) }
             if !intent.isEmpty { text.inlinePresentationIntent = intent }
             if part.formats.contains(.link) { text.link = URL(string: "https://fyre.dev/a_(b)") }
-            if part.formats.contains(.otherLink) { text.link = URL(string: "/x?a=1&lt;=2)") }
-            if part.formats.contains(.picture) { text.imageURL = URL(string: "/\(index).png") }
+            if part.formats.contains(.otherLink) {
+                text.link = URL(string: "/x?a=1&lt;=2)")
+                text[MarkdownAddress.LinkTitle.self] = title
+            }
+            if part.formats.contains(.picture) {
+                text.imageURL = URL(string: "/\(index).png")
+                if index.isMultiple(of: 2) { text[MarkdownAddress.PictureTitle.self] = title }
+            }
             result += text
         }
     }
@@ -281,8 +289,8 @@ struct MarkdownTextTests {
     struct Sign: Equatable {
         let character: Unicode.Scalar
         var intent: UInt = 0
-        var link: URL?
-        var picture: URL?
+        var link: MarkdownAddress?
+        var picture: MarkdownAddress?
     }
 
     private static func opened(_ markdown: String) -> [Sign] { characters(of: TextEditor.attributedString(fromMarkdown: markdown)) }
@@ -293,7 +301,11 @@ struct MarkdownTextTests {
                 guard !character.properties.isWhitespace else { return Sign(character: character) }
                 let seen: InlinePresentationIntent = run.imageURL == nil ? [.code] : []
                 let intent = (run.inlinePresentationIntent ?? []).intersection(seen.union([.stronglyEmphasized, .emphasized, .strikethrough]))
-                return Sign(character: character, intent: intent.rawValue, link: run.link, picture: run.imageURL)
+                return Sign(
+                    character: character, intent: intent.rawValue,
+                    link: run.link.map { MarkdownAddress(url: $0, title: run[MarkdownAddress.LinkTitle.self]) },
+                    picture: run.imageURL.map { MarkdownAddress(url: $0, title: run[MarkdownAddress.PictureTitle.self]) }
+                )
             }
         }
     }

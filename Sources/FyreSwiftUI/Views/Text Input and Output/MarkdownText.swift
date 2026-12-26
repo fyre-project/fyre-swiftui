@@ -18,9 +18,9 @@ struct MarkdownText {
 
     private struct Style: Equatable {
         var formats: Formats = []
-        var link: URL?
+        var link: MarkdownAddress?
         /// Foundation finds no marks in the words of a picture, so they go around it.
-        var picture: URL?
+        var picture: MarkdownAddress?
         var isCode = false
         /// HTML that the page has written into its Markdown.
         var isHTML = false
@@ -44,7 +44,7 @@ struct MarkdownText {
         let characters = Array(attributed.unicodeScalars)
         let runs = Self.runs(of: attributed, pictures: (pictures ?? MarkdownPictures(in: attributed)).all, fontContext: fontContext)
         let pieces = Self.pieces(of: runs, in: characters)
-        var signs = MarkdownSigns(), open: [(format: Formats, mark: String)] = [], link: URL?
+        var signs = MarkdownSigns(), open: [(format: Formats, mark: String)] = [], link: MarkdownAddress?
         /// How many of the open marks are around the link, and not inside of it.
         var outside = 0
         func close(allBut formats: Formats) {
@@ -105,7 +105,7 @@ struct MarkdownText {
         for picture in pictures {
             // Foundation finds no formats in the words, so all of them get those of the first letter.
             guard var style = runs.first(where: { $0.range.contains(picture.words.lowerBound) })?.style else { continue }
-            style.picture = picture.url
+            style.picture = picture.address
             let others = [0..<picture.words.lowerBound, picture.words.upperBound..<start]
             runs = runs.flatMap { run in others.map { Piece(range: run.range.clamped(to: $0), style: run.style) } }.filter { !$0.range.isEmpty }
             runs.append(Piece(range: picture.words, style: style))
@@ -118,7 +118,8 @@ struct MarkdownText {
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), let font = run.font, let fontContext {
             intent.formUnion(InlinePresentationIntent(font, in: fontContext))
         }
-        var style = Style(link: run.link, isCode: intent.contains(.code), isHTML: intent.contains(.inlineHTML))
+        let link = run.link.map { MarkdownAddress(url: $0, title: run[MarkdownAddress.LinkTitle.self]) }
+        var style = Style(link: link, isCode: intent.contains(.code), isHTML: intent.contains(.inlineHTML))
         if intent.contains(.strikethrough) || run.strikethroughStyle != nil { style.formats.insert(.strikethrough) }
         if intent.contains(.stronglyEmphasized) { style.formats.insert(.bold) }
         if intent.contains(.emphasized) { style.formats.insert(.italic) }
