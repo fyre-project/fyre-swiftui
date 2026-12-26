@@ -23,7 +23,7 @@ extension OnPencilDoubleTapModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .onPencilDoubleTap(perform: let perform):
-            if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {
+            if #available(visionOS 26.2, *) {
                 OnPencilDoubleTapBody(content: _content, eventName: perform)
             } else {
                 _content
@@ -37,7 +37,7 @@ private enum OnPencilDoubleTapCodec {
     static let jsonEncoder = JSONEncoder()
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct OnPencilDoubleTapBody<Content: View>: View {
     @MainActor
     private static var jsonEncoder: JSONEncoder { OnPencilDoubleTapCodec.jsonEncoder }
@@ -65,7 +65,7 @@ private struct OnPencilDoubleTapBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct PencilDoubleTapValue: Encodable {
     let hoverPose: PencilDoubleTapHoverPoseValue?
 
@@ -74,7 +74,7 @@ private struct PencilDoubleTapValue: Encodable {
     }
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct PencilDoubleTapHoverPoseValue: Encodable {
     let location: [String: Double]
     let anchor: [String: Double]

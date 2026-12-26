@@ -1,6 +1,5 @@
 import SwiftUI
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
 extension AdaptableTabBarPlacement: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AdaptableTabBarPlacement") else {

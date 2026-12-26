@@ -8,14 +8,12 @@ import FyreBridge
 /// ```html
 /// <VStack template="sheet" style="presentationDetents([.medium, .large], selection: attr(detent))" />
 /// ```
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 enum PresentationDetentsModifier: @unchecked Sendable {
     case presentationDetents(Set<PresentationDetent>)
     /// `names` has how the style writes each detent, for the values of the attribute.
     case selected(Set<PresentationDetent>, names: [PresentationDetent: String], selection: NodeAttributeReference<String>)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 extension PresentationDetentsModifier: RuntimeViewModifier {
     static var baseName: String { "presentationDetents" }
     static var attributeReferences: [String] { ["selection"] }
@@ -61,7 +59,6 @@ extension PresentationDetentsModifier: RuntimeViewModifier {
 }
 
 /// Gives the sheet the detent of the attribute. What the user drags it to shows at once, and the page hears about it.
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 private struct SelectedDetent<Content: View>: View {
     let detents: Set<PresentationDetent>
     let names: [PresentationDetent: String]
@@ -111,7 +108,6 @@ private struct SelectedDetent<Content: View>: View {
 
 // MARK: - PresentationDetent SyntaxConvertible
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 extension PresentationDetent: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         // Handle member access like .medium, .large

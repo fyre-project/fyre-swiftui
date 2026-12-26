@@ -2,13 +2,11 @@ import SwiftUI
 import FyreBridge
 
 /// Inspector presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
-@available(iOS 17.0, macOS 14.0, *)
 @MainActor
 enum InspectorModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
-@available(iOS 17.0, macOS 14.0, *)
 extension InspectorModifier: RuntimeViewModifier {
     static var baseName: String { "inspector" }
     static var attributeReferences: [String] { ["isPresented"] }
@@ -39,7 +37,6 @@ extension InspectorModifier: RuntimeViewModifier {
 }
 
 #if os(iOS) || os(macOS)
-@available(iOS 17.0, macOS 14.0, *)
 private struct InspectorModifierBody: View {
     let modifier: InspectorModifier
     let content: InspectorModifier.Content

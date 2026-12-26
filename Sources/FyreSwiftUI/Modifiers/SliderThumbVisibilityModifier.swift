@@ -14,16 +14,14 @@ extension SliderThumbVisibilityModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SliderThumbVisibilityModifier")
         #if os(iOS) || os(macOS) || os(watchOS) || os(visionOS)
         var errors: [Error] = []
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "SliderThumbVisibilityModifier", argument: "visibility")
-                }
-                self = .sliderThumbVisibility(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "SliderThumbVisibilityModifier", argument: "visibility")
             }
+            self = .sliderThumbVisibility(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "SliderThumbVisibilityModifier", errors: errors)
         #else
@@ -35,12 +33,8 @@ extension SliderThumbVisibilityModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(watchOS) || os(visionOS)
         switch self {
         case .sliderThumbVisibility(let value0Any):
-            if #available(iOS 26.0, macOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Visibility {
-        _content.sliderThumbVisibility(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.Visibility {
+                _content.sliderThumbVisibility(value0)
             } else {
                 _content
             }

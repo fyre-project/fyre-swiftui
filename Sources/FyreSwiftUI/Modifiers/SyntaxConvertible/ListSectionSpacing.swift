@@ -1,7 +1,6 @@
 import SwiftUI
 
 #if os(iOS) || os(watchOS) || os(visionOS)
-@available(iOS 17.0, watchOS 10.0, visionOS 1.0, *)
 extension ListSectionSpacing: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         // Handle function calls like .custom(10) or ListSectionSpacing.custom(10)

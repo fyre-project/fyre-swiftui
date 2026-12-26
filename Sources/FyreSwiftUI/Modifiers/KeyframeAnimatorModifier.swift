@@ -15,7 +15,6 @@ import FyreBridge
 /// * `keyframeAnimator(.rocketLaunch, trigger: launchTick)`
 /// * `keyframeAnimator(.jellyBounce, repeating: true)`
 /// * `keyframeAnimator(keyframes: [keyframe(offsetY: -24, scaleX: 1.12, scaleY: 0.9, duration: 0.18, curve: .spring(duration: 0.2, bounce: 0.4)), keyframe(offsetY: 0, scale: 1.0, duration: 0.25, curve: .cubic)], trigger: tick)`
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum KeyframeAnimatorModifier: @unchecked Sendable {
     /// Maximum number of custom keyframe steps permitted in a single animation.
     static let maxCustomKeyframes = 32
@@ -80,7 +79,6 @@ enum KeyframeAnimatorModifier: @unchecked Sendable {
     case customRepeating([KeyframeStep], isRepeating: Bool)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension KeyframeAnimatorModifier: RuntimeViewModifier {
     static var baseName: String { "keyframeAnimator" }
     static var attributeReferences: [String] { ["trigger"] }
@@ -470,7 +468,6 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 internal struct FyreKeyframeValues: Sendable, Equatable {
     var offsetX: CGFloat = 0
     var offsetY: CGFloat = 0
@@ -481,7 +478,6 @@ internal struct FyreKeyframeValues: Sendable, Equatable {
     var opacity: Double = 1
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct ResolvedKeyframeStep: Sendable {
     let offsetX: CGFloat
     let offsetY: CGFloat
@@ -494,7 +490,6 @@ private struct ResolvedKeyframeStep: Sendable {
     let curve: KeyframeAnimatorModifier.KeyframeCurve
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private func resolveCustomKeyframeSteps(
     _ steps: [KeyframeAnimatorModifier.KeyframeStep],
     reduceMotion: Bool
@@ -551,7 +546,6 @@ private func resolveCustomKeyframeSteps(
     return resolved
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 @KeyframeTrackContentBuilder<Value>
 private func buildKeyframeTrackContent<Value: Animatable>(
     steps: [ResolvedKeyframeStep],
@@ -576,7 +570,6 @@ private func buildKeyframeTrackContent<Value: Animatable>(
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 @KeyframesBuilder<FyreKeyframeValues>
 private func buildCustomKeyframes(steps: [ResolvedKeyframeStep]) -> some Keyframes<FyreKeyframeValues> {
     KeyframeTrack(\.offsetX) {
@@ -602,7 +595,6 @@ private func buildCustomKeyframes(steps: [ResolvedKeyframeStep]) -> some Keyfram
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension KeyframeAnimatorModifier {
     internal static func makeTimeline(
         steps: [KeyframeStep],
@@ -615,7 +607,6 @@ extension KeyframeAnimatorModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomKeyframeTriggeredBody: View {
     let steps: [KeyframeAnimatorModifier.KeyframeStep]
     let trigger: NodeAttributeReference<String>
@@ -639,7 +630,6 @@ private struct CustomKeyframeTriggeredBody: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomKeyframeRepeatingBody: View {
     let steps: [KeyframeAnimatorModifier.KeyframeStep]
     let isRepeating: Bool
@@ -659,7 +649,6 @@ private struct CustomKeyframeRepeatingBody: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 @ViewBuilder
 private func applyKeyframeTransform(
     to view: PlaceholderContentView<KeyframeAnimatorModifier.Content>,
@@ -687,7 +676,6 @@ private func applyKeyframeTransform(
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct KeyframeTriggeredBody: View {
     let preset: KeyframeAnimatorModifier.Preset
     let trigger: NodeAttributeReference<String>
@@ -818,7 +806,6 @@ private struct KeyframeTriggeredBody: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct KeyframeRepeatingBody: View {
     let preset: KeyframeAnimatorModifier.Preset
     let isRepeating: Bool

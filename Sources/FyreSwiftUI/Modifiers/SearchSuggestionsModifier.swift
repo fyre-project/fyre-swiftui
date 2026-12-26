@@ -12,13 +12,11 @@ import SwiftUI
 /// Supports:
 /// - `.searchSuggestions(viewReference)` - display suggestions from a template
 /// - `.searchSuggestions(.hidden, for: .content)` - show or hide them in a placement
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum SearchSuggestionsModifier: @unchecked Sendable {
     case searchSuggestions(suggestions: ViewReference)
     case visibility(Visibility, placements: SearchSuggestionsPlacement.Set)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension SearchSuggestionsModifier: RuntimeViewModifier {
     static var baseName: String { "searchSuggestions" }
 
@@ -65,7 +63,6 @@ extension SearchSuggestionsModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct SearchSuggestionsHost<Content: View>: View {
     let suggestions: ViewReference
     let content: Content
@@ -85,7 +82,6 @@ private struct SearchSuggestionsHost<Content: View>: View {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension SearchSuggestionsPlacement.Set: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {

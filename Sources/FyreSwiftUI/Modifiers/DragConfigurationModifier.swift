@@ -3,12 +3,12 @@ import SwiftUI
 #if os(iOS) || os(macOS) || os(visionOS)
 
 /// What a drag may do: `dragConfiguration(allowMove: true)`, on macOS also with `allowDelete: true`.
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 enum DragConfigurationModifier: Sendable {
     case dragConfiguration(allowMove: Bool, allowDelete: Bool)
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 extension DragConfigurationModifier: RuntimeViewModifier {
     static var baseName: String { "dragConfiguration" }
 

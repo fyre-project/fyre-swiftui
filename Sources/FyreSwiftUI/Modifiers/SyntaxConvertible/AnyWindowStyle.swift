@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Type-erased WindowStyle for runtime parsing.
 #if os(macOS)
-@available(macOS 13.0, *)
 struct AnyWindowStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
@@ -33,14 +32,12 @@ struct AnyWindowStyle: SyntaxConvertible, Sendable {
 }
 
 @MainActor
-@available(macOS 13.0, *)
 private func _unboxWindowStyle(style: some WindowStyle, on view: some View) -> AnyView {
     AnyView(view.presentedWindowStyle(style))
 }
 
 extension View {
     @MainActor
-    @available(macOS 13.0, *)
     func presentedWindowStyle(_ style: AnyWindowStyle) -> AnyView {
         switch style.style {
         case .automatic:

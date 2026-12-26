@@ -10,14 +10,10 @@ extension ToolbarContent {
     @ToolbarContentBuilder
     func fyreSharedBackground(_ modifiers: [any FyreElementModifier]) -> some ToolbarContent {
         #if os(iOS) || os(macOS)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            if case .sharedBackgroundVisibility(let visibility)? =
-                modifiers.last(SharedBackgroundVisibilityModifier.self)
-            {
-                sharedBackgroundVisibility(visibility)
-            } else {
-                self
-            }
+        if case .sharedBackgroundVisibility(let visibility)? =
+            modifiers.last(SharedBackgroundVisibilityModifier.self)
+        {
+            sharedBackgroundVisibility(visibility)
         } else {
             self
         }
@@ -76,14 +72,10 @@ extension ToolbarContent {
         in namespace: Namespace.ID?
     ) -> some ToolbarContent {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            if let namespace, case .matchedTransitionSource(let id, let name)? =
-                modifiers.last(MatchedTransitionSourceModifier.self)
-            {
-                matchedTransitionSource(id: NavigationTransitionID(namespace: name, id: id), in: namespace)
-            } else {
-                self
-            }
+        if let namespace, case .matchedTransitionSource(let id, let name)? =
+            modifiers.last(MatchedTransitionSourceModifier.self)
+        {
+            matchedTransitionSource(id: NavigationTransitionID(namespace: name, id: id), in: namespace)
         } else {
             self
         }
@@ -97,14 +89,10 @@ extension CustomizableToolbarContent {
     @ToolbarContentBuilder
     func fyreSharedBackground(_ modifiers: [any FyreElementModifier]) -> some CustomizableToolbarContent {
         #if os(iOS) || os(macOS)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            if case .sharedBackgroundVisibility(let visibility)? =
-                modifiers.last(SharedBackgroundVisibilityModifier.self)
-            {
-                sharedBackgroundVisibility(visibility)
-            } else {
-                self
-            }
+        if case .sharedBackgroundVisibility(let visibility)? =
+            modifiers.last(SharedBackgroundVisibilityModifier.self)
+        {
+            sharedBackgroundVisibility(visibility)
         } else {
             self
         }
@@ -162,14 +150,10 @@ extension CustomizableToolbarContent {
         in namespace: Namespace.ID?
     ) -> some CustomizableToolbarContent {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            if let namespace, case .matchedTransitionSource(let id, let name)? =
-                modifiers.last(MatchedTransitionSourceModifier.self)
-            {
-                matchedTransitionSource(id: NavigationTransitionID(namespace: name, id: id), in: namespace)
-            } else {
-                self
-            }
+        if let namespace, case .matchedTransitionSource(let id, let name)? =
+            modifiers.last(MatchedTransitionSourceModifier.self)
+        {
+            matchedTransitionSource(id: NavigationTransitionID(namespace: name, id: id), in: namespace)
         } else {
             self
         }

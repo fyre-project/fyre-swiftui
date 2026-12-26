@@ -13,15 +13,13 @@ extension TextCaseModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "TextCaseModifier")
-                let value0: SwiftUICore.Text.Case? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "textCase", modifier: "TextCaseModifier")
-                self = .textCase(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "TextCaseModifier")
+            let value0: SwiftUICore.Text.Case? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "textCase", modifier: "TextCaseModifier")
+            self = .textCase(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "TextCaseModifier", errors: errors)
@@ -31,12 +29,8 @@ extension TextCaseModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .textCase(let value0Any):
-            if #available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Text.Case? {
-        _content.textCase(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.Text.Case? {
+                _content.textCase(value0)
             } else {
                 _content
             }

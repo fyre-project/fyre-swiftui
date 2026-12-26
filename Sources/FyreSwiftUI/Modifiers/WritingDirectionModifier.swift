@@ -14,16 +14,14 @@ extension WritingDirectionModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ["strategy"], maxUnlabeled: 0, modifier: "WritingDirectionModifier")
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                guard let strategy = syntax.argument(named: "strategy").flatMap({ SwiftUICore.Text.WritingDirectionStrategy(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "WritingDirectionModifier", argument: "strategy")
-                }
-                self = .writingDirection(strategy: strategy)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let strategy = syntax.argument(named: "strategy").flatMap({ SwiftUICore.Text.WritingDirectionStrategy(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "WritingDirectionModifier", argument: "strategy")
             }
+            self = .writingDirection(strategy: strategy)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "WritingDirectionModifier", errors: errors)
@@ -33,12 +31,8 @@ extension WritingDirectionModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .writingDirection(strategy: let strategyAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let strategy = strategyAny as? SwiftUICore.Text.WritingDirectionStrategy {
-        _content.writingDirection(strategy: strategy)
-    } else {
-        _content
-    }
+            if let strategy = strategyAny as? SwiftUICore.Text.WritingDirectionStrategy {
+                _content.writingDirection(strategy: strategy)
             } else {
                 _content
             }

@@ -86,7 +86,7 @@ final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     static func text(on pasteboard: NSPasteboard) throws -> String? {
         if let text = pasteboard.string(forType: .string) { return text }
         if pasteboard.availableType(from: [.string]) != nil { throw refusedPaste }
-        if #available(macOS 15.4, *), pasteboard.accessBehavior == .alwaysDeny { throw refusedPaste }
+        if pasteboard.accessBehavior == .alwaysDeny { throw refusedPaste }
         return nil
     }
     #endif

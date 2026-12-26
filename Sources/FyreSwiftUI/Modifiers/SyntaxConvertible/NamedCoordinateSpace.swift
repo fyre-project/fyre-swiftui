@@ -1,6 +1,5 @@
 import SwiftUI
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension NamedCoordinateSpace: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if case .call(let call) = syntax, call.callee.memberName(allowingBase: "NamedCoordinateSpace") == "named" {

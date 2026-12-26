@@ -148,11 +148,7 @@ extension View {
     @ViewBuilder
     fileprivate func withSharpEdges() -> some View {
         #if os(iOS) || os(tvOS)
-        if #available(iOS 26, tvOS 26, *) {
-            scrollEdgeEffectHidden()
-        } else {
-            self
-        }
+        scrollEdgeEffectHidden()
         #else
         self
         #endif

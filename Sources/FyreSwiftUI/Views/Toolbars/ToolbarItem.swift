@@ -203,13 +203,7 @@ private struct FyreToolbarChildContent: ToolbarContent {
                 ToolbarItemGroup(node: child, session: session)
             #if os(iOS) || os(macOS)
             case "ToolbarSpacer":
-                if #available(iOS 26.0, macOS 26.0, *) {
-                    ToolbarSpacer(node: child, session: session)
-                } else {
-                    SwiftUI.ToolbarItem(placement: .automatic) {
-                        NodeView(node: child)
-                    }
-                }
+                ToolbarSpacer(node: child, session: session)
             #endif
             case "ToolbarTitleMenu":
                 ToolbarTitleMenu(node: child)
@@ -240,16 +234,7 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
                 CustomizableToolbarItem(node: child, session: session)
             #if os(iOS) || os(macOS)
             case "ToolbarSpacer":
-                if #available(iOS 26.0, macOS 26.0, *) {
-                    ToolbarSpacer(node: child, session: session)
-                } else {
-                    SwiftUI.ToolbarItem(
-                        id: CustomizableToolbarItem.resolvedItemID(for: child, session: session),
-                        placement: .automatic
-                    ) {
-                        NodeView(node: child)
-                    }
-                }
+                ToolbarSpacer(node: child, session: session)
             #endif
             case "ToolbarTitleMenu":
                 ToolbarTitleMenu(node: child)

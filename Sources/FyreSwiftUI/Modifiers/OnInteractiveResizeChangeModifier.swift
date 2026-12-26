@@ -2,12 +2,10 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling interactive window resize events.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *)
 enum OnInteractiveResizeChangeModifier: @unchecked Sendable {
     case onInteractiveResizeChange(action: String)
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *)
 extension OnInteractiveResizeChangeModifier: RuntimeViewModifier {
     static var baseName: String { "onInteractiveResizeChange" }
 
@@ -32,7 +30,6 @@ extension OnInteractiveResizeChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *)
 private struct OnInteractiveResizeChangeModifierBody<Content: View>: View {
     let eventName: String
     let content: Content

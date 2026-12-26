@@ -16,12 +16,10 @@ import FyreBridge
 ///
 /// The `trigger` parameter should be an identifier that corresponds to an attribute
 /// on the element. When that attribute's value changes, the feedback will play.
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum SensoryFeedbackModifier: @unchecked Sendable {
     case sensoryFeedback(SensoryFeedback, attributeName: String)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SensoryFeedbackModifier: RuntimeViewModifier {
     static var baseName: String { "sensoryFeedback" }
 
@@ -88,7 +86,6 @@ extension SensoryFeedbackModifier: RuntimeViewModifier {
 }
 
 /// Helper view that reads the attribute value from the node environment
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 26.0, *)
 private struct SensoryFeedbackModifierBody<Content: View>: View {
     private struct Trigger: Equatable {
         let nodeID: FyreNodeID?

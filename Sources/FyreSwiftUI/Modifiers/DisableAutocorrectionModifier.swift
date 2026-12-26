@@ -14,15 +14,13 @@ extension DisableAutocorrectionModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 8.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DisableAutocorrectionModifier")
-                let value0: Swift.Bool? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "disable", modifier: "DisableAutocorrectionModifier")
-                self = .disableAutocorrection(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DisableAutocorrectionModifier")
+            let value0: Swift.Bool? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "disable", modifier: "DisableAutocorrectionModifier")
+            self = .disableAutocorrection(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "DisableAutocorrectionModifier", errors: errors)
@@ -32,12 +30,8 @@ extension DisableAutocorrectionModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .disableAutocorrection(let value0Any):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 8.0, *) {
-                if let value0 = value0Any as? Swift.Bool? {
-        _content.disableAutocorrection(value0).fyreStyled(.autocorrection)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Swift.Bool? {
+                _content.disableAutocorrection(value0).fyreStyled(.autocorrection)
             } else {
                 _content
             }

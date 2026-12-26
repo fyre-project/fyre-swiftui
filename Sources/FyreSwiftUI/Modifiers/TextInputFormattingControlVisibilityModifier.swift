@@ -4,12 +4,10 @@ import SwiftUI
 /// `style="textInputFormattingControlVisibility(.hidden, for: .contextMenu)"`. The places are `.all`,
 /// `.default`, `.contextMenu`, `.accessoryBar` and `.fontPanel` on macOS and `.inputAssistant` on iOS,
 /// one or a list of them.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 enum TextInputFormattingControlVisibilityModifier: Sendable {
     case textInputFormattingControlVisibility(Visibility, placement: TextInputFormattingControlPlacement.Set)
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension TextInputFormattingControlVisibilityModifier: RuntimeViewModifier {
     static var baseName: String { "textInputFormattingControlVisibility" }
 

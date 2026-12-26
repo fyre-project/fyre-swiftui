@@ -6,12 +6,10 @@ import SwiftUI
 ///
 /// The attribute holds `[start, end]`, counted in UTF-16 from the start of the search text, as in a text field. When
 /// the user selects something else, the element gets a `change` event with the new positions.
-@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 enum SearchSelectionModifier: Sendable {
     case searchSelection(NodeAttributeReference<[Int]>)
 }
 
-@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 extension SearchSelectionModifier: RuntimeViewModifier {
     static var baseName: String { "searchSelection" }
     static var attributeReferences: [String] { ["0"] }
@@ -35,7 +33,6 @@ extension SearchSelectionModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 private struct SearchSelectionBody<Content: View>: View {
     let attribute: NodeAttributeReference<[Int]>
     let content: Content

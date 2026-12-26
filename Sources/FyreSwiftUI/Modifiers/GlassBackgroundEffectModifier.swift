@@ -65,11 +65,6 @@ extension GlassBackgroundEffectModifier: RuntimeViewModifier {
                     reason: "expected .automatic, .plate, .feathered or .feathered(padding:)"
                 )
             }
-            guard #available(visionOS 2.4, *) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "GlassBackgroundEffectModifier", argument: "effect", reason: "needs visionOS 2.4"
-                )
-            }
             self = .effect(effect, shape: shape, displayMode: displayMode)
         } else if let shape {
             self = .shaped(shape: shape, displayMode: displayMode)
@@ -86,24 +81,19 @@ extension GlassBackgroundEffectModifier: RuntimeViewModifier {
         case .shaped(let shape, let displayMode):
             _content.glassBackgroundEffect(in: shape, displayMode: displayMode)
         case .effect(let effect, let shape, let displayMode):
-            if #available(visionOS 2.4, *) {
-                switch effect {
-                case .automatic:
-                    glass(_content, .automatic, shape: shape, displayMode: displayMode)
-                case .plate:
-                    glass(_content, .plate, shape: shape, displayMode: displayMode)
-                case .feathered(let padding?, let radius):
-                    glass(_content, .feathered(padding: padding, softEdgeRadius: radius), shape: shape, displayMode: displayMode)
-                case .feathered(nil, _):
-                    glass(_content, .feathered, shape: shape, displayMode: displayMode)
-                }
-            } else {
-                _content
+            switch effect {
+            case .automatic:
+                glass(_content, .automatic, shape: shape, displayMode: displayMode)
+            case .plate:
+                glass(_content, .plate, shape: shape, displayMode: displayMode)
+            case .feathered(let padding?, let radius):
+                glass(_content, .feathered(padding: padding, softEdgeRadius: radius), shape: shape, displayMode: displayMode)
+            case .feathered(nil, _):
+                glass(_content, .feathered, shape: shape, displayMode: displayMode)
             }
         }
     }
 
-    @available(visionOS 2.4, *)
     @ViewBuilder
     private func glass(
         _ content: Content, _ effect: some GlassBackgroundEffect, shape: AnyInsettableShape?, displayMode: GlassBackgroundDisplayMode

@@ -34,8 +34,7 @@ extension ToolbarTitleMenuModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .toolbarTitleMenu(content: let contentAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-               let menuContent = contentAny as? ViewReference {
+            if let menuContent = contentAny as? ViewReference {
                 ToolbarTitleMenuHost(menuContent: menuContent, content: _content)
             } else {
                 _content
@@ -45,7 +44,6 @@ extension ToolbarTitleMenuModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct ToolbarTitleMenuHost<Content: View>: View {
     let menuContent: ViewReference
     let content: Content

@@ -103,7 +103,7 @@ struct MarkdownText {
 
     private static func style(of run: AttributedString.Runs.Run, fontContext: Font.Context?) -> Style {
         var intent = run.inlinePresentationIntent ?? []
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), let font = run.font, let fontContext {
+        if let font = run.font, let fontContext {
             intent.formUnion(InlinePresentationIntent(font, in: fontContext))
         }
         // The marks of code cannot go around a link.

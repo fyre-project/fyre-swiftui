@@ -37,9 +37,6 @@ extension ListRowInsetsModifier: RuntimeViewModifier {
         if let length, !length.isFinite {
             throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "length", reason: "must be finite")
         }
-        guard #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) else {
-            throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "edges", reason: "needs OS 26")
-        }
         return .edges(edges, length)
     }
 
@@ -57,11 +54,7 @@ extension ListRowInsetsModifier: RuntimeViewModifier {
                 _content.listRowInsets(Optional<EdgeInsets>.none)
             }
         case .edges(let edges, let length):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                _content.listRowInsets(edges, length)
-            } else {
-                _content
-            }
+            _content.listRowInsets(edges, length)
         }
     }
 }

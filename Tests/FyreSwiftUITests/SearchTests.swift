@@ -110,7 +110,6 @@ struct SearchTests {
 
     @Test("The page selects text of the search field", arguments: SearchModifiers.searchableOnes)
     func selectsSearchText(modifier: SearchModifiers) async throws {
-        guard #available(macOS 26, *) else { return }
         let page = try await SearchPage(modifier, style: "searchSelection(attr(picked))")
         await page.answer("hello 🔥 world")
         let sent = await page.sentSelections()
@@ -134,7 +133,6 @@ struct SearchTests {
 
     @Test("Without the attribute, the fallback says which text is selected")
     func selectsFallback() async throws {
-        guard #available(macOS 26, *) else { return }
         let page = try await SearchPage(.searchable, style: "searchSelection(attr(picked, '[1,3]'))")
         await page.answer("hello", picking: "[0,2]")
         #expect(await waitUntil { page.selection == NSRange(location: 0, length: 2) }, "\(String(describing: page.selection))")
@@ -145,7 +143,6 @@ struct SearchTests {
 
     @Test("The page hears what the user selects in the search field", arguments: SearchModifiers.searchableOnes)
     func reportsSearchSelection(modifier: SearchModifiers) async throws {
-        guard #available(macOS 26, *) else { return }
         let page = try await SearchPage(modifier, style: "searchSelection(attr(picked))")
         await page.answer("hello 🔥 world")
         await page.select(NSRange(location: 6, length: 2))
@@ -164,7 +161,6 @@ struct SearchTests {
 
     @Test("The page selects text in its own window", arguments: SearchModifiers.searchableOnes)
     func selectsInItsOwnWindow(modifier: SearchModifiers) async throws {
-        guard #available(macOS 26, *) else { return }
         var pages: [SearchPage] = []
         for _ in 1...2 { pages.append(try await SearchPage(modifier, style: "searchSelection(attr(picked))")) }
         for page in pages {
@@ -201,7 +197,6 @@ struct SearchTests {
 
     @Test("Typing with a search selection keeps every letter in its place")
     func typesWithSearchSelection() async throws {
-        guard #available(macOS 26, *) else { return }
         let page = try await SearchPage(.searchable, style: "searchSelection(attr(picked))")
         await page.press("a", "b", "c")
         #expect(page.text == "abc")

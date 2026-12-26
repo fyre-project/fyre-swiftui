@@ -35,18 +35,14 @@ extension ListSectionMarginsModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .listSectionMargins(let value0, let value1):
-            if #available(iOS 26.0, visionOS 26.0, *) {
-                if let value1 {
-                    if value1.isFinite, value1 >= 0 {
-                        _content.listSectionMargins(value0, value1)
-                    } else {
-                        _content
-                    }
+            if let value1 {
+                if value1.isFinite, value1 >= 0 {
+                    _content.listSectionMargins(value0, value1)
                 } else {
-                    _content.listSectionMargins(value0, Optional<CoreFoundation.CGFloat>.none)
+                    _content
                 }
             } else {
-                _content
+                _content.listSectionMargins(value0, Optional<CoreFoundation.CGFloat>.none)
             }
         }
     }

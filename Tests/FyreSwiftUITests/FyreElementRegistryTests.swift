@@ -286,9 +286,7 @@ struct FyreElementRegistryTests {
         #if os(macOS)
         expectedTags += ["HelpLink", "SettingsLink"]
         #endif
-        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
-            expectedTags.append("ConcentricRectangle")
-        }
+        expectedTags.append("ConcentricRectangle")
         if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
             expectedTags.append("TextInputBorderShape")
         }
@@ -326,9 +324,7 @@ struct FyreElementRegistryTests {
             "Rectangle", "Circle", "RoundedRectangle",
             "Capsule", "Ellipse", "UnevenRoundedRectangle", "ContainerRelativeShape", "Path", "ButtonBorderShape",
         ]
-        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
-            contextSpecificTags.append("ConcentricRectangle")
-        }
+        contextSpecificTags.append("ConcentricRectangle")
         if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
             contextSpecificTags.append("TextInputBorderShape")
         }

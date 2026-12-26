@@ -17,28 +17,24 @@ extension BackgroundExtensionEffectModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["isEnabled"], maxUnlabeled: 0, modifier: "BackgroundExtensionEffectModifier")
-                guard let isEnabled = syntax.argument(named: "isEnabled").flatMap({ Swift.Bool(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "BackgroundExtensionEffectModifier", argument: "isEnabled")
-                }
-                self = .backgroundExtensionEffectWithSwiftBool(isEnabled: isEnabled)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["isEnabled"], maxUnlabeled: 0, modifier: "BackgroundExtensionEffectModifier")
+            guard let isEnabled = syntax.argument(named: "isEnabled").flatMap({ Swift.Bool(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "BackgroundExtensionEffectModifier", argument: "isEnabled")
             }
+            self = .backgroundExtensionEffectWithSwiftBool(isEnabled: isEnabled)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 0, modifier: "BackgroundExtensionEffectModifier")
-                self = .backgroundExtensionEffect
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 0, modifier: "BackgroundExtensionEffectModifier")
+            self = .backgroundExtensionEffect
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "BackgroundExtensionEffectModifier", errors: errors)
@@ -48,20 +44,12 @@ extension BackgroundExtensionEffectModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .backgroundExtensionEffect:
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                _content.backgroundExtensionEffect()
-            } else {
-                _content
-            }
+            _content.backgroundExtensionEffect()
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .backgroundExtensionEffectWithSwiftBool(isEnabled: let isEnabledAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let isEnabled = isEnabledAny as? Swift.Bool {
-        _content.backgroundExtensionEffect(isEnabled: isEnabled)
-    } else {
-        _content
-    }
+            if let isEnabled = isEnabledAny as? Swift.Bool {
+                _content.backgroundExtensionEffect(isEnabled: isEnabled)
             } else {
                 _content
             }

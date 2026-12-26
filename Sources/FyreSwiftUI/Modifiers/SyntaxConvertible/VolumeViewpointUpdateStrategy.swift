@@ -1,7 +1,6 @@
 #if os(visionOS)
 import SwiftUI
 
-@available(visionOS 2.0, *)
 extension VolumeViewpointUpdateStrategy: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "VolumeViewpointUpdateStrategy") else {

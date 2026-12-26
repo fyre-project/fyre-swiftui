@@ -4,12 +4,10 @@ import SwiftUI
 
 /// A slot of the page over the view, in three dimensions: `spatialOverlay(content: :label)`, with
 /// `alignment: .front` or another place.
-@available(visionOS 26.0, *)
 enum SpatialOverlayModifier: Sendable {
     case spatialOverlay(alignment: Alignment3D, content: ViewReference)
 }
 
-@available(visionOS 26.0, *)
 extension SpatialOverlayModifier: RuntimeViewModifier {
     static var baseName: String { "spatialOverlay" }
 

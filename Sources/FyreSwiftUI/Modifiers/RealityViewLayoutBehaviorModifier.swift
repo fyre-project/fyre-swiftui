@@ -5,12 +5,10 @@ import RealityKit
 
 /// How much room a `<RealityView>` takes: `style="realityViewLayoutBehavior(.fixedSize)"`, or `.centered`
 /// or `.flexible`.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 enum RealityViewLayoutBehaviorModifier: @unchecked Sendable {
     case realityViewLayoutBehavior(RealityViewLayoutOption)
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 extension RealityViewLayoutBehaviorModifier: RuntimeViewModifier {
     static var baseName: String { "realityViewLayoutBehavior" }
 
@@ -30,7 +28,6 @@ extension RealityViewLayoutBehaviorModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 extension RealityViewLayoutOption: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "RealityViewLayoutOption") {

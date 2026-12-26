@@ -276,7 +276,6 @@ struct CollectionTests {
 
     @Test(arguments: rowsBehind)
     func rowInsetsOfOneEdgeInSwiftCode(rowsBehind: Int) async throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
         let registry = FyreElementRegistry.standard()
         registry.registerView("Leading") { _ in Text("Leading").listRowInsets(.leading, 60) }
         registry.registerView("Both") { _ in

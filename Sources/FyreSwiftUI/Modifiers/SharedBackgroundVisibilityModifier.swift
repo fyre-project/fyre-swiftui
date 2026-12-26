@@ -4,12 +4,10 @@ import SwiftUI
 
 /// Whether a toolbar item has the glass background that it shares with its neighbours:
 /// `<ToolbarItem style="sharedBackgroundVisibility(.hidden)">`.
-@available(iOS 26.0, macOS 26.0, *)
 enum SharedBackgroundVisibilityModifier: Sendable {
     case sharedBackgroundVisibility(Visibility)
 }
 
-@available(iOS 26.0, macOS 26.0, *)
 extension SharedBackgroundVisibilityModifier: RuntimeViewModifier, FyreElementModifier {
     static var baseName: String { "sharedBackgroundVisibility" }
     static var tagNames: [String] { ["ToolbarItem", "ToolbarItemGroup"] }

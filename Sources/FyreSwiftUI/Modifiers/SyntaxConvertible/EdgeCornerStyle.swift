@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// A radius, `.fixed(8)`, `.concentric` or `.concentric(minimum: 8)`.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension Edge.Corner.Style: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if let radius = CGFloat(nonNegativeFiniteSyntax: syntax) {

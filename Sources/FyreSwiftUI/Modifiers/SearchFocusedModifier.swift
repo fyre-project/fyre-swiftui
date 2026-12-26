@@ -5,13 +5,11 @@ import FyreBridge
 /// Modifier for synchronizing search focus state with a view using unidirectional `attr(name)`
 /// reads and standard upward `FyreTabSession.setFocus` / `"change"` DOM events.
 #if os(iOS) || os(macOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 enum SearchFocusedModifier: @unchecked Sendable {
     case searchFocusedBool(NodeAttributeReference<Bool>)
     case searchFocusedEquals(NodeAttributeReference<String>, equals: String)
 }
 
-@available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 extension SearchFocusedModifier: RuntimeViewModifier {
     static var baseName: String { "searchFocused" }
     static var attributeReferences: [String] { ["0"] }
@@ -66,7 +64,6 @@ extension SearchFocusedModifier: RuntimeViewModifier {
 
 // MARK: - Boolean Search Focus
 
-@available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 private struct SearchFocusedBoolBody<Content: View>: View {
     let binding: NodeAttributeReference<Bool>
     let content: Content
@@ -125,7 +122,6 @@ private struct SearchFocusedBoolBody<Content: View>: View {
 
 // MARK: - Enum-style Search Focus
 
-@available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 private struct SearchFocusedEqualsBody<Content: View>: View {
     let binding: NodeAttributeReference<String>
     let equals: String

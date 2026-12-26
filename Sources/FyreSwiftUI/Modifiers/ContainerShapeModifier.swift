@@ -28,8 +28,7 @@ extension ContainerShapeModifier: RuntimeViewModifier {
         case .containerShape(let shape):
             // SwiftUI has a `containerShape` of its own for rounded rectangles. Without it, a `<ConcentricRectangle>`
             // inside draws all its corners as concentric ones.
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *),
-               let rounded = shape.base as? any RoundedRectangularShape {
+            if let rounded = shape.base as? any RoundedRectangularShape {
                 container(_content, rounded)
             } else {
                 _content.containerShape(shape)
@@ -37,7 +36,6 @@ extension ContainerShapeModifier: RuntimeViewModifier {
         }
     }
 
-    @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
     private func container(_ content: Content, _ shape: some RoundedRectangularShape) -> AnyView {
         AnyView(content.containerShape(shape))
     }

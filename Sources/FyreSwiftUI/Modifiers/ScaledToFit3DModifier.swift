@@ -3,12 +3,10 @@ import SwiftUI
 #if os(visionOS)
 
 /// Scales a view to fit the room it has, keeping its proportions in three dimensions: `scaledToFit3D()`.
-@available(visionOS 26.0, *)
 enum ScaledToFit3DModifier: Sendable {
     case scaledToFit3D
 }
 
-@available(visionOS 26.0, *)
 extension ScaledToFit3DModifier: RuntimeViewModifier {
     static var baseName: String { "scaledToFit3D" }
 

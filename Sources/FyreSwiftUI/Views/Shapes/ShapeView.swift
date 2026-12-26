@@ -50,9 +50,7 @@ struct ShapeView: View {
                 render(SwiftUI.TextInputBorderShape.automatic)
             }
         case "ConcentricRectangle":
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                render(SwiftUI.ConcentricRectangle(fyreNode: node, session: context.session))
-            }
+            render(SwiftUI.ConcentricRectangle(fyreNode: node, session: context.session))
         default:
             render(SwiftUI.Rectangle())
         }
@@ -300,7 +298,6 @@ extension SwiftUI.Path {
     }
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension SwiftUI.ConcentricRectangle {
     /// The initializer of SwiftUI that takes the attributes of `node`. Attributes that none takes together are reported,
     /// and then all corners are concentric.

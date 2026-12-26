@@ -3,12 +3,12 @@ import UniformTypeIdentifiers
 
 /// Gives the page the files and texts that people paste into an element.
 #if os(iOS) || os(macOS)
-@available(iOS 27.0, macOS 13.0, *)
+@available(iOS 27.0, *)
 enum PasteDestinationModifier: @unchecked Sendable {
     case pasteDestination(action: String)
 }
 
-@available(iOS 27.0, macOS 13.0, *)
+@available(iOS 27.0, *)
 extension PasteDestinationModifier: RuntimeViewModifier {
     static var baseName: String { "pasteDestination" }
 

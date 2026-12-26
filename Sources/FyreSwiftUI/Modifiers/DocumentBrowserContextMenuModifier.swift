@@ -98,12 +98,8 @@ private struct DocumentBrowserContextMenuModifierBody<Content: View>: View {
     var body: some View {
         switch modifier {
         case .documentBrowserContextMenu(let menu):
-            if #available(iOS 18.1, visionOS 2.1, *) {
-                content.documentBrowserContextMenu { _ in
-                    propagated(menu).fyreItemEnvironment()
-                }
-            } else {
-                content
+            content.documentBrowserContextMenu { _ in
+                propagated(menu).fyreItemEnvironment()
             }
         }
     }

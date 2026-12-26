@@ -13,7 +13,7 @@ extension ListRowSpacingModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         #if os(iOS) || os(tvOS) || os(visionOS)
-        if #available(iOS 15.0, tvOS 27.0, visionOS 1.0, *) {
+        if #available(tvOS 27.0, *) {
             try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ListRowSpacingModifier")
             let value0: CoreFoundation.CGFloat?
             if let arg0 = syntax.unlabeledArgument(at: 0) {
@@ -44,7 +44,7 @@ extension ListRowSpacingModifier: RuntimeViewModifier {
         #if os(iOS) || os(tvOS) || os(visionOS)
         switch self {
         case .listRowSpacing(let value0):
-            if #available(iOS 15.0, tvOS 27.0, visionOS 1.0, *) {
+            if #available(tvOS 27.0, *) {
                 if let value0 {
                     if value0.isFinite, value0 >= 0 {
                         _content.listRowSpacing(value0)

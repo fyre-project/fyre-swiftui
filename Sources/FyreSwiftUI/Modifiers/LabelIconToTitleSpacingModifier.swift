@@ -11,24 +11,22 @@ extension LabelIconToTitleSpacingModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "LabelIconToTitleSpacingModifier")
-                guard let arg0 = syntax.unlabeledArgument(at: 0) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "LabelIconToTitleSpacingModifier", argument: "value")
-                }
-                guard let value0 = CoreFoundation.CGFloat(finiteSyntax: arg0.expression) else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "LabelIconToTitleSpacingModifier",
-                        argument: "value",
-                        reason: "value must be a finite number"
-                    )
-                }
-                self = .labelIconToTitleSpacing(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "LabelIconToTitleSpacingModifier")
+            guard let arg0 = syntax.unlabeledArgument(at: 0) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "LabelIconToTitleSpacingModifier", argument: "value")
             }
+            guard let value0 = CoreFoundation.CGFloat(finiteSyntax: arg0.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "LabelIconToTitleSpacingModifier",
+                    argument: "value",
+                    reason: "value must be a finite number"
+                )
+            }
+            self = .labelIconToTitleSpacing(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "LabelIconToTitleSpacingModifier", errors: errors)
     }
@@ -36,7 +34,7 @@ extension LabelIconToTitleSpacingModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .labelIconToTitleSpacing(let value0):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), value0.isFinite {
+            if value0.isFinite {
                 _content.labelIconToTitleSpacing(value0)
             } else {
                 _content

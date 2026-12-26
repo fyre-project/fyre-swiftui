@@ -1,7 +1,6 @@
 import SwiftUI
 
 #if os(iOS) || os(tvOS) || os(visionOS)
-@available(iOS 13.4, tvOS 16.0, *)
 extension HoverEffect: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "HoverEffect") else {

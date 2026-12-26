@@ -5,12 +5,12 @@ import SwiftUI
 /// The selected items of a `dragContainer`. Dragging one of them drags them all.
 ///
 /// A page writes `dragContainerSelection(["a", "b"])`, and `containerNamespace: cards` if the container has one.
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 enum DragContainerSelectionModifier: Sendable {
     case dragContainerSelection([String], containerNamespace: String?)
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 extension DragContainerSelectionModifier: RuntimeViewModifier {
     static var baseName: String { "dragContainerSelection" }
 
@@ -41,7 +41,7 @@ extension DragContainerSelectionModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 private struct DragContainerSelectionBody<Content: View>: View {
     let ids: [String]
     let namespaceName: String?

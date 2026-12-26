@@ -13,17 +13,15 @@ extension StrikethroughModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["pattern", "color"], maxUnlabeled: 1, modifier: "StrikethroughModifier")
-                let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "StrikethroughModifier")
-                let pattern: SwiftUICore.Text.LineStyle.Pattern = try syntax.parseDefaultArgument(named: "pattern", default: .solid, modifier: "StrikethroughModifier")
-                let color: SwiftUICore.Color? = try syntax.parseOptionalArgument(named: "color", modifier: "StrikethroughModifier")
-                self = .strikethrough(value0, pattern: pattern, color: color as Any)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: ["pattern", "color"], maxUnlabeled: 1, modifier: "StrikethroughModifier")
+            let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "StrikethroughModifier")
+            let pattern: SwiftUICore.Text.LineStyle.Pattern = try syntax.parseDefaultArgument(named: "pattern", default: .solid, modifier: "StrikethroughModifier")
+            let color: SwiftUICore.Color? = try syntax.parseOptionalArgument(named: "color", modifier: "StrikethroughModifier")
+            self = .strikethrough(value0, pattern: pattern, color: color as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "StrikethroughModifier", errors: errors)
@@ -33,12 +31,8 @@ extension StrikethroughModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .strikethrough(let value0Any, pattern: let patternAny, color: let colorAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Swift.Bool, let pattern = patternAny as? SwiftUICore.Text.LineStyle.Pattern, let color = colorAny as? SwiftUICore.Color? {
-        _content.strikethrough(value0, pattern: pattern, color: color)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Swift.Bool, let pattern = patternAny as? SwiftUICore.Text.LineStyle.Pattern, let color = colorAny as? SwiftUICore.Color? {
+                _content.strikethrough(value0, pattern: pattern, color: color)
             } else {
                 _content
             }
@@ -52,10 +46,8 @@ extension StrikethroughModifier: RuntimeTextModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .strikethrough(let value0Any, pattern: let patternAny, color: let colorAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Swift.Bool, let pattern = patternAny as? SwiftUICore.Text.LineStyle.Pattern, let color = colorAny as? SwiftUICore.Color? {
-                    return content.strikethrough(value0, pattern: pattern, color: color)
-                }
+            if let value0 = value0Any as? Swift.Bool, let pattern = patternAny as? SwiftUICore.Text.LineStyle.Pattern, let color = colorAny as? SwiftUICore.Color? {
+                return content.strikethrough(value0, pattern: pattern, color: color)
             }
         #endif
         }

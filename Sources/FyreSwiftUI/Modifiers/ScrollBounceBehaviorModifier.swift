@@ -7,12 +7,10 @@ import SwiftUI
 /// <scrollview modifiers="scrollBounceBehavior(.basedOnSize)">...</scrollview>
 /// <scrollview modifiers="scrollBounceBehavior(.automatic, axes: .horizontal)">...</scrollview>
 /// ```
-@available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *)
 enum ScrollBounceBehaviorModifier: @unchecked Sendable {
     case scrollBounceBehavior(ScrollBounceBehavior, axes: Axis.Set)
 }
 
-@available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *)
 extension ScrollBounceBehaviorModifier: RuntimeViewModifier {
     static var baseName: String { "scrollBounceBehavior" }
 

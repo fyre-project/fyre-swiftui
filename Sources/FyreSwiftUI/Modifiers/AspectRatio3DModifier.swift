@@ -5,12 +5,10 @@ import Spatial
 
 /// Keeps the proportions of a view in three dimensions: `aspectRatio3D(contentMode: .fit)`, or with
 /// `Size3D(width: 2, height: 1, depth: 1)` before it.
-@available(visionOS 26.0, *)
 enum AspectRatio3DModifier: Sendable {
     case aspectRatio3D(Size3D?, contentMode: ContentMode)
 }
 
-@available(visionOS 26.0, *)
 extension AspectRatio3DModifier: RuntimeViewModifier {
     static var baseName: String { "aspectRatio3D" }
 

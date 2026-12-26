@@ -10,7 +10,6 @@ enum SearchScopesModifier: @unchecked Sendable {
     case searchScopes(selection: NodeAttributeReference<String>, scopes: ViewReference)
 
     /// searchScopes(attr(selection), activation: .onTextEntry, scopes: :scopes)
-    @available(iOS 16.4, macOS 13.3, tvOS 16.4, *)
     case searchScopesWithActivation(selection: NodeAttributeReference<String>, activation: SearchScopeActivation, scopes: ViewReference)
 }
 
@@ -49,19 +48,15 @@ extension SearchScopesModifier: RuntimeViewModifier {
         }
 
         if let activationArg = syntax.argument(named: "activation") {
-            if #available(iOS 16.4, macOS 13.3, tvOS 16.4, *) {
-                guard let activation = SearchScopeActivation(syntax: activationArg.expression) else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "SearchScopesModifier",
-                        argument: "activation",
-                        reason: "could not parse '\(activationArg.expression.boundedDescription())' as SearchScopeActivation"
-                    )
-                }
-                self = .searchScopesWithActivation(selection: selection, activation: activation, scopes: scopes)
-                return
-            } else {
-                throw ModifierParseError.noMatchingVariant(modifier: "SearchScopesModifier", errors: [])
+            guard let activation = SearchScopeActivation(syntax: activationArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "SearchScopesModifier",
+                    argument: "activation",
+                    reason: "could not parse '\(activationArg.expression.boundedDescription())' as SearchScopeActivation"
+                )
             }
+            self = .searchScopesWithActivation(selection: selection, activation: activation, scopes: scopes)
+            return
         }
 
         self = .searchScopes(selection: selection, scopes: scopes)
@@ -99,32 +94,24 @@ private struct SearchScopesModifierBody: View {
             )
             switch modifier {
             case .searchScopes(let selection, let scopes):
-                if #available(iOS 16.0, macOS 13.0, tvOS 16.4, *) {
-                    let binding: Binding<String> = frozen
-                        ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
-                        : selection.changeBinding(node: activeNode, session: activeSession)
-                    content.searchScopes(binding) {
-                        scopes
-                            .environment(\.fyreContext, boundContext)
-                            .environment(activeNode)
-                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                    }
-                } else {
-                    content
+                let binding: Binding<String> = frozen
+                    ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
+                    : selection.changeBinding(node: activeNode, session: activeSession)
+                content.searchScopes(binding) {
+                    scopes
+                        .environment(\.fyreContext, boundContext)
+                        .environment(activeNode)
+                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 }
             case .searchScopesWithActivation(let selection, let activation, let scopes):
-                if #available(iOS 16.4, macOS 13.3, tvOS 16.4, *) {
-                    let binding: Binding<String> = frozen
-                        ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
-                        : selection.changeBinding(node: activeNode, session: activeSession)
-                    content.searchScopes(binding, activation: activation) {
-                        scopes
-                            .environment(\.fyreContext, boundContext)
-                            .environment(activeNode)
-                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                    }
-                } else {
-                    content
+                let binding: Binding<String> = frozen
+                    ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
+                    : selection.changeBinding(node: activeNode, session: activeSession)
+                content.searchScopes(binding, activation: activation) {
+                    scopes
+                        .environment(\.fyreContext, boundContext)
+                        .environment(activeNode)
+                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 }
             }
         } else {
@@ -135,7 +122,6 @@ private struct SearchScopesModifierBody: View {
 
 // MARK: - SearchScopeActivation SyntaxConvertible
 
-@available(iOS 16.4, macOS 13.3, tvOS 16.4, *)
 extension SearchScopeActivation: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SearchScopeActivation") else {

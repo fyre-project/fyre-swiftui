@@ -95,20 +95,11 @@ struct ToolbarItemPlacementParseStrategy: ParseStrategy, Sendable {
         case "title":
             return .title
         case "largeTitle":
-            if #available(iOS 26.0, *) {
-                return .largeTitle
-            }
-            throw FyreContainerParseError.invalidValue(value)
+            return .largeTitle
         case "subtitle":
-            if #available(iOS 26.0, *) {
-                return .subtitle
-            }
-            throw FyreContainerParseError.invalidValue(value)
+            return .subtitle
         case "largeSubtitle":
-            if #available(iOS 26.0, *) {
-                return .largeSubtitle
-            }
-            throw FyreContainerParseError.invalidValue(value)
+            return .largeSubtitle
         #endif
         default:
             throw FyreContainerParseError.invalidValue(value)

@@ -2,7 +2,6 @@ import SwiftUI
 
 // MARK: - ToolbarPlacement
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ToolbarPlacement: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         // Parse member access like .automatic, .navigationBar, .bottomBar, ToolbarPlacement.tabBar, etc.
@@ -15,11 +14,7 @@ extension ToolbarPlacement: SyntaxConvertible {
             self = .automatic
         #if !os(macOS) && !os(tvOS)
         case "bottomBar":
-            if #available(watchOS 10.0, *) {
-                self = .bottomBar
-            } else {
-                return nil
-            }
+            self = .bottomBar
         #endif
         #if !os(macOS)
         case "navigationBar":
@@ -37,7 +32,6 @@ extension ToolbarPlacement: SyntaxConvertible {
 
 // MARK: - ToolbarRole
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ToolbarRole: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ToolbarRole") else {
@@ -67,7 +61,6 @@ extension ToolbarRole: SyntaxConvertible {
 
 // MARK: - ToolbarTitleDisplayMode
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ToolbarTitleDisplayMode: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ToolbarTitleDisplayMode") else {
@@ -121,7 +114,6 @@ extension ToolbarDefaultItemKind: SyntaxConvertible {
         #if !os(tvOS) && !os(watchOS)
         case "title": self = .title
         case "search":
-            guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) else { return nil }
             self = .search
         #endif
         default: return nil
@@ -131,7 +123,6 @@ extension ToolbarDefaultItemKind: SyntaxConvertible {
 
 // MARK: - ContentToolbarPlacement
 
-@available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 extension ContentToolbarPlacement: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         #if os(iOS) || os(visionOS)

@@ -14,21 +14,19 @@ extension BaselineOffsetModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "BaselineOffsetModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "BaselineOffsetModifier", expected: [1], found: syntax.arguments.count)
-                }
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ CoreFoundation.CGFloat(syntax: $0.expression) }),
-                      value0.isFinite else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "BaselineOffsetModifier", argument: "baselineOffset")
-                }
-                self = .baselineOffset(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "BaselineOffsetModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "BaselineOffsetModifier", expected: [1], found: syntax.arguments.count)
             }
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ CoreFoundation.CGFloat(syntax: $0.expression) }),
+                  value0.isFinite else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "BaselineOffsetModifier", argument: "baselineOffset")
+            }
+            self = .baselineOffset(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "BaselineOffsetModifier", errors: errors)
@@ -39,12 +37,8 @@ extension BaselineOffsetModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .baselineOffset(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? CoreFoundation.CGFloat, value0.isFinite {
-                    _content.baselineOffset(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? CoreFoundation.CGFloat, value0.isFinite {
+                _content.baselineOffset(value0)
             } else {
                 _content
             }

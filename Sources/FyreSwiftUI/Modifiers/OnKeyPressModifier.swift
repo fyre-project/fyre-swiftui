@@ -7,7 +7,6 @@ import FyreBridge
 /// `onKeyPress(.return)` only says that the key was pressed. The other forms, `onKeyPress(.return, phases:)`,
 /// `onKeyPress(keys:)`, `onKeyPress(characters:)` and `onKeyPress(phases:)`, also say what the key typed, the phase
 /// and the modifiers.
-@available(iOS 17.0, macOS 14.0, *)
 enum OnKeyPressModifier: @unchecked Sendable {
     case onKeyPress(key: KeyEquivalent, action: String)
     case report(Keys, phases: KeyPress.Phases, action: String)
@@ -21,7 +20,6 @@ enum OnKeyPressModifier: @unchecked Sendable {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, *)
 extension OnKeyPressModifier: RuntimeViewModifier {
     static var baseName: String { "onKeyPress" }
 
@@ -91,7 +89,6 @@ extension OnKeyPressModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, *)
 private struct OnKeyPressModifierBody<Content: View>: View {
     let key: KeyEquivalent
     let eventName: String
@@ -109,7 +106,6 @@ private struct OnKeyPressModifierBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, *)
 private struct KeyPressReportBody<Content: View>: View {
     let keys: OnKeyPressModifier.Keys
     let phases: KeyPress.Phases
@@ -150,7 +146,6 @@ extension EventModifiers {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, *)
 extension KeyPress.Phases: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {

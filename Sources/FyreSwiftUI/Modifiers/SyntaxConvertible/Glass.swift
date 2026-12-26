@@ -3,7 +3,6 @@ import SwiftUI
 // MARK: - Glass
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 extension Glass: SyntaxConvertible {
     private enum GlassTransform {
         case tint(Color?)
@@ -82,7 +81,6 @@ extension Glass: SyntaxConvertible {
 // MARK: - GlassEffectTransition
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 extension GlassEffectTransition: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         // Handle simple member access like .identity

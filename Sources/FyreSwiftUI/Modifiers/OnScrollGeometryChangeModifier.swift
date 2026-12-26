@@ -2,12 +2,10 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for observing scroll geometry changes in `ScrollView`s.
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 enum OnScrollGeometryChangeModifier: @unchecked Sendable {
     case onScrollGeometryChange(action: String)
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension OnScrollGeometryChangeModifier: RuntimeViewModifier {
     static var baseName: String { "onScrollGeometryChange" }
 
@@ -32,7 +30,6 @@ extension OnScrollGeometryChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
     private static var throttleInterval: Duration { .milliseconds(33) }
 
@@ -133,7 +130,6 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 private struct ScrollGeometryData: Equatable, Sendable {
     /// Another node belongs to a page that knows nothing yet.
     let nodeID: FyreNodeID

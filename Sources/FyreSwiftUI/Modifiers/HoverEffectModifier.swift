@@ -12,7 +12,6 @@ import SwiftUI
 ///
 /// Only Apple Vision Pro has the form with a group, where `cards` is the id of a `<NamespaceContext>`.
 #if os(iOS) || os(tvOS) || os(visionOS)
-@available(iOS 13.4, tvOS 16.0, *)
 enum HoverEffectModifier: @unchecked Sendable {
     case hoverEffect(HoverEffect, isEnabled: Bool)
     #if os(visionOS)
@@ -25,7 +24,6 @@ enum HoverEffectModifier: @unchecked Sendable {
     #endif
 }
 
-@available(iOS 13.4, tvOS 16.0, *)
 extension HoverEffectModifier: RuntimeViewModifier {
     static var baseName: String { "hoverEffect" }
 

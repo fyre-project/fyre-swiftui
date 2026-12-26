@@ -14,17 +14,15 @@ extension DisclosureGroupStyleModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DisclosureGroupStyleModifier")
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyDisclosureGroupStyle(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "DisclosureGroupStyleModifier", argument: "style")
-                }
-                self = .disclosureGroupStyle(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DisclosureGroupStyleModifier")
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyDisclosureGroupStyle(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "DisclosureGroupStyleModifier", argument: "style")
             }
+            self = .disclosureGroupStyle(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "DisclosureGroupStyleModifier", errors: errors)
@@ -34,12 +32,8 @@ extension DisclosureGroupStyleModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch self {
         case .disclosureGroupStyle(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, *) {
-                if let value0 = value0Any as? AnyDisclosureGroupStyle {
-                    _content.disclosureGroupStyle(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? AnyDisclosureGroupStyle {
+                _content.disclosureGroupStyle(value0)
             } else {
                 _content
             }

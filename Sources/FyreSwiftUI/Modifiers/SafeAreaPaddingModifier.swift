@@ -9,14 +9,12 @@ import SwiftUI
 /// <vstack modifiers="safeAreaPadding(.top, 10)">...</vstack>
 /// <vstack modifiers="safeAreaPadding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))">...</vstack>
 /// ```
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum SafeAreaPaddingModifier: @unchecked Sendable {
     case safeAreaPaddingInsets(EdgeInsets)
     case safeAreaPaddingLength(CGFloat)
     case safeAreaPaddingEdges(Edge.Set, CGFloat?)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SafeAreaPaddingModifier: RuntimeViewModifier {
     static var baseName: String { "safeAreaPadding" }
 

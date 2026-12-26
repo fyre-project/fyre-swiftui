@@ -1,7 +1,6 @@
 import SwiftUI
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 struct AnyNavigationSplitViewStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
@@ -28,13 +27,11 @@ struct AnyNavigationSplitViewStyle: SyntaxConvertible, Sendable {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 @MainActor
 private func _unboxNavigationSplitViewStyle(style: some NavigationSplitViewStyle, on view: some View) -> AnyView {
     AnyView(view.navigationSplitViewStyle(style))
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 extension View {
     @MainActor
     func navigationSplitViewStyle(_ style: AnyNavigationSplitViewStyle) -> AnyView {

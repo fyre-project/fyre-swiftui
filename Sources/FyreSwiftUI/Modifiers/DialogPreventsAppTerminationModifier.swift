@@ -20,11 +20,7 @@ extension DialogPreventsAppTerminationModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .dialogPreventsAppTermination(let value0):
-            if #available(macOS 15.4, *) {
-                _content.dialogPreventsAppTermination(value0)
-            } else {
-                _content
-            }
+            _content.dialogPreventsAppTermination(value0)
         }
     }
 }

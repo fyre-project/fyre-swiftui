@@ -6,12 +6,12 @@ import SwiftUI
 /// and what drops them gets those ids.
 ///
 /// A page writes `dragContainer()`, or `dragContainer(in: cards)` with the namespace that its items name.
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 enum DragContainerModifier: Sendable {
     case dragContainer(namespace: String?)
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 extension DragContainerModifier: RuntimeViewModifier {
     static var baseName: String { "dragContainer" }
 
@@ -28,7 +28,7 @@ extension DragContainerModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 private struct DragContainerBody<Content: View>: View {
     let namespaceName: String?
     let content: Content

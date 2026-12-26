@@ -11,24 +11,22 @@ extension LabelReservedIconWidthModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "LabelReservedIconWidthModifier")
-                guard let arg0 = syntax.unlabeledArgument(at: 0) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "LabelReservedIconWidthModifier", argument: "value")
-                }
-                guard let value0 = CoreFoundation.CGFloat(nonNegativeFiniteSyntax: arg0.expression) else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "LabelReservedIconWidthModifier",
-                        argument: "value",
-                        reason: "value must be finite and >= 0"
-                    )
-                }
-                self = .labelReservedIconWidth(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "LabelReservedIconWidthModifier")
+            guard let arg0 = syntax.unlabeledArgument(at: 0) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "LabelReservedIconWidthModifier", argument: "value")
             }
+            guard let value0 = CoreFoundation.CGFloat(nonNegativeFiniteSyntax: arg0.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "LabelReservedIconWidthModifier",
+                    argument: "value",
+                    reason: "value must be finite and >= 0"
+                )
+            }
+            self = .labelReservedIconWidth(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "LabelReservedIconWidthModifier", errors: errors)
     }
@@ -36,7 +34,7 @@ extension LabelReservedIconWidthModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .labelReservedIconWidth(let value0):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), value0.isFinite, value0 >= 0 {
+            if value0.isFinite, value0 >= 0 {
                 _content.labelReservedIconWidth(value0)
             } else {
                 _content

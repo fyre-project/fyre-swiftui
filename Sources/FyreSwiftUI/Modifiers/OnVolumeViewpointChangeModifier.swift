@@ -3,13 +3,11 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for responding to changes in the viewpoint of a volume.
-@available(visionOS 2.0, *)
 @MainActor
 enum OnVolumeViewpointChangeModifier: @unchecked Sendable {
     case onVolumeViewpointChange(updateStrategy: VolumeViewpointUpdateStrategy, initial: Bool, action: String)
 }
 
-@available(visionOS 2.0, *)
 extension OnVolumeViewpointChangeModifier: RuntimeViewModifier {
     static var baseName: String { "onVolumeViewpointChange" }
 
@@ -56,7 +54,6 @@ extension OnVolumeViewpointChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(visionOS 2.0, *)
 private struct OnVolumeViewpointChangeModifierBody<Content: View>: View {
     let updateStrategy: VolumeViewpointUpdateStrategy
     let initial: Bool

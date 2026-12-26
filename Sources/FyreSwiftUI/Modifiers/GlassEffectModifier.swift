@@ -103,7 +103,6 @@ enum GlassEffectModifier: @unchecked Sendable {
             return resolved
         }
 
-        @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
         func makeSwiftUIGlass() -> SwiftUI.Glass {
             var glass: SwiftUI.Glass
             switch base {
@@ -164,15 +163,11 @@ extension GlassEffectModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .glassEffect(let spec, in: let shape):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                let glass = spec.makeSwiftUIGlass()
-                if let shape {
-                    _content.glassEffect(glass, in: shape)
-                } else {
-                    _content.glassEffect(glass)
-                }
+            let glass = spec.makeSwiftUIGlass()
+            if let shape {
+                _content.glassEffect(glass, in: shape)
             } else {
-                _content
+                _content.glassEffect(glass)
             }
         }
     }

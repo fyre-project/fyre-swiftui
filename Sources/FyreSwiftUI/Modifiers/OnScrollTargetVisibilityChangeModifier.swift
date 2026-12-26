@@ -2,12 +2,10 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for observing scroll target visibility changes in `ScrollView`s.
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 enum OnScrollTargetVisibilityChangeModifier: @unchecked Sendable {
     case onScrollTargetVisibilityChange(threshold: Double, action: String)
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension OnScrollTargetVisibilityChangeModifier: RuntimeViewModifier {
     static var baseName: String { "onScrollTargetVisibilityChange" }
 
@@ -51,7 +49,6 @@ extension OnScrollTargetVisibilityChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 private struct OnScrollTargetVisibilityChangeModifierBody<Content: View>: View {
     let threshold: Double
     let eventName: String

@@ -3,12 +3,10 @@ import SwiftUI
 #if os(visionOS)
 
 /// How a view shows through what hides it: `breakthroughEffect(.subtle)`, or `.prominent`, `.none` or `.automatic`.
-@available(visionOS 26.0, *)
 enum BreakthroughEffectModifier: Sendable {
     case breakthroughEffect(BreakthroughEffect)
 }
 
-@available(visionOS 26.0, *)
 extension BreakthroughEffectModifier: RuntimeViewModifier {
     static var baseName: String { "breakthroughEffect" }
 

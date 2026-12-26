@@ -17,11 +17,7 @@ extension ButtonBorderShape: SyntaxConvertible {
         case "automatic": self = .automatic
         case "capsule": self = .capsule
         case "roundedRectangle": self = .roundedRectangle
-        case "circle": if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *) {
-            self = .circle
-        } else {
-            return nil
-        }
+        case "circle": self = .circle
         default: return nil
         }
     }

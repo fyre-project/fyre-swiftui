@@ -91,15 +91,9 @@ struct ButtonRoleParseStrategy: ParseStrategy, Sendable {
         case "destructive":
             return .destructive
         case "close":
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .close
-            }
-            throw FyreControlParseError()
+            return .close
         case "confirm":
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .confirm
-            }
-            throw FyreControlParseError()
+            return .confirm
         default:
             throw FyreControlParseError()
         }

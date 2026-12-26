@@ -17,35 +17,31 @@ extension ToolbarBackgroundModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ToolbarBackgroundModifier")
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyShapeStyle(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "style")
-                }
-                guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "bars")
-                }
-                self = .toolbarBackgroundWithAnyShapeStyleSwiftUIToolbarPlacement(value0, for: `for`)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyShapeStyle(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "style")
             }
+            guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "bars")
+            }
+            self = .toolbarBackgroundWithAnyShapeStyleSwiftUIToolbarPlacement(value0, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "visibility")
-                }
-                guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "bars")
-                }
-                self = .toolbarBackgroundWithSwiftUICoreVisibilitySwiftUIToolbarPlacement(value0, for: `for`)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "visibility")
             }
+            guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarBackgroundModifier", argument: "bars")
+            }
+            self = .toolbarBackgroundWithSwiftUICoreVisibilitySwiftUIToolbarPlacement(value0, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ToolbarBackgroundModifier", errors: errors)
@@ -55,24 +51,16 @@ extension ToolbarBackgroundModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .toolbarBackgroundWithAnyShapeStyleSwiftUIToolbarPlacement(let value0Any, for: let forAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? AnyShapeStyle, let `for` = forAny as? SwiftUI.ToolbarPlacement {
-        _content.toolbarBackground(value0, for: `for`)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? AnyShapeStyle, let `for` = forAny as? SwiftUI.ToolbarPlacement {
+                _content.toolbarBackground(value0, for: `for`)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .toolbarBackgroundWithSwiftUICoreVisibilitySwiftUIToolbarPlacement(let value0Any, for: let forAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Visibility, let `for` = forAny as? SwiftUI.ToolbarPlacement {
-        _content.toolbarBackground(value0, for: `for`)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.Visibility, let `for` = forAny as? SwiftUI.ToolbarPlacement {
+                _content.toolbarBackground(value0, for: `for`)
             } else {
                 _content
             }

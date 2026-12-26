@@ -160,7 +160,7 @@ private final class EditorPage {
 
     @ViewBuilder
     private static func stockEditor(_ text: String, isRich: Bool) -> some View {
-        if isRich, #available(iOS 26, macOS 26, visionOS 26, *) {
+        if isRich {
             TextEditor(text: .constant(AttributedString(text)))
         } else {
             TextEditor(text: .constant(text))

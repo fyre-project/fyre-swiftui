@@ -14,18 +14,16 @@ extension FontWidthModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontWidthModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "FontWidthModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: SwiftUICore.Font.Width? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "width", modifier: "FontWidthModifier")
-                self = .fontWidth(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontWidthModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "FontWidthModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: SwiftUICore.Font.Width? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "width", modifier: "FontWidthModifier")
+            self = .fontWidth(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "FontWidthModifier", errors: errors)
@@ -36,12 +34,8 @@ extension FontWidthModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .fontWidth(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Font.Width? {
-                    _content.fontWidth(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Font.Width? {
+                _content.fontWidth(value0)
             } else {
                 _content
             }

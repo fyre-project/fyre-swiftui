@@ -1,6 +1,5 @@
 import SwiftUI
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 struct AnyPresentationSizing: PresentationSizing, SyntaxConvertible, Sendable {
     enum Sizing: Sendable {
         case automatic

@@ -2,7 +2,6 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for enabling tab view customization.
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 @MainActor
 enum TabViewCustomizationModifier: @unchecked Sendable {
     case customizationReference(NodeAttributeReference<TabViewCustomizationState>)
@@ -12,7 +11,6 @@ enum TabViewCustomizationModifier: @unchecked Sendable {
 /// Placeholder state wrapper for `TabViewCustomization` bindings.
 struct TabViewCustomizationState: @unchecked Sendable {}
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension TabViewCustomizationModifier: RuntimeViewModifier {
     static var baseName: String { "tabViewCustomization" }
     static var attributeReferences: [String] { ["0"] }
@@ -53,7 +51,6 @@ extension TabViewCustomizationModifier: RuntimeViewModifier {
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 private struct TabViewCustomizationModifierBody: View {
     let modifier: TabViewCustomizationModifier
     let content: TabViewCustomizationModifier.Content

@@ -39,7 +39,6 @@ struct TransitionModifierTests {
 
     #if !os(visionOS)
     @Test func glassTransitions() throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         let transitions: [(String, SwiftUI.GlassEffectTransition)] = [
             ("identity", .identity), ("materialize", .materialize), ("matchedGeometry", .matchedGeometry),
         ]

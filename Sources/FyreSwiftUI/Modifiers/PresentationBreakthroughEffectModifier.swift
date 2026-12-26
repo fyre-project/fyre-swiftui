@@ -4,12 +4,10 @@ import SwiftUI
 
 /// How a sheet shows through what hides it: `presentationBreakthroughEffect(.prominent)` on what the sheet
 /// shows, or `.subtle`, `.none` or `.automatic`.
-@available(visionOS 26.0, *)
 enum PresentationBreakthroughEffectModifier: Sendable {
     case presentationBreakthroughEffect(BreakthroughEffect)
 }
 
-@available(visionOS 26.0, *)
 extension PresentationBreakthroughEffectModifier: RuntimeViewModifier {
     static var baseName: String { "presentationBreakthroughEffect" }
 

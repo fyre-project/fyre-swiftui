@@ -6,12 +6,12 @@ import SwiftUI
 ///
 /// The event has the `phase`, the dragged `ids` of a `dragContainer` and the `location`, and at the end the
 /// `operation`. The page gets one for each new phase, not for each movement.
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 enum OnDragSessionUpdatedModifier: Sendable {
     case onDragSessionUpdated(perform: String)
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 extension OnDragSessionUpdatedModifier: RuntimeViewModifier {
     static var baseName: String { "onDragSessionUpdated" }
 
@@ -32,7 +32,7 @@ extension OnDragSessionUpdatedModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 private struct OnDragSessionUpdatedBody<Content: View>: View {
     let eventName: String
     let content: Content

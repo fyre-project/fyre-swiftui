@@ -3,12 +3,10 @@ import SwiftUI
 #if os(macOS)
 
 /// How the previews of several items look while they are dragged: `dragPreviewsFormation(.pile)`.
-@available(macOS 26.0, *)
 enum DragPreviewsFormationModifier: Sendable {
     case dragPreviewsFormation(DragDropPreviewsFormation)
 }
 
-@available(macOS 26.0, *)
 extension DragPreviewsFormationModifier: RuntimeViewModifier {
     static var baseName: String { "dragPreviewsFormation" }
 

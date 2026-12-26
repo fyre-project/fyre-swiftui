@@ -142,22 +142,14 @@ struct FyreCustomFontDescriptor: @unchecked Sendable {
             case .italic(let active):
                 if skipItalicSteps { continue }
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.italic(active)
-                    } else if active {
-                        font = font.italic()
-                    }
+                    font = font.italic(active)
                 } else {
                     font = font.italic()
                 }
             case .bold(let active):
                 if skipWeightSteps { continue }
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.bold(active)
-                    } else if active {
-                        font = font.bold()
-                    }
+                    font = font.bold(active)
                 } else {
                     font = font.bold()
                 }
@@ -172,52 +164,32 @@ struct FyreCustomFontDescriptor: @unchecked Sendable {
                 font = font.monospacedDigit()
             case .monospaced(let active):
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.monospaced(active)
-                    } else if active {
-                        font = font.monospaced()
-                    }
+                    font = font.monospaced(active)
                 } else {
                     font = font.monospaced()
                 }
             case .smallCaps(let active):
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.smallCaps(active)
-                    } else if active {
-                        font = font.smallCaps()
-                    }
+                    font = font.smallCaps(active)
                 } else {
                     font = font.smallCaps()
                 }
             case .lowercaseSmallCaps(let active):
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.lowercaseSmallCaps(active)
-                    } else if active {
-                        font = font.lowercaseSmallCaps()
-                    }
+                    font = font.lowercaseSmallCaps(active)
                 } else {
                     font = font.lowercaseSmallCaps()
                 }
             case .uppercaseSmallCaps(let active):
                 if let active {
-                    if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                        font = font.uppercaseSmallCaps(active)
-                    } else if active {
-                        font = font.uppercaseSmallCaps()
-                    }
+                    font = font.uppercaseSmallCaps(active)
                 } else {
                     font = font.uppercaseSmallCaps()
                 }
             case .pointSize(let size):
-                if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                    font = font.pointSize(size)
-                }
+                font = font.pointSize(size)
             case .scaled(let factor):
-                if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                    font = font.scaled(by: factor)
-                }
+                font = font.scaled(by: factor)
             }
         }
 
@@ -274,17 +246,11 @@ struct FyreCustomFontDescriptor: @unchecked Sendable {
         case "pointSize":
             guard arguments.count == 1, let arg = arguments.first, arg.label == nil,
                   let size = CGFloat(positiveFiniteSyntax: arg.expression) else { return nil }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .pointSize(size)
-            }
-            return nil
+            return .pointSize(size)
         case "scaled":
             guard arguments.count == 1, let arg = arguments.first, (arg.label == nil || arg.label == "by"),
                   let factor = CGFloat(positiveFiniteSyntax: arg.expression) else { return nil }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .scaled(factor)
-            }
-            return nil
+            return .scaled(factor)
         default:
             return nil
         }
@@ -355,11 +321,7 @@ extension Font: SyntaxConvertible {
             case "caption": return .caption
             case "caption2": return .caption2
             case "default":
-                if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                    return .default
-                } else {
-                    return .body
-                }
+                return .default
             default:
                 return nil
             }
@@ -518,10 +480,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.italic(isActive)
-            }
-            return isActive ? font.italic() : font
+            return font.italic(isActive)
 
         case "bold":
             if arguments.isEmpty {
@@ -533,10 +492,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.bold(isActive)
-            }
-            return isActive ? font.bold() : font
+            return font.bold(isActive)
 
         case "weight":
             guard arguments.count == 1,
@@ -579,10 +535,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.monospaced(isActive)
-            }
-            return isActive ? font.monospaced() : font
+            return font.monospaced(isActive)
 
         case "smallCaps":
             if arguments.isEmpty {
@@ -594,10 +547,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.smallCaps(isActive)
-            }
-            return isActive ? font.smallCaps() : font
+            return font.smallCaps(isActive)
 
         case "lowercaseSmallCaps":
             if arguments.isEmpty {
@@ -609,10 +559,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.lowercaseSmallCaps(isActive)
-            }
-            return isActive ? font.lowercaseSmallCaps() : font
+            return font.lowercaseSmallCaps(isActive)
 
         case "uppercaseSmallCaps":
             if arguments.isEmpty {
@@ -624,10 +571,7 @@ extension Font: SyntaxConvertible {
                   let isActive = Bool(syntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.uppercaseSmallCaps(isActive)
-            }
-            return isActive ? font.uppercaseSmallCaps() : font
+            return font.uppercaseSmallCaps(isActive)
 
         case "pointSize":
             guard arguments.count == 1,
@@ -636,10 +580,7 @@ extension Font: SyntaxConvertible {
                   let size = CGFloat(positiveFiniteSyntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.pointSize(size)
-            }
-            return nil
+            return font.pointSize(size)
 
         case "scaled":
             guard arguments.count == 1,
@@ -648,10 +589,7 @@ extension Font: SyntaxConvertible {
                   let factor = CGFloat(positiveFiniteSyntax: arg.expression) else {
                 return nil
             }
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return font.scaled(by: factor)
-            }
-            return nil
+            return font.scaled(by: factor)
 
         default:
             return nil

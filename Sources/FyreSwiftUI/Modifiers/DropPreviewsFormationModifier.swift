@@ -3,12 +3,10 @@ import SwiftUI
 #if os(macOS)
 
 /// How the previews of several items look while they are over the place for them: `dropPreviewsFormation(.pile)`.
-@available(macOS 26.0, *)
 enum DropPreviewsFormationModifier: Sendable {
     case dropPreviewsFormation(DragDropPreviewsFormation)
 }
 
-@available(macOS 26.0, *)
 extension DropPreviewsFormationModifier: RuntimeViewModifier {
     static var baseName: String { "dropPreviewsFormation" }
 

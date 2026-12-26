@@ -4,12 +4,10 @@ import SwiftUI
 import Spatial
 
 /// Turns a view and the room it takes: `rotation3DLayout(.degrees(45), axis: .y)`, or `axis: (x: 0, y: 1, z: 0)`.
-@available(visionOS 26.0, *)
 enum Rotation3DLayoutModifier: Sendable {
     case rotation3DLayout(Angle, axis: RotationAxis3D)
 }
 
-@available(visionOS 26.0, *)
 extension Rotation3DLayoutModifier: RuntimeViewModifier {
     static var baseName: String { "rotation3DLayout" }
 

@@ -14,16 +14,14 @@ extension TabViewSearchActivationModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "TabViewSearchActivationModifier")
         #if os(iOS) || os(macOS)
         var errors: [Error] = []
-        if #available(iOS 26.0, macOS 26.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.TabSearchActivation(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "TabViewSearchActivationModifier", argument: "activation")
-                }
-                self = .tabViewSearchActivation(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.TabSearchActivation(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "TabViewSearchActivationModifier", argument: "activation")
             }
+            self = .tabViewSearchActivation(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "TabViewSearchActivationModifier", errors: errors)
         #else
@@ -35,12 +33,8 @@ extension TabViewSearchActivationModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS)
         switch self {
         case .tabViewSearchActivation(let value0Any):
-            if #available(iOS 26.0, macOS 26.0, *) {
-                if let value0 = value0Any as? SwiftUI.TabSearchActivation {
-        _content.tabViewSearchActivation(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUI.TabSearchActivation {
+                _content.tabViewSearchActivation(value0)
             } else {
                 _content
             }

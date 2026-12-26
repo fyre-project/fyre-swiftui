@@ -3,12 +3,10 @@ import FyreBridge
 
 /// Modifier for responding to world recentering events in visionOS.
 #if os(visionOS)
-@available(visionOS 26.0, *)
 enum OnWorldRecenterModifier: @unchecked Sendable {
     case onWorldRecenter(action: String)
 }
 
-@available(visionOS 26.0, *)
 extension OnWorldRecenterModifier: RuntimeViewModifier {
     static var baseName: String { "onWorldRecenter" }
 
@@ -33,7 +31,6 @@ extension OnWorldRecenterModifier: RuntimeViewModifier {
     }
 }
 
-@available(visionOS 26.0, *)
 private struct OnWorldRecenterModifierBody<Content: View>: View {
     let eventName: String
     let content: Content

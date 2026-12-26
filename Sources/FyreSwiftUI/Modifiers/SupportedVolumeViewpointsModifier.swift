@@ -13,13 +13,11 @@ import SwiftUI
 ///     <text>Content viewable from front only</text>
 /// </vstack>
 /// ```
-@available(visionOS 2.0, *)
 @MainActor
 enum SupportedVolumeViewpointsModifier: @unchecked Sendable {
     case supportedVolumeViewpoints(SquareAzimuth.Set)
 }
 
-@available(visionOS 2.0, *)
 extension SupportedVolumeViewpointsModifier: RuntimeViewModifier {
     static var baseName: String { "supportedVolumeViewpoints" }
 

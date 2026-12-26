@@ -7,7 +7,6 @@ enum DefaultFocusModifier: @unchecked Sendable {
     case defaultFocus(NodeAttributeReference<String?>, String, priority: DefaultFocusEvaluationPriority)
 }
 
-@available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension DefaultFocusModifier: RuntimeViewModifier {
     static var baseName: String { "defaultFocus" }
     static var attributeReferences: [String] { ["0"] }
@@ -74,7 +73,6 @@ extension EnvironmentValues {
 
 // MARK: - DefaultFocusEvaluationPriority SyntaxConvertible
 
-@available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension DefaultFocusEvaluationPriority: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "DefaultFocusEvaluationPriority") else { return nil }

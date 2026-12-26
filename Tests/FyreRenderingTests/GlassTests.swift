@@ -9,7 +9,6 @@ import FyreTestSupport
 @Suite("Glass", .oneAtATime)
 struct GlassTests {
     @Test func glassEffects() async throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         try await expectMatch("""
         <NamespaceContext id="glass">
             <GlassEffectContainer spacing="20">
@@ -26,7 +25,6 @@ struct GlassTests {
     }
 }
 
-@available(iOS 26, macOS 26, tvOS 26, *)
 private struct GlassRow: View {
     @Namespace private var glass
 

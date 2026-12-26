@@ -19,11 +19,9 @@ extension ListSectionSpacingModifier: RuntimeViewModifier {
         guard let arg0 = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ListSectionSpacingModifier", argument: "spacing")
         }
-        if #available(iOS 17.0, watchOS 10.0, visionOS 1.0, *) {
-            if let value0 = SwiftUI.ListSectionSpacing(syntax: arg0.expression) {
-                self = .listSectionSpacingWithListSectionSpacing(value0)
-                return
-            }
+        if let value0 = SwiftUI.ListSectionSpacing(syntax: arg0.expression) {
+            self = .listSectionSpacingWithListSectionSpacing(value0)
+            return
         }
         if let value0 = CoreFoundation.CGFloat(nonNegativeFiniteSyntax: arg0.expression) {
             self = .listSectionSpacingWithCGFloat(value0)
@@ -46,17 +44,13 @@ extension ListSectionSpacingModifier: RuntimeViewModifier {
         #if os(iOS) || os(watchOS) || os(visionOS)
         switch self {
         case .listSectionSpacingWithListSectionSpacing(let value0Any):
-            if #available(iOS 17.0, watchOS 10.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? SwiftUI.ListSectionSpacing {
-                    _content.listSectionSpacing(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUI.ListSectionSpacing {
+                _content.listSectionSpacing(value0)
             } else {
                 _content
             }
         case .listSectionSpacingWithCGFloat(let value0):
-            if #available(iOS 17.0, watchOS 10.0, visionOS 1.0, *), value0.isFinite, value0 >= 0 {
+            if value0.isFinite, value0 >= 0 {
                 _content.listSectionSpacing(value0)
             } else {
                 _content

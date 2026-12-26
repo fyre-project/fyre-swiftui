@@ -57,8 +57,7 @@ extension NavigationTitleModifier: RuntimeViewModifier {
             return
         }
 
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-           let value0 = Foundation.LocalizedStringResource(syntax: titleArg.expression) {
+        if let value0 = Foundation.LocalizedStringResource(syntax: titleArg.expression) {
             self = .navigationTitleWithFoundationLocalizedStringResource(value0)
             return
         }
@@ -85,8 +84,7 @@ extension NavigationTitleModifier: RuntimeViewModifier {
         case .navigationTitleWithSwiftUICoreLocalizedStringKey(let value0):
             _content.navigationTitle(value0)
         case .navigationTitleWithFoundationLocalizedStringResource(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-               let value0 = value0Any as? Foundation.LocalizedStringResource {
+            if let value0 = value0Any as? Foundation.LocalizedStringResource {
                 _content.navigationTitle(value0)
             } else {
                 _content

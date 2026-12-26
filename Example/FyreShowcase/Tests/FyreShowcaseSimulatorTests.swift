@@ -297,13 +297,9 @@ struct FyreShowcaseSimulatorTests {
         #expect(parser.parse("digitalCrownRotation(attr(crown), from: 10, through: 0)").hasIssues)
         #endif
         #if os(visionOS)
-        if #available(visionOS 2.4, *) {
-            #expect(!parser.parse("glassBackgroundEffect(.plate, displayMode: .implicit)").hasIssues)
-            #expect(!parser.parse("glassBackgroundEffect(.feathered(padding: 20), in: .capsule)").hasIssues)
-        }
-        if #available(visionOS 26.0, *) {
-            #expect(!parser.parse("manipulable(coordinateSpace: .global, onChanged: moved)").hasIssues)
-        }
+        #expect(!parser.parse("glassBackgroundEffect(.plate, displayMode: .implicit)").hasIssues)
+        #expect(!parser.parse("glassBackgroundEffect(.feathered(padding: 20), in: .capsule)").hasIssues)
+        #expect(!parser.parse("manipulable(coordinateSpace: .global, onChanged: moved)").hasIssues)
         #expect(!parser.parse("safeAreaPadding(8)").hasIssues)
         #expect(!parser.parse("scrollBounceBehavior(.basedOnSize)").hasIssues)
         #expect(!parser.parse("rotation3DEffect(.degrees(15), axis: (1, 0, 0))").hasIssues)

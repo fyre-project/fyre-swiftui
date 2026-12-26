@@ -2,12 +2,10 @@ import SwiftUI
 
 /// The distance between lines of text: `style="lineHeight(.loose)"`, or `.tight`, `.normal`, `.variable`,
 /// `.multiple(factor: 1.5)`, `.leading(increase: 4)`, `.exact(points: 20)` or `nil`.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 enum LineHeightModifier: Sendable {
     case lineHeight(AttributedString.LineHeight?)
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension LineHeightModifier: RuntimeViewModifier {
     static var baseName: String { "lineHeight" }
 

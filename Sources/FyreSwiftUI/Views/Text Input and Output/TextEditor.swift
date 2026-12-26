@@ -115,7 +115,6 @@ struct TextEditor: View {
         richDraft.markdown == displayedText ? richDraft.text : Self.attributedString(fromMarkdown: displayedText)
     }
 
-    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richTextBinding: Binding<AttributedString> {
         Binding(
             get: { shownRichText },
@@ -153,7 +152,7 @@ struct TextEditor: View {
 
     @ViewBuilder
     private var editorView: some View {
-        if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+        if isRichTextMode {
             steady(richTextBinding.wrappedValue) {
                 SwiftUI.TextEditor(text: richTextBinding, selection: richSelectionBinding)
             }
@@ -168,7 +167,6 @@ struct TextEditor: View {
         }
     }
 
-    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richSelectionBinding: Binding<AttributedTextSelection> {
         let binding = selection.binding(AttributedTextSelection.self, needsSelection: true) { reportSelection() }
         return Binding(
@@ -180,7 +178,7 @@ struct TextEditor: View {
     private var isRichEditor: Bool { Self.isRichEditor(node) }
 
     static func isRichEditor(_ node: FyreNode) -> Bool {
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode(for: node) } else { false }
+        isRichTextMode(for: node)
     }
 
     /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so
@@ -196,8 +194,7 @@ struct TextEditor: View {
         if isRichTextMode, richDraft.markdown != currentText { richDraft.show(currentText) }
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
             guard isRichEditor else { return TextSelection(positions, in: currentText) }
-            guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
-                  let shown = richMarkdown?.characters(at: positions),
+            guard let shown = richMarkdown?.characters(at: positions),
                   let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft.text) else { return nil }
             return range.isEmpty
                 ? AttributedTextSelection(insertionPoint: range.lowerBound)

@@ -2,12 +2,10 @@ import SwiftUI
 
 /// Gives the page the files and texts that come from the Services menu or a camera nearby.
 #if os(macOS)
-@available(macOS 13.0, *)
 enum ImportableFromServicesModifier: @unchecked Sendable {
     case importableFromServices(action: String)
 }
 
-@available(macOS 13.0, *)
 extension ImportableFromServicesModifier: RuntimeViewModifier {
     static var baseName: String { "importableFromServices" }
 

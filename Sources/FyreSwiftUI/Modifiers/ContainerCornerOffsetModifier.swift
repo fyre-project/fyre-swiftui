@@ -14,18 +14,16 @@ extension ContainerCornerOffsetModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["sizeToFit"], maxUnlabeled: 1, modifier: "ContainerCornerOffsetModifier")
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Edge.Set(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ContainerCornerOffsetModifier", argument: "edges")
-                }
-                let sizeToFit: Swift.Bool = try syntax.parseDefaultArgument(named: "sizeToFit", default: false, modifier: "ContainerCornerOffsetModifier")
-                self = .containerCornerOffset(value0, sizeToFit: sizeToFit)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["sizeToFit"], maxUnlabeled: 1, modifier: "ContainerCornerOffsetModifier")
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Edge.Set(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ContainerCornerOffsetModifier", argument: "edges")
             }
+            let sizeToFit: Swift.Bool = try syntax.parseDefaultArgument(named: "sizeToFit", default: false, modifier: "ContainerCornerOffsetModifier")
+            self = .containerCornerOffset(value0, sizeToFit: sizeToFit)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ContainerCornerOffsetModifier", errors: errors)
@@ -35,12 +33,8 @@ extension ContainerCornerOffsetModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .containerCornerOffset(let value0Any, sizeToFit: let sizeToFitAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Edge.Set, let sizeToFit = sizeToFitAny as? Swift.Bool {
-        _content.containerCornerOffset(value0, sizeToFit: sizeToFit)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.Edge.Set, let sizeToFit = sizeToFitAny as? Swift.Bool {
+                _content.containerCornerOffset(value0, sizeToFit: sizeToFit)
             } else {
                 _content
             }

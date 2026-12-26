@@ -62,8 +62,7 @@ extension AccessibilityValueModifier: RuntimeViewModifier {
                 return
             }
             #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-               let value0 = Foundation.LocalizedStringResource(syntax: expr) {
+            if let value0 = Foundation.LocalizedStringResource(syntax: expr) {
                 self = .accessibilityValueWithFoundationLocalizedStringResource(value0)
                 return
             }
@@ -93,12 +92,8 @@ extension AccessibilityValueModifier: RuntimeViewModifier {
             _content.accessibilityValue(value0)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityValueWithFoundationLocalizedStringResource(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Foundation.LocalizedStringResource {
-        _content.accessibilityValue(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Foundation.LocalizedStringResource {
+                _content.accessibilityValue(value0)
             } else {
                 _content
             }

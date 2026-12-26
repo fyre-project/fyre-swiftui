@@ -12,7 +12,6 @@ import FyreBridge
 #if os(visionOS)
 private typealias SceneContent = RealityViewContent
 #else
-@available(tvOS 26.0, *)
 private typealias SceneContent = RealityViewCameraContent
 #endif
 
@@ -107,7 +106,6 @@ private struct FyreSpatialSpecComponent: Component {
 ///
 /// A tap or click on any interactive child entity dispatches `FyreTabSession.activate(_:)` for that
 /// child element's `FyreNodeID`. Apple TV has no way to point at an entity.
-@available(tvOS 26.0, *)
 @MainActor
 struct RealityView: View {
     let node: FyreNode

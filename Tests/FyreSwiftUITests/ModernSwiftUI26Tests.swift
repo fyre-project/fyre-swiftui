@@ -38,7 +38,6 @@ struct ModernSwiftUI26Tests {
     #if !os(visionOS)
     @Test("GlassEffectModifier parses default, .regular, .clear, .identity, qualified Glass.*, chained .tint/.interactive, and in: shapes")
     func glassEffectModifierParsesAllVariants() throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         // Default: glassEffect()
         let defaultMod = try #require(parseSingleViewModifier("glassEffect()") as? GlassEffectModifier)
         if case .glassEffect(let spec, in: let shape) = defaultMod {
@@ -129,7 +128,6 @@ struct ModernSwiftUI26Tests {
 
     @Test("GlassEffectIDModifier parses string, numeric, identifier, and nil IDs with identifier or string namespace")
     func glassEffectIDModifierParsesVariants() throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         let stringNS = try #require(
             parseSingleViewModifier(#"glassEffectID("hero", in: glassNS)"#) as? GlassEffectIDModifier
         )
@@ -162,7 +160,6 @@ struct ModernSwiftUI26Tests {
 
     @Test("GlassEffectUnionModifier parses id and namespace variants and rejects invalid arguments")
     func glassEffectUnionModifierParsesVariants() throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         let unionMod = try #require(
             parseSingleViewModifier(#"glassEffectUnion(id: "controls", namespace: glassNS)"#) as? GlassEffectUnionModifier
         )
@@ -522,13 +519,11 @@ struct ModernSwiftUI26Tests {
 
         let updated = TextEditor.attributedString(fromMarkdown: "**Updated** *Markdown*")
         let draft = TextEditor.attributedString(fromMarkdown: "Draft `code`")
-        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-            await expectMatch(FyreView(session: session), size: CGSize(width: 400, height: 320)) {
-                SwiftUI.VStack {
-                    SwiftUI.TextEditor(text: .constant(updated))
-                    SwiftUI.TextEditor(text: .constant(draft))
-                    SwiftUI.TextEditor(text: .constant("Plain fallback"))
-                }
+        await expectMatch(FyreView(session: session), size: CGSize(width: 400, height: 320)) {
+            SwiftUI.VStack {
+                SwiftUI.TextEditor(text: .constant(updated))
+                SwiftUI.TextEditor(text: .constant(draft))
+                SwiftUI.TextEditor(text: .constant("Plain fallback"))
             }
         }
 

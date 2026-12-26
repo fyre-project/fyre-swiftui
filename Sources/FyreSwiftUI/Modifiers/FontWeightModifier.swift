@@ -14,18 +14,16 @@ extension FontWeightModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontWeightModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "FontWeightModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: SwiftUICore.Font.Weight? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "weight", modifier: "FontWeightModifier")
-                self = .fontWeight(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontWeightModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "FontWeightModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: SwiftUICore.Font.Weight? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "weight", modifier: "FontWeightModifier")
+            self = .fontWeight(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "FontWeightModifier", errors: errors)
@@ -36,12 +34,8 @@ extension FontWeightModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .fontWeight(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Font.Weight? {
-                    _content.fontWeight(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Font.Weight? {
+                _content.fontWeight(value0)
             } else {
                 _content
             }

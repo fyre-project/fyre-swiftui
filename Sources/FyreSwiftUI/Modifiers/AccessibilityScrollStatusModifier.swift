@@ -45,19 +45,15 @@ extension AccessibilityScrollStatusModifier: RuntimeViewModifier {
     }
     @ViewBuilder
     func body(content _content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            switch self {
-            case .accessibilityScrollStatusWithSwiftUICoreTextSwiftBool(let value0, isEnabled: let isEnabled):
-                _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
-            case .accessibilityScrollStatusWithSwiftUICoreLocalizedStringKeySwiftBool(let value0, isEnabled: let isEnabled):
-                _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
-            case .accessibilityScrollStatusWithStringSwiftBool(let value0, isEnabled: let isEnabled):
-                _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
-            case .accessibilityScrollStatusWithFoundationLocalizedStringResourceSwiftBool(let value0, isEnabled: let isEnabled):
-                _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
-            }
-        } else {
-            _content
+        switch self {
+        case .accessibilityScrollStatusWithSwiftUICoreTextSwiftBool(let value0, isEnabled: let isEnabled):
+            _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
+        case .accessibilityScrollStatusWithSwiftUICoreLocalizedStringKeySwiftBool(let value0, isEnabled: let isEnabled):
+            _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
+        case .accessibilityScrollStatusWithStringSwiftBool(let value0, isEnabled: let isEnabled):
+            _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
+        case .accessibilityScrollStatusWithFoundationLocalizedStringResourceSwiftBool(let value0, isEnabled: let isEnabled):
+            _content.accessibilityScrollStatus(value0, isEnabled: isEnabled)
         }
     }
 }

@@ -92,7 +92,6 @@ extension HoverEffectGroup.Behavior: SyntaxConvertible {
         case "followsGroup": self = .followsGroup
         case "ignoresGroup": self = .ignoresGroup
         case "preservesGroup":
-            guard #available(visionOS 26.0, *) else { return nil }
             self = .preservesGroup
         default: return nil
         }

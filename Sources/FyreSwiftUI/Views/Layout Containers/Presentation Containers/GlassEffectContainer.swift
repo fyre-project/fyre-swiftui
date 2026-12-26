@@ -26,11 +26,7 @@ struct GlassEffectContainer: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            SwiftUI.GlassEffectContainer(spacing: spacing) {
-                node.childrenViews()
-            }
-        } else {
+        SwiftUI.GlassEffectContainer(spacing: spacing) {
             node.childrenViews()
         }
     }

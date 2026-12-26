@@ -45,16 +45,11 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .tabViewBottomAccessory(let isEnabled, let content):
-            if #available(iOS 26.0, *) {
-                TabViewBottomAccessoryHost(isEnabled: isEnabled, accessoryContent: content, content: _content)
-            } else {
-                _content
-            }
+            TabViewBottomAccessoryHost(isEnabled: isEnabled, accessoryContent: content, content: _content)
         }
     }
 }
 
-@available(iOS 26.0, *)
 private struct TabViewBottomAccessoryHost<Content: View>: View {
     let isEnabled: Bool?
     let accessoryContent: ViewReference

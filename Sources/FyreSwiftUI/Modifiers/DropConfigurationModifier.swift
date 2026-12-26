@@ -3,12 +3,12 @@ import SwiftUI
 #if os(iOS) || os(macOS) || os(visionOS)
 
 /// What a drop does: `dropConfiguration(operation: .move)`, or `.copy`, `.cancel` or `.forbidden`.
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 enum DropConfigurationModifier: Sendable {
     case dropConfiguration(operation: DropOperation)
 }
 
-@available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
+@available(iOS 27.0, visionOS 27.0, *)
 extension DropConfigurationModifier: RuntimeViewModifier {
     static var baseName: String { "dropConfiguration" }
 

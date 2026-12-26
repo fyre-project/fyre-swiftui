@@ -4,12 +4,10 @@ import SwiftUI
 
 /// How far a view may reach out of its window before it is cut off: `preferredWindowClippingMargins(100)`,
 /// or `preferredWindowClippingMargins([.top, .front], 100)` for some edges.
-@available(visionOS 26.0, *)
 enum PreferredWindowClippingMarginsModifier: Sendable {
     case preferredWindowClippingMargins(Edge3D.Set, length: CGFloat?)
 }
 
-@available(visionOS 26.0, *)
 extension PreferredWindowClippingMarginsModifier: RuntimeViewModifier {
     static var baseName: String { "preferredWindowClippingMargins" }
 

@@ -14,14 +14,12 @@ extension MonospacedDigitModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 0, modifier: "MonospacedDigitModifier")
-                self = .monospacedDigit
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 0, modifier: "MonospacedDigitModifier")
+            self = .monospacedDigit
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "MonospacedDigitModifier", errors: errors)
@@ -31,11 +29,7 @@ extension MonospacedDigitModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .monospacedDigit:
-            if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) {
-                _content.monospacedDigit()
-            } else {
-                _content
-            }
+            _content.monospacedDigit()
         #endif
         }
     }

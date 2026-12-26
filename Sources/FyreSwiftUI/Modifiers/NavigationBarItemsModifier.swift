@@ -19,43 +19,41 @@ extension NavigationBarItemsModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(tvOS) || os(visionOS)
-        if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, *) {
-            do {
-                try syntax.validateArguments(
-                    allowedLabels: ["leading", "trailing"],
-                    maxUnlabeled: 0,
-                    modifier: "NavigationBarItemsModifier"
-                )
-                let leadingArg = syntax.argument(named: "leading")
-                let trailingArg = syntax.argument(named: "trailing")
+        do {
+            try syntax.validateArguments(
+                allowedLabels: ["leading", "trailing"],
+                maxUnlabeled: 0,
+                modifier: "NavigationBarItemsModifier"
+            )
+            let leadingArg = syntax.argument(named: "leading")
+            let trailingArg = syntax.argument(named: "trailing")
 
-                if let leadingArg, let trailingArg {
-                    guard let leading = ViewReference(syntax: leadingArg.expression) else {
-                        throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "leading", reason: "expected a template slot identifier")
-                    }
-                    guard let trailing = ViewReference(syntax: trailingArg.expression) else {
-                        throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "trailing", reason: "expected a template slot identifier")
-                    }
-                    self = .navigationBarItemsWithViewView(leading: leading, trailing: trailing)
-                    return
-                } else if let leadingArg {
-                    guard let leading = ViewReference(syntax: leadingArg.expression) else {
-                        throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "leading", reason: "expected a template slot identifier")
-                    }
-                    self = .navigationBarItemsWithView(leading: leading)
-                    return
-                } else if let trailingArg {
-                    guard let trailing = ViewReference(syntax: trailingArg.expression) else {
-                        throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "trailing", reason: "expected a template slot identifier")
-                    }
-                    self = .navigationBarItemsWithView1(trailing: trailing)
-                    return
-                } else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "NavigationBarItemsModifier", argument: "leading or trailing")
+            if let leadingArg, let trailingArg {
+                guard let leading = ViewReference(syntax: leadingArg.expression) else {
+                    throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "leading", reason: "expected a template slot identifier")
                 }
-            } catch {
-                errors.append(error)
+                guard let trailing = ViewReference(syntax: trailingArg.expression) else {
+                    throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "trailing", reason: "expected a template slot identifier")
+                }
+                self = .navigationBarItemsWithViewView(leading: leading, trailing: trailing)
+                return
+            } else if let leadingArg {
+                guard let leading = ViewReference(syntax: leadingArg.expression) else {
+                    throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "leading", reason: "expected a template slot identifier")
+                }
+                self = .navigationBarItemsWithView(leading: leading)
+                return
+            } else if let trailingArg {
+                guard let trailing = ViewReference(syntax: trailingArg.expression) else {
+                    throw ModifierParseError.invalidArgumentValue(modifier: "NavigationBarItemsModifier", argument: "trailing", reason: "expected a template slot identifier")
+                }
+                self = .navigationBarItemsWithView1(trailing: trailing)
+                return
+            } else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "NavigationBarItemsModifier", argument: "leading or trailing")
             }
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "NavigationBarItemsModifier", errors: errors)
@@ -85,8 +83,7 @@ private struct NavigationBarItemsModifierBody: View {
 
         switch modifier {
         case .navigationBarItemsWithViewView(leading: let leadingAny, trailing: let trailingAny):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, *),
-               let leading = leadingAny as? ViewReference,
+            if let leading = leadingAny as? ViewReference,
                let trailing = trailingAny as? ViewReference {
                 content.navigationBarItems(
                     leading: leading
@@ -100,8 +97,7 @@ private struct NavigationBarItemsModifierBody: View {
                 content
             }
         case .navigationBarItemsWithView(leading: let leadingAny):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, *),
-               let leading = leadingAny as? ViewReference {
+            if let leading = leadingAny as? ViewReference {
                 content.navigationBarItems(
                     leading: leading
                         .environment(activeNode)
@@ -111,8 +107,7 @@ private struct NavigationBarItemsModifierBody: View {
                 content
             }
         case .navigationBarItemsWithView1(trailing: let trailingAny):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, *),
-               let trailing = trailingAny as? ViewReference {
+            if let trailing = trailingAny as? ViewReference {
                 content.navigationBarItems(
                     trailing: trailing
                         .environment(activeNode)
