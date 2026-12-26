@@ -155,6 +155,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var shownTab: String?
 
+    /// What the engine has said about this `<TabView>`, if it shows the tab of the page before instead.
+    @ObservationIgnored
+    var stateOfEngine: FyreControlState?
+
     /// The column of a `<NavigationSplitView>` that is on the screen if there is only room for one, as on an iPhone.
     var shownColumn = NavigationSplitViewColumn.sidebar
 
@@ -1151,7 +1155,10 @@ public final class FyreNode: Identifiable {
     func takeChoice(of previous: FyreNode) {
         if tagName == "TabView" {
             shownTab = previous.shownTab
-            if attributes["selection"] == previous.attributes["selection"] { controlState = previous.controlState }
+            if attributes["selection"] == previous.attributes["selection"], controlState != previous.controlState {
+                stateOfEngine = stateOfEngine ?? controlState
+                controlState = previous.controlState
+            }
         } else if tagName == "NavigationSplitView" {
             shownColumn = previous.shownColumn
         }
@@ -1186,6 +1193,7 @@ public final class FyreNode: Identifiable {
             secrets: secrets
         )
         copy.takeView(of: self)
+        copy.stateOfEngine = stateOfEngine
         copy.isClientStack = isClientStack
         copy.treePaintOrder = treePaintOrder
         copy.outboundEditRevision = outboundEditRevision

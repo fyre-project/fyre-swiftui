@@ -502,8 +502,9 @@ public final class FyreNodeStore {
         if node.preparedModifiers != copy.preparedModifiers {
             node.preparedModifiers = copy.preparedModifiers
         }
-        // Until the engine has answered the newest edit, the value in the copy can be older than that.
-        if node.acknowledgedEditRevision >= node.outboundEditRevision {
+        // Until the engine has answered the newest edit, the value in the copy can be older than that. The engine does not know either that
+        // the user has stayed in the same tab on the way to this page.
+        if node.acknowledgedEditRevision >= node.outboundEditRevision, node.stateOfEngine != copy.controlState {
             var state = copy.controlState
             // The page has not just selected what the copy says. The user can have moved the cursor since.
             if case .text(node.typedText, _, _) = state { state = .text(value: node.typedText) }
@@ -527,7 +528,10 @@ public final class FyreNodeStore {
             node.acknowledgedEditRevision = revision
             // The engine can know more edits, if the client has built the element anew.
             node.outboundEditRevision = revision
+            // A full copy brings the last answer once more.
+            if state == node.stateOfEngine { return }
         }
+        node.stateOfEngine = nil
         var next = Self.sanitizedControlState(state)
         if case .text(let text, let start, let end) = next {
             if case .text(text, _, _) = node.controlState, revision != 0 || (start == nil && end == nil) {

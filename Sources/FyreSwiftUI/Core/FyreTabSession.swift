@@ -1633,6 +1633,7 @@ public final class FyreTabSession: Identifiable {
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
             editRevision = node.outboundEditRevision
+            node.stateOfEngine = nil
             if node.controlState != state {
                 node.controlState = state
                 wrongValues.end()

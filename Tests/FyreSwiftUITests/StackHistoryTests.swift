@@ -88,6 +88,20 @@ struct StackHistoryTests {
         await user.engine.shutdown()
     }
 
+    @Test("A page that comes back has the tab that the user has chosen on another page in place of it")
+    func tabFromNextPage() async throws {
+        let user = try await User()
+        let steps: [Step] = [
+            .choose(tab: 1), .show(hasTabs: true), .choose(tab: 0), .go(steps: -1), .open(hasTabs: false), .back, .choose(tab: 1), .open(hasTabs: false),
+            .back,
+        ]
+        for step in steps {
+            user.take(step)
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
     @Test("The tabs stay when the user goes back to a page that the client no longer keeps")
     func pageThatIsNotKept() async throws {
         let user = try await User()
