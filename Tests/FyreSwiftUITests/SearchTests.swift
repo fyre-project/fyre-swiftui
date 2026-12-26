@@ -102,9 +102,7 @@ struct SearchTests {
         let page = try await SearchPage(modifier)
         await page.press("a", "b", .return)
         await page.answer("a")
-        // Before macOS 26, Return leaves a search field in a sidebar. Then it shows what the page says.
-        let staysInField = if #available(macOS 26, *) { true } else { modifier != .searchableInSidebar }
-        #expect(page.text == (staysInField ? "ab" : "a"))
+        #expect(page.text == "ab")
         await page.answer("AB")
         #expect(page.text == "AB")
         await page.close()

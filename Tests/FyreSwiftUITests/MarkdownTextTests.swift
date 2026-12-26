@@ -7,7 +7,7 @@ import FyreTestSupport
 
 /// A rich text is saved as Markdown. When somebody opens the page again, the same text has to be there.
 @MainActor
-@Suite("The Markdown of a rich text", .oneAtATime, .enabled(if: TextControl.hasRichText))
+@Suite("The Markdown of a rich text", .oneAtATime)
 struct MarkdownTextTests {
     @Test("What the user types stays as it is, and only what would mean something gets a backslash", arguments: [
         ("5*3*2", #"5\*3\*2"#), ("*important*", #"\*important\*"#), ("_note_", #"\_note\_"#), ("~~no~~", #"\~\~no\~\~"#),

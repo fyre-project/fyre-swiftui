@@ -43,8 +43,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     /// This element, and all those inside it.
     public var all: [AccessibilityElement] { [self] + children.flatMap(\.all) }
 
-    /// Does what VoiceOver does when the user activates the element, and says whether the element handles that. Before macOS
-    /// 26, the back button of a stack says no, but goes back.
+    /// Does what VoiceOver does when the user activates the element, and says whether the element handles that.
     @MainActor
     public func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
 
@@ -59,8 +58,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
         }
     }
 
-    /// Does what VoiceOver does when the user raises the value of the element. Before macOS 26, a slider moves then, but says
-    /// that it does not.
+    /// Does what VoiceOver does when the user raises the value of the element.
     @MainActor
     public func increment() { _ = (object as AnyObject).accessibilityPerformIncrement?() }
 

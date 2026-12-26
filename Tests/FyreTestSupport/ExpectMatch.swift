@@ -144,7 +144,7 @@ private func drawing(
 }
 
 extension View {
-    /// Since iOS 26 and tvOS 26 a list blurs what is close to the edge of the window.
+    /// On iOS and tvOS, a list blurs what is close to the edge of the window.
     @ViewBuilder
     fileprivate func withSharpEdges() -> some View {
         #if os(iOS) || os(tvOS)

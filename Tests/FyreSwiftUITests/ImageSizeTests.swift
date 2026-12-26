@@ -118,8 +118,8 @@ struct ImageSizeTests {
         app.engine.handleMemoryPressure(.critical)
         #expect(app.session.navigation.coveredPageCount == 0)
         #if os(macOS)
-        // Before macOS 26, and on all other systems, SwiftUI does not touch a covered page until the user comes back.
-        if #available(macOS 26, *) { #expect(await waitUntil { photo == nil }) }
+        // On all other systems, SwiftUI does not touch a covered page until the user comes back.
+        #expect(await waitUntil { photo == nil })
         #endif
 
         app.session.goBack()

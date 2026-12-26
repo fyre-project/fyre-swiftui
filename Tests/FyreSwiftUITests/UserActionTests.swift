@@ -308,12 +308,7 @@ struct UserActionTests {
     @Test("A slider ends its edit when the thumb is let go")
     func movesSlider() async throws {
         let page = try await Page(slider(at: 0))
-        if #available(macOS 26, *) {
-            try await page.drag(from: 0.02, to: [0.5, 1])
-        } else {
-            // There, a slider follows the real pointer, which no test can move. So this only clicks.
-            try await page.drag(from: 0.99, to: [])
-        }
+        try await page.drag(from: 0.02, to: [0.5, 1])
         let messages = await page.messages { $0.contains { $0.hasSuffix("final") } }
         #expect(messages.count >= 2, "\(messages)")
         #expect(messages.filter { $0.hasSuffix("final") } == ["100.0 final"], "\(messages)")
@@ -663,8 +658,7 @@ private final class Page {
     private let engine: FyreEngine
     private var changes = 0
 
-    /// In a narrower window, a search field on macOS 15 is only an icon. It grows when the user goes there, and loses keys until
-    /// then.
+    /// In a narrower window, a search field can be only an icon. It grows when the user goes there, and loses keys until then.
     static let widthForSearch: CGFloat = 700
 
     /// An ordinary button in place of the one of Apple. The user cancels at once.

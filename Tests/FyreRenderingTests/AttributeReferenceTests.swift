@@ -21,11 +21,6 @@ struct AttributeReferenceTests {
     enum Layer: String, CaseIterable {
         case sheet, popover, inspector, alert, confirmationDialog, navigationDestination, findNavigator
 
-        static var allCases: [Self] {
-            let layers: [Self] = [.sheet, .popover, .inspector, .alert, .confirmationDialog, .navigationDestination]
-            return if #available(macOS 26, *) { layers + [.findNavigator] } else { layers }
-        }
-
         var content: String {
             self == .findNavigator ? #"<TextEditor value="Text" />"# : Page.defaultContent
         }

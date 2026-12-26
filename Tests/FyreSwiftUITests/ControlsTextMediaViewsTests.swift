@@ -339,7 +339,7 @@ struct ControlsTextMediaViewsTests {
 
     #if !os(visionOS)
     // A Vision Pro has a scene like this at once, and never shows it.
-    @Test("<RealityView> shows its phase.empty until the scene is there", .enabled(if: canDrawScenes))
+    @Test("<RealityView> shows its phase.empty until the scene is there")
     func realityViewPlaceholder() async throws {
         var events: [String] = []
         let registry = FyreElementRegistry.standard()
@@ -526,18 +526,3 @@ struct ControlsTextMediaViewsTests {
         #expect(hasReported)
     }
 }
-
-#if !os(visionOS)
-/// A Mac of GitHub is a virtual machine. With macOS 15, RealityKit sometimes ends the process there when it draws a scene.
-private let canDrawScenes: Bool = {
-    #if os(macOS)
-    if #unavailable(macOS 26) {
-        var isVirtual: Int32 = 0
-        var size = MemoryLayout<Int32>.size
-        sysctlbyname("kern.hv_vmm_present", &isVirtual, &size, nil, 0)
-        return isVirtual == 0
-    }
-    #endif
-    return true
-}()
-#endif

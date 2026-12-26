@@ -158,7 +158,6 @@ extension HostedWindow {
             button = accessibilityElements(inToolbarItems: isBackItem).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
             return button != nil
         }
-        // Before macOS 26, it says that nothing has happened, but it goes back.
         _ = try #require(button).press()
     }
 

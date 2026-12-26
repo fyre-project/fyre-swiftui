@@ -17,16 +17,14 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    private let size: CGSize
     private var areasBelowPointer: [NSTrackingArea] = []
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         _ = isSilent
-        self.size = size
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
-        // The content does not change the size of the window. Before macOS 26, a `NavigationStack` makes it as small as itself.
+        // The content does not change the size of the window.
         hosting.sizingOptions = []
         window = InvisibleWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
@@ -43,12 +41,6 @@ public final class HostedWindow<Content: View> {
 
     /// Lays out and draws whatever has changed.
     public func layout() {
-        if #unavailable(macOS 26) {
-            // The window grows for its toolbar there, and stays that high without it.
-            if hosting.frame.size != size { window.setContentSize(size) }
-            // SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
-            hosting.needsLayout = true
-        }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
     }
@@ -238,8 +230,7 @@ public final class HostedWindow<Content: View> {
             let events = path.map { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: path.last ?? start)]
             for event in events.compactMap(\.self) { NSApplication.shared.postEvent(event, atStart: false) }
         }
-        // Many controls wait for the next events themselves while the mouse is down, before macOS 26 also every button. So
-        // these are there before.
+        // Many controls wait for the next events themselves while the mouse is down. So these are there before.
         moveAndLetGo()
         // On a busy Mac, AppKit can lose them. Then the control would wait forever.
         let again = Timer(timeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated(moveAndLetGo) }
@@ -252,19 +243,6 @@ public final class HostedWindow<Content: View> {
         ) {
             window.sendEvent(event)
         }
-    }
-}
-
-/// Waits until AppKit has laid out all windows. It does that once in each frame, and never for a view that nobody can see.
-@MainActor
-func endOfFrame() async {
-    func needsLayout(_ view: NSView) -> Bool {
-        !view.isHidden && (view.needsLayout || view.subviews.contains(where: needsLayout))
-    }
-    for _ in 1...10 {
-        let views = (NSApp?.windows ?? []).filter(\.isVisible).compactMap { $0.contentView?.superview }
-        guard views.contains(where: needsLayout) else { return }
-        try? await Task.sleep(for: .milliseconds(5))
     }
 }
 

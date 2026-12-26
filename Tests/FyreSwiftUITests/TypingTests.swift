@@ -238,7 +238,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("In a rich text editor, the positions are those in the Markdown", .enabled(if: TextControl.hasRichText))
+    @Test("In a rich text editor, the positions are those in the Markdown")
     func selectsInMarkdown() async throws {
         let page = try await Page(.richTextEditor)
         await page.answer("a **bold** 👍🏽", to: 0, selecting: 4..<8)
@@ -252,7 +252,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("What the user types in a rich text editor stays as it is, and the page gets Markdown", .enabled(if: TextControl.hasRichText))
+    @Test("What the user types in a rich text editor stays as it is, and the page gets Markdown")
     func typesStars() async throws {
         let page = try await Page(.richTextEditor)
         await page.type("5*3*2")
@@ -267,7 +267,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A click into a rich text editor changes nothing, however the page writes its Markdown", .enabled(if: TextControl.hasRichText), arguments: [
+    @Test("A click into a rich text editor changes nothing, however the page writes its Markdown", arguments: [
         "__a__ _b_", "a ![b](c)", "* a\n* <b>b</b>",
     ])
     func keepsMarkdownOfThePage(markdown: String) async throws {
@@ -281,7 +281,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A picture stays in a rich text for as long as its words", .enabled(if: TextControl.hasRichText), arguments: [
+    @Test("A picture stays in a rich text for as long as its words", arguments: [
         (8..<8, "x", "Here is x![a map](/map.png)."), (13..<13, "x", "Here is ![a map](/map.png)x."), (11..<11, "x", "Here is ![a mxap](/map.png)."),
         (0..<0, "x", "xHere is ![a map](/map.png)."), (9..<13, "x", "Here is ![ax](/map.png)."), (8..<13, "x", "Here is x."),
     ])
@@ -296,7 +296,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A picture goes with its words to another place, and a copy of some letters is only a text", .enabled(if: TextControl.hasRichText))
+    @Test("A picture goes with its words to another place, and a copy of some letters is only a text")
     func movesPicture() async throws {
         let clipboard = Clipboard()
         defer { clipboard.close() }
@@ -320,7 +320,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A pasted text looks at once as it does when the page opens again", .enabled(if: TextControl.hasRichText))
+    @Test("A pasted text looks at once as it does when the page opens again")
     func pastesOnlyMarkdown() async throws {
         let text = NSMutableAttributedString(string: "big ", attributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: NSColor.red])
         text.append(NSAttributedString(string: "bold ", attributes: [.font: NSFont.boldSystemFont(ofSize: 9), .underlineStyle: 1]))
@@ -342,7 +342,7 @@ struct TypingTests {
         await opened.close()
     }
 
-    @Test("The menus of the system only change what Markdown can hold", .enabled(if: TextControl.hasRichText))
+    @Test("The menus of the system only change what Markdown can hold")
     func choosesFormats() async throws {
         final class Red: NSObject { @objc let color = NSColor.red }
         // Here, every text is bold and has the font of code.
@@ -663,7 +663,6 @@ struct TypingTests {
         (.richTextEditor, .never), (.richTextEditor, .atOnce), (.richTextEditor, .later),
     ] as [(TextControl, EndOfWord)])
     func leavesInTheMiddleOfAWord(control: TextControl, end: EndOfWord) async throws {
-        guard control != .richTextEditor || TextControl.hasRichText else { return }
         let page = try await Page(control)
         await page.type("a")
         await page.compose("に")
@@ -856,9 +855,7 @@ enum TextControl: String, CaseIterable {
     case numberField = "TextField format=number"
 
     static let allCases: [TextControl] = withSelection + [.secureField]
-    static let withSelection: [TextControl] = [.textField, .verticalTextField, .textEditor] + (hasRichText ? [.richTextEditor] : [])
-    /// SwiftUI has a rich text editor since macOS 26.
-    static let hasRichText = if #available(macOS 26, *) { true } else { false }
+    static let withSelection: [TextControl] = [.textField, .verticalTextField, .textEditor, .richTextEditor]
 }
 
 private struct Edit: Equatable {
