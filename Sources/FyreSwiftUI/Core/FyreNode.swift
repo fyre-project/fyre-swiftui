@@ -1134,6 +1134,16 @@ public final class FyreNode: Identifiable {
         for node in nodesOfPage.values { node.viewID = node.id }
     }
 
+    /// Lets this copy of a page get views of its own, because the page still has its views further below.
+    func takeNewViews() {
+        let nodes = nodesOfPage.values
+        // Without a value, a tab is known by its view.
+        let shownTabs = nodes.compactMap { $0.tagName == "TabView" ? TabView.shownTabNode(of: $0) : nil }
+        // No engine gives such a high number to an element.
+        for node in nodes { node.viewID = ~node.instanceID }
+        shownTabs.forEach { $0.selectTabs() }
+    }
+
     func isSameElement(as other: FyreNode) -> Bool { Element(self) == Element(other) }
 
     func takeView(of previous: FyreNode) {

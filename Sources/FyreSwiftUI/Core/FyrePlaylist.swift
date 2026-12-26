@@ -13,6 +13,8 @@ struct FyreStreamFile: Hashable, Sendable {
     /// The player asks for this one and gets nothing.
     static let nowhere = "\(scheme)://part/"
 
+    var isKeyOfFairPlay: Bool { kind == .key && url.scheme == "skd" }
+
     init(_ kind: Kind, at url: URL) {
         self.kind = kind
         self.url = url
@@ -48,11 +50,11 @@ struct FyrePlaylist: Sendable {
     ]
     /// Tags with a list of attributes, and what is at the address that some of them have.
     private static let tagsWithAttributes: [Substring: FyreStreamFile.Kind] = [
-        "EXT-X-KEY": .key, "EXT-X-SESSION-KEY": .key, "EXT-X-MAP": .part, "EXT-X-MEDIA": .playlist, "EXT-X-START": .playlist,
+        "EXT-X-KEY": .key, "EXT-X-MAP": .part, "EXT-X-MEDIA": .playlist, "EXT-X-START": .playlist,
         "EXT-X-STREAM-INF": .playlist, "EXT-X-I-FRAME-STREAM-INF": .playlist,
     ]
 
-    private enum Piece: Sendable { case text(String), file(FyreStreamFile) }
+    private enum Piece: Equatable, Sendable { case text(String), file(FyreStreamFile) }
 
     /// A line. A quality of the stream is two lines, a tag and its address.
     private struct Entry: Sendable {
@@ -67,6 +69,17 @@ struct FyrePlaylist: Sendable {
 
     /// All files that it names, in their order.
     var files: [FyreStreamFile] { entries.flatMap(\.files) }
+
+    /// Whether some of its parts need a key of FairPlay, which only the app itself could get.
+    var hasProtectedParts: Bool { files.contains(where: \.isKeyOfFairPlay) }
+
+    /// Whether the part that plays first is one of them. A live stream begins near its end, so there it is only certain if all are.
+    var beginsProtected: Bool {
+        let beforeFirstPart = entries.prefix { if case .text(let text) = $0.pieces[0] { text.hasPrefix("#") } else { false } }
+        let all = entries.flatMap(\.pieces)
+        return beforeFirstPart.flatMap(\.files).contains(where: \.isKeyOfFairPlay)
+            && (all.contains(.text("#EXT-X-ENDLIST\n")) || !all.contains(.text("METHOD=NONE")))
+    }
 
     /// The quality that needs the fastest line. `nil` if there are not several.
     var bestQuality: FyreStreamFile? {

@@ -1099,42 +1099,25 @@ struct FyreShowcaseSimulatorTests {
     @Test("Remote @font-face registration succeeds on target CoreText/libGSFont without duplicate-name failure")
     func remoteFontRegistrationSucceedsOnTargetPlatform() async throws {
         let controller = ShowcaseController()
-        try await controller.engine.start()
-        controller.engine.fontRegistry.unregisterAll()
-
-        let editorial = try await controller.engine.fontRegistry.loadFont(
-            FyreFontFaceDescriptor(
-                family: "FyreEditorial",
-                sourceURL: URL(string: "https://fonts.fyre.local/editorial.ttf"),
-                weight: .regular,
-                style: .normal,
-                display: .swap
-            )
+        await controller.ensureStartedAndOpenActive()
+        let session = try #require(controller.activeSession)
+        let page = FyreFileUser(
+            tabID: session.id, nodeID: 0, page: session.pageURL, pageStart: .now, files: controller.engine.files
         )
-        let typewriter = try await controller.engine.fontRegistry.loadFont(
-            FyreFontFaceDescriptor(
-                family: "FyreTypewriter",
-                sourceURL: URL(string: "https://fonts.fyre.local/typewriter.ttf"),
-                weight: .regular,
-                style: .normal,
-                display: .swap
-            )
-        )
-
-        #expect(!editorial.postScriptNames.isEmpty)
-        #expect(!typewriter.postScriptNames.isEmpty)
-        #expect(controller.engine.fontRegistry.isRegistered(familyName: "FyreEditorial"))
-        #expect(controller.engine.fontRegistry.isRegistered(familyName: "FyreTypewriter"))
-        #expect(controller.engine.fontRegistry.resolveCustomFont(family: "FyreEditorial").matchedAlias == true)
-        #expect(controller.engine.fontRegistry.resolveCustomFont(family: "FyreTypewriter").matchedAlias == true)
-
-        controller.engine.fontRegistry.unregisterAll()
+        for name in ["editorial", "typewriter"] {
+            let address = URL(string: "https://fonts.fyre.local/\(name).ttf")
+            let font = FyreFontFacePayload(tabID: session.id, descriptor: FyreFontFaceDescriptor(family: name, sourceURL: address))
+            let file = try await controller.engine.fontRegistry.loadFile(for: font, on: page)
+            #expect(!file.font.postScriptNames.isEmpty)
+        }
         await controller.shutdown()
     }
 
     @Test("Two sites can load fonts with the same names, or with the one of a system font, and only get their own")
     func fontsOfDifferentSites() async throws {
         let registry = FyreFontRegistry()
+        let engine = FyreEngine(host: ProgrammaticMockHost(), fontRegistry: registry)
+        let session = try await engine.openTab()
         /// How wide SwiftUI draws the letter A in a stack, which can make it bold.
         func width(of family: String, on page: FyrePageFonts, isBold: Bool = false) -> Int? {
             let name = page.resolveCustomFont(family: family).coreTextName
@@ -1150,7 +1133,7 @@ struct FyreShowcaseSimulatorTests {
         }
         let withoutFonts = FyrePageFonts(registry)
         let systemWidth = width(of: "Georgia", on: withoutFonts)
-        let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry), address: $0) }
+        let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry, in: session), address: $0) }
         for name in ["Qeorgia", "Georgia"] {
             await load("Brand \(name)", BoxFont.file(named: name, width: 2000), for: pages[0])
             await load("Brand \(name)", BoxFont.file(named: name, width: 500), for: pages[1])
@@ -1164,12 +1147,17 @@ struct FyreShowcaseSimulatorTests {
         // Only the first site has a bold file, too.
         await load("Brand Qeorgia", weight: .bold, BoxFont.file(width: 1500, isBold: true), for: pages[0])
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
+        await engine.shutdown()
     }
 
     @Test("A bold stack finds the bold font of a page on this system, whatever the file says about itself")
     func boldFontOfAnotherFamily() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
         for bold in [BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxbold"), BoxFont.file()] {
-            let page = FyrePageFonts(FyreFontRegistry())
+            let page = FyrePageFonts(FyreFontRegistry(), in: session)
             for (weight, file) in [(.regular, BoxFont.file(width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
                 let descriptor = FyreFontFaceDescriptor(family: "Brand", weight: weight)
                 page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: "https://app.example/"))
@@ -1180,11 +1168,16 @@ struct FyreShowcaseSimulatorTests {
             }
             #expect(await waitUntil { [false, true].map { width(isBold: $0) } == [20, 40] })
         }
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
+        await engine.shutdown()
     }
 
     @Test("A page gets each weight of a variable font on this system", arguments: [true, false])
     func weightsOfVariableFont(hasNamedWeights: Bool) async throws {
-        let page = FyrePageFonts(FyreFontRegistry())
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let page = FyrePageFonts(FyreFontRegistry(), in: session)
         for weight in FyreFontWeight.allCases {
             page.receive(FyreFontFacePayload(
                 tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", weight: weight),
@@ -1203,14 +1196,20 @@ struct FyreShowcaseSimulatorTests {
         _ = await waitUntil(timeout: .seconds(5)) { widths() == expected }
         #expect(widths() == expected)
         #expect(width(.regular, isBold: true) == 13)
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
+        await engine.shutdown()
     }
 
     @Test("A text that waits for its font shows nothing on this system, and takes the space of the font that is there")
     func textThatWaitsForItsFont() async throws {
         let server = FileServer()
-        let page = FyrePageFonts(FyreFontRegistry(
-            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
-        ))
+        let host = ProgrammaticMockHost()
+        server.serve(host)
+        let registry = FyreFontRegistry(configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600)))
+        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let session = try await engine.openTab()
+        let page = FyrePageFonts(registry, in: session)
         for (name, weight) in [("regular", .regular), ("bold", .bold)] as [(String, FyreFontWeight)] {
             let address = URL(string: "https://app.example/\(name).ttf")
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
@@ -1231,6 +1230,9 @@ struct FyreShowcaseSimulatorTests {
         server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
         #expect(await waitUntil { look(isBold: true) == "40 points of a letter" })
         #expect(look(isBold: false) == "20 points of a letter")
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
+        await engine.shutdown()
     }
 }
 
@@ -1561,6 +1563,40 @@ struct TapIntoTextTests {
     }
 }
 
+// Only in a simulator, which has a keyboard. Without one, a phone gives a text with `focusable` no focus, also in SwiftUI.
+#if os(iOS) && targetEnvironment(simulator)
+@MainActor
+@Suite("Pasting", .oneAtATime)
+struct PasteTests {
+    @Test("If something that people paste does not come, the page gets the rest, and hears that something is missing", arguments: [
+        ("text text", 2), ("text lost", 1), ("lost", 0),
+    ])
+    @available(iOS 27, *)
+    func missing(things: String, texts: Int) async throws {
+        let page = try await FilePage("""
+        <Text focus="true" style="frame(width: 200, height: 80).focusable().focused(attr(focus)).pasteDestination(action: pasted)">Here</Text>
+        """)
+        let things = things.split(separator: " ").map { thing in
+            guard thing == "lost" else { return NSItemProvider(object: "tea" as NSString) }
+            let provider = NSItemProvider()
+            provider.registerDataRepresentation(for: .png, visibility: .all) { finish in
+                finish(nil, URLError(.networkConnectionLost))
+                return nil
+            }
+            return provider
+        }
+        UIPasteboard.general.setItemProviders(things, localOnly: true, expirationDate: nil)
+        // Nobody takes it before the element has the focus.
+        let paste = #selector(UIResponderStandardEditActions.paste)
+        #expect(await waitUntil { UIApplication.shared.sendAction(paste, to: nil, from: nil, for: nil) })
+        let event = try #require(await page.event("pasted"))
+        #expect(event.text == Array(repeating: "tea", count: texts))
+        #expect(event.fields["success"] as? Bool == (texts == things.count))
+        await page.close()
+    }
+}
+#endif
+
 @MainActor
 @Suite("Coming back to a text", .oneAtATime)
 struct ReturnToTextTests {
@@ -1779,58 +1815,10 @@ private enum Box {
     private static func data(_ text: String) -> Data { Data(base64Encoded: text, options: .ignoreUnknownCharacters) ?? Data() }
 }
 
-/// Has one model, and remembers who has asked for what.
-private final class ModelServer: FyreImageResourceFetcher {
-    private let requested = Mutex<[String]>([])
-
-    var requests: [String] { requested.withLock(\.self) }
-
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        requested.withLock { $0.append("\(page?.path() ?? "") \(url.path())") }
-        guard url.lastPathComponent == "box.usdz" else { throw FyreImageLoadError.invalidHTTPStatus(404) }
-        return FyreImageFetchResponse(data: Box.cube)
-    }
-}
-
-/// Answers the client's own fetcher with the files of the test, and says that nobody may keep them. No other fetcher can say
-/// that.
-private final class PrivateServer: URLProtocol {
-    private static let files = Mutex(FileServer())
-
-    static func fetcher(for server: FileServer) -> FyreDefaultImageFetcher {
-        files.withLock { $0 = server }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [PrivateServer.self]
-        return FyreDefaultImageFetcher(configuration: configuration)
-    }
-
-    override static func canInit(with request: URLRequest) -> Bool { true }
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    override func startLoading() {
-        guard let url = request.url, let answer = HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "no-store"]
-        ) else { return }
-        let server = Self.files.withLock(\.self)
-        nonisolated(unsafe) let download = self
-        Task {
-            do {
-                let file = try await server.fetchImageData(from: url, for: nil, maxBytes: .max).data
-                download.client?.urlProtocol(download, didReceive: answer, cacheStoragePolicy: .notAllowed)
-                download.client?.urlProtocol(download, didLoad: file)
-                download.client?.urlProtocolDidFinishLoading(download)
-            } catch {
-                download.client?.urlProtocol(download, didFailWithError: error)
-            }
-        }
-    }
-}
-
 @MainActor
 @Suite("Models", .oneAtATime)
 struct Model3DTests {
-    @Test("<Model3D> loads through the fetcher of the app, and shows each phase", arguments: ["box.usdz", "missing.usdz"])
+    @Test("<Model3D> loads through the engine, and shows each phase", arguments: ["box.usdz", "missing.usdz"])
     func phases(name: String) async throws {
         var phases: [String] = []
         let registry = FyreElementRegistry.standard()
@@ -1839,9 +1827,10 @@ struct Model3DTests {
                 SwiftUI.Text(phase).onAppear { phases.append(phase) }.onDisappear { phases.append("No longer \(phase)") }
             }
         }
-        let server = ModelServer()
+        let server = FileServer(files: ["https://app.example/box.usdz": Box.cube])
+        server.answer(.file(Data(), status: 404), at: "https://app.example/missing.usdz")
         let host = ProgrammaticMockHost()
-        host.imageResourceFetcher = server
+        server.serve(host)
         let engine = FyreEngine(host: host, registry: registry)
         let page = try #require(URL(string: "https://app.example/shop"))
         let session = try await engine.openTab(url: page)
@@ -1858,7 +1847,7 @@ struct Model3DTests {
         let isDone = await waitUntil { phases.contains(name == "box.usdz" ? "No longer Loading" : "Failed") }
         #expect(isDone, "\(phases)")
         #expect(phases.contains("Failed") == (name != "box.usdz"))
-        #expect(server.requests == ["/shop /\(name)"])
+        #expect(server.requests == ["https://app.example/\(name)"])
         await engine.shutdown()
     }
 
@@ -1883,7 +1872,8 @@ struct Model3DTests {
     /// After a reload, the model is still in the same view.
     @Test("After `no-store`, a new page shows no model before its own answer", arguments: [false, true])
     func modelThatNobodyMayKeep(isNextPage: Bool) async throws {
-        let app = try await ModelApp(mayBeKept: false)
+        let headers = ["Cache-Control": "no-store"]
+        let app = try await ModelApp(headers: headers)
         #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
 
         let names = isNextPage ? ["c", "d"] : ["a", "b"]
@@ -1891,11 +1881,7 @@ struct Model3DTests {
             app.server.hold(ModelApp.address)
             try app.open(isNextPage ? "second" : "first", with: names)
             #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "loading" } })
-            if answer == "wide" {
-                app.server.deliver(Box.wide, at: ModelApp.address)
-            } else {
-                app.server.fail(with: URLError(.notConnectedToInternet), at: ModelApp.address)
-            }
+            app.server.answer(answer == "wide" ? .file(Box.wide, headers: headers) : nil, at: ModelApp.address)
             #expect(await waitUntil { names.allSatisfy { app.shown[$0] == answer } })
         }
         let history = (isNextPage ? [] : ["loading", "cube"]) + ["loading", "wide", "loading", "failed"]
@@ -1910,10 +1896,10 @@ struct Model3DTests {
         #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
         try app.open("first", with: ["a", "b"])
         #expect(await waitUntil { app.server.requests.count == 2 && !app.isLoading })
-        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: ModelApp.address)
+        app.server.answer(nil, at: ModelApp.address)
         try app.open("first", with: ["a", "b"])
         #expect(await waitUntil { app.server.requests.count == 3 && !app.isLoading })
-        app.server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: ModelApp.address)
+        app.server.answer(.file(Data(), status: 404), at: ModelApp.address)
         try app.open("first", with: ["a", "b"])
         #expect(await waitUntil { app.shown == ["a": "failed", "b": "failed"] })
         #expect(app.server.requests.count == 4)
@@ -1932,7 +1918,7 @@ private final class ModelApp {
         var history: [String: [String]] = [:]
     }
 
-    let server = FileServer(files: [ModelApp.address: Box.cube])
+    let server = FileServer()
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
@@ -1945,8 +1931,8 @@ private final class ModelApp {
     var shown: [String: String] { history.compactMapValues(\.last) }
     var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
 
-    /// Opens the page "first" with the elements "a" and "b".
-    init(mayBeKept: Bool = true) async throws {
+    /// Opens the page "first" with the elements "a" and "b". The server sends these `headers` with the model.
+    init(headers: [String: String] = [:]) async throws {
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
         registry.registerView("Model3D", descriptor: standard.elementDescriptor(for: "Model3D")) { [record] node in
@@ -1962,7 +1948,8 @@ private final class ModelApp {
                 if record.history[name]?.last != shown { record.history[name, default: []].append(shown) }
             }
         }
-        host.imageResourceFetcher = mayBeKept ? server : PrivateServer.fetcher(for: server)
+        server.answer(.file(Box.cube, headers: headers), at: ModelApp.address)
+        server.serve(host)
         engine = FyreEngine(host: host, registry: registry)
         session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
@@ -2000,12 +1987,13 @@ private final class ModelApp {
 @MainActor
 @Suite("Videos", .oneAtATime)
 struct VideoLoadingTests {
-    @Test("<VideoPlayer> loads its video through the client")
+    @Test("<VideoPlayer> loads its video through the engine")
     func loads() async throws {
         let server = try await LocalServer(headers: ["Content-Type: video/mp4"], body: Data("not a video".utf8), ranges: true)
         defer { server.stop() }
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: #"<VStack><VideoPlayer id="video" url="film.mp4" /></VStack>"#)
+        host.registerNetwork()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: server.url.appending(path: "page"))
         try await SimulatorTestSupport.withMountedView(
@@ -2040,6 +2028,7 @@ struct VideoLoadingTests {
             <VideoPlayer id="video" url="film.mp4" style="frame(height: 100)"/>
         </VStack></ScrollView>
         """)
+        host.registerNetwork()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: server.url.appending(path: "page"))
         try await SimulatorTestSupport.withMountedView(

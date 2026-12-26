@@ -210,10 +210,13 @@ extension Fixture {
         }
     }
 
+    func presentationHint() throws -> FyrePresentationHint? {
+        try choice("presentation_hint", of: [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot])
+    }
+
     /// The scenarios leave out the tab.
     func navigationEvent(tabID: FyreTabID? = nil) throws -> FyreNavigationEvent {
-        let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
-        return FyreNavigationEvent(
+        FyreNavigationEvent(
             tabID: try tabID ?? number("tab_id"),
             kind: try choice("kind", of: [
                 .committed, .sameDocumentPush, .sameDocumentReplace, .sameDocumentTraverse,
@@ -222,10 +225,24 @@ extension Fixture {
             title: try optional("title"),
             entryIndex: try int("entry_index"),
             entryKey: try string("entry_key"),
-            presentationHint: try choice("presentation_hint", of: hints),
+            presentationHint: try presentationHint(),
             isRestored: try bool("is_restored"),
             sourceNodeID: try optional("source_node_id", as: NSNumber.self)?.uint64Value
         )
+    }
+
+    func navigationStart() throws -> FyreNavigationStart {
+        FyreNavigationStart(
+            tabID: try number("tab_id"),
+            url: try url("url"),
+            entryKey: try optional("entry_key"),
+            presentationHint: try presentationHint(),
+            sourceNodeID: try optional("source_node_id", as: NSNumber.self)?.uint64Value
+        )
+    }
+
+    func abortReason() throws -> FyreNavigationAbortReason {
+        try choice("reason", of: [.superseded, .stopped, .noPage, .file, .failure, .otherWebsite])
     }
 
     func dialogRequest() throws -> FyreDialogRequest {
@@ -263,6 +280,45 @@ extension Fixture {
             received: try number("received"),
             state: try choice("state", of: [.loading, .complete, .brokenOff, .notWritten])
         )
+    }
+
+    func resourceRequest() throws -> FyreResourceRequest {
+        FyreResourceRequest(
+            id: try number("id"),
+            nodeID: try number("node_id"),
+            kind: try choice("kind", of: FyreResourceRequest.Kind.allCases),
+            url: try url("url"),
+            accept: try string("accept"),
+            maxBytes: try optional("max_bytes", as: NSNumber.self)?.uint64Value,
+            knownVersion: try optional("known_version"),
+            range: try has("range") ? object("range").resourceRange() : nil
+        )
+    }
+
+    private func resourceRange() throws -> FyreResourceRequest.Range {
+        FyreResourceRequest.Range(
+            offset: try number("offset"), length: try optional("length", as: NSNumber.self)?.uint64Value
+        )
+    }
+
+    func resourceEvent() throws -> FyreResourceEvent {
+        let part: FyreResourceEvent.Part = switch try string("part_name") {
+        case "answer":
+            .answer(FyreResourceAnswer(
+                url: try url("url"),
+                status: try int("status"),
+                mimeType: try string("type"),
+                size: try optional("size", as: NSNumber.self)?.uint64Value,
+                offset: try number("offset"),
+                version: try optional("version"),
+                mayBeKept: try bool("can_be_kept")
+            ))
+        case "bytes": .bytes(try bytes("bytes_hex"))
+        case "end": .end
+        case "failure": .failure(try choice("reason", of: [.noAnswer, .notAllowed, .tooLarge, .damaged]))
+        case let name: throw Problem.field("part_name", in: name)
+        }
+        return FyreResourceEvent(id: try number("id"), tabID: try number("tab_id"), part: part)
     }
 
     func invalidControls() throws -> FyreInvalidControls {
@@ -363,6 +419,26 @@ extension Fixture {
             throw Problem.field("name", in: try string("name"))
         }
         return name
+    }
+
+    func devToolsOptions() throws -> FyreDevToolsOptions {
+        FyreDevToolsOptions(
+            enabled: try bool("enabled"),
+            host: try string("host"),
+            port: try get("port"),
+            enableMCP: try bool("enable_mcp"),
+            mcpPort: try get("mcp_port")
+        )
+    }
+
+    func devToolsInfo() throws -> FyreDevToolsInfo {
+        FyreDevToolsInfo(
+            inspectorURL: URL(string: try string("inspector_url")),
+            frontendURL: URL(string: try string("frontend_url")),
+            mcpURL: URL(string: try string("mcp_url")),
+            bearerToken: try string("bearer_token"),
+            port: try get("port")
+        )
     }
 
     func dialectManifest() throws -> FyreDialectManifest {

@@ -55,6 +55,7 @@ private final class ForgetfulHost: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
+    func stop(tabID: FyreTabID) async {}
     func goHistory(tabID: FyreTabID, delta: Int) async {}
     func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
     func forgetEntry(tabID: FyreTabID, entryKey: String) async {}
@@ -64,6 +65,11 @@ private final class ForgetfulHost: FyreEngineHost {
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func respondToFile(id: UInt64, destination: URL?) async {}
     func retryFile(id: UInt64) async {}
+    func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {}
+    func cancelResource(id: UInt64) {}
+    func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] { urls.map { _ in false } }
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {

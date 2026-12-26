@@ -92,12 +92,13 @@ struct ImageSizeTests {
             photos: ["photo.jpg": photoFile(width: 2016, height: 1512)],
             maxEntries: 0
         )
-        #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= Int(288 * app.pixelsPerPoint) })
+        let needed = Int(288 * app.pixelsPerPoint)
+        #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= needed })
         weak let large = app.image("photo.jpg")?.cgImage
         #expect(large != nil)
         // At the same place, the view would stay, and keep its image as one does that gets smaller.
         app.replacePage(with: "<HStack><AsyncImage url='photo.jpg' style='\(Self.small)'/></HStack>")
-        #expect(await app.waitWhileDrawing { app.image("photo.jpg").map { $0.pixelWidth < 512 } == true })
+        #expect(await app.waitWhileDrawing { app.image("photo.jpg").map { $0.pixelWidth < needed } == true })
         #expect(large == nil)
         #expect(app.server.requests.count == 2)
         await app.close()
@@ -243,7 +244,8 @@ private final class PhotoApp {
         let registry = FyreElementRegistry.standard()
         registry.registerView("Loading") { [loading] _ in SwiftUI.Color.gray.onAppear { loading.count += 1 } }
         registry.registerImageModifier("modifierOfApp") { _ in { $0.renderingMode(.original) } }
-        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(fetcher: server, configuration: configuration))
+        server.serve(host)
+        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(configuration: configuration))
         session = try await engine.openTab(url: URL(string: Self.origin))
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
     }

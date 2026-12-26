@@ -60,6 +60,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreNearestStack) private var nearestStack
     @Environment(\.fyreStackOfColumns) private var stackOfColumns
+    @Environment(\.fyreIsInColumn) private var isInColumn
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -90,6 +91,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
                             .environment(activeNode)
                             .opened(by: activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreIsInColumn, isInColumn)
                     }
                 }
             }

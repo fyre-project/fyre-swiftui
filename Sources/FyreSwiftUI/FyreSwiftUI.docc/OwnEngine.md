@@ -12,7 +12,7 @@ The engine loads pages, keeps their elements, runs their scripts and knows the h
 
 Such an app adds the libraries FyreSwiftUI and FyreBridge, and leaves out FyreCraneMock. Then nothing of the mock is in it.
 
-The code below is from an engine with a single page: a number, and a button that adds one. [All of it](https://github.com/fyre-project/fyre-swiftui/blob/main/Tests/FyreOwnEngineTests/CounterEngine.swift) has about 110 lines.
+The code below is from an engine with a single page: a number, and a button that adds one. [All of it](https://github.com/fyre-project/fyre-swiftui/blob/main/Tests/FyreOwnEngineTests/CounterEngine.swift) has about 120 lines.
 
 ## Read an Address
 
@@ -27,7 +27,7 @@ static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? {
 }
 ```
 
-> Warning: `URL` is enough here, because this engine makes all addresses itself. An engine that shows pages of others has to read an address exactly as the [URL Standard](https://url.spec.whatwg.org/) says. The client decides with it which sites belong to the app, and what a page may load.
+> Warning: `URL` is enough here, because this engine makes all addresses itself. An engine that shows pages of others has to read an address exactly as the [URL Standard](https://url.spec.whatwg.org/) says. The client decides with it which sites belong to the app, and the engine what a page may load.
 
 ## Open a Tab
 
@@ -78,6 +78,18 @@ private func send(_ change: RenderOp) {
 ```
 
 Both sides can call each other on any thread. So protect what the engine knows, for example with a `Mutex`, and do not call the delegate while you hold it.
+
+## Load the Files of a Page
+
+The client never loads an image, a font, a 3D model or a video by itself, because only the engine knows what a page may load. It asks the engine for each of them. The page of this engine has none, so there is nothing to load:
+
+```swift
+func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {
+    delegate?.hostDidReceiveResource(FyreResourceEvent(id: request.id, tabID: tabID, part: .failure(.noAnswer)))
+}
+```
+
+Any other engine asks the server, and sends one event after the other: what the server says, the bytes as they come, and the end. If its pages come from a server, that can forbid files, for example with `Content-Security-Policy`. [Section 8.2 of the client specification](https://github.com/fyre-project/client-spec/blob/main/SPEC.md#the-files-of-a-page) has all the rules.
 
 ## The Other Methods
 

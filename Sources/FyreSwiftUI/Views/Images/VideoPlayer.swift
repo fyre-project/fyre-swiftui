@@ -16,7 +16,6 @@ struct VideoPlayer: View {
     @State private var video: FyreVideo?
 
     #if os(watchOS)
-    private static let detachedLoader = FyreModelLoader()
     /// The watch loads a whole video, so only once somebody can see the element.
     @State private var isOnScreen = false
     #else
@@ -31,18 +30,17 @@ struct VideoPlayer: View {
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
     var body: some View {
-        let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
-        // An offline, loading or error screen loads nothing from the network.
-        let url = activeSession?.isLifecycleScreen == true
-            ? nil : node.safeURL(for: "url", relativeTo: page, context: .video, session: activeSession)
-        let download = url.map { FyreDownload($0, for: page) }
+        // Without a `user`, it is an offline, loading or error screen, which loads nothing from the network.
+        let user = FyreControlHelpers.fileUser(node, in: activeSession)
+        let url = user.flatMap { node.safeURL(for: "url", relativeTo: $0.page, context: .video, session: activeSession) }
+        let download = url.map { FyreDownload($0, for: user?.page) }
         AVKit.VideoPlayer(player: video?.player) {
             node.childrenViews()
         }
         .task(every: Wanted(download: download, isOnScreen: isOnScreen)) {
             // The view can only have been away, for example under another page.
             guard download != video?.download else { return }
-            video = isOnScreen ? url.map { makeVideo(at: $0, for: page) } : nil
+            video = if isOnScreen, let url, let user { makeVideo(at: url, for: user) } else { nil }
         }
         #if os(watchOS)
         .onScrollVisibilityChange(threshold: 0.01) { isOnScreen = $0 }
@@ -51,14 +49,14 @@ struct VideoPlayer: View {
 
     private var source: FyreVideo.Source {
         #if os(watchOS)
-        .whole((activeSession?.engine.modelLoader ?? Self.detachedLoader).fetcher, maxBytes: FyreVideo.maxWatchBytes)
+        .whole(maxBytes: FyreVideo.maxWatchBytes)
         #else
-        .parts(.system)
+        .parts
         #endif
     }
 
-    private func makeVideo(at url: URL, for page: URL?) -> FyreVideo {
-        FyreVideo(url: url, page: page, source: source) { [node, session = activeSession] error in
+    private func makeVideo(at url: URL, for user: FyreFileUser) -> FyreVideo {
+        FyreVideo(url: url, user: user, source: source) { [node, session = activeSession] error in
             let address = url.absoluteString
             let hint: String? = if case .refusedAddress = error { FyreNode.FyreURLContext.video.rule } else { nil }
             let message = switch error {

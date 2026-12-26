@@ -20,7 +20,7 @@ extension FyreTCKTests {
             #expect(element.linkOpens == expected.linkOpens, "\(element.tagName)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 24)
+        #expect(scenarios.count == 25)
         for scenario in scenarios {
             let tab = try await LinkTab(scenario)
             for (index, step) in try scenario.objects("steps").enumerated() {

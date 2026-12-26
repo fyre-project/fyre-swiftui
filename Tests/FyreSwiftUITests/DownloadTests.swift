@@ -1,329 +1,103 @@
 import CoreText
 import Foundation
 import SwiftUI
-import Synchronization
 import Testing
 import FyreBridge
 import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-/// What images, fonts and models do on the network, with a real connection.
+/// What a page gets of the images, fonts and 3D models that it needs, and of those that pages before it have loaded.
 @Suite("Downloads", .oneAtATime)
 @MainActor
 struct DownloadTests {
     enum Kind: CaseIterable {
         case image, font, model
 
-        /// With `names`, these are the only servers in the world.
-        func download(from url: URL, for page: URL?, names: [String: [String]]? = nil) async throws {
-            let lookup = names.map { names in FyreNameLookup { names[$0] ?? [] } } ?? .system
-            switch self {
-            case .image:
-                _ = try await FyreDefaultImageFetcher(configuration: .fyreDownloads, names: lookup)
-                    .fetchImageData(from: url, for: page, maxBytes: 100)
-            case .font:
-                _ = try await FyreDefaultFontFetcher(configuration: .fyreDownloads, names: lookup)
-                    .fetchFontData(from: url, for: page, maxBytes: 100)
-            case .model:
-                let fetcher = FyreDefaultImageFetcher(configuration: .fyreModelDownloads, names: lookup)
-                _ = try await FyreModelLoader(fetcher: fetcher).loadModel(from: url, for: page)
-            }
-        }
-
-        /// The error that says that a page may not load from an address.
-        var refusal: String {
-            switch self {
-            case .image, .model: "\(FyreImageLoadError.refusedAddress)"
-            case .font: "\(FyreFontRegistrationError.refusedAddress)"
-            }
-        }
-    }
-
-    @Test("A download sends no cookie of the app, and keeps none for later", arguments: Kind.allCases)
-    func sharesNoCookies(kind: Kind) async throws {
-        let server = try await LocalServer(headers: ["Set-Cookie: tracking=1; Path=/"])
-        defer { server.stop() }
-        let cookie = try #require(HTTPCookie(properties: [
-            .name: "session", .value: "secret", .domain: "127.0.0.1", .path: "/",
-        ]))
-        HTTPCookieStorage.shared.setCookie(cookie)
-        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
-
-        try await kind.download(from: server.url.appending(path: "first"), for: server.url)
-        try await kind.download(from: server.url.appending(path: "second"), for: server.url)
-
-        #expect(server.requests.count == 2)
-        #expect(server.requests.filter { $0.lowercased().contains("cookie:") } == [])
-        #expect(HTTPCookieStorage.shared.cookies(for: server.url)?.map(\.name) == ["session"])
-    }
-
-    @Test("A download follows a redirect only to an address that is allowed, too", arguments: Kind.allCases)
-    func checksRedirects(kind: Kind) async throws {
-        let target = try await LocalServer()
-        defer { target.stop() }
-        let server = try await LocalServer(redirects: [
-            "/moved": "/other",
-            // Here, the same server has another name. A page could reach any device in the network of the user this way.
-            "/away": "http://localhost:\(target.url.port ?? 0)/",
-            "/twice": "/away",
-            "/file": "file:///etc/hosts",
-            "/data": "data:image/png;base64,AA==",
-            "/router": "https://router.example/reboot.png",
-        ])
-        defer { server.stop() }
-        let names = ["router.example": ["192.168.1.1"]]
-
-        try await kind.download(from: server.url.appending(path: "moved"), for: server.url, names: names)
-        #expect(server.paths == ["/moved", "/other"])
-        for path in ["away", "twice", "data", "router"] {
-            let error = await #expect(throws: (any Error).self, "\(path)") {
-                try await kind.download(from: server.url.appending(path: path), for: server.url, names: names)
-            }
-            #expect(error.map { "\($0)" } == kind.refusal, "\(path)")
-        }
-        // The system already refuses this one by itself.
-        await #expect(throws: (any Error).self) {
-            try await kind.download(from: server.url.appending(path: "file"), for: server.url, names: names)
-        }
-        #expect(target.paths == [])
-    }
-
-    @Test("A page loads nothing from a server whose name leads into the network of the user", arguments: Kind.allCases, [
-        ["192.168.1.1"], ["203.0.113.7", "10.0.0.1"], ["127.0.0.1"], ["::1"], ["fd00::1"], ["fe80::1%en0"],
-        ["::ffff:192.168.1.1"],
-    ])
-    func checksNames(kind: Kind, addresses: [String]) async throws {
-        let url = try #require(URL(string: "https://router.example/reboot.png"))
-        for page in [URL(string: "https://app.example/"), nil] {
-            let error = await #expect(throws: (any Error).self) {
-                try await kind.download(from: url, for: page, names: ["router.example": addresses])
-            }
-            #expect(error.map { "\($0)" } == kind.refusal)
-        }
-    }
-
-    @Test("A page loads from its own server, and from one on the Internet", arguments: Kind.allCases)
-    func allowsNames(kind: Kind) async throws {
-        let server = try await LocalServer()
-        defer { server.stop() }
-        try await kind.download(from: server.url, for: server.url, names: ["127.0.0.1": ["127.0.0.1"]])
-        // Nothing can stand in for a real server on the Internet, so this one only says that it is there.
-        let page = URL(string: "https://app.example/")
-        try await kind.download(from: server.url, for: page, names: ["127.0.0.1": ["203.0.113.7", "2001:db8::7"]])
-        // A proxy can know a name that the system does not.
-        try await kind.download(from: server.url, for: page, names: [:])
-        #expect(server.paths.count == 3)
-    }
-
-    /// A company often has its pages on one server and its images on another, both in its own network.
-    @Test("A page from the network of the user loads from there, too", arguments: Kind.allCases, [
-        (["10.0.0.5"], ["10.0.0.9"], true), (["fd00::5"], ["192.168.1.9"], true), (["127.0.0.1"], ["10.0.0.9"], true),
-        (["127.0.0.1"], ["::1"], true), (["10.0.0.5"], ["127.0.0.1"], false), (["10.0.0.5", "203.0.113.7"], ["10.0.0.9"], false),
-        ([], ["10.0.0.9"], false),
-    ])
-    func allowsNamesInCompany(kind: Kind, _ addresses: (page: [String], server: [String], isAllowed: Bool)) async throws {
-        let server = try await LocalServer()
-        defer { server.stop() }
-        let page = URL(string: "https://app.example/")
-        try? await kind.download(
-            from: server.url, for: page, names: ["app.example": addresses.page, "127.0.0.1": addresses.server]
-        )
-        #expect(server.paths.count == (addresses.isAllowed ? 1 : 0))
-    }
-
-    @Test("The file of a model is there for as long as somebody shows it, and only its ending comes from the address", arguments: [
-        ("chair.usdz", "usdz"), ("Chair.REALITY?v=2", "reality"), ("chair", "usdz"), ("chair.usdz/..%2Fchair.html", "usdz"),
-    ])
-    func modelFile(address: String, ending: String) async throws {
-        let server = try await LocalServer()
-        defer { server.stop() }
-        let url = try #require(URL(string: server.url.absoluteString + "/" + address))
-        let loader = FyreModelLoader()
-        var models = [
-            try await loader.loadModel(from: url, for: server.url), try await loader.loadModel(from: url, for: server.url),
-        ]
-        let file = models[0].file
-        #expect(models[1].file == file)
-        #expect(server.paths.count == 1)
-        #expect(file.pathExtension == ending)
-        #expect(UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil)
-        #expect(try String(contentsOf: file, encoding: .utf8) == "OK")
-
-        models.removeLast()
-        #expect(FileManager.default.fileExists(atPath: file.path))
-        models.removeLast()
-        #expect(await waitUntil { !FileManager.default.fileExists(atPath: file.path) })
-        #expect(try await loader.loadModel(from: url, for: server.url).file != file)
-        #expect(server.paths.count == 2)
-    }
-
-    @Test("The download of a model ends when nobody waits for it any more")
-    func modelNobodyWaitsFor() async throws {
-        let fetcher = SlowFetcher()
-        let loader = FyreModelLoader(fetcher: fetcher)
-        let url = try #require(URL(string: "https://app.example/chair.usdz"))
-        let waiting = (1...2).map { _ in Task { try await loader.loadModel(from: url, for: nil) } }
-        #expect(await waitUntil { fetcher.limits == [FyreModelLoader.maxBytes] })
-        waiting[0].cancel()
-        _ = await waiting[0].result
-        #expect(!fetcher.isCancelled)
-        waiting[1].cancel()
-        #expect(await waitUntil { fetcher.isCancelled })
-    }
-
-    @Test("Each page asks for a model once, and keeps the one of the page before if its file is the same or nobody answers")
-    func modelOfNextPage() async throws {
-        let address = "https://app.example/chair.usdz"
-        let url = try #require(URL(string: address))
-        let page = URL(string: "https://app.example/")
-        let server = FileServer(files: [address: Data("Chair".utf8)])
-        let loader = FyreModelLoader(fetcher: server)
-        let model = try await loader.loadModel(from: url, for: page)
-
-        for count in 2...3 {
-            let start = ContinuousClock.now
-            #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
-            #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
-            #expect(server.requests.count == count)
-        }
-
-        server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: address)
-        let start = ContinuousClock.now
-        await #expect(throws: FyreImageLoadError.transportFailed("No connection")) {
-            try await loader.loadModel(from: url, for: page, since: start)
-        }
-        #expect(loader.modelInUse(from: url, for: page) === model)
-        #expect(try await loader.loadModel(from: url, for: page, since: start) === model)
-        #expect(server.requests.count == 4)
-    }
-
-    @Test("Until the server has answered, a page has the model of the page before, and then the new one or none")
-    func changedModel() async throws {
-        let address = "https://app.example/chair.usdz"
-        let url = try #require(URL(string: address))
-        let page = URL(string: "https://app.example/")
-        let server = FileServer(files: [address: Data("Chair".utf8)])
-        let loader = FyreModelLoader(fetcher: server)
-        let model = try await loader.loadModel(from: url, for: page)
-
-        server.hold(address)
-        let loading = Task { try await loader.loadModel(from: url, for: page, since: .now) }
-        #expect(await waitUntil { server.requests.count == 2 })
-        #expect(loader.modelInUse(from: url, for: page) === model)
-        server.deliver(Data("Table".utf8), at: address)
-        let newModel = try await loading.value
-        #expect(loader.modelInUse(from: url, for: page) === newModel)
-        #expect(try String(contentsOf: newModel.file, encoding: .utf8) == "Table")
-        #expect(try String(contentsOf: model.file, encoding: .utf8) == "Chair")
-
-        server.fail(with: FyreImageLoadError.invalidHTTPStatus(404), at: address)
-        await #expect(throws: FyreImageLoadError.invalidHTTPStatus(404)) {
-            try await loader.loadModel(from: url, for: page, since: .now)
-        }
-        #expect(loader.modelInUse(from: url, for: page) == nil)
-        withExtendedLifetime((model, newModel)) {}
-    }
-
-    @Test("All images from one server share a question about its name")
-    func asksOnce() async {
-        let questions = Mutex(0)
-        let (answer, answering) = AsyncStream<Never>.makeStream()
-        let names = FyreNameLookup { _ in
-            questions.withLock { $0 += 1 }
-            for await _ in answer {}
-            return ["203.0.113.7"]
-        }
-        var waiting = 0
-        let images = (1...100).map { _ in
-            Task {
-                waiting += 1
-                return await names.addresses(of: "cdn.example")
-            }
-        }
-        #expect(await waitUntil { waiting == 100 })
-        answering.finish()
-        for image in images { #expect(await image.value == ["203.0.113.7"]) }
-        #expect(questions.withLock(\.self) == 1)
-    }
-
-    @Test("The system says where a name leads")
-    func asksTheSystem() async {
-        #expect(await FyreNameLookup.system.addresses(of: "localhost").contains("127.0.0.1"))
-        #expect(await FyreNameLookup.system.addresses(of: "192.168.1.1") == ["192.168.1.1"])
-    }
-}
-
-/// What a page gets of the files that pages of other sites have loaded.
-@Suite("Downloads of different sites", .oneAtATime)
-@MainActor
-struct DownloadsOfSitesTests {
-    enum Kind: CaseIterable {
-        case image, font, model
-
         /// A file that the loader accepts.
-        var file: Data {
-            switch self {
-            case .image, .model: Self.pixel
-            case .font: BoxFont.file()
-            }
+        func file(version: UInt8 = 1) -> Data {
+            (self == .font ? BoxFont.file() : imageFile(width: 1)) + Data(repeating: version, count: 4)
         }
-
-        /// The system keeps no file of more than 1 MB in its cache.
-        func largeFile(version: UInt8 = 1) -> Data { file + Data(repeating: version, count: 3_000_000) }
-
-        private static let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
     }
 
-    /// One loader that all pages of an app share.
+    /// The loaders of an app whose pages all need the same file. The test is the engine and the server.
     @MainActor
-    private final class Loader {
+    private final class Client {
+        static let url = URL(string: "https://cdn.example/file")!
+
+        let host = ProgrammaticMockHost()
+        private let server: FileServer
+        private let engine: FyreEngine
         /// The `id` changes when a page gets something new to show.
-        private let load: @MainActor (URL, URL, ContinuousClock.Instant?) async throws -> (file: Any, id: String)
-        /// The `id` of what a page that has begun at some time can show from an address before its own answer.
-        let shownAtOnce: @MainActor (URL, URL, ContinuousClock.Instant) -> String?
+        private let load: @MainActor (FyreFileUser) async throws -> (file: Any, id: String)
+        /// The `id` of what a page can show before its own answer.
+        let shownAtOnce: @MainActor (FyreFileUser) -> String?
         private var clearCache: () -> Void = {}
         private var files: [Any] = []
 
-        init(
-            of kind: Kind,
-            images: any FyreImageResourceFetcher = FyreDefaultImageFetcher(),
-            fonts: any FyreFontResourceFetcher = FyreDefaultFontFetcher(),
-            maxImages: Int = 64
-        ) {
+        var requestCount: Int { server.requests.count }
+        var sentBytes: Int { server.sentBytes }
+
+        /// What each request has said about the file that the client still has.
+        var knownVersions: [String] {
+            host.recordedResources.compactMap { if case .load(_, let request) = $0 { request.knownVersion ?? "" } else { nil } }
+        }
+
+        init(_ kind: Kind, answer: FyreRouteResponse? = nil, maxImages: Int = 64) {
+            server = FileServer()
+            server.serve(host)
+            engine = FyreEngine(host: host)
             switch kind {
             case .image:
                 var configuration = FyreImageLoaderConfiguration.default
                 configuration.maxEntries = maxImages
-                let loader = FyreImageLoader(fetcher: images, configuration: configuration)
+                let loader = FyreImageLoader(configuration: configuration)
                 clearCache = loader.clearCache
-                load = {
-                    let image = try await loader.loadImage(from: $0, for: $1, since: $2)
+                load = { user in
+                    let image = try await loader.loadImage(from: Self.url, for: user)
                     return (image, "\(ObjectIdentifier(image.cgImage))")
                 }
-                shownAtOnce = { loader.cachedImage(from: $0, for: $1, since: $2).map { "\(ObjectIdentifier($0.cgImage))" } }
+                shownAtOnce = { page in
+                    loader.cachedImage(from: Self.url, for: page.page, since: page.pageStart).map { "\(ObjectIdentifier($0.cgImage))" }
+                }
             case .font:
-                let registry = FyreFontRegistry(fetcher: fonts)
-                load = { url, page, start in
-                    let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", sourceURL: url))
-                    let file = try await registry.loadFile(for: font, on: page, since: start)
+                let registry = FyreFontRegistry()
+                let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", sourceURL: Self.url))
+                load = { user in
+                    let file = try await registry.loadFile(for: font, on: user)
                     return (file, file.content.path())
                 }
-                shownAtOnce = { registry.fileInUse(at: $0, on: $1, since: $2)?.file.content.path() }
+                shownAtOnce = { page in
+                    page.page.flatMap { registry.fileInUse(at: Self.url, on: $0, since: page.pageStart) }?.file.content.path()
+                }
             case .model:
-                let loader = FyreModelLoader(fetcher: images)
-                load = {
-                    let model = try await loader.loadModel(from: $0, for: $1, since: $2)
+                let loader = FyreModelLoader()
+                load = { user in
+                    let model = try await loader.loadModel(from: Self.url, for: user)
                     return (model, "\(ObjectIdentifier(model))")
                 }
-                shownAtOnce = { loader.modelInUse(from: $0, for: $1, since: $2).map { "\(ObjectIdentifier($0))" } }
+                shownAtOnce = { page in
+                    loader.modelInUse(from: Self.url, for: page.page, since: page.pageStart).map { "\(ObjectIdentifier($0))" }
+                }
             }
+            if let answer { self.answer(answer) }
         }
 
-        /// The page keeps showing the file. If it is a new page, it has begun at `start`.
+        /// From now on, the server answers with this, or not at all.
+        func answer(_ answer: FyreRouteResponse?) { server.answer(answer, at: Self.url.absoluteString) }
+
+        /// Lets the next requests wait.
+        func hold() { server.hold(Self.url.absoluteString) }
+
+        /// A page that begins now.
+        func page(_ address: String = "https://app.example/", in tabID: FyreTabID = 1) -> FyreFileUser {
+            .page(address, in: tabID, of: engine)
+        }
+
+        /// The page keeps showing the file. Without a `page`, it is a new one.
         @discardableResult
-        func show(_ url: URL, on page: URL, since start: ContinuousClock.Instant? = nil) async throws -> String {
-            let (file, id) = try await load(url, page, start)
+        func show(on page: FyreFileUser? = nil) async throws -> String {
+            let (file, id) = try await load(page ?? self.page())
             files.append(file)
             return id
         }
@@ -335,324 +109,239 @@ struct DownloadsOfSitesTests {
         }
     }
 
-    @Test("Each site asks the server itself, and the pages of one site ask once", arguments: Kind.allCases)
-    func asksForEachSite(kind: Kind) async throws {
-        let server = try await LocalServer(headers: ["Cache-Control: max-age=3600"], body: kind.file)
-        defer { server.stop() }
-        let loader = Loader(of: kind)
-        // All of them come from the host of the server, so they may load from there.
-        let sites = ["http://127.0.0.1:1", "http://127.0.0.1:2", "https://127.0.0.1:1"]
-        for (index, site) in sites.enumerated() {
+    /// For a page of another site, it is as if nobody had loaded the file.
+    @Test("Each page asks for a file once, and says which one its site still has", arguments: Kind.allCases)
+    func asksForEachPage(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file(), headers: ["ETag": "\"1\""]))
+        for site in ["https://a.example", "https://b.example", "https://a.example:444", "http://a.example"] {
             for path in ["/", "/news?day=1#top"] {
-                try await loader.show(server.url, on: try #require(URL(string: site + path)))
-                #expect(server.paths.count == index + 1)
+                let page = client.page(site + path)
+                #expect((client.shownAtOnce(page) == nil) == (path == "/"))
+                try await client.show(on: page)
+                try await client.show(on: page)
+                #expect(client.knownVersions.last == (path == "/" ? "" : "\"1\""))
             }
         }
+        #expect(client.requestCount == 8)
+        #expect(client.sentBytes == 4 * kind.file().count)
     }
 
-    /// Without an engine, the client brings a fetcher of its own.
-    @Test("The server can say that a file is still the same, but no site notices that another one has loaded it", arguments: Kind.allCases)
-    func fetcherWithoutEngine(kind: Kind) async throws {
-        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: kind.file)
-        defer { server.stop() }
-        let models = FyreModelLoader()
-        func fetch(for page: String) async throws -> Data {
-            let page = URL(string: page)
-            switch kind {
-            case .image:
-                return try await FyreDefaultImageFetcher().fetchImageData(from: server.url, for: page, maxBytes: 10_000).data
-            case .font:
-                return try await FyreDefaultFontFetcher().fetchFontData(from: server.url, for: page, maxBytes: 10_000).data
-            case .model:
-                let model = try await models.loadModel(from: server.url, for: page)
-                return try withExtendedLifetime(model) { try Data(contentsOf: model.file) }
-            }
-        }
-        // The system saves a file a moment after it has come.
-        for _ in 1...1000 where server.requests.last?.contains("If-None-Match") != true {
-            #expect(try await fetch(for: "http://127.0.0.1:1/") == kind.file)
-        }
-        #expect(server.requests.last?.contains("If-None-Match") == true)
-
-        let connections = server.connections
-        #expect(try await fetch(for: "http://127.0.0.1:2/") == kind.file)
-        #expect(server.requests.last?.contains("If-None-Match") == false)
-        #expect(server.connections == connections + 1)
-
-        FyreEngine(host: ProgrammaticMockHost()).handleMemoryPressure(.warning)
-        // Only on an Apple Vision Pro, the engine has a loader for models.
-        models.clearCache()
-        #expect(try await fetch(for: "http://127.0.0.1:1/") == kind.file)
-        #expect(server.requests.last?.contains("If-None-Match") == false)
-    }
-
-    @Test("Pages that ask at the same time only share the download of their own site", arguments: Kind.allCases)
+    @Test("Elements that need a file at the same time share the download, but only those of one page", arguments: Kind.allCases)
     func asksAtTheSameTime(kind: Kind) async throws {
-        let fetcher = Fetcher(kind.file, isHeld: true)
-        let loader = Loader(of: kind, images: fetcher, fonts: fetcher)
-        let url = try #require(URL(string: "https://cdn.example/file"))
-        let pages = ["https://a.example/1", "https://b.example/1", "https://a.example/2", "https://b.example/2"]
-            .compactMap(URL.init(string:))
-        let downloads = pages.map { page in Task { try await loader.show(url, on: page) } }
-        #expect(await waitUntil { fetcher.requests.count >= 2 })
-        fetcher.release()
+        let client = Client(kind)
+        let pages = [client.page(in: 1), client.page(in: 2)]
+        let downloads = (pages + pages).map { page in Task { try await client.show(on: page) } }
+        #expect(await waitUntil { client.requestCount == 2 })
+        client.answer(.file(kind.file()))
         for download in downloads { _ = try await download.value }
-        #expect(Set(fetcher.requests.map { $0.page?.host() }) == ["a.example", "b.example"])
-        #expect(fetcher.requests.count == 2)
+        #expect(client.requestCount == 2)
     }
 
-    @Test("A page does not get a file of the user's network that a page from there has loaded", arguments: Kind.allCases)
-    func keepsNetworkOfUser(kind: Kind) async throws {
-        let server = try await LocalServer(body: kind.file)
-        defer { server.stop() }
-        let addresses = ["127.0.0.1": ["127.0.0.1"], "app.example": ["203.0.113.7"]]
-        let names = FyreNameLookup { addresses[$0] ?? [] }
-        let loader = Loader(
-            of: kind,
-            images: FyreDefaultImageFetcher(configuration: .fyreDownloads, names: names),
-            fonts: FyreDefaultFontFetcher(configuration: .fyreDownloads, names: names)
-        )
-        try await loader.show(server.url, on: server.url)
-        let error = await #expect(throws: (any Error).self) {
-            try await loader.show(server.url, on: try #require(URL(string: "https://app.example/")))
-        }
-        #expect(error is FyreFontRegistrationError || error is FyreImageLoadError)
-        #expect(error.map { "\($0)" } == "refusedAddress")
-        #expect(server.paths.count == 1)
+    @Test("A download ends when nobody waits for it any more", arguments: Kind.allCases)
+    func fileNobodyWaitsFor(kind: Kind) async throws {
+        let client = Client(kind)
+        let loading = Task { try await client.show() }
+        #expect(await waitUntil { client.requestCount == 1 })
+        #expect(client.host.recordedResources.count == 1)
+        loading.cancel()
+        #expect(await waitUntil { client.host.recordedResources.last == .cancel(id: 1) })
     }
 
-    // MARK: - Large Files
-
-    @Test("Each new page asks whether a large file is still the same, and only loads another one", arguments: Kind.allCases, [
-        ["ETag: \"1\""], ["ETag: W/\"1\"", "Vary: Accept"], ["Last-Modified: Wed, 21 Oct 2026 07:28:00 GMT"],
-    ])
-    func largeFile(kind: Kind, headers: [String]) async throws {
-        let file = kind.largeFile()
-        let server = try await LocalServer(headers: headers, body: file)
-        defer { server.stop() }
-        let (url, page) = (server.url.appending(path: "file"), URL(string: "http://127.0.0.1:1/")!)
-        let loader = Loader(of: kind)
-        let first = try await loader.show(url, on: page)
-        for count in 2...3 {
-            #expect(try await loader.show(url, on: page, since: .now) == first)
-            #expect(server.paths.count == count)
+    /// As in a browser, an image counts whatever the status is.
+    @Test("After a status without a file, nobody waits for the rest", arguments: [Kind.font, .model])
+    func statusWithoutFile(kind: Kind) async throws {
+        let client = Client(kind)
+        client.host.onLoadResource { [weak host = client.host] tabID, request in
+            let answer = FyreResourceAnswer(url: request.url, status: 404)
+            host?.emitResource(FyreResourceEvent(id: request.id, tabID: tabID, part: .answer(answer)))
         }
-        #expect(server.sentBytes == file.count)
+        await #expect(throws: FyreFileError.status(404)) { try await client.show() }
+        #expect(client.host.recordedResources.last == .cancel(id: 1))
+    }
 
-        // The server does not hear what another site has.
-        try await loader.show(url, on: URL(string: "http://127.0.0.1:2/")!)
-        #expect(server.requests.last?.contains("If-") == false)
-        #expect(server.sentBytes == 2 * file.count)
+    @Test("The download of a model goes on for as long as one element waits for it")
+    func modelForOtherElement() async throws {
+        let client = Client(.model)
+        let page = client.page()
+        let loading = (1...2).map { _ in Task { try await client.show(on: page) } }
+        #expect(await waitUntil { client.requestCount == 1 })
+        loading[0].cancel()
+        _ = await loading[0].result
+        client.answer(.file(Kind.model.file()))
+        _ = try await loading[1].value
+        #expect(client.host.recordedResources.count == 1)
+    }
 
-        server.change {
-            $0.headers = ["ETag: \"2\"", "Last-Modified: Thu, 22 Oct 2026 07:28:00 GMT"]
-            $0.body = kind.largeFile(version: 2)
-        }
-        let second = try await loader.show(url, on: page, since: .now)
+    /// Without a tag, the server sends the file again.
+    @Test("A new page keeps a file that has not changed, and gets one that has", arguments: Kind.allCases, [
+        ["ETag": "\"1\""], [:],
+    ] as [[String: String]])
+    func changedFile(kind: Kind, headers: [String: String]) async throws {
+        let size = kind.file().count
+        let client = Client(kind, answer: .file(kind.file(), headers: headers))
+        let first = try await client.show()
+        #expect(try await client.show() == first)
+        #expect(client.sentBytes == (headers.isEmpty ? 2 : 1) * size)
+
+        client.answer(.file(kind.file(version: 2), headers: headers.mapValues { _ in "\"2\"" }))
+        let sentBytes = client.sentBytes
+        let second = try await client.show()
         #expect(second != first)
-        #expect(try await loader.show(url, on: page, since: .now) == second)
-        #expect(server.sentBytes == 3 * file.count)
+        #expect(try await client.show() == second)
+        #expect(client.sentBytes == sentBytes + (headers.isEmpty ? 2 : 1) * size)
     }
 
-    @Test("A new page loads a large file again if nobody can ask about it", arguments: Kind.allCases, [
-        [], ["ETag: \"1\"", "Cache-Control: private, no-store"], ["Last-Modified: Wed, 21 Oct 2026 07:28:00 GMT", "Vary: *"],
-    ])
-    func largeFileWithoutVersion(kind: Kind, headers: [String]) async throws {
-        let server = try await LocalServer(headers: headers, body: kind.largeFile())
-        defer { server.stop() }
-        let url = server.url.appending(path: "file")
-        let loader = Loader(of: kind)
-        let first = try await loader.show(url, on: server.url)
-        #expect(try await loader.show(url, on: server.url, since: .now) == first)
-        #expect(server.paths.count == 2)
-        #expect(!server.requests.contains { $0.contains("If-") })
+    @Test("Until the server has answered, a new page has the file of the page before, and then the new one or none", arguments: Kind.allCases)
+    func fileOfLastPage(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file()))
+        let first = try await client.show()
+        client.hold()
+        let page = client.page()
+        let loading = Task { try await client.show(on: page) }
+        #expect(await waitUntil { client.requestCount == 2 })
+        #expect(client.shownAtOnce(page) == first)
+        client.answer(.file(kind.file(version: 2)))
+        let second = try await loading.value
+        #expect(client.shownAtOnce(page) == second)
+
+        client.answer(.file(Data("gone".utf8), status: 410))
+        await #expect(throws: (any Error).self) { try await client.show() }
+        #expect(client.shownAtOnce(client.page()) == nil)
     }
 
-    /// All files of this server have the same tag.
-    @Test("A new page asks about a large file where that has come from, and nowhere else", arguments: Kind.allCases)
-    func largeFileBehindRedirect(kind: Kind) async throws {
-        let server = try await LocalServer(
-            headers: ["ETag: \(LocalServer.tag)"], redirects: ["/latest": "/1"], body: kind.largeFile()
-        )
-        defer { server.stop() }
-        let url = server.url.appending(path: "latest")
-        let loader = Loader(of: kind)
-        let first = try await loader.show(url, on: server.url)
-        #expect(try await loader.show(url, on: server.url, since: .now) == first)
-        #expect(server.sentBytes == kind.largeFile().count)
+    @Test("Without an answer, a page keeps the file of the page before, and does not ask again", arguments: Kind.allCases)
+    func noAnswer(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file()))
+        let first = try await client.show()
+        client.answer(nil)
+        let page = client.page()
+        await #expect(throws: FyreFileError.noAnswer) { try await client.show(on: page) }
+        #expect(client.shownAtOnce(page) == first)
+        #expect(try await client.show(on: page) == first)
+        #expect(client.requestCount == 2)
+    }
 
-        server.change {
-            $0.redirects = ["/latest": "/2"]
-            $0.body = kind.largeFile(version: 2)
+    @Test("A page that may not load a file gets none, and the others keep theirs", arguments: Kind.allCases)
+    func forbiddenFile(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file()))
+        let shown = try await client.show()
+        client.host.onLoadResource { [weak host = client.host] tabID, request in
+            host?.emitResource(FyreResourceEvent(id: request.id, tabID: tabID, part: .failure(.notAllowed)))
         }
-        let second = try await loader.show(url, on: server.url, since: .now)
-        #expect(second != first)
-        server.change {
-            $0.redirects = [:]
-            $0.body = kind.largeFile(version: 3)
-        }
-        #expect(try await loader.show(url, on: server.url, since: .now) != second)
-        #expect(server.paths == ["/latest", "/1", "/latest", "/1", "/latest", "/2", "/latest"])
-        #expect(server.requests.filter { $0.contains("If-") }.map(LocalServer.path) == ["/1"])
+        await #expect(throws: FyreFileError.notAllowed) { try await client.show() }
+        #expect(client.shownAtOnce(client.page()) == shown)
     }
 
-    /// The system still has the small file in its cache. If the server says that the large one has not changed, the system would
-    /// take that for the small one.
-    @Test("When a small file has become a large one, the small one never comes back", arguments: Kind.allCases, ["file", "latest"])
-    func fileThatGrows(kind: Kind, path: String) async throws {
-        let server = try await LocalServer(headers: ["ETag: \"1\""], redirects: ["/latest": "/file"], body: kind.file)
-        defer { server.stop() }
-        let url = server.url.appending(path: path)
-        let loader = Loader(of: kind)
-        let small = try await loader.show(url, on: server.url)
-        server.change {
-            $0.headers = ["ETag: \"2\""]
-            $0.body = kind.largeFile()
-        }
-        let large = try await loader.show(url, on: server.url, since: .now)
-        #expect(large != small)
-        #expect(try await loader.show(url, on: server.url, since: .now) == large)
-        #expect(server.sentBytes == kind.file.count + kind.largeFile().count)
-    }
-
-    @Test("A new page gets a large file also if all others let go of it while the server answers", arguments: Kind.allCases)
-    func largeFileThatGoes(kind: Kind) async throws {
-        let file = kind.largeFile()
-        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
-        defer { server.stop() }
-        let url = server.url.appending(path: "file")
-        let loader = Loader(of: kind)
-        try await loader.show(url, on: server.url)
-        server.hold()
-        let loading = Task { try await loader.show(url, on: server.url, since: .now) }
-        #expect(await waitUntil { server.paths.count == 2 })
-        loader.letGo()
-        server.release()
+    @Test("A new page gets a file also if all others let go of it while the server answers", arguments: Kind.allCases)
+    func fileThatGoes(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file(), headers: ["ETag": "\"1\""]))
+        try await client.show()
+        client.hold()
+        let loading = Task { try await client.show() }
+        #expect(await waitUntil { client.requestCount == 2 })
+        client.letGo()
+        client.answer(.file(kind.file(), headers: ["ETag": "\"1\""]))
         _ = try await loading.value
-        #expect(server.sentBytes == file.count)
+        #expect(client.sentBytes == kind.file().count)
     }
 
     /// A font stays for another second, so that the next page can have it.
-    @Test("A page loads a large file in full when nobody has it any more", arguments: [Kind.image, .model])
-    func largeFileThatHasGone(kind: Kind) async throws {
-        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: kind.largeFile())
-        defer { server.stop() }
-        let url = server.url.appending(path: "file")
-        let loader = Loader(of: kind)
-        try await loader.show(url, on: server.url)
+    @Test("A page loads a file in full when nobody has it any more", arguments: [Kind.image, .model])
+    func fileThatHasGone(kind: Kind) async throws {
+        let client = Client(kind, answer: .file(kind.file(), headers: ["ETag": "\"1\""]))
+        try await client.show()
         // The last task of the loader can end a moment later.
         var isInFull = false
         for _ in 1...1000 where !isInFull {
-            loader.letGo()
-            let sentBytes = server.sentBytes
-            try await loader.show(url, on: server.url, since: .now)
-            isInFull = server.sentBytes > sentBytes
+            client.letGo()
+            let sentBytes = client.sentBytes
+            try await client.show()
+            isInFull = client.sentBytes > sentBytes
         }
         #expect(isInFull)
-        #expect(server.requests.last?.contains("If-") == false)
+        #expect(client.knownVersions.last == "")
     }
 
     /// A photo of 3 MB can take 50 MB in memory. So on a page with several of them, the loader only has room for one.
     @Test("A new page also has an image that the loader has no more room for, if a view still shows it, and asks about it")
     func manyLargeImages() async throws {
-        let file = Kind.image.largeFile()
-        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
-        defer { server.stop() }
-        let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
-            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixels: 10_000
-        ))
-        let urls = ["a", "b"].map { server.url.appending(path: $0) }
-        var images: [FyreDecodedImage] = []
-        for url in urls { images.append(try await loader.loadImage(from: url, for: server.url)) }
-        #expect(loader.cachedEntryCount == 1)
-        for (url, image) in zip(urls, images) {
-            #expect(loader.cachedImage(from: url, for: server.url, since: .now)?.cgImage === image.cgImage)
-            #expect(loader.cachedImage(from: url, for: URL(string: "http://127.0.0.1:1/"), since: .now) == nil)
-            #expect(try await loader.loadImage(from: url, for: server.url, since: .now).cgImage === image.cgImage)
-        }
-        #expect(server.sentBytes == 2 * file.count)
+        let client = Client(.image, answer: .file(Kind.image.file(), headers: ["ETag": "\"1\""]), maxImages: 0)
+        let first = try await client.show()
+        let page = client.page()
+        #expect(client.shownAtOnce(page) == first)
+        #expect(client.shownAtOnce(client.page("https://b.example/")) == nil)
+        #expect(try await client.show(on: page) == first)
+        #expect(client.sentBytes == Kind.image.file().count)
     }
 
     /// If the loader has room for 0 images, only the view has it.
     @Test("After `no-store`, only the page that has loaded a file has it", arguments: [
         (Kind.image, 0), (.image, 8), (.font, 0), (.model, 0),
-    ], ["ETag: \"1\"", "Cache-Control: no-store"])
-    func fileThatNobodyMayKeep(_ file: (kind: Kind, maxImages: Int), header: String) async throws {
-        let server = try await LocalServer(headers: [header], body: file.kind.file)
-        defer { server.stop() }
-        let url = server.url.appending(path: "file")
-        let loader = Loader(of: file.kind, maxImages: file.maxImages)
-        let start = ContinuousClock.now
-        let first = try await loader.show(url, on: server.url, since: start)
-        #expect(loader.shownAtOnce(url, server.url, start) == first)
+    ], [["ETag": "\"1\""], ["Cache-Control": "no-store"]])
+    func fileThatNobodyMayKeep(_ file: (kind: Kind, maxImages: Int), headers: [String: String]) async throws {
+        let client = Client(file.kind, answer: .file(file.kind.file(), headers: headers), maxImages: file.maxImages)
+        let page = client.page()
+        let first = try await client.show(on: page)
+        #expect(client.shownAtOnce(page) == first)
 
-        let nextStart = ContinuousClock.now
-        let kept = header.contains("no-store") ? nil : first
-        #expect(loader.shownAtOnce(url, server.url, nextStart) == kept)
-        server.change { $0.isReachable = false }
-        await #expect(throws: (any Error).self) { try await loader.show(url, on: server.url, since: nextStart) }
-        #expect(loader.shownAtOnce(url, server.url, nextStart) == kept)
+        let nextPage = client.page()
+        let kept = headers["Cache-Control"] == nil ? first : nil
+        #expect(client.shownAtOnce(nextPage) == kept)
+        client.answer(nil)
+        await #expect(throws: FyreFileError.noAnswer) { try await client.show(on: nextPage) }
+        #expect(client.shownAtOnce(nextPage) == kept)
     }
 
-    @Test("A new page uses a font before its own answer, but not after `no-store`", arguments: [
-        "ETag: \"1\"", "Cache-Control: no-store",
+    @Test("When a tab closes, nobody waits for its files any more")
+    func closedTab() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let tab = try await engine.openTab()
+        let page = FyreFileUser.page(in: tab.id, of: engine)
+        let loading = Task { try await page.load(FyreFileRequest(.image, at: Client.url)) }
+        #expect(await waitUntil { host.recordedResources.count == 1 })
+        await engine.closeTab(tab)
+        await #expect(throws: FyreFileError.noAnswer) { try await loading.value }
+        await engine.shutdown()
+    }
+
+    @Test("When the engine goes, nobody waits for its files any more")
+    func engineThatGoes() async {
+        let host = ProgrammaticMockHost()
+        var engine: FyreEngine? = FyreEngine(host: host)
+        let page = FyreFileUser.page(of: engine)
+        let loading = Task { try await page.load(FyreFileRequest(.image, at: Client.url)) }
+        #expect(await waitUntil { host.recordedResources.count == 1 })
+        engine = nil
+        await #expect(throws: FyreFileError.noAnswer) { try await loading.value }
+    }
+
+    @Test("The file of a model is there for as long as somebody shows it, and only its ending comes from the address", arguments: [
+        ("chair.usdz", "usdz"), ("Chair.REALITY?v=2", "reality"), ("chair", "usdz"), ("chair.usdz/..%2Fchair.html", "usdz"),
     ])
-    func fontOfLastPage(header: String) async throws {
-        let server = try await LocalServer(headers: [header], body: Kind.font.file)
-        defer { server.stop() }
-        let registry = FyreFontRegistry()
-        let font = FyreFontFacePayload(
-            tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", sourceURL: server.url.appending(path: "file"))
-        )
-        func hasFont(_ page: FyrePageFonts) -> Bool { page.resolveCustomFont(family: "Brand").matchedAlias }
-        let page = FyrePageFonts(registry)
-        page.receive(font, for: server.url)
-        #expect(await waitUntil { hasFont(page) })
+    func modelFile(address: String, ending: String) async throws {
+        let address = "https://app.example/\(address)"
+        let url = try #require(URL(string: address))
+        let host = ProgrammaticMockHost()
+        let server = FileServer(files: [address: Data("Chair".utf8)])
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let user = FyreFileUser.page(of: engine)
+        let loader = FyreModelLoader()
+        var models = [try await loader.loadModel(from: url, for: user), try await loader.loadModel(from: url, for: user)]
+        let file = models[0].file
+        #expect(models[1].file == file)
+        #expect(server.requests.count == 1)
+        #expect(file.pathExtension == ending)
+        #expect(UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Chair")
 
-        server.hold()
-        let nextPage = FyrePageFonts(registry)
-        nextPage.receive(font, for: server.url)
-        #expect(await waitUntil { server.paths.count == 2 })
-        #expect(hasFont(nextPage) == !header.contains("no-store"))
-        #expect(hasFont(page))
-        server.release()
-        #expect(await waitUntil { hasFont(nextPage) })
-    }
-
-    @Test("A fetcher of the app can say that nobody may keep a file", arguments: ["ETag: \"1\"", "Cache-Control: no-store"])
-    func fetcherOfTheApp(header: String) async throws {
-        let server = try await LocalServer(headers: [header], body: Kind.image.file)
-        defer { server.stop() }
-        let mayBeKept = !header.contains("no-store")
-        let images: any FyreImageResourceFetcher = FetcherOfTheApp()
-        let fonts: any FyreFontResourceFetcher = FetcherOfTheApp()
-        let image = try await images.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
-        let font = try await fonts.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
-        #expect([image, font].map(\.version.mayBeKept) == [mayBeKept, mayBeKept])
-
-        let loader = FyreImageLoader(fetcher: images)
-        _ = try await loader.loadImage(from: server.url, for: server.url)
-        let hasImage = loader.cachedImage(from: server.url, for: server.url, since: .now) != nil
-        #expect(hasImage == mayBeKept)
-    }
-
-    @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
-    func smallFile(kind: Kind) async throws {
-        let server = try await LocalServer(
-            headers: ["ETag: \(LocalServer.tag)", "Cache-Control: max-age=3600"], body: kind.file
-        )
-        defer { server.stop() }
-        let url = server.url.appending(path: "file")
-        let loader = Loader(of: kind)
-        try await loader.show(url, on: server.url)
-        // The system saves a file a moment after it has come.
-        var isQuiet = false
-        for _ in 1...1000 where !isQuiet {
-            let count = server.paths.count
-            try await loader.show(url, on: server.url, since: .now)
-            isQuiet = server.paths.count == count
-        }
-        #expect(isQuiet)
+        models.removeLast()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        models.removeLast()
+        #expect(await waitUntil { !FileManager.default.fileExists(atPath: file.path) })
+        #expect(try await loader.loadModel(from: url, for: user).file != file)
+        #expect(server.requests.count == 2)
     }
 
     #if os(macOS)
@@ -667,19 +356,23 @@ struct DownloadsOfSitesTests {
     /// If the navigation event does not come, the client shows the new page without it.
     @Test("An image is loaded for the page that shows it, also when that page takes the place of another one")
     func imageOfNewPage() async throws {
-        let fetcher = Fetcher(Kind.image.file)
         let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
+        let server = FileServer(files: ["https://cdn.example/logo.png": Kind.image.file()])
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        var askingNodes: [FyreNodeID] {
+            host.recordedResources.compactMap { if case .load(_, let request) = $0 { request.nodeID } else { nil } }
+        }
         for (id, page) in [(1, first), (2, second)] as [(FyreNodeID, URL)] {
             host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(page, id: id, image: "https://cdn.example/logo.png"))])
             if page == first {
                 host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
             }
-            #expect(await waitUntil { fetcher.requests.last?.page == page })
+            #expect(await waitUntil { askingNodes.last == id })
         }
-        #expect(fetcher.requests.map(\.page) == [first, second])
+        #expect(askingNodes == [1, 2])
         #expect(session.navigation.activeURL == first)
 
         // The address also stays with the page when another one covers it.
@@ -693,20 +386,22 @@ struct DownloadsOfSitesTests {
 
     /// After a reload, the image is still in the same view.
     @Test("A new page shows an image before its own answer, but not after `no-store`", arguments: [
-        "ETag: \"1\"", "Cache-Control: no-store",
+        ["ETag": "\"1\""], ["Cache-Control": "no-store"],
     ], [false, true])
-    func imageOfLastPage(header: String, isReload: Bool) async throws {
-        let server = try await LocalServer(headers: [header], body: Kind.image.file)
-        defer { server.stop() }
+    func imageOfLastPage(headers: [String: String], isReload: Bool) async throws {
+        let photo = "https://app.example/photo.png"
+        let answer = FyreRouteResponse.file(Kind.image.file(), headers: headers)
+        let server = FileServer()
         var loading: [FyreNodeID] = []
         let registry = FyreElementRegistry.standard()
         registry.registerView("Loading") { node in SwiftUI.Text("Loading").onAppear { loading.append(node.id) } }
         let host = ProgrammaticMockHost()
+        server.serve(host)
         let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab(url: server.url.appending(path: "0"))
+        let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
         func open(_ page: Int, image id: FyreNodeID) {
-            let url = server.url.appending(path: "\(page)")
+            let url = URL(string: "https://app.example/\(page)")!
             let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": "photo.png"], children: [
                 FyreSubtreeNode(id: id + 1, kind: .element, tagName: "Loading", attributes: ["template": "phase.empty"]),
             ])
@@ -717,13 +412,15 @@ struct DownloadsOfSitesTests {
         }
 
         open(0, image: 1)
-        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && loading == [2] })
-        server.hold()
+        #expect(await waitUntil { server.requests == [photo] && loading == [2] })
+        server.answer(answer, at: photo)
+        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 })
+        server.hold(photo)
         open(isReload ? 0 : 1, image: 3)
         // On a busy Mac, the request can be at the server before the placeholder is on the screen.
-        let placeholders: [FyreNodeID] = header.contains("no-store") ? [2, 4] : [2]
-        #expect(await waitUntil { server.paths.count == 2 && loading.count == placeholders.count })
-        server.release()
+        let placeholders: [FyreNodeID] = headers["Cache-Control"] == nil ? [2] : [2, 4]
+        #expect(await waitUntil { server.requests.count == 2 && loading.count == placeholders.count })
+        server.answer(answer, at: photo)
         #expect(await waitUntil { engine.imageLoader.inFlightRequestCount == 0 })
         #expect(loading == placeholders)
         window.close()
@@ -732,12 +429,14 @@ struct DownloadsOfSitesTests {
 
     @Test("A covered page keeps its images, and asks for none in the name of the page above it")
     func imagesOfCoveredPage() async throws {
-        let fetcher = Fetcher(Kind.image.file)
+        let addresses = ["https://app.example/first.png", "https://shop.example/second.png", "https://app.example/last.png"]
+        let server = FileServer(files: Dictionary(uniqueKeysWithValues: addresses.map { ($0, Kind.image.file()) }))
         let host = LocalVMLMockHost()
         for page in ["first", "second"] {
             host.registerRoute("/\(page)", vml: "<NavigationStack><VStack><AsyncImage src='\(page).png'/></VStack></NavigationStack>")
         }
-        let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
@@ -754,11 +453,8 @@ struct DownloadsOfSitesTests {
         host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: FyreSubtreeNode(
             id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
         ))])
-        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "last.png" } })
-        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" } == [
-            "app.example https://app.example/first.png", "shop.example https://shop.example/second.png",
-            "app.example https://app.example/last.png",
-        ])
+        #expect(await waitUntil { server.requests.last == addresses.last })
+        #expect(server.requests == addresses)
         window.close()
         await engine.shutdown()
     }
@@ -771,22 +467,24 @@ struct DownloadsOfSitesTests {
 struct FontsOfSitesTests {
     private let first = URL(string: "https://app.example/first")!
     private let second = URL(string: "https://shop.example/second")!
-    private let address = URL(string: "https://cdn.example/font.ttf")!
+    /// All pages are in this tab.
+    private let session: FyreTabSession
 
-    private func makeRegistry(_ file: Data) -> (FyreFontRegistry, Fetcher) {
-        let fetcher = Fetcher(file)
-        return (FyreFontRegistry(fetcher: fetcher), fetcher)
+    init() async throws { session = try await FyreEngine(host: ProgrammaticMockHost()).openTab() }
+
+    /// A font that a page names, and whose file is there at once.
+    private func font(_ family: String = "Brand", _ weight: FyreFontWeight = .regular, file: Data) -> FyreFontFacePayload {
+        FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: family, weight: weight), data: file)
     }
 
-    /// A font that a page names. Without a `file`, it is at the `address`.
-    private func font(_ family: String = "Brand", _ weight: FyreFontWeight = .regular, file: Data? = nil) -> FyreFontFacePayload {
-        let descriptor = FyreFontFaceDescriptor(family: family, sourceURL: address, weight: weight)
-        return FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file)
+    /// Registers a font of the app itself.
+    private func register(_ file: Data, _ weight: FyreFontWeight = .regular, in registry: FyreFontRegistry) throws {
+        registry.bindAlias(for: FyreFontFaceDescriptor(family: "Brand", weight: weight), registered: try registry.registerFont(data: file))
     }
 
     /// A page that has loaded these fonts one after the other.
     private func load(_ fonts: [FyreFontFacePayload], on page: URL, in registry: FyreFontRegistry) async -> FyrePageFonts {
-        let result = FyrePageFonts(registry)
+        let result = FyrePageFonts(registry, in: session)
         for font in fonts {
             result.receive(font, for: page)
             let (family, weight) = (font.descriptor.family, font.descriptor.weight)
@@ -804,14 +502,13 @@ struct FontsOfSitesTests {
     @Test("Only the page itself can use a font that it has loaded, whatever the font is called", arguments: ["Qeorgia", "Verdana"])
     func fontOfOnePage(name: String) async throws {
         let withoutFont = width(of: name, on: FyrePageFonts(FyreFontRegistry()))
-        let (registry, _) = makeRegistry(BoxFont.file(named: name))
-        let page = await load([font()], on: first, in: registry)
+        let registry = FyreFontRegistry()
+        let page = await load([font(file: BoxFont.file(named: name))], on: first, in: registry)
         let otherPage = FyrePageFonts(registry)
         for family in ["Brand", "brand", name] {
             #expect(width(of: family, on: page) == 2000)
             #expect(width(of: family, on: otherPage) < 1000)
             #expect(!registry.isRegistered(familyName: family))
-            #expect(registry.loadState(for: family) == .idle)
         }
         #expect(width(of: name, on: otherPage) == withoutFont)
     }
@@ -830,16 +527,21 @@ struct FontsOfSitesTests {
 
     @Test("The app holds a font once for each site, also if it has several addresses there")
     func sharedFont() async throws {
-        let (registry, fetcher) = makeRegistry(BoxFont.file())
-        let copy = FyreFontFaceDescriptor(family: "Copy", sourceURL: URL(string: "https://cdn.example/copy.ttf"))
-        let page = await load([font(), FyreFontFacePayload(tabID: 1, descriptor: copy)], on: first, in: registry)
-        #expect(page.resolveCustomFont(family: "Brand") == page.resolveCustomFont(family: "Copy"))
-        #expect(registry.registeredFontCount == 1)
-
-        let otherSite = await load([font()], on: second, in: registry)
-        #expect(otherSite.resolveCustomFont(family: "Brand") != page.resolveCustomFont(family: "Brand"))
+        let server = FileServer(files: ["https://cdn.example/1.ttf": BoxFont.file(), "https://cdn.example/2.ttf": BoxFont.file()])
+        let host = ProgrammaticMockHost()
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let registry = FyreFontRegistry()
+        func load(_ name: String, on page: String) async throws -> FyreFontFile {
+            let descriptor = FyreFontFaceDescriptor(family: name, sourceURL: URL(string: "https://cdn.example/\(name).ttf"))
+            let font = FyreFontFacePayload(tabID: 1, descriptor: descriptor)
+            return try await registry.loadFile(for: font, on: .page("https://\(page).example/", of: engine))
+        }
+        let files = [try await load("1", on: "app"), try await load("2", on: "app"), try await load("1", on: "shop")]
+        #expect(files[0].font == files[1].font)
+        #expect(files[0].font != files[2].font)
         #expect(registry.registeredFontCount == 2)
-        #expect(fetcher.requests.count == 3)
+        #expect(server.requests.count == 3)
     }
 
     @Test("`bold()` around a text finds the bold file of the page, and never the one of another site")
@@ -885,13 +587,13 @@ struct FontsOfSitesTests {
 
     @Test("A font of the app is there for every page, unless the page has one of the same name")
     func fontOfApp() async throws {
-        let (registry, _) = makeRegistry(BoxFont.file(width: 1500))
-        try await registry.loadFont(font().descriptor)
+        let registry = FyreFontRegistry()
+        try register(BoxFont.file(width: 1500), in: registry)
         for family in ["Brand", "Qeorgia"] {
             #expect(width(of: family, on: FyrePageFonts(registry)) == 1500)
             #expect(registry.isRegistered(familyName: family))
         }
-        let page = FyrePageFonts(registry)
+        let page = FyrePageFonts(registry, in: session)
         page.receive(font(file: BoxFont.file()), for: first)
         #expect(await waitUntil { width(of: "Brand", on: page) == 2000 })
         #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
@@ -903,74 +605,25 @@ struct FontsOfSitesTests {
     func boldFontOfApp(bold: Data) throws {
         let registry = FyreFontRegistry()
         defer { registry.unregisterAll() }
-        for (weight, file) in [(.regular, BoxFont.file(named: "Boxthin", width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
-            registry.bindAlias(
-                for: FyreFontFaceDescriptor(family: "Brand", weight: weight), registered: try registry.registerFont(data: file)
-            )
-        }
+        try register(BoxFont.file(named: "Boxthin", width: 1000), in: registry)
+        try register(bold, .bold, in: registry)
         let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
         #expect([false, true].map { ImageRenderer(content: SwiftUI.HStack { text }.bold($0)).cgImage?.width } == [20, 40])
     }
 
-    @Test("When the app loads a new version of its font, a text gets that, also with the same names in the file")
-    func newVersionOfFontOfApp() async throws {
-        let server = FileServer(files: [
-            "https://cdn.example/1.ttf": BoxFont.file(width: 1000), "https://cdn.example/2.ttf": BoxFont.file(width: 500),
-        ])
-        let registry = FyreFontRegistry(fetcher: server)
+    @Test("When the app has a new version of its font, a text gets that, also with the same names in the file")
+    func newVersionOfFontOfApp() throws {
+        let registry = FyreFontRegistry()
         defer { registry.unregisterAll() }
         var names: [String] = []
-        // Asking for the same version again changes nothing.
-        for (version, width) in [(1, 1000), (2, 500), (2, 500)] {
-            let address = URL(string: "https://cdn.example/\(version).ttf")
-            try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: address))
+        // The same version again changes nothing.
+        for width in [1000, 500, 500] as [UInt16] {
+            try register(BoxFont.file(width: width), in: registry)
             #expect(self.width(of: "Brand", on: FyrePageFonts(registry)) == Double(width))
             names.append(registry.resolveCustomFont(family: "Brand").coreTextName)
         }
         #expect(names[0] != names[1])
         #expect(names[1] == names[2])
-    }
-
-    @Test("With `display: block`, a text waits for the font of the app that it needs, but not for ever, and never hides again")
-    func blockDisplayOfApp() async throws {
-        for timeout in [Duration.seconds(600), .milliseconds(1)] {
-            let server = FileServer(files: ["https://cdn.example/regular.ttf": BoxFont.file(width: 1000)])
-            let registry = FyreFontRegistry(
-                fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: timeout)
-            )
-            defer { registry.unregisterAll() }
-            func load(_ name: String, _ weight: FyreFontWeight) -> Task<FyreRegisteredFont, any Error> {
-                let descriptor = FyreFontFaceDescriptor(
-                    family: "Brand", sourceURL: URL(string: "https://cdn.example/\(name).ttf"), weight: weight, display: .block
-                )
-                return Task { try await registry.loadFont(descriptor) }
-            }
-            func isHidden(inBoldStack isInBoldStack: Bool) -> Bool {
-                let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
-                let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isInBoldStack)).cgImage
-                return image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
-            }
-
-            let bold = load("bold", .bold)
-            #expect(await waitUntil { server.requests.count == 1 })
-            if timeout > .seconds(1) { #expect(isHidden(inBoldStack: false)) }
-            _ = try await load("regular", .regular).value
-            #expect(!isHidden(inBoldStack: false))
-            if timeout > .seconds(1) {
-                #expect(isHidden(inBoldStack: true))
-                server.deliver(Data("no font".utf8), at: "https://cdn.example/bold.ttf")
-                await #expect(throws: FyreFontRegistrationError.invalidFontData) { try await bold.value }
-                #expect(!isHidden(inBoldStack: true))
-            }
-            #expect(await waitUntil { !isHidden(inBoldStack: true) })
-
-            let light = load("light", .light)
-            #expect(await waitUntil { server.requests.count == 3 })
-            #expect(!isHidden(inBoldStack: false))
-            server.deliver(BoxFont.file(width: 500), at: "https://cdn.example/light.ttf")
-            _ = try await light.value
-            #expect(registry.resolveCustomFont(family: "Brand", weight: .light).matchedWeight)
-        }
     }
 
     @Test("The files of an app that has ended go away, and those of a running one stay")
@@ -1004,8 +657,10 @@ struct FontsOfSitesTests {
             </vml>
             """)
         }
-        let (registry, fetcher) = makeRegistry(BoxFont.file())
-        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let addresses = ["https://cdn.example/a.ttf", "https://cdn.example/b.ttf"]
+        let server = FileServer(files: [addresses[0]: BoxFont.file(), addresses[1]: BoxFont.file()])
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         for (page, font) in [(first, "a"), (second, "b")] {
@@ -1016,7 +671,7 @@ struct FontsOfSitesTests {
             // One letter is 40 points wide. The other one has the font of the system.
             #expect(width > 45 && width < 70)
         }
-        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url.lastPathComponent)" } == ["app.example a.ttf", "shop.example b.ttf"])
+        #expect(server.requests == addresses)
         await engine.shutdown()
     }
 
@@ -1035,8 +690,9 @@ struct FontsOfSitesTests {
         </vml>
         """)
         host.registerRoute("/second", vml: "<NavigationStack><Text>Second</Text></NavigationStack>")
-        let (registry, _) = makeRegistry(BoxFont.file())
-        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let server = FileServer(files: ["https://cdn.example/font.ttf": BoxFont.file()])
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         #expect(await waitUntil { session.pageFiles.fonts?.resolveCustomFont(family: "Brand").matchedAlias == true })
@@ -1058,21 +714,21 @@ struct FontsOfSitesTests {
     ])
     func endings(file: String, wrongEnding: String) async throws {
         let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
-        let (registry, _) = makeRegistry(font)
+        let address = "https://cdn.example/font.\(wrongEnding)"
+        let host = ProgrammaticMockHost()
+        let server = FileServer(files: [address: font])
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let registry = FyreFontRegistry()
         defer { registry.unregisterAll() }
-        func payload(_ address: String, _ data: Data? = nil) -> FyreFontFacePayload {
-            let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: URL(string: address))
-            return FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: data)
+        let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: URL(string: address))
+        func load(_ data: Data? = nil, on page: String) async throws -> URL {
+            let font = FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: data)
+            return try await registry.loadFile(for: font, on: .page("https://\(page).example/", of: engine)).font.fileURL
         }
-        let download = "https://cdn.example/font.\(wrongEnding)"
-        let written = "data:font/\(wrongEnding);base64,\(font.base64EncodedString())"
 
         // The pages belong to different sites, so each of them has a file of its own, and so does the app.
-        let files = [
-            try await registry.loadFile(for: payload(download), on: first).font.fileURL,
-            try await registry.loadFile(for: payload(download, font), on: second).font.fileURL,
-            try await registry.loadFont(payload(written).descriptor).fileURL,
-        ]
+        let files = [try await load(on: "app"), try await load(font, on: "shop"), try registry.registerFont(data: font).fileURL]
         #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 3))
     }
 
@@ -1140,8 +796,9 @@ struct FontsOfSitesTests {
         ("Skia.ttf", ["Skia-Regular", "Skia-Regular_Bold", "Skia-Regular"]),
     ])
     func fontsInFile(file: String, names: [String]) async throws {
-        let (registry, _) = makeRegistry(try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)")))
-        let loaded = try await registry.loadFile(for: font(), on: first)
+        let registry = FyreFontRegistry()
+        let data = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        let loaded = try await registry.loadFile(for: font(file: data), on: .page())
         #expect(loaded.font.members.count > 3)
         let faces = [(.regular, .normal), (.bold, .normal), (.regular, .italic)] as [(FyreFontWeight, FyreFontStyle)]
         let entries = faces.map { FyreFontRegistry.entry(for: FyreFontFace(weight: $0, style: $1), in: loaded, among: []) }
@@ -1231,66 +888,5 @@ struct FontsOfSitesTests {
                 _ = change(Data("ttcf".utf8) + [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16] + damaged)
             }
         }
-    }
-}
-
-/// Answers every request with the same file, and remembers who has asked for what.
-private final class Fetcher: FyreImageResourceFetcher, FyreFontResourceFetcher {
-    typealias Request = (url: URL, page: URL?)
-
-    private let file: Data
-    private let asked = Mutex<[Request]>([])
-    private let isHeld: Mutex<Bool>
-
-    var requests: [Request] { asked.withLock(\.self) }
-
-    /// With `isHeld`, no answer comes before `release()`.
-    init(_ file: Data, isHeld: Bool = false) {
-        self.file = file
-        self.isHeld = Mutex(isHeld)
-    }
-
-    func release() { isHeld.withLock { $0 = false } }
-
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        await answer(url, for: page)
-        return FyreImageFetchResponse(data: file)
-    }
-
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        await answer(url, for: page)
-        return FyreFontFetchResponse(data: file)
-    }
-
-    private func answer(_ url: URL, for page: URL?) async {
-        asked.withLock { $0.append((url, page)) }
-        _ = await waitUntil { !self.isHeld.withLock(\.self) }
-    }
-}
-
-/// Lets the client load each file, and hands the answer on.
-private struct FetcherOfTheApp: FyreImageResourceFetcher, FyreFontResourceFetcher {
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        try await FyreDefaultImageFetcher().fetchImageData(from: url, for: page, maxBytes: maxBytes)
-    }
-
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        try await FyreDefaultFontFetcher().fetchFontData(from: url, for: page, maxBytes: maxBytes)
-    }
-}
-
-/// Never answers.
-private final class SlowFetcher: FyreImageResourceFetcher {
-    private let asked = Mutex<[Int]>([])
-    private let cancelled = Mutex(false)
-
-    var limits: [Int] { asked.withLock(\.self) }
-    var isCancelled: Bool { cancelled.withLock(\.self) }
-
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        asked.withLock { $0.append(maxBytes) }
-        for await _ in AsyncStream<Never>.makeStream().stream {}
-        cancelled.withLock { $0 = true }
-        throw CancellationError()
     }
 }

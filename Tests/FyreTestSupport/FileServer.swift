@@ -4,12 +4,28 @@ import Synchronization
 import FyreBridge
 import FyreCraneMock
 
-/// Answers a request for an image or a font as soon as the test has said what, also if nobody waits for it any more.
-public final class FileServer: FyreImageResourceFetcher, FyreFontResourceFetcher {
+/// The server of the images, fonts, 3D models and videos of a page. It answers as soon as the test has said what, also if nobody waits for it
+/// any more.
+public final class FileServer: Sendable {
+    private struct Request: Sendable {
+        /// What the client calls the file that it still has.
+        let knownTag: String?
+        let reply: @Sendable (FyreRouteResponse?) -> Void
+    }
+
     private struct State {
-        var answers: [String: Result<Data, any Error>]
+        /// Without a response, the server does not answer.
+        var answers: [String: FyreRouteResponse?]
         var requests: [String] = []
-        var waiting: [String: [CheckedContinuation<Data, any Error>]] = [:]
+        var waiting: [String: [Request]] = [:]
+        var sentBytes = 0
+
+        mutating func answer(_ request: Request, with answer: FyreRouteResponse?) -> FyreRouteResponse? {
+            guard var answer else { return nil }
+            if let tag = answer.headers["ETag"], tag == request.knownTag { (answer.status, answer.body) = (304, Data()) }
+            sentBytes += answer.body.count
+            return answer
+        }
     }
 
     private let state: Mutex<State>
@@ -17,50 +33,75 @@ public final class FileServer: FyreImageResourceFetcher, FyreFontResourceFetcher
     /// Which addresses have been asked for, in that order.
     public var requests: [String] { state.withLock { $0.requests } }
 
+    /// How much of its files the server has sent.
+    public var sentBytes: Int { state.withLock { $0.sentBytes } }
+
     /// `files` are there from the start, by their addresses.
     public init(files: [String: Data] = [:]) {
-        state = Mutex(State(answers: files.mapValues { .success($0) }))
+        state = Mutex(State(answers: files.mapValues { .file($0) }))
     }
 
-    public func deliver(_ file: Data, at address: String) {
-        answer(.success(file), at: address)
+    /// From now on, pages get from here what no other route of `host` has.
+    public func serve(_ host: LocalVMLMockHost) {
+        host.registerDynamicRoute("*") { [weak host] request in
+            self.receive(request.url.absoluteString, knownTag: request.headers["If-None-Match"]) { [weak host] answer in
+                host?.sendAnswer(answer, to: request.id)
+            }
+            return .later
+        }
     }
 
-    public func fail(with error: any Error, at address: String) {
-        answer(.failure(error), at: address)
+    /// The same for an engine that the test plays itself. It checks nothing.
+    public func serve(_ host: ProgrammaticMockHost) {
+        host.onLoadResource { [weak host] tabID, request in
+            self.receive(request.url.absoluteString, knownTag: request.knownVersion) { [weak host] answer in
+                func emit(_ part: FyreResourceEvent.Part) { host?.emitResource(FyreResourceEvent(id: request.id, tabID: tabID, part: part)) }
+                guard let answer else { return emit(.failure(.noAnswer)) }
+                emit(.answer(FyreResourceAnswer(
+                    url: request.url, status: answer.status, mimeType: answer.contentType ?? "", version: answer.headers["ETag"],
+                    mayBeKept: answer.headers["Cache-Control"] != "no-store"
+                )))
+                if !answer.body.isEmpty { emit(.bytes(answer.body)) }
+                emit(.end)
+            }
+        }
+    }
+
+    public func deliver(_ file: Data, at address: String) { answer(.file(file), at: address) }
+
+    /// Without a response, the server does not answer.
+    public func answer(_ answer: FyreRouteResponse?, at address: String) {
+        let replies = state.withLock { state in
+            state.answers[address] = .some(answer)
+            return (state.waiting.removeValue(forKey: address) ?? []).map { ($0.reply, state.answer($0, with: answer)) }
+        }
+        for (reply, answer) in replies { reply(answer) }
     }
 
     /// Lets the next requests for this address wait.
     public func hold(_ address: String) {
-        state.withLock { $0.answers[address] = nil }
+        state.withLock { _ = $0.answers.removeValue(forKey: address) }
     }
 
-    private func answer(_ answer: Result<Data, any Error>, at address: String) {
-        let waiting = state.withLock { state in
-            state.answers[address] = answer
-            return state.waiting.removeValue(forKey: address) ?? []
-        }
-        for request in waiting { request.resume(with: answer) }
-    }
-
-    private func file(at address: String) async throws -> Data {
-        try await withCheckedThrowingContinuation { request in
-            let answer = state.withLock { state -> Result<Data, any Error>? in
-                state.requests.append(address)
-                if let answer = state.answers[address] { return answer }
+    private func receive(_ address: String, knownTag: String?, reply: @escaping @Sendable (FyreRouteResponse?) -> Void) {
+        let request = Request(knownTag: knownTag, reply: reply)
+        let answer = state.withLock { state -> FyreRouteResponse?? in
+            state.requests.append(address)
+            guard let answer = state.answers[address] else {
                 state.waiting[address, default: []].append(request)
                 return nil
             }
-            if let answer { request.resume(with: answer) }
+            return .some(state.answer(request, with: answer))
         }
+        if let answer { reply(answer) }
     }
+}
 
-    public func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        FyreImageFetchResponse(data: try await file(at: url.absoluteString), statusCode: 200)
-    }
-
-    public func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        FyreFontFetchResponse(data: try await file(at: url.absoluteString), statusCode: 200)
+extension FyreRouteResponse {
+    /// A file that every website may load. The server does not say what it is.
+    public static func file(_ data: Data, status: Int = 200, headers: [String: String] = [:]) -> FyreRouteResponse {
+        let headers = headers.merging(["Access-Control-Allow-Origin": "*"]) { given, _ in given }
+        return FyreRouteResponse(status: status, contentType: "", headers: headers, body: data)
     }
 }
 

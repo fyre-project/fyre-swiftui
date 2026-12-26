@@ -56,14 +56,12 @@ struct ManyChangesTests {
         // One pixel each.
         let red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC"
         let blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AAAA/wEDAQB8wnTbAAAAAElFTkSuQmCC"
+        func address(_ step: Int) -> String { "https://app.example/\(step).png" }
+        let files = (0...6).map { (address($0), Data(base64Encoded: $0 == 6 ? blue : red) ?? Data()) }
         let page = try await Page("""
-        <VStack id="page"><Text>Page</Text><AsyncImage id="it" src="data:image/png;base64,\(red)" style="resizable()" /></VStack>
-        """)
-        await page.updateSixTimes(pace) { step in
-            .setAttribute(
-                nodeID: page.id("it"), name: "src", value: "data:image/png;number=\(step);base64,\(step == 6 ? blue : red)"
-            )
-        }
+        <VStack id="page"><Text>Page</Text><AsyncImage id="it" src="\(address(0))" style="resizable()" /></VStack>
+        """, files: Dictionary(uniqueKeysWithValues: files))
+        await page.updateSixTimes(pace) { .setAttribute(nodeID: page.id("it"), name: "src", value: address($0)) }
         let isBlue = await waitUntil {
             page.window.draw()?.part(ofRowAt: 100, red: 0, green: 0, blue: 255) == 0...Page.size.width
         }
@@ -200,7 +198,9 @@ private final class Page {
     private let engine: FyreEngine
     private let session: FyreTabSession
 
-    init(_ vml: String, width: CGFloat = Page.size.width) async throws {
+    /// The images of the page are in `files`, by their addresses.
+    init(_ vml: String, width: CGFloat = Page.size.width, files: [String: Data] = [:]) async throws {
+        FileServer(files: files).serve(host)
         let registry = FyreElementRegistry.standard()
         registry.registerView("Witness") { [seen] in Witness(node: $0, seen: seen) }
         engine = FyreEngine(host: host, registry: registry)

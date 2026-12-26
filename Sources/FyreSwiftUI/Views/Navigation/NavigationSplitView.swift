@@ -51,6 +51,7 @@ struct NavigationSplitView: View {
             // A column without a stack opens what is inside of a link in the next column.
             .environment(\.fyreNearestStack, nearestStack?.id == .app ? nearestStack : nil)
             .environment(\.fyreStackOfColumns, stack)
+            .environment(\.fyreIsInColumn, true)
             .onEveryChange(of: node.instanceID) {
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if requestedVisibility != nil { chosenVisibility = nil }

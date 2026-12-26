@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import FyreBridge
 
 /// The addresses that a page gives, in an attribute, a style or a script.
@@ -51,7 +50,8 @@ extension FyreNode {
 
     /// Resolves an address against the page that it is written in, and returns it if it is allowed for its purpose.
     ///
-    /// For a redirect, `page` is the address that it comes from.
+    /// For an image, a font and a video, that is only for the author of the page. The engine checks more, such as where the name of a server
+    /// leads.
     nonisolated static func sanitizedURL(
         from address: String,
         relativeTo page: URL? = nil,
@@ -115,80 +115,15 @@ extension FyreNode {
         return isSafe ? target.origin : nil
     }
 
-    // MARK: - The Network of the User
-
     /// A page loads nothing from the network of the user, unless it comes from the same host itself.
     private nonisolated static func isAllowedHost(of target: FyreAddress, on page: URL?) -> Bool {
-        guard let host = host(of: target) else { return false }
-        return Place(host) == .internet || host == Self.host(of: page)
-    }
-
-    /// Like the check of the address, but also asks where the name of the host leads. A page whose own server is in the
-    /// network of the user loads from there, too: a company can have its pages on one server and its images on another.
-    nonisolated static func canLoad(from url: URL, on page: URL?, names: FyreNameLookup) async -> Bool {
-        guard let target = host(of: url) else { return false }
-        let own = host(of: page)
-        if target == own { return true }
-        guard let place = await names.addresses(of: target).map(Place.init).max(), place > .internet else { return true }
-        guard let own, let ownPlace = await names.addresses(of: own).map(Place.init).min() else { return false }
-        return place <= ownPlace
-    }
-
-    private nonisolated static func host(of url: URL?) -> String? {
-        url.flatMap { FyreAddress($0.absoluteString) }.flatMap(host)
-    }
-
-    /// The system wants an IPv6 address without its brackets.
-    private nonisolated static func host(of address: FyreAddress) -> String? {
-        address.host.isEmpty ? nil : address.host.trimmingCharacters(in: ["[", "]"])
+        guard !target.host.isEmpty else { return false }
+        return FyreServerPlace(host: target.host) == .internet || target.host == page.flatMap { FyreAddress($0.absoluteString) }?.host
     }
 
     /// Whether a page comes over http from this computer, as during development.
     private nonisolated static func isOnThisComputer(_ page: URL?) -> Bool {
         page.flatMap { site(of: $0.absoluteString) }?.hasPrefix("http:") == true
-    }
-
-    /// Where a host is, from far away to very near. A page may not load from a place that is nearer than its own.
-    private nonisolated enum Place: Comparable {
-        case internet
-        /// The network of the user.
-        case network
-        /// The computer of the user.
-        case computer
-
-        init(_ host: String) {
-            let name = host.hasSuffix(".") ? String(host.dropLast()) : host
-            let ipv6 = IPv6Address(host)
-            if name == "localhost" || name.hasSuffix(".localhost") {
-                self = .computer
-            } else if let address = IPv4Address(host) ?? ipv6?.asIPv4 {
-                self = switch (address.rawValue[0], address.rawValue[1]) {
-                case (0, _), (127, _): .computer
-                case (10, _), (169, 254), (172, 16...31), (192, 168): .network
-                default: .internet
-                }
-            } else if let ipv6, ipv6.isAny || ipv6.isLoopback {
-                self = .computer
-            } else if let ipv6, ipv6.isLinkLocal || ipv6.isUniqueLocal {
-                self = .network
-            } else {
-                self = .internet
-            }
-        }
-    }
-}
-
-extension URLRequest {
-    /// The request that follows a redirect to this one, or `nil` if the page may not load from there.
-    func checkedRedirect(
-        on page: URL?, context: FyreNode.FyreURLContext, names: FyreNameLookup
-    ) async -> URLRequest? {
-        guard let address = url?.absoluteString,
-              let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: context),
-              target.isWebsite, await FyreNode.canLoad(from: target, on: page, names: names) else { return nil }
-        var request = self
-        request.url = target
-        return request
     }
 }
 

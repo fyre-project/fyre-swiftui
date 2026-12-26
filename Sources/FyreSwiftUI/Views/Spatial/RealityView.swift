@@ -443,8 +443,6 @@ struct Model3D: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
 
-    private static let detachedLoader = FyreModelLoader()
-
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
     }
@@ -463,18 +461,11 @@ struct Model3D: View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
         let context = activeSession?.imageContext ?? .image
-        if let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
+        let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
             ?? node.safeURL(for: "src", relativeTo: page, context: context, session: activeSession)
-        {
-            DownloadedModel3D(
-                url: url,
-                page: page,
-                pageStart: FyreControlHelpers.files(of: node, in: activeSession)?.start,
-                loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
-                onFailure: { report($0, of: url) },
-                content: renderPhase
-            )
-            .id(FyreDownload(url, for: page))
+        if let url, let user = FyreControlHelpers.fileUser(node, in: activeSession), let loader = activeSession?.engine.modelLoader {
+            DownloadedModel3D(url: url, user: user, loader: loader, content: renderPhase)
+                .id(FyreDownload(url, for: page))
         } else if let named, !named.isEmpty {
             RealityKit.Model3D(named: named) { phase in
                 renderPhase(phase)
@@ -493,19 +484,6 @@ struct Model3D: View {
                     )
                 }
         }
-    }
-
-    private func report(_ error: any Error, of url: URL) {
-        guard error as? FyreImageLoadError == .refusedAddress else { return }
-        FyreDiagnostics.emit(
-            code: .attr001,
-            message: "Refused to load a model from \(url.absoluteString).",
-            hint: "A model has an https address outside of the user's network, also after a redirect.",
-            address: url,
-            node: node,
-            session: activeSession,
-            dedupeKey: "model3d-url:\(node.id):\(url.absoluteString)"
-        )
     }
 
     @ViewBuilder
@@ -544,20 +522,18 @@ struct Model3D: View {
 @MainActor
 private struct DownloadedModel3D<Content: View>: View {
     let url: URL
-    let page: URL?
-    let pageStart: ContinuousClock.Instant?
+    let user: FyreFileUser
     let loader: FyreModelLoader
-    let onFailure: (any Error) -> Void
     @ViewBuilder let content: (Model3DPhase) -> Content
 
-    @State private var answer: (pageStart: ContinuousClock.Instant?, result: Result<FyreModel, any Error>)?
+    @State private var answer: (pageStart: ContinuousClock.Instant, result: Result<FyreModel, any Error>)?
     /// The last model that RealityKit has opened, or could not open.
     @State private var opened: FyreModel?
 
     /// The model from this address. The loader knows whether it can also be one that is older than the page.
     private var model: FyreModel? {
-        if let answer, answer.pageStart == pageStart, case .success(let model) = answer.result { return model }
-        return loader.modelInUse(from: url, for: page, since: pageStart)
+        if let answer, answer.pageStart == user.pageStart, case .success(let model) = answer.result { return model }
+        return loader.modelInUse(from: url, for: user.page, since: user.pageStart)
     }
 
     /// The model, and until RealityKit has opened it also the one before.
@@ -567,7 +543,7 @@ private struct DownloadedModel3D<Content: View>: View {
     }
 
     private var error: (any Error)? {
-        if let answer, answer.pageStart == pageStart, case .failure(let error) = answer.result { error } else { nil }
+        if let answer, answer.pageStart == user.pageStart, case .failure(let error) = answer.result { error } else { nil }
     }
 
     var body: some View {
@@ -590,23 +566,22 @@ private struct DownloadedModel3D<Content: View>: View {
                 }
             }
         }
-        .task(every: pageStart) { await load() }
+        .task(every: user.pageStart) { await load() }
     }
 
     private func load() async {
         // The view has only been away.
-        if let answer, answer.pageStart == pageStart, case .success = answer.result { return }
+        if let answer, answer.pageStart == user.pageStart, case .success = answer.result { return }
         // The one before does not come back while RealityKit opens the new one.
         if model == nil { opened = nil }
         do {
-            let model = try await loader.loadModel(from: url, for: page, since: pageStart)
+            let model = try await loader.loadModel(from: url, for: user)
             guard !Task.isCancelled else { return }
-            answer = (pageStart, .success(model))
+            answer = (user.pageStart, .success(model))
         } catch {
             guard !Task.isCancelled, error.isAnswer || model == nil else { return }
-            answer = (pageStart, .failure(error))
+            answer = (user.pageStart, .failure(error))
             opened = nil
-            onFailure(error)
         }
     }
 }

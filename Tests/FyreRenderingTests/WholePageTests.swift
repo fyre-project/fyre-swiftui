@@ -1,5 +1,4 @@
 #if !os(watchOS)
-import CoreText
 import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
@@ -149,17 +148,15 @@ struct WholePageTests {
         }
     }
 
-    /// Opens the page, with a font of the system in place of its own.
+    /// Opens the page, with a font of the tests in place of its own.
     private func open(
         onInput: @escaping @Sendable (FyreInputEvent) -> Void = { _ in }
     ) async throws -> (FyreEngine, FyreTabSession, FileServer) {
-        let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
-        let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
-        let fonts = FileServer(files: [Self.fontAddress: try Data(contentsOf: file)])
+        let fonts = FileServer(files: [Self.fontAddress: BoxFont.file()])
         let host = LocalVMLMockHost()
         host.onInput { _, _, event in onInput(event) }
         host.registerRoute("/login", vml: Self.page)
-        host.fontResourceFetcher = fonts
+        fonts.serve(host)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: Self.site.appending(path: "login"))
         #expect(await waitUntil { session.hasRenderedBody })

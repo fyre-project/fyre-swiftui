@@ -2,6 +2,7 @@
 import AVFoundation
 import Testing
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -15,7 +16,7 @@ import FyreTestSupport
 @Suite("Streams", .oneAtATime)
 struct StreamTests {
     /// How the server keeps the film.
-    enum Form: CaseIterable { case parts, piecesOfOneFile, encryptedParts, qualities }
+    enum Form: CaseIterable { case parts, piecesOfOneFile, encryptedParts, qualities, onePlaylist }
 
     @Test("A stream plays, and nobody sends a cookie of the app or keeps one of the server", arguments: Form.allCases)
     func plays(form: Form) async throws {
@@ -32,7 +33,7 @@ struct StreamTests {
         #if os(macOS)
         #expect(ofPlayer == [])
         #else
-        #expect(!ofPlayer.isEmpty && !ofPlayer.contains { $0.hasSuffix(".m3u8") || $0 == "/key" })
+        #expect(ofPlayer.isEmpty == (form == .onePlaylist) && !ofPlayer.contains { $0.hasSuffix(".m3u8") || $0 == "/key" })
         #endif
         #expect(site.failures.all == [])
         site.server.stop()
@@ -64,27 +65,34 @@ struct StreamTests {
     }
 
     /// Where the player loads the parts itself, nobody can stop a redirect.
-    private nonisolated static let refusals: [Bool] = {
+    private nonisolated static let refusals: [Refusal] = {
         #if os(macOS)
-        [false, true]
+        [.address, .redirect, .policy]
         #else
-        [false]
+        [.address, .policy]
         #endif
     }()
 
-    /// Here, the same device has another name. A page could reach any device in the network of the user this way.
-    @Test("A stream has no part where its page may not load from, and the page hears the address", arguments: refusals)
-    func refusedPart(isRedirect: Bool) async throws {
-        let (site, other) = (try await Site(.parts), try await Site(.parts))
+    /// Why a page may not load a part. With an address, it could reach any device in the network of the user: here, the same device has
+    /// another name.
+    enum Refusal { case address, redirect, policy }
+
+    @Test("A stream has no part that its page may not load, and the page hears the address", arguments: refusals)
+    func refusedPart(refusal: Refusal) async throws {
+        let site = try await Site(.parts, allowedPath: refusal == .policy ? "/index.m3u8" : nil)
+        let other = try await Site(.parts)
         let address = "http://localhost:\(other.server.url.port ?? 0)/0.m4s"
         site.server.change {
-            if isRedirect { $0.redirects = ["/0.m4s": address] } else { $0.files["/index.m3u8"] = Site.playlist([address, address]) }
+            if refusal == .redirect { $0.redirects = ["/0.m4s": address] }
+            if refusal == .address { $0.files["/index.m3u8"] = Site.playlist([address, address]) }
         }
         let video = site.play()
-        #expect(await waitUntil { site.failures.all.first?.contains(address) == true })
+        let refused = refusal == .policy ? site.server.url.appending(path: "head.mp4").absoluteString : address
+        #expect(await waitUntil { site.session.debugDiagnostics.contains { $0.message.contains(refused) } })
         #expect(await waitUntil { video.player.currentItem?.status == .failed }, "\(video.state)")
-        #expect(site.failures.all.count == 1)
+        #expect(site.failures.all == [])
         #expect(other.server.requests == [])
+        if refusal == .policy { #expect(Set(site.server.paths) == ["/index.m3u8"]) }
         site.server.stop()
         other.server.stop()
     }
@@ -119,14 +127,25 @@ struct StreamTests {
         site.server.stop()
     }
 
-    @Test("A stream with FairPlay says why it does not play")
+    /// The player of a simulator never asks for such a key, and plays the parts as they are.
+    @Test("A stream with FairPlay says why it does not play, and nobody loads its parts")
     func protected() async throws {
         let site = try await Site(.parts)
-        let key = #"#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#
-        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s"], key: key) }
+        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s"], key: Site.fairPlayKey) }
         let video = site.play()
         #expect(await waitUntil { site.failures.all.first == "protected" })
-        #expect(video.player.currentTime().seconds == 0)
+        #expect(await waitUntil { video.player.currentItem?.status == .failed }, "\(video.state)")
+        #expect(site.server.paths.filter { $0 != "/index.m3u8" } == [])
+        site.server.stop()
+    }
+
+    /// The player of a Mac asks for all keys as soon as it has the playlist, and gives up without them. So nothing of the beginning plays.
+    @Test("A page also hears of FairPlay if only a later part of the stream needs it")
+    func protectedLater() async throws {
+        let site = try await Site(.parts)
+        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s\n\(Site.fairPlayKey)", "1.m4s"]) }
+        let video = site.play()
+        #expect(await waitUntil { site.failures.all.first == "protected" }, "\(video.state)")
         site.server.stop()
     }
 }
@@ -149,11 +168,13 @@ private final class Failures {
 @MainActor
 private final class Site {
     let server: LocalServer
+    let session: FyreTabSession
     let failures = Failures()
     /// Without one, the player does not go on with a stream.
     private var layer: AVPlayerLayer?
 
-    init(_ form: StreamTests.Form, seconds: Int = 4) async throws {
+    /// With `allowedPath`, that is all that the page may load.
+    init(_ form: StreamTests.Form, seconds: Int = 4, allowedPath: String? = nil) async throws {
         let (head, parts) = try await SilentFilm.parts(seconds: seconds)
         let names = parts.indices.map { "\($0).m4s" }
         var files = ["/head.mp4": head]
@@ -179,10 +200,33 @@ private final class Site {
             """.utf8)
             files["/low.m3u8"] = Self.playlist(names)
             files["/high.m3u8"] = Self.playlist(names)
+        case .onePlaylist:
+            // The addresses in it hold everything else: a quality, its key, and the parts.
+            func address(_ data: Data, _ type: String = "") -> String { "data:\(type);base64,\(data.base64EncodedString())" }
+            let (key, start) = (Data(1...16), Data(count: 16))
+            let quality = Self.playlist(
+                parts.map { address(SilentFilm.encrypted($0, key: key, start: start), "video/mp4") },
+                head: "URI=\"\(address(head, "video/mp4"))\"",
+                key: "#EXT-X-KEY:METHOD=AES-128,URI=\"\(address(key))\",IV=0x\(String(repeating: "0", count: 32))"
+            )
+            files = ["/index.m3u8": Data("""
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=64x64
+            \(address(quality, "application/vnd.apple.mpegurl"))
+            """.utf8)]
         }
         server = try await LocalServer(headers: ["Set-Cookie: tracking=1; Path=/"], ranges: true)
         server.change { [files] in $0.files = files }
+        let host = LocalVMLMockHost()
+        host.registerNetwork()
+        let policy = allowedPath.map { [url = server.url] in "media-src \(url.absoluteString)\($0)" } ?? ""
+        host.registerDynamicRoute("/page") { _ in
+            FyreRouteResponse(headers: ["Content-Security-Policy": policy], body: Data("<Text>Film</Text>".utf8))
+        }
+        session = try await FyreEngine(host: host).openTab(url: server.url.appending(path: "page"))
     }
+
+    static let fairPlayKey = #"#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#
 
     static func playlist(_ parts: [String], head: String = "URI=\"head.mp4\"", key: String? = nil, isLive: Bool = false) -> Data {
         let start = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:1", "#EXT-X-MAP:\(head)"] + (key.map { [$0] } ?? [])
@@ -190,7 +234,8 @@ private final class Site {
     }
 
     func play(_ path: String = "/index.m3u8") -> FyreVideo {
-        let video = FyreVideo(url: server.url.appending(path: path), page: server.url, source: .parts(.system)) { [failures] in failures.all.append("\($0)") }
+        let user = FyreFileUser(tabID: session.id, nodeID: 0, page: server.url, pageStart: .now, files: session.engine.files)
+        let video = FyreVideo(url: server.url.appending(path: path), user: user, source: .parts) { [failures] in failures.all.append("\($0)") }
         layer = AVPlayerLayer(player: video.player)
         layer?.frame = CGRect(x: 0, y: 0, width: 64, height: 64)
         video.player.isMuted = true

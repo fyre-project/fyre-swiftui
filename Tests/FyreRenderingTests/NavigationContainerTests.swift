@@ -2,6 +2,7 @@
 import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
+import Synchronization
 import Testing
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -231,6 +232,106 @@ struct NavigationContainerTests {
         expect(actual, toLookLike: expected)
         await session.engine.shutdown()
     }
+
+    /// Where a link looks another way.
+    enum PlaceOfLinks: String, CaseIterable {
+        case list = "List", form = "Form", stack = "VStack"
+
+        @ViewBuilder
+        func view(@ViewBuilder of links: () -> some View) -> some View {
+            switch self {
+            case .list: List { links() }
+            case .form: Form { links() }
+            case .stack: VStack { links() }
+            }
+        }
+    }
+
+    @Test("A link looks as in SwiftUI, with its arrow, and one that slides nothing in has none", arguments: PlaceOfLinks.allCases)
+    func links(place: PlaceOfLinks) async throws {
+        try await expectMatch("""
+        <NavigationStack><\(place.rawValue)>
+            <NavigationLink destination="/orders">Orders</NavigationLink>
+            <NavigationLink value="5"><Label systemImage="cart">Order 5</Label></NavigationLink>
+            <NavigationLink destination="orders/6" disabled="true">Order 6</NavigationLink>
+            <NavigationLink destination="/help" style="navigationLinkIndicatorVisibility(.hidden)">Help</NavigationLink>
+            <NavigationLink destination="#prices">Prices</NavigationLink>
+            <NavigationLink destination="https://news.example/">News</NavigationLink>
+            <NavigationLink destination="#end" style="navigationLinkIndicatorVisibility(.visible)">The end</NavigationLink>
+        </\(place.rawValue)></NavigationStack>
+        """, size: size) {
+            NavigationStack {
+                place.view {
+                    NavigationLink("Orders", value: 1)
+                    NavigationLink(value: 2) { Label("Order 5", systemImage: "cart") }
+                    NavigationLink("Order 6", value: 3).disabled(true)
+                    NavigationLink("Help", value: 4).navigationLinkIndicatorVisibility(.hidden)
+                    NavigationLink("Prices", value: 5).navigationLinkIndicatorVisibility(.hidden)
+                    NavigationLink("News", value: 6).navigationLinkIndicatorVisibility(.hidden)
+                    NavigationLink("The end", value: 7).navigationLinkIndicatorVisibility(.visible)
+                }
+            }
+        }
+    }
+
+    #if os(iOS)
+    @Test("A tap on a link in a list opens nothing by itself, and the row is free again")
+    func tappedRow() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<NavigationStack><List><NavigationLink destination='/orders'>Orders</NavigationLink></List></NavigationStack>")
+        let clicks = Mutex(0)
+        host.stopClicks { clicks.withLock { $0 += 1 } }
+        let session = try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: size)
+        defer { window.close() }
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
+        for count in 1...2 {
+            window.selectRow(0)
+            #expect(await waitUntil { clicks.withLock(\.self) == count && !window.hasSelectedRow })
+        }
+        #expect(!session.showsNextPage)
+        await session.engine.shutdown()
+    }
+    #endif
+
+    #if !os(tvOS)
+    @Test("A link in a column looks as in SwiftUI")
+    func linksInColumn() async throws {
+        try await expectMatch("""
+        <NavigationSplitView>
+            <List template="sidebar">
+                <NavigationLink destination="/inbox">Inbox</NavigationLink>
+                <NavigationLink destination="/sent"><Label systemImage="paperplane">Sent</Label></NavigationLink>
+            </List>
+            <Text template="detail">Letter</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
+            NavigationSplitView(columnVisibility: .constant(.automatic)) {
+                List {
+                    NavigationLink("Inbox", value: 1)
+                    NavigationLink(value: 2) { Label("Sent", systemImage: "paperplane") }
+                }
+            } detail: {
+                Text("Letter")
+            }
+        }
+    }
+
+    @Test("Without a stack around it, a link looks like a button, because SwiftUI turns its own off there")
+    func linkWithoutStack() async throws {
+        try await expectMatch("""
+        <TabView>
+            <Tab title="One" systemImage="house" value="a">
+                <List><NavigationLink destination="/orders">Orders</NavigationLink></List>
+            </Tab>
+        </TabView>
+        """, size: size, patience: patience) {
+            TabView(selection: .constant("a")) {
+                Tab("One", systemImage: "house", value: "a") { List { Button("Orders") {} } }
+            }
+        }
+    }
+    #endif
 
     @Test("Several elements at the top of a page are one below the other, wherever an app shows it", arguments: PlaceInApp.allCases)
     func severalElementsInApp(place: PlaceInApp) async throws {

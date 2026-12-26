@@ -4,7 +4,8 @@ import FyreBridge
 
 /// What the engine asks a server for.
 public struct FyreRouteRequest: Sendable, Equatable {
-    /// With it, ``LocalVMLMockHost/sendBody(_:ending:to:)`` sends the rest of an answer.
+    /// With it, ``LocalVMLMockHost/sendAnswer(_:to:)`` sends an answer later, and ``LocalVMLMockHost/sendBody(_:ending:to:)`` the rest of
+    /// one.
     public let id: UInt64
     /// `GET` or `POST`.
     public let method: String
@@ -62,6 +63,8 @@ public struct FyreRouteResponse: Sendable, Equatable {
         case moreFollows
         /// The connection breaks.
         case broken
+        /// The whole answer comes with ``LocalVMLMockHost/sendAnswer(_:to:)``. Nothing else in this one counts.
+        case comesLater
     }
 
     public var status: Int
@@ -94,6 +97,9 @@ public struct FyreRouteResponse: Sendable, Equatable {
     public static func vml(_ vml: String, status: Int = 200) -> FyreRouteResponse {
         FyreRouteResponse(status: status, body: Data(vml.utf8))
     }
+
+    /// ``LocalVMLMockHost/sendAnswer(_:to:)`` sends the answer. So a route can ask a real server, and holds nobody up.
+    public static let later = FyreRouteResponse(ending: .comesLater)
 
     /// Sends the user to another address, for example after an order. The user can then reload the page and go back to it
     /// without a question.

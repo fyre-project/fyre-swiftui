@@ -1019,6 +1019,11 @@ extension ShowcaseFixtures {
                             <Text style="font(.caption)">Open Sheet</Text>
                         </Label>
                     </Button>
+                    <NavigationLink id="nav-link-transitions" destination="/navigation/transitions" style="buttonStyle(.bordered)">
+                        <Label systemImage="rectangle.stack.fill" style="frame(maxWidth: .infinity)">
+                            <Text style="font(.caption)">How Pages Open</Text>
+                        </Label>
+                    </NavigationLink>
                 </VStack>
 
                 <VStack alignment="leading" spacing="6" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">

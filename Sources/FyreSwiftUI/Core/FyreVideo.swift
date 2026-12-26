@@ -4,7 +4,7 @@ import FyreBridge
 
 /// Why a video does not play, if the author of the page can change that.
 enum FyreVideoError: Error, Equatable, Sendable {
-    /// Also of a part of a stream.
+    /// The name of the server leads into the network of the user. A part of a stream has this address.
     case refusedAddress(URL)
     /// A list of the parts of a video, as HLS has it. Only the Apple Watch cannot play one.
     case stream
@@ -22,11 +22,11 @@ enum FyreVideoError: Error, Equatable, Sendable {
 final class FyreVideo {
     enum Source {
         #if !os(watchOS)
-        /// The client loads each part that the player asks for.
-        case parts(FyreNameLookup)
+        /// The client asks for each part that the player wants.
+        case parts
         #endif
         /// The whole video comes into a file first. On a watch, the client cannot load parts for the player.
-        case whole(any FyreImageResourceFetcher, maxBytes: Int)
+        case whole(maxBytes: Int)
     }
 
     nonisolated static let maxWatchBytes = 50 * 1024 * 1024
@@ -39,12 +39,12 @@ final class FyreVideo {
     private var file: FyreVideoFile?
     private var loading: Task<Void, Never>?
 
-    init(url: URL, page: URL?, source: Source, onFailure: @escaping @MainActor (FyreVideoError) -> Void) {
-        download = FyreDownload(url, for: page)
+    init(url: URL, user: FyreFileUser, source: Source, onFailure: @escaping @MainActor (FyreVideoError) -> Void) {
+        download = FyreDownload(url, for: user.page)
         switch source {
         #if !os(watchOS)
-        case .parts(let names):
-            let loader = FyreVideoLoader(url: url, page: page, names: names) { [weak self] error in
+        case .parts:
+            let loader = FyreVideoLoader(url: url, user: user) { [weak self] error in
                 Task { @MainActor in
                     // A server can have a stream at any address. The player only plays it if it knows that from the start.
                     if error == .stream { self?.play(isStream: true) } else { onFailure(error) }
@@ -53,7 +53,7 @@ final class FyreVideo {
             self.loader = loader
             play(isStream: url.pathExtension.lowercased() == "m3u8")
         #endif
-        case .whole(let fetcher, let maxBytes):
+        case .whole(let maxBytes):
             guard url.pathExtension.lowercased() != "m3u8" else {
                 onFailure(.stream)
                 return
@@ -63,16 +63,14 @@ final class FyreVideo {
             loading = Task { [weak self] in
                 // The folder for files from servers. The next start of the app removes what is left in it.
                 guard let place = await FyreFileFolder.shared.place(for: "video.\(type)") else { return }
-                let file = FyreVideoFile(url: url, page: page, fetcher: fetcher, file: place, maxBytes: maxBytes)
+                let file = FyreVideoFile(url: url, user: user, file: place, maxBytes: maxBytes)
                 self?.file = file
                 do {
                     let video = try await file.load()
                     if try FileHandle(forReadingFrom: video).read(upToCount: 2) == Data("#E".utf8) { return onFailure(.stream) }
                     // A file on the device follows no reference to another server.
                     self?.player.replaceCurrentItem(with: AVPlayerItem(url: video))
-                } catch FyreImageLoadError.refusedAddress {
-                    onFailure(.refusedAddress(url))
-                } catch FyreImageLoadError.responseTooLarge {
+                } catch FyreFileError.tooLarge {
                     onFailure(.tooLarge)
                 } catch {}
             }
@@ -102,12 +100,10 @@ private final class FyreVideoFile: Sendable {
     private let file: URL
     private let download: Task<Void, any Error>
 
-    init(url: URL, page: URL?, fetcher: any FyreImageResourceFetcher, file: URL, maxBytes: Int) {
+    init(url: URL, user: FyreFileUser, file: URL, maxBytes: Int) {
         self.file = file
         download = Task.detached(priority: .userInitiated) {
-            let data = try await fetcher.fetchImageData(from: url, for: page, maxBytes: maxBytes).data
-            guard data.count <= maxBytes else { throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes) }
-            try data.write(to: file)
+            try await user.load(FyreFileRequest(.video, at: url, maxBytes: maxBytes)).data.write(to: file)
         }
     }
 

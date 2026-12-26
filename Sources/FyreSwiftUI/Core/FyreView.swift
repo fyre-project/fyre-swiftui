@@ -579,11 +579,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
 
     @AccessibilityFocusState private var accessibilityFocusedNodeID: FyreNodeID?
 
-    private var hasModalOverlay: Bool {
-        session.navigation.activeSheet != nil
-            || session.navigation.activeFullScreenCover != nil
-            || session.activeDialog != nil
-    }
+    private var hasModalOverlay: Bool { session.shownSheet != nil || session.shownCover != nil || session.activeDialog != nil }
 
     func body(content: Content) -> some View {
         content
@@ -825,20 +821,10 @@ private struct FyreRootDocumentView: View {
         } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
             SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
-            SwiftUI.ContentUnavailableView {
-                SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
-            } description: {
-                SwiftUI.Text(error)
-            } actions: {
-                SwiftUI.Button(.ofClient("Retry")) {
-                    session.retry()
-                }
-                if !session.navigation.path.isEmpty {
-                    SwiftUI.Button(.ofClient("Go Back")) {
-                        session.goBack()
-                    }
-                }
-            }
+            FailedPageView(
+                message: error, appLocale: session.appLocale, retry: { session.retry() },
+                goBack: session.navigation.path.isEmpty ? nil : { session.goBack() }
+            )
         } else if session.connectionState == .connecting {
             SwiftUI.ProgressView()
         } else {
@@ -847,9 +833,11 @@ private struct FyreRootDocumentView: View {
     }
 
     var body: some View {
-        let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
+        let next = session.navigation.nextScreen
+        // If the page of the next screen has failed, that says so itself.
+        let activeBodyTemplate = session.hasRenderedBody && next?.failure == nil ? resolveActiveBodyLifecycleTemplate() : nil
         let isCovered = !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
-            || session.pageBelowSheets.isFrozen || session.itemInFront != item
+            || session.pageBelowSheets.isFrozen || next?.coversPage == true || session.itemInFront != item
 
         documentBody
             // VoiceOver does not find it then, and on visionOS, it would shine through the screen above.
@@ -892,7 +880,7 @@ private struct FyreRootDocumentView: View {
                                 context: lifecycleContext,
                                 onAction: handleLifecycleAction
                             )
-                        } else if activeBodyTemplate == nil {
+                        } else if activeBodyTemplate == nil, next?.failure == nil {
                             FyreNavigationErrorOverlay(session: session)
                         }
                     }
@@ -1557,7 +1545,7 @@ private struct FyreDiagnosticsOverlay: View {
             .padding(12)
 
             if let devTools = session.engine.activeDevToolsInfo {
-                devToolsStatusRow(devTools)
+                FyreDevToolsStatusRow(info: devTools)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
@@ -1636,19 +1624,30 @@ private struct FyreDiagnosticsOverlay: View {
         .frame(minWidth: 400, maxWidth: 500, minHeight: 240, maxHeight: 420)
         #endif
     }
+}
 
-    @ViewBuilder
-    private func devToolsStatusRow(_ info: FyreDevToolsInfo) -> some View {
+/// Where the developer and an agent find the servers of the app.
+@MainActor
+struct FyreDevToolsStatusRow: View {
+    let info: FyreDevToolsInfo
+
+    var body: some View {
         SwiftUI.HStack(spacing: 6) {
             SwiftUI.Circle()
                 .fill(SwiftUI.Color.green)
                 .frame(width: 7, height: 7)
-            SwiftUI.Text(
-                info.inspectorURL?.absoluteString ?? "DevTools port \(info.port)"
-            )
+            SwiftUI.VStack(alignment: .leading, spacing: 2) {
+                SwiftUI.Text(
+                    info.inspectorURL?.absoluteString ?? "DevTools port \(info.port)"
+                )
+                .lineLimit(1)
+                .truncationMode(.middle)
+                if let mcpURL = info.mcpURL {
+                    SwiftUI.Text(mcpURL.absoluteString)
+                    SwiftUI.Text(verbatim: "Authorization: Bearer \(info.bearerToken)")
+                }
+            }
             .font(.caption2.monospaced())
-            .lineLimit(1)
-            .truncationMode(.middle)
             .foregroundStyle(.secondary)
             #if os(iOS) || os(macOS) || os(visionOS)
             .textSelection(.enabled)

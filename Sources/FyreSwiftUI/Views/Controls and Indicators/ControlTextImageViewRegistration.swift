@@ -495,6 +495,16 @@ enum FyreControlHelpers {
         session?.tabShowingScreen?.pageFiles ?? node.flatMap { session?.files(ofPageWith: $0) }
     }
 
+    /// Says for which element the engine loads a file. `nil` on a screen of the app, which loads nothing from the network.
+    @MainActor
+    static func fileUser(_ node: FyreNode, in session: FyreTabSession?) -> FyreFileUser? {
+        guard let session, !session.isLifecycleScreen else { return nil }
+        return FyreFileUser(
+            tabID: session.id, nodeID: node.id, page: session.pageURL(of: node), pageStart: session.files(ofPageWith: node).start,
+            files: session.engine.files
+        )
+    }
+
     /// The fonts that the page with `node` can use. Without a page, only the app has some.
     @MainActor
     static func fonts(of node: FyreNode?, in session: FyreTabSession?, engine: FyreEngine?) -> FyrePageFonts? {

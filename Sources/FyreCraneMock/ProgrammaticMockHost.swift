@@ -34,6 +34,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case returnToEntry(key: String, url: URL, left: [String])
         case forgetEntry(key: String)
         case retry(isFromUser: Bool)
+        case stop
         case close(promptUnload: Bool)
 
         public static let goBack = goHistory(delta: -1)
@@ -76,6 +77,12 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case retry(id: UInt64)
     }
 
+    /// What the client has said about the files that its pages show.
+    public enum RecordedResource: Sendable, Equatable {
+        case load(tabID: FyreTabID, request: FyreResourceRequest)
+        case cancel(id: UInt64)
+    }
+
     public struct RecordedClientProfile: Sendable, Equatable {
         /// `0` for the default profile.
         public let tabID: FyreTabID
@@ -95,8 +102,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     private struct SwiftState: Sendable {
-        var customImageResourceFetcher: (any FyreImageResourceFetcher)?
-        var customFontResourceFetcher: (any FyreFontResourceFetcher)?
         var stubDevToolsInfo: FyreDevToolsInfo?
         var stubDevToolsStartError: (any Error)?
         var isShutdown: Bool = false
@@ -128,6 +133,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var clientProfileHistory: [RecordedClientProfile] = []
         var callResponses: [RecordedCallResponse] = []
         var fileAnswers: [RecordedFileAnswer] = []
+        var resources: [RecordedResource] = []
+        var resourceHandler: (@Sendable (FyreTabID, FyreResourceRequest) -> Void)?
         var sites: [String]?
     }
 
@@ -168,6 +175,14 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_NAVIGATION.rawValue):
             if let nav = try? decoder.readNavigationEvent() {
                 delegate.hostDidEmitNavigation(nav)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_STARTED.rawValue):
+            if let start = try? decoder.readNavigationStart() {
+                delegate.hostDidStartNavigation(start)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue):
+            if let end = try? decoder.readNavigationAbort() {
+                delegate.hostDidAbortNavigation(tabID: end.tabID, reason: end.reason)
             }
         case UInt32(CRANE_EVENT_DIALOG_REQUEST.rawValue):
             if let req = try? decoder.readDialogRequest() {
@@ -221,6 +236,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             if let page = try? decoder.readBeforeUnload() {
                 delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
             }
+        case UInt32(CRANE_EVENT_REFRESHED.rawValue):
+            if let end = try? decoder.readRefreshEnd() {
+                delegate.hostDidFinishRefresh(tabID: end.tabID, nodeID: end.nodeID, hasWaited: end.hasWaited)
+            }
         case UInt32(CRANE_EVENT_TAB_DESTROYED.rawValue):
             if let tabID = try? decoder.readU64() {
                 delegate.hostDidDestroyTab(tabID)
@@ -232,6 +251,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_FILE_PROGRESS.rawValue):
             if let progress = try? decoder.readFileProgress() {
                 delegate.hostDidReportFile(progress)
+            }
+        case UInt32(CRANE_EVENT_RESOURCE.rawValue):
+            if let event = try? decoder.readResourceEvent() {
+                delegate.hostDidReceiveResource(event)
             }
         default:
             break
@@ -285,30 +308,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public var delegate: (any FyreHostDelegate)? {
         get { eventRelay.delegate }
         set { eventRelay.delegate = newValue }
-    }
-
-    public var imageResourceFetcher: (any FyreImageResourceFetcher)? {
-        get { swiftState.withLock { $0.customImageResourceFetcher } }
-        set {
-            let evicted: (any FyreImageResourceFetcher)? = swiftState.withLock { state in
-                let old = state.customImageResourceFetcher
-                state.customImageResourceFetcher = newValue
-                return old
-            }
-            withExtendedLifetime(evicted) {}
-        }
-    }
-
-    public var fontResourceFetcher: (any FyreFontResourceFetcher)? {
-        get { swiftState.withLock { $0.customFontResourceFetcher } }
-        set {
-            let evicted: (any FyreFontResourceFetcher)? = swiftState.withLock { state in
-                let old = state.customFontResourceFetcher
-                state.customFontResourceFetcher = newValue
-                return old
-            }
-            withExtendedLifetime(evicted) {}
-        }
     }
 
     public func setStubDevToolsInfo(_ info: FyreDevToolsInfo?) {
@@ -465,6 +464,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
+    public func stop(tabID: FyreTabID) async {
+        crane_mock_host_stop(handle, tabID)
+    }
+
     public func goHistory(tabID: FyreTabID, delta: Int) async {
         crane_mock_host_go_history(handle, tabID, Int64(delta))
     }
@@ -517,6 +520,23 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public func retryFile(id: UInt64) async {
         swiftState.withLock { $0.fileAnswers.append(.retry(id: id)) }
     }
+
+    public func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {
+        let handler = swiftState.withLock { state in
+            state.resources.append(.load(tabID: tabID, request: request))
+            return state.resourceHandler
+        }
+        handler?(tabID, request)
+    }
+
+    public func cancelResource(id: UInt64) {
+        swiftState.withLock { $0.resources.append(.cancel(id: id)) }
+    }
+
+    /// Allows everything.
+    public func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] { urls.map { _ in true } }
 
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
@@ -697,6 +717,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 return RecordedNavigation(tabID: item.tabID, action: .forgetEntry(key: key))
             case let .retry(isFromUser):
                 return RecordedNavigation(tabID: item.tabID, action: .retry(isFromUser: isFromUser))
+            case .stop:
+                return RecordedNavigation(tabID: item.tabID, action: .stop)
             case let .close(promptUnload):
                 return RecordedNavigation(tabID: item.tabID, action: .close(promptUnload: promptUnload))
             }
@@ -723,6 +745,20 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     /// What the client has said about the files that the test has offered with ``emitFileOffer(_:)``.
     public var recordedFileAnswers: [RecordedFileAnswer] {
         swiftState.withLock { $0.fileAnswers }
+    }
+
+    /// The files that the client has asked for, and those that it needs no longer.
+    public var recordedResources: [RecordedResource] {
+        swiftState.withLock { $0.resources }
+    }
+
+    /// Lets the test play the engine: `handler` gets each file that the client asks for, and ``emitResource(_:)`` sends what comes.
+    public func onLoadResource(_ handler: @escaping @Sendable (FyreTabID, FyreResourceRequest) -> Void) {
+        let old = swiftState.withLock { state in
+            defer { state.resourceHandler = handler }
+            return state.resourceHandler
+        }
+        withExtendedLifetime(old) {}
     }
 
     /// The app's own sites, or `nil` if the client has not named any.
@@ -923,6 +959,27 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_emit_hover(handle, tabID, isWanted)
     }
 
+    /// Says that a tab begins to load a page.
+    public func emitNavigationStart(_ start: FyreNavigationStart) {
+        var encoder = CraneWireEncoder()
+        encoder.writeNavigationStart(start)
+        emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_STARTED.rawValue), tabID: start.tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Says that the page does not come that a tab loads.
+    public func emitNavigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        var encoder = CraneWireEncoder()
+        encoder.writeNavigationAbort(tabID: tabID, reason: reason)
+        emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Says that the page is done with the `refresh` of an element. This engine does not say it by itself.
+    public func emitRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        var encoder = CraneWireEncoder()
+        encoder.writeRefreshEnd(tabID: tabID, nodeID: nodeID, hasWaited: hasWaited)
+        emitEvent(kind: UInt32(CRANE_EVENT_REFRESHED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
+    }
+
     /// Says which controls of a form have a wrong value.
     public func emitInvalidControls(_ invalid: FyreInvalidControls) {
         var encoder = CraneWireEncoder()
@@ -949,6 +1006,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder()
         encoder.writeFileProgress(progress)
         emitEvent(kind: UInt32(CRANE_EVENT_FILE_PROGRESS.rawValue), tabID: progress.tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Sends the next part of a file that the client has asked for.
+    public func emitResource(_ event: FyreResourceEvent) {
+        var encoder = CraneWireEncoder()
+        encoder.writeResourceEvent(event)
+        emitEvent(kind: UInt32(CRANE_EVENT_RESOURCE.rawValue), tabID: event.tabID, payload: Data(encoder.bytes))
     }
 
     /// Says which page can ask before the user leaves it.
@@ -1032,6 +1096,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.clientProfileHistory.removeAll()
             state.callResponses.removeAll()
             state.fileAnswers.removeAll()
+            state.resources.removeAll()
             state.dialectCapabilitiesUpdateCount = 0
         }
     }

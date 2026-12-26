@@ -30,6 +30,9 @@ public final class FyreEngine {
     /// Shared parser for `style="..."` SwiftUI modifier chains backed by ``registry``.
     let modifierParser: ModifierParser
 
+    /// Asks the host for the files of pages.
+    let files: FyreResourceLoader
+
     /// Bounded, off-main-actor image loader shared across all tabs of this engine.
     let imageLoader: FyreImageLoader
 
@@ -114,10 +117,8 @@ public final class FyreEngine {
     @ObservationIgnored
     private let memoryPressureMonitor = FyreMemoryPressureMonitor()
 
-    #if os(visionOS) || os(watchOS)
-    /// On a watch, videos come whole, like 3D models.
-    @ObservationIgnored
-    private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
+    #if os(visionOS)
+    let modelLoader = FyreModelLoader()
     #endif
 
     /// `bundledTemplates` holds the screens of the app in VML, for when a page cannot be shown and its site has sent none, such as
@@ -151,19 +152,16 @@ public final class FyreEngine {
         FyreAddress.read(with: host)
         self.registry = registry
         self.modifierParser = ModifierParser(registry: registry)
-        self.imageLoader = imageLoader ?? FyreImageLoader(
-            fetcher: host.imageResourceFetcher ?? FyreDefaultImageFetcher()
-        )
-        self.fontRegistry = fontRegistry ?? FyreFontRegistry(
-            fetcher: host.fontResourceFetcher ?? FyreDefaultFontFetcher()
-        )
+        self.files = FyreResourceLoader(host)
+        self.imageLoader = imageLoader ?? FyreImageLoader()
+        self.fontRegistry = fontRegistry ?? FyreFontRegistry()
         self.lifecycleTemplates = lifecycleTemplateStore ?? FyreLifecycleTemplateStore()
         self.lifecycleTemplates.secrets = { registry.secrets }
         FyreClientProfile.warmTargetPlatformCache()
         // This also removes the files that the app has not needed any more when it ended.
         Task.detached(priority: .utility) { _ = FyreFileFolder.shared }
 
-        let bridge = FyreHostDelegateBridge(engine: self)
+        let bridge = FyreHostDelegateBridge(engine: self, files: files)
         self.delegateBridge = bridge
         self.host.delegate = bridge
     }
@@ -174,6 +172,7 @@ public final class FyreEngine {
     }
 
     deinit {
+        files.close()
         if let bridge = delegateBridge {
             let discarded = bridge.takeAndDiscardPendingEvents()
             let dialogIDs = discarded.compactMap { event -> UInt64? in
@@ -293,11 +292,7 @@ public final class FyreEngine {
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
-                    FyreDiagnostics.emit(
-                        code: .devtools001,
-                        message: "Failed to start DevTools server on \(options.host):\(options.port): \(error.localizedDescription)",
-                        hint: "Choose a different port or set port: 0 for an ephemeral DevTools port."
-                    )
+                    Self.reportDevToolsFailure(error, options: options)
                 }
             }
             #endif
@@ -579,7 +574,7 @@ public final class FyreEngine {
 
     #if DEBUG
     /// Starts the host's DevTools / MCP server on demand and logs its connection endpoints
-    /// through Apple's unified logger (`dev.fyre.crane` / `devtools`).
+    /// through Apple's unified logger (`dev.fyre.crane` / `devtools`). Only Xcode shows the addresses and the token there.
     @discardableResult
     public func startDevTools(_ options: FyreDevToolsOptions = .standard) async throws -> FyreDevToolsInfo? {
         guard options.enabled else {
@@ -589,7 +584,13 @@ public final class FyreEngine {
         if !isStarted {
             try await start()
         }
-        let info = try await host.startDevTools(options)
+        let info: FyreDevToolsInfo?
+        do {
+            info = try await host.startDevTools(options)
+        } catch {
+            Self.reportDevToolsFailure(error, options: options)
+            throw error
+        }
         if let info {
             devToolsActiveOnHost = true
             activeDevToolsInfo = info
@@ -612,6 +613,17 @@ public final class FyreEngine {
         consoleDiagnostics.removeAll()
     }
 
+    private static func reportDevToolsFailure(_ error: any Error, options: FyreDevToolsOptions) {
+        FyreDiagnostics.emit(
+            code: .devtools001,
+            message: "Failed to start DevTools server on \(options.host):\(options.port): \(error.localizedDescription)",
+            hint: """
+            Use 127.0.0.1, ::1 or localhost as the host, because no other computer may reach the server. If the port is in use, choose \
+            another one, or 0 for any port that is free.
+            """
+        )
+    }
+
     private static func logDevToolsEndpoints(_ info: FyreDevToolsInfo) {
         if let inspectorURL = info.inspectorURL {
             FyreLoggers.devtools.info("Fyre DevTools inspector listening on port \(info.port, privacy: .public): \(inspectorURL.absoluteString, privacy: .private)")
@@ -622,7 +634,10 @@ public final class FyreEngine {
             FyreLoggers.devtools.info("Fyre DevTools targets endpoint: \(frontendURL.absoluteString, privacy: .private)")
         }
         if let mcpURL = info.mcpURL {
-            FyreLoggers.devtools.info("Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .private)")
+            FyreLoggers.devtools.info("""
+            Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .private), \
+            Authorization: Bearer \(info.bearerToken, privacy: .private)
+            """)
         }
     }
     #endif
@@ -694,6 +709,7 @@ public final class FyreEngine {
             return
         }
         lastSentReachability = state
+        files.isOffline = !state.isConnected
         let host = self.host
         enqueueHostMaintenance {
             await host.setNetworkReachability(state)
@@ -713,10 +729,6 @@ public final class FyreEngine {
     public func handleMemoryPressure(_ level: FyreMemoryPressureLevel) {
         modifierParser.clearCache()
         imageLoader.clearCache()
-        fontRegistry.clearCache()
-        #if os(visionOS) || os(watchOS)
-        modelLoader.clearCache()
-        #endif
         pruneDeadSessions()
         for box in sessions.values {
             box.value?.handleMemoryPressure()
@@ -799,6 +811,9 @@ public final class FyreEngine {
         case .navigation(let navEvent):
             routeTabEvent(event, tabID: navEvent.tabID)
 
+        case .navigationStart(let start):
+            routeTabEvent(event, tabID: start.tabID)
+
         case .dialog(let request):
             routeTabEvent(event, tabID: request.tabID)
 
@@ -827,7 +842,7 @@ public final class FyreEngine {
         case .cancelledRequest(let request):
             routeTabEvent(event, tabID: request.tabID)
 
-        case .measurement(let tabID, _), .hover(let tabID, _):
+        case .measurement(let tabID, _), .hover(let tabID, _), .navigationAbort(let tabID, _):
             routeTabEvent(event, tabID: tabID)
 
         case .dismissal(let dismissal):
@@ -839,7 +854,7 @@ public final class FyreEngine {
         case .fileProgress(let progress):
             routeTabEvent(event, tabID: progress.tabID)
 
-        case .pageCanAsk(let tabID, _), .tabDestroyed(let tabID):
+        case .pageCanAsk(let tabID, _), .refreshEnd(let tabID, _, _), .tabDestroyed(let tabID):
             routeTabEvent(event, tabID: tabID)
 
         case .invalidControls(let invalid):
@@ -878,6 +893,10 @@ public final class FyreEngine {
             session.receiveUnreadableCommit()
         case .navigation(let navEvent):
             session.receiveNavigation(navEvent)
+        case .navigationStart(let start):
+            session.receiveNavigationStart(start)
+        case .navigationAbort(_, let reason):
+            session.receiveNavigationAbort(reason)
         case .dialog(let request):
             session.receiveDialog(request)
         case .navigationFailureRich(_, let failure):
@@ -902,6 +921,8 @@ public final class FyreEngine {
             session.receiveProgress(progress)
         case .pageCanAsk(_, let entryIndex):
             session.navigation.entryThatCanAsk = entryIndex
+        case .refreshEnd(_, let nodeID, let hasWaited):
+            session.refreshes.pageIsDone(with: nodeID, hasWaited: hasWaited)
         case .tabDestroyed:
             session.receiveEnd()
         case .invalidControls(let invalid):
@@ -1249,6 +1270,8 @@ private enum FyreHostQueuedEvent: Sendable {
     case commit(RenderCommit)
     case unreadableCommit(tabID: FyreTabID)
     case navigation(FyreNavigationEvent)
+    case navigationStart(FyreNavigationStart)
+    case navigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason)
     case dialog(FyreDialogRequest)
     case console(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
     case navigationFailureRich(tabID: FyreTabID, failure: FyreNavigationFailure)
@@ -1263,6 +1286,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case file(FyreFileOffer)
     case fileProgress(FyreFileProgress)
     case pageCanAsk(tabID: FyreTabID, entryIndex: Int?)
+    case refreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
     case tabDestroyed(FyreTabID)
     case invalidControls(FyreInvalidControls)
 }
@@ -1279,10 +1303,12 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     private let queue: Mutex<QueueState>
     private let engineRef: WeakFyreEngineBox
+    private let files: FyreResourceLoader
 
-    init(engine: FyreEngine) {
+    init(engine: FyreEngine, files: FyreResourceLoader) {
         self.queue = Mutex(QueueState())
         self.engineRef = WeakFyreEngineBox(value: engine)
+        self.files = files
     }
 
     func hostDidEmitCommit(_ commit: RenderCommit) {
@@ -1303,6 +1329,14 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
         enqueue(.console(tabID: tabID, level: level, message: message))
+    }
+
+    func hostDidStartNavigation(_ start: FyreNavigationStart) {
+        enqueue(.navigationStart(start))
+    }
+
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        enqueue(.navigationAbort(tabID: tabID, reason: reason))
     }
 
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {
@@ -1354,8 +1388,15 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
         enqueue(.fileProgress(progress))
     }
 
+    /// The main actor has nothing to do with it.
+    func hostDidReceiveResource(_ event: FyreResourceEvent) { files.receive(event) }
+
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
         enqueue(.pageCanAsk(tabID: tabID, entryIndex: entryIndex))
+    }
+
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        enqueue(.refreshEnd(tabID: tabID, nodeID: nodeID, hasWaited: hasWaited))
     }
 
     func hostDidDestroyTab(_ tabID: FyreTabID) {

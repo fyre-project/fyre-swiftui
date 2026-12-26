@@ -379,6 +379,12 @@ struct TabView: View {
         tabNode.attributeValue(for: "tag") ?? tabNode.attributeValue(for: "value") ?? tabNode.rowValue
     }
 
+    @MainActor
+    static func shownTabNode(of node: FyreNode) -> FyreNode? {
+        let shownTab = shownTab(of: node)
+        return (resolveTabNodes(in: node) + fallbackTabChildren(in: node)).first { tabValue(for: $0) == shownTab }
+    }
+
     /// The value of the tab that `node` shows.
     @MainActor
     static func shownTab(of node: FyreNode) -> String? {

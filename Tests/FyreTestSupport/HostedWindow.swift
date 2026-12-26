@@ -214,36 +214,43 @@ public final class HostedWindow<Content: View> {
     /// Presses the mouse at a point of the window, moves it to others, and lets it go at the last one.
     public func drag(from start: NSPoint, along path: [NSPoint]) {
         func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
-            NSEvent.mouseEvent(
+            mouseEventCount += 1
+            return NSEvent.mouseEvent(
                 with: type,
                 location: point,
                 modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber,
                 context: nil,
-                eventNumber: 1,
+                eventNumber: mouseEventCount,
                 clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
             )
         }
-        let moveAndLetGo: @MainActor () -> Void = {
-            let events = path.map { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: path.last ?? start)]
-            for event in events.compactMap(\.self) { NSApplication.shared.postEvent(event, atStart: false) }
-        }
-        // Many controls wait for the next events themselves while the mouse is down. So these are there before.
-        moveAndLetGo()
-        // On a busy Mac, AppKit can lose them. Then the control would wait forever.
-        let again = Timer(timeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated(moveAndLetGo) }
-        RunLoop.main.add(again, forMode: .eventTracking)
-        defer { again.invalidate() }
-        event(.leftMouseDown, at: start).map(window.sendEvent)
-        // All others get them from the window.
-        while let event = NSApplication.shared.nextEvent(
-            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
-        ) {
-            window.sendEvent(event)
-        }
+        let press = event(.leftMouseDown, at: start)
+        let moves = (path.map { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: path.last ?? start)]).compactMap(\.self)
+        // Some controls, such as a scroll bar, take the next events out of the queue themselves while the mouse is down. So these are there before.
+        for event in moves { NSApplication.shared.postEvent(event, atStart: false) }
+        press.map(window.sendEvent)
+        // All others get them from the window. This does not take them out of the queue: AppKit ends every press in the app two seconds after
+        // somebody has done that, also one in another window.
+        let kinds: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp]
+        let last = NSApplication.shared.currentEvent.flatMap { kinds.contains(.init(type: $0.type)) ? $0.eventNumber : nil } ?? 0
+        NSApplication.shared.discardEvents(matching: kinds, before: nil)
+        for event in moves where event.eventNumber > last { window.sendEvent(event) }
     }
+}
+
+/// Each event of the mouse has a number of its own, so that it is clear which ones a control has taken.
+@MainActor private var mouseEventCount = 0
+
+/// Waits until a long press can last. A test calls this before it presses the mouse for that.
+///
+/// Two seconds after a control has taken the release of the mouse out of the queue of the app, AppKit ends every press in the app, also in the
+/// window of the next test.
+@MainActor
+public func waitUntilPressCanLast() async {
+    _ = await waitUntil { ProcessInfo.processInfo.systemUptime > BackgroundApp.lastRelease + 2.5 }
 }
 
 /// AppKit plays the alert sound for each key that no view uses, or that comes while no window really has the keyboard

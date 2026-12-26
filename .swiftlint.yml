@@ -53,6 +53,14 @@ custom_rules:
     regex: '\.(absoluteString|relativeString|path|query|fragment)(\(.*?\))?, privacy: \.public'
     message: "Log only the scheme and host of an address, with schemeAndHost. The rest can hold a login token."
     severity: error
+  own_network:
+    included: Sources/(FyreSwiftUI|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
+    regex: '\bURLSession\b'
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "Only the engine knows what a page may load. Ask it with FyreFileUser.load."
+    severity: error
   observation_registrar:
     included: Sources/FyreSwiftUI/.*\.swift
     regex: '@Observable\n(\s*@MainActor\n)?[^\n]*\bclass\b[^\n]*\n(?!\s*@ObservationIgnored private let _\$observationRegistrar = FyreObservationRegistrar\(\)\n)'

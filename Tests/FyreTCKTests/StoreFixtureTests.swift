@@ -126,7 +126,7 @@ extension FyreTCKTests {
 
 /// Time that only passes when a test says so.
 @MainActor
-private final class ManualTime {
+final class ManualTime {
     private var now = Duration.zero
     private var ends: [UUID: Duration] = [:]
 

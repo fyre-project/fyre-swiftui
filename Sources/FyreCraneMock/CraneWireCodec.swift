@@ -64,6 +64,7 @@ enum CraneRecordedNavAction: Sendable, Equatable {
     case returnToEntry(key: String, url: String, left: [String])
     case forgetEntry(key: String)
     case retry(isFromUser: Bool)
+    case stop
     case close(promptUnload: Bool)
 }
 
@@ -481,6 +482,25 @@ struct CraneWireEncoder {
         writeOptU64(event.sourceNodeID)
     }
 
+    mutating func writeNavigationStart(_ start: FyreNavigationStart) {
+        writeU64(start.tabID)
+        writeString(start.url.absoluteString)
+        writeOptString(start.entryKey)
+        writeU8(start.presentationHint.number)
+        writeOptU64(start.sourceNodeID)
+    }
+
+    mutating func writeNavigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        writeU64(tabID)
+        writeU8(reason.rawValue)
+    }
+
+    mutating func writeRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        writeU64(tabID)
+        writeU64(nodeID)
+        writeBool(hasWaited)
+    }
+
     mutating func writeNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure) {
         writeU64(tabID)
         writeString(failure.url.absoluteString)
@@ -606,6 +626,45 @@ struct CraneWireEncoder {
         writeU64(progress.tabID)
         writeU64(progress.received)
         writeU8(progress.state.rawValue)
+    }
+
+    mutating func writeResourceRequest(_ request: FyreResourceRequest) {
+        writeU64(request.id)
+        writeU64(request.nodeID)
+        writeU8(request.kind.rawValue)
+        writeString(request.url.absoluteString)
+        writeString(request.accept)
+        writeOptU64(request.maxBytes)
+        writeOptString(request.knownVersion)
+        writeBool(request.range != nil)
+        if let range = request.range {
+            writeU64(range.offset)
+            writeOptU64(range.length)
+        }
+    }
+
+    mutating func writeResourceEvent(_ event: FyreResourceEvent) {
+        writeU64(event.id)
+        writeU64(event.tabID)
+        switch event.part {
+        case .answer(let answer):
+            writeU8(0)
+            writeString(answer.url?.absoluteString ?? "")
+            writeU16(UInt16(clamping: answer.status))
+            writeString(answer.mimeType)
+            writeOptU64(answer.size)
+            writeU64(answer.offset)
+            writeOptString(answer.version)
+            writeBool(answer.mayBeKept)
+        case .bytes(let bytes):
+            writeU8(1)
+            writeRawBytes(bytes)
+        case .end:
+            writeU8(2)
+        case .failure(let failure):
+            writeU8(3)
+            writeU8(failure.rawValue)
+        }
     }
 
     mutating func writeCallResponse(_ response: FyreCallResponse) {
@@ -780,6 +839,7 @@ struct CraneWireEncoder {
         writeString(info.inspectorURL?.absoluteString ?? "")
         writeString(info.frontendURL?.absoluteString ?? "")
         writeString(info.mcpURL?.absoluteString ?? "")
+        writeString(info.bearerToken)
         writeU16(info.port)
     }
 }
@@ -1369,6 +1429,26 @@ struct CraneWireDecoder {
         )
     }
 
+    mutating func readNavigationStart() throws -> FyreNavigationStart {
+        FyreNavigationStart(
+            tabID: try readU64(),
+            url: try readURL(),
+            entryKey: try readOptString(),
+            presentationHint: try readPresentationHint(),
+            sourceNodeID: try readOptU64()
+        )
+    }
+
+    mutating func readNavigationAbort() throws -> (tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        let tabID = try readU64()
+        guard let reason = FyreNavigationAbortReason(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        return (tabID: tabID, reason: reason)
+    }
+
+    mutating func readRefreshEnd() throws -> (tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        (tabID: try readU64(), nodeID: try readU64(), hasWaited: try readBool())
+    }
+
     mutating func readNavigationFailure() throws -> (tabID: FyreTabID, failure: FyreNavigationFailure) {
         let tabID = try readU64()
         let url = try readURL()
@@ -1525,6 +1605,48 @@ struct CraneWireDecoder {
         let (id, tabID, received) = (try readU64(), try readU64(), try readU64())
         guard let state = FyreFileProgress.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
         return FyreFileProgress(id: id, tabID: tabID, received: received, state: state)
+    }
+
+    mutating func readResourceRequest() throws -> FyreResourceRequest {
+        let (id, nodeID) = (try readU64(), try readU64())
+        guard let kind = FyreResourceRequest.Kind(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        return FyreResourceRequest(
+            id: id,
+            nodeID: nodeID,
+            kind: kind,
+            url: try readURL(),
+            accept: try readString(),
+            maxBytes: try readOptU64(),
+            knownVersion: try readOptString(),
+            range: try readBool() ? FyreResourceRequest.Range(offset: try readU64(), length: try readOptU64()) : nil
+        )
+    }
+
+    mutating func readResourceEvent() throws -> FyreResourceEvent {
+        let (id, tabID) = (try readU64(), try readU64())
+        let part: FyreResourceEvent.Part
+        switch try readU8() {
+        case 0:
+            part = .answer(FyreResourceAnswer(
+                url: URL(string: try readString()),
+                status: Int(try readU16()),
+                mimeType: try readString(),
+                size: try readOptU64(),
+                offset: try readU64(),
+                version: try readOptString(),
+                mayBeKept: try readBool()
+            ))
+        case 1:
+            part = .bytes(try readRawBytes())
+        case 2:
+            part = .end
+        case 3:
+            guard let failure = FyreResourceFailure(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+            part = .failure(failure)
+        default:
+            throw CraneWireError.invalidTag
+        }
+        return FyreResourceEvent(id: id, tabID: tabID, part: part)
     }
 
     mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {
@@ -1729,6 +1851,7 @@ struct CraneWireDecoder {
             case 4: action = .close(promptUnload: try readBool())
             case 5: action = .returnToEntry(key: try readString(), url: try readString(), left: try readStringList())
             case 6: action = .forgetEntry(key: try readString())
+            case 7: action = .stop
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))
@@ -1894,11 +2017,13 @@ struct CraneWireDecoder {
         let inspectorStr = try readString()
         let frontendStr = try readString()
         let mcpStr = try readString()
+        let bearerToken = try readString()
         let port = try readU16()
         let info = FyreDevToolsInfo(
             inspectorURL: inspectorStr.isEmpty ? nil : URL(string: inspectorStr),
             frontendURL: frontendStr.isEmpty ? nil : URL(string: frontendStr),
             mcpURL: mcpStr.isEmpty ? nil : URL(string: mcpStr),
+            bearerToken: bearerToken,
             port: port
         )
         return (active: active, info: info)

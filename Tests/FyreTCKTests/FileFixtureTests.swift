@@ -34,8 +34,9 @@ extension FyreTCKTests {
         #expect(count == 14)
     }
 
-    /// The name in a header, if it stands there as a script would write it.
+    /// The name in a header, if it stands there as a script would write it. Only a server encodes one as a word of an old mail.
     private static func name(in header: String) -> String? {
+        if header.contains("=?") { return nil }
         if let match = header.wholeMatch(of: /attachment; filename="([^"\\%]*)"/) { return String(match.1) }
         return header.wholeMatch(of: /attachment; filename\*=UTF-8''([^;]*)/).flatMap { String($0.1).removingPercentEncoding }
     }

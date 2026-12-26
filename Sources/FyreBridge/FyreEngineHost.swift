@@ -138,66 +138,10 @@ public protocol FyreMotionCapability: FyreCapabilityProvider {
     func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
 }
 
-/// Raw image payload fetched by a ``FyreImageResourceFetcher``.
-public struct FyreImageFetchResponse: Sendable, Equatable {
-    public let data: Data
-    public let statusCode: Int?
-    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
-    public let mayBeKept: Bool
-
-    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
-        self.data = data
-        self.statusCode = statusCode
-        self.mayBeKept = mayBeKept
-    }
-}
-
-/// Fetches raw image bytes for `<AsyncImage>` and native media surfaces.
-///
-/// Hosts backed by Crane can provide an implementation wired to the browser profile's
-/// authenticated network stack (cookies, TLS trust store, proxies); otherwise
-/// `FyreSwiftUI` falls back to its built-in `URLSession` fetcher.
-public protocol FyreImageResourceFetcher: Sendable {
-    /// `page` is the address of the page that shows the image. The address of the image has passed the check for it. Only
-    /// the fetcher can refuse a server whose name leads into the network of the user, unless it is the one of the page.
-    ///
-    /// Each page asks for its images and 3D models, also for those that the client still has from the page before. So the
-    /// fetcher should have an HTTP cache. Like the client, it has to keep the files of each origin apart.
-    ///
-    /// An error means that no answer came, so the page keeps an image that it still has. If the server has no image, for example with
-    /// the status 404, return its answer, whatever is in it.
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
-}
-
-/// Raw font payload fetched by a ``FyreFontResourceFetcher``.
-public struct FyreFontFetchResponse: Sendable, Equatable {
-    public let data: Data
-    public let statusCode: Int?
-    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
-    public let mayBeKept: Bool
-
-    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
-        self.data = data
-        self.statusCode = statusCode
-        self.mayBeKept = mayBeKept
-    }
-}
-
-/// Fetches raw font bytes (`.ttf`, `.otf`, `.ttc`) for remote `@font-face` / `<FontFace>` declarations.
-///
-/// Hosts backed by Crane can supply an implementation wired to the browser profile's authenticated
-/// HTTP stack (and WOFF/WOFF2 decoder); otherwise `FyreSwiftUI` falls back to its built-in
-/// `URLSession` streaming fetcher.
-public protocol FyreFontResourceFetcher: Sendable {
-    /// `page` is the address of the page that uses the font. As for an image, each page asks, and the fetcher refuses a
-    /// server whose name leads into the network of the user, unless it is the one of the page, and keeps the files of each
-    /// origin apart. An error means that no answer came, and the answer of a server without the font is no error.
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
-}
-
 /// Configuration for starting an embedded DevTools / MCP server in development builds.
 public struct FyreDevToolsOptions: Sendable, Equatable {
     public var enabled: Bool
+    /// `127.0.0.1`, `::1` or `localhost`. Other computers could reach the server at any other address, so an engine refuses that.
     public var host: String
     public var port: UInt16
     public var enableMCP: Bool
@@ -225,18 +169,24 @@ public struct FyreDevToolsOptions: Sendable, Equatable {
 public struct FyreDevToolsInfo: Sendable, Equatable {
     public let inspectorURL: URL?
     public let frontendURL: URL?
+    /// Where an agent finds the app.
     public let mcpURL: URL?
+    /// What an agent sends with every request to ``mcpURL``, as `Authorization: Bearer <token>`. Each start makes a new one, and it is
+    /// empty without MCP. Whoever has it can use the app, so do not write it to a log.
+    public let bearerToken: String
     public let port: UInt16
 
     public init(
         inspectorURL: URL? = nil,
         frontendURL: URL? = nil,
         mcpURL: URL? = nil,
+        bearerToken: String = "",
         port: UInt16 = 0
     ) {
         self.inspectorURL = inspectorURL
         self.frontendURL = frontendURL
         self.mcpURL = mcpURL
+        self.bearerToken = bearerToken
         self.port = port
     }
 }
@@ -247,6 +197,11 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     /// The next commit of this tab could not be read. The tab needs a full copy of its page.
     func hostDidFailToReadCommit(tabID: FyreTabID)
     func hostDidEmitNavigation(_ event: FyreNavigationEvent)
+    /// A tab begins to load a page. If it comes, ``hostDidEmitNavigation(_:)`` says so, with ``FyreNavigationKind/committed``. If not,
+    /// ``hostDidAbortNavigation(tabID:reason:)`` says why.
+    func hostDidStartNavigation(_ start: FyreNavigationStart)
+    /// The page that a tab loads does not come, and the one in front stays.
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason)
     func hostDidRequestDialog(_ request: FyreDialogRequest)
     /// `tabID` is `0` if no page has caused the message.
     func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
@@ -269,6 +224,11 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
     /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
     func hostDidRequestDismissal(_ dismissal: FyreDismissal)
+    /// The page is done with a `refresh`, which the client has sent as ``FyreInputEvent/customEvent(nodeID:name:detailJSON:isFromUser:)`` when
+    /// the user has pulled an element down. There is exactly one for each of them, unless the tab closes. With `hasWaited`, a script has said
+    /// with `event.waitUntil(promise)` how long it needs, and that is over now. Without it, no script has said that. Then this comes at once,
+    /// and the client decides when the spinner goes.
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
     /// Which page can ask before the user leaves it: the first entry that it has in the history. If several can, it is the one
     /// nearest to the user. `entryIndex` is `nil` if none can, as at the start.
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
@@ -279,10 +239,16 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidOfferFile(_ offer: FyreFileOffer)
     /// How much of a file is there. This comes at most ten times a second, and once at the end.
     func hostDidReportFile(_ progress: FyreFileProgress)
+    /// The next part of a file that the client loads with ``FyreEngineHost/loadResource(tabID:request:)``.
+    func hostDidReceiveResource(_ event: FyreResourceEvent)
 }
 
 public extension FyreHostDelegate {
     func hostDidFailToReadCommit(tabID: FyreTabID) {}
+
+    func hostDidStartNavigation(_ start: FyreNavigationStart) {}
+
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason) {}
 
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
 
@@ -300,6 +266,8 @@ public extension FyreHostDelegate {
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
 
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {}
+
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {}
 
     func hostDidDestroyTab(_ tabID: FyreTabID) {}
@@ -307,6 +275,8 @@ public extension FyreHostDelegate {
     func hostDidOfferFile(_ offer: FyreFileOffer) {}
 
     func hostDidReportFile(_ progress: FyreFileProgress) {}
+
+    func hostDidReceiveResource(_ event: FyreResourceEvent) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 
@@ -318,7 +288,7 @@ public extension FyreHostDelegate {
 /// An engine that runs the pages, as the client sees it.
 ///
 /// The client calls these methods and gets the answers through ``delegate``, in the order in which they have happened. Whoever leaves out
-/// one of them gets an error from the compiler. Only DevTools and the fetchers are optional.
+/// one of them gets an error from the compiler. Only DevTools are optional.
 public protocol FyreEngineHost: AnyObject, Sendable {
     /// Reads an address as a browser does it, relative to `page` if it is not complete. Returns `nil` if it is not valid.
     ///
@@ -327,12 +297,6 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
 
     var delegate: (any FyreHostDelegate)? { get set }
-
-    /// Optional host-supplied image resource fetcher (e.g. Crane's cookie-aware network stack).
-    var imageResourceFetcher: (any FyreImageResourceFetcher)? { get }
-
-    /// Optional host-supplied remote font fetcher (e.g. Crane's cookie-aware network stack + WOFF2 decoder).
-    var fontResourceFetcher: (any FyreFontResourceFetcher)? { get }
 
     /// Reads a page that the app brings along, such as its screens for when there is no network. `manifest` says which elements have a
     /// value, and in which attribute. The client calls this before ``start()``.
@@ -368,6 +332,8 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
     func retry(tabID: FyreTabID, isFromUser: Bool) async
+    /// The user does not want to wait for the page that the tab loads. The one in front stays.
+    func stop(tabID: FyreTabID) async
     /// Goes back or forward in the history, by one step or by several, or as far as it can. The user leaves every page that a step
     /// back goes over.
     func goHistory(tabID: FyreTabID, delta: Int) async
@@ -386,6 +352,24 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     func respondToFile(id: UInt64, destination: URL?) async
     /// Loads a file again that has broken off. The engine goes on where it has stopped, if the server still has the same file.
     func retryFile(id: UInt64) async
+
+    /// Loads a file that a page shows, by all rules of a browser: what the server of the page allows, the permission of another website
+    /// (CORS), cookies, the cache and the Service Worker of the page ([client-spec
+    /// 8.2](https://github.com/fyre-project/client-spec/blob/main/SPEC.md#the-files-of-a-page)).
+    ///
+    /// ``FyreHostDelegate/hostDidReceiveResource(_:)`` gets what comes, and that can be before this function returns. The client calls it
+    /// from any thread but the main one.
+    func loadResource(tabID: FyreTabID, request: FyreResourceRequest)
+    /// Ends a file that nobody needs any more. Nothing comes about it after that. This can come from any thread.
+    func cancelResource(id: UInt64)
+    /// Says for each address whether a page may load a file from there, by the rules of ``loadResource(tabID:request:)``. Nothing loads, and no
+    /// server hears of the question. This is for the parts of a stream (HLS), because the player of the system loads them itself.
+    ///
+    /// `baseURL` is the playlist in which the addresses are written. The engine does not say where the name of a server leads, so the client
+    /// finds that out.
+    func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool]
 
     func notifyLayoutUpdated(tabID: FyreTabID) async
     func setVisibility(tabID: FyreTabID, visible: Bool) async
@@ -411,9 +395,6 @@ public protocol FyreEngineHost: AnyObject, Sendable {
 }
 
 public extension FyreEngineHost {
-    var imageResourceFetcher: (any FyreImageResourceFetcher)? { nil }
-    var fontResourceFetcher: (any FyreFontResourceFetcher)? { nil }
-
     func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? { nil }
 
     func stopDevTools() async {}

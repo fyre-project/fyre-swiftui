@@ -28,6 +28,10 @@ struct SampleTests {
         }
         """)
 
+        let logo = Data()
+        host.registerDynamicRoute("/logo.png") { _ in FyreRouteResponse(contentType: "image/png", body: logo) }
+        host.registerNetwork()
+
         let engine = FyreEngine(host: host, bundledTemplates: """
         <ProgressView template="connecting" />
         <Text template="disconnected">There is no connection.</Text>
@@ -57,6 +61,27 @@ struct SampleTests {
         #expect(session.canGoBack)
         session.goBack()
         #expect(await waitUntil { session.store.root?.textContent == "Orders" })
+        await engine.shutdown()
+    }
+
+    /// `PageThatLoads` shows it.
+    @Test("The app knows when a page needs a moment")
+    func slowPage() async throws {
+        let host = LocalVMLMockHost()
+        let request = Mutex<UInt64?>(nil)
+        host.registerRoute("/", vml: "<Text>Orders</Text>")
+        host.registerDynamicRoute("/orders/42") { order in
+            request.withLock { $0 = order.id }
+            return .later
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: page)
+        #expect(await waitUntil { session.store.root?.textContent == "Orders" && !session.isLoading })
+        session.navigate(to: page.appending(path: "orders/42"))
+        #expect(await waitUntil { session.isLoading && request.withLock(\.self) != nil })
+        let number = request.withLock(\.self)
+        host.sendAnswer(.vml("<Text>Order 42</Text>"), to: try #require(number))
+        #expect(await waitUntil { session.store.root?.textContent == "Order 42" && !session.isLoading })
         await engine.shutdown()
     }
 
@@ -177,6 +202,17 @@ private final class Drafts {
     func delete(_ id: Int) -> Int {
         ids.removeAll { $0 == id }
         return ids.count
+    }
+}
+
+private struct PageThatLoads: View {
+    let session: FyreTabSession
+
+    var body: some View {
+        FyreView(session: session)
+            .overlay(alignment: .top) {
+                if session.isLoading { ProgressView().progressViewStyle(.linear) }
+            }
     }
 }
 

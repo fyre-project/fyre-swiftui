@@ -4,10 +4,10 @@ import Foundation
 import FyreBridge
 import UniformTypeIdentifiers
 
-/// Answers what `AVPlayer` asks for: a video in one file, or the files of a stream (HLS). By itself, the player would load from every
-/// address, also from one in the network of the user, and with the cookies of the app.
+/// Answers what `AVPlayer` asks for: a video in one file, or the files of a stream (HLS). By itself, the player would load past the rules of
+/// the page, and with the cookies of the app.
 ///
-/// ``FyreVideoFiles`` loads the files, and ``grant(_:to:)`` decides who loads the parts of a stream.
+/// The files come from the engine. If the player loads the parts of a stream itself, it hears of those from ``checked(_:from:)``.
 final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     /// Whether the client loads the parts of a stream for the player. If the player does that itself, it knows how fast the line is, and which
     /// quality fits.
@@ -30,39 +30,52 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     /// Where the player gets a video in one file. For an address that it cannot load by itself, it asks this loader.
     private static let film = URL(string: "\(FyreStreamFile.scheme):/video")!
 
-    /// What passes when a phone changes its network, or when a server is busy.
-    private static let passingErrors: Set<URLError.Code> = [
-        .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
-    ]
-
     /// Something that the player waits for. Only the queue of the loader uses it.
     private final class Wish: @unchecked Sendable {
         let request: AVAssetResourceLoadingRequest
         /// Which file of a stream it is, or `nil` for a video in one file.
         let file: FyreStreamFile?
+        /// Which bytes the player wants, or `nil` for the whole file.
+        let range: FyreResourceRequest.Range?
         /// What has come of a file of a stream. The bytes of any other video go to the player at once.
         var data = Data()
         /// The last address of the file, after all redirects.
         var address: URL?
+        /// What the client still does with a playlist before the player gets it.
+        var work: Task<Void, Never>?
         var losses = 0
 
-        init(_ request: AVAssetResourceLoadingRequest, _ file: FyreStreamFile?) { (self.request, self.file) = (request, file) }
+        init(_ request: AVAssetResourceLoadingRequest, _ file: FyreStreamFile?) {
+            (self.request, self.file) = (request, file)
+            range = switch file?.kind {
+            case nil: FyreResourceRequest.Range(of: request.dataRequest)
+            // For a piece of a file, the player says so itself.
+            case .part: request.request.value(forHTTPHeaderField: "Range").flatMap(FyreResourceRequest.Range.init(header:))
+            case .playlist, .key: nil
+            }
+        }
     }
 
     private let url: URL
-    private let files: FyreVideoFiles
+    private let user: FyreFileUser
+    private let names: FyreNameLookup
     private let onFailure: @Sendable (FyreVideoError) -> Void
-    /// Everything happens on this queue: what the player asks, and the news of the files.
+    /// Everything happens on this queue: what the player asks, and what the engine says.
     private let queue = DispatchQueue(label: "dev.fyre.video")
-    private var wishes: [URLSessionTask: Wish] = [:]
-    /// The page hears only once of a server that it may not load from.
-    private var refusedServers: Set<URL> = []
+    /// By the numbers of their downloads.
+    private var wishes: [UInt64: Wish] = [:]
+    /// What the server has said about a video in one file when the player has asked for its first part.
+    private var firstAnswer: FyreResourceAnswer?
+    /// The page hears only once of a server that is in the network of the user.
+    private var refusedServers: Set<String> = []
     /// How many parts in a row were not there.
     private var missingParts = 0
+    private var isStopped = false
 
-    init(url: URL, page: URL?, names: FyreNameLookup, onFailure: @escaping @Sendable (FyreVideoError) -> Void) {
+    init(url: URL, user: FyreFileUser, names: FyreNameLookup = .system, onFailure: @escaping @Sendable (FyreVideoError) -> Void) {
         self.url = url
-        files = FyreVideoFiles(of: url, for: page, names: names, on: queue)
+        self.user = user
+        self.names = names
         self.onFailure = onFailure
     }
 
@@ -77,11 +90,11 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
         return asset
     }
 
-    /// Ends all connections.
+    /// Ends all downloads.
     func stop() {
         queue.async { [self] in
-            wishes = [:]
-            files.stop()
+            isStopped = true
+            for id in wishes.keys { drop(id) }
         }
     }
 
@@ -92,99 +105,84 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     ) -> Bool {
         let file = request.request.url.flatMap(FyreStreamFile.init(address:))
         // An address in a playlist can also lead nowhere.
-        guard !files.isStopped, file != nil || request.request.url == Self.film else { return false }
+        guard !isStopped, file != nil || request.request.url == Self.film else { return false }
         load(Wish(request, file))
         return true
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
-        for (task, wish) in wishes where wish.request === request { drop(task) }
+        for (id, wish) in wishes where wish.request === request { drop(id) }
     }
 
     private func load(_ wish: Wish) {
-        let range = switch wish.file?.kind {
-        case nil: Self.range(of: wish.request.dataRequest)
-        // For a piece of a file, the player says so itself.
-        case .part: wish.request.request.value(forHTTPHeaderField: "Range")
-        case .playlist, .key: String?.none
+        let address = wish.file?.url ?? url
+        let maxBytes = wish.file == nil ? nil : Self.maxStreamFileBytes
+        let file = FyreFileRequest(address == url ? .video : .part, at: address, maxBytes: maxBytes)
+        let id = user.files.load(file, for: user, range: wish.range) { [weak self] id, part in
+            guard let self else { return }
+            queue.async { self.hear(part, of: id) }
         }
-        var task: URLSessionTask?
-        task = files.load(wish.file?.url ?? url, range: range) { [weak self] news in
-            guard let self, let task, !files.isStopped else { return }
-            if let file = wish.file { hear(news, of: file, for: wish, task) } else { hear(news, ofFilmFor: wish.request, task) }
-        }
-        if let task { wishes[task] = wish }
+        wishes[id] = wish
+    }
+
+    private func hear(_ part: FyreResourceEvent.Part, of id: UInt64) {
+        guard let wish = wishes[id] else { return }
+        if let file = wish.file { hear(part, of: file, for: wish, id) } else { hear(part, ofFilmFor: wish.request, id) }
     }
 
     /// Nobody waits for it any more.
-    private func drop(_ task: URLSessionTask) {
-        files.cancel(task)
-        wishes[task] = nil
-    }
-
-    private static func range(of request: AVAssetResourceLoadingDataRequest?) -> String {
-        guard let request else { return "bytes=0-1" }
-        let last = request.requestsAllDataToEndOfResource ? "" : "\(request.requestedOffset + Int64(request.requestedLength) - 1)"
-        return "bytes=\(request.requestedOffset)-\(last)"
+    private func drop(_ id: UInt64) {
+        wishes.removeValue(forKey: id)?.work?.cancel()
+        user.files.cancel(id)
     }
 
     /// Ends what cannot come. The player shows that it cannot play the video, and the page hears why if its author can change that.
-    private func fail(_ task: URLSessionTask, _ request: AVAssetResourceLoadingRequest, saying error: FyreVideoError? = nil) {
-        drop(task)
+    private func fail(_ id: UInt64, _ request: AVAssetResourceLoadingRequest, saying error: FyreVideoError? = nil) {
+        drop(id)
         request.finishLoading(with: URLError(.badServerResponse))
         if let error { onFailure(error) }
     }
 
-    private func tellRefusal(of address: URL) {
-        if refusedServers.insert(address.server).inserted { onFailure(.refusedAddress(address)) }
-    }
-
     // MARK: - A video in one file
 
-    private func hear(_ news: FyreVideoFiles.News, ofFilmFor request: AVAssetResourceLoadingRequest, _ task: URLSessionTask) {
-        switch news {
+    private func hear(_ part: FyreResourceEvent.Part, ofFilmFor request: AVAssetResourceLoadingRequest, _ id: UInt64) {
+        switch part {
         case .answer(let answer):
-            let offset = request.dataRequest?.requestedOffset ?? 0
-            if Self.streamTypes.contains(answer.mimeType?.lowercased() ?? "") {
-                fail(task, request, saying: .stream)
-            } else if answer.statusCode == 200 {
-                fail(task, request, saying: .noByteRanges)
-            } else if answer.statusCode == 206, let length = Self.length(in: answer, from: offset) {
+            let first = firstAnswer ?? answer
+            firstAnswer = first
+            if Self.streamTypes.contains(answer.mimeType) {
+                fail(id, request, saying: .stream)
+            } else if answer.status == 200 {
+                fail(id, request, saying: .noByteRanges)
+            } else if answer.status == 206, let size = answer.size, answer.offset == UInt64(request.dataRequest?.requestedOffset ?? 0),
+                      // The server can get another film while this one plays.
+                      size == first.size, answer.version == first.version {
                 guard let information = request.contentInformationRequest else { return }
                 information.contentType = Self.contentType(of: answer.mimeType)
-                information.contentLength = length
+                information.contentLength = Int64(clamping: size)
                 information.isByteRangeAccessSupported = true
             } else {
-                fail(task, request)
+                fail(id, request)
             }
         case .bytes(let data):
             // A server can also call the list of a stream a video.
             if request.dataRequest?.currentOffset == 0, data.starts(with: Data("#E".utf8)) {
-                fail(task, request, saying: .stream)
+                fail(id, request, saying: .stream)
             } else {
                 request.dataRequest?.respond(with: data)
             }
-        case .end(let error):
-            drop(task)
-            if let error { request.finishLoading(with: error) } else { request.finishLoading() }
-        case .refused(let address):
-            fail(task, request)
-            tellRefusal(of: address)
+        case .end:
+            drop(id)
+            request.finishLoading()
+        case .failure:
+            drop(id)
+            request.finishLoading(with: URLError(.networkConnectionLost))
         }
-    }
-
-    /// The size of the whole video, from `Content-Range: bytes 0-1/5000`. `nil` if the part starts elsewhere.
-    private static func length(in response: HTTPURLResponse, from offset: Int64) -> Int64? {
-        guard let range = response.value(forHTTPHeaderField: "Content-Range"), range.hasPrefix("bytes \(offset)-") else {
-            return nil
-        }
-        return range.split(separator: "/").last.flatMap { Int64($0) }
     }
 
     /// The type of the video as the system knows it, or MP4 if the server calls it something else.
-    private static func contentType(of mimeType: String?) -> String {
-        if let mimeType, let type = UTType(mimeType: mimeType),
-           type.conforms(to: .audiovisualContent), !type.conforms(to: .playlist) {
+    private static func contentType(of mimeType: String) -> String {
+        if let type = UTType(mimeType: mimeType), type.conforms(to: .audiovisualContent), !type.conforms(to: .playlist) {
             return type.identifier
         }
         return UTType.mpeg4Movie.identifier
@@ -192,35 +190,36 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
 
     // MARK: - A stream
 
-    private func hear(_ news: FyreVideoFiles.News, of file: FyreStreamFile, for wish: Wish, _ task: URLSessionTask) {
-        switch news {
+    private func hear(_ part: FyreResourceEvent.Part, of file: FyreStreamFile, for wish: Wish, _ id: UInt64) {
+        switch part {
         case .answer(let answer):
             wish.address = answer.url
-            let isPiece = task.originalRequest?.value(forHTTPHeaderField: "Range") != nil
-            if answer.statusCode == (isPiece ? 206 : 200) { return }
-            if isPiece, answer.statusCode == 200 { return fail(task, wish.request, saying: .noByteRanges) }
-            drop(task)
+            if answer.status == (wish.range == nil ? 200 : 206), answer.offset == wish.range?.offset ?? 0 { return }
+            if answer.status == 200 { return fail(id, wish.request, saying: .noByteRanges) }
+            drop(id)
             // Only an error of the server can pass.
-            tryAgain(wish, most: answer.statusCode >= 500 ? 3 : 0, after: URLError(.badServerResponse))
+            tryAgain(wish, most: answer.status >= 500 ? 3 : 0, after: URLError(.badServerResponse))
         case .bytes(let data):
             wish.data.append(data)
-            if wish.data.count > Self.maxStreamFileBytes { fail(task, wish.request, saying: .streamFileTooLarge) }
-        case .end(let error):
-            drop(task)
-            if let error {
-                let code = (error as? URLError)?.code ?? .unknown
-                // Without a network, it goes on until there is one. Otherwise it ends after about a minute.
-                tryAgain(wish, most: code == .notConnectedToInternet ? .max : Self.passingErrors.contains(code) ? 15 : 0, after: error)
-            } else if file.kind == .playlist {
-                grant(FyrePlaylist(String(decoding: wish.data, as: UTF8.self), from: wish.address ?? file.url), to: wish)
-            } else {
-                missingParts = 0
-                give(wish.data, to: wish)
-            }
-        case .refused(let address):
-            fail(task, wish.request)
-            // This is the address of a key for FairPlay.
-            if address.scheme == "skd" { onFailure(.protected) } else { tellRefusal(of: address) }
+        case .end where file.kind == .playlist:
+            let address = wish.address ?? file.url
+            let playlist = FyrePlaylist(String(decoding: wish.data, as: UTF8.self), from: address)
+            // The player of a simulator never asks for the key.
+            if playlist.hasProtectedParts { onFailure(.protected) }
+            if playlist.beginsProtected { fail(id, wish.request) } else { grant(playlist, from: address, to: wish, id) }
+        case .end:
+            drop(id)
+            missingParts = 0
+            give(wish.data, to: wish)
+        case .failure(.noAnswer):
+            drop(id)
+            // Without a network, it goes on until there is one. Otherwise it ends after about a minute.
+            tryAgain(wish, most: user.files.isOffline ? .max : 15, after: URLError(.networkConnectionLost))
+        case .failure(.tooLarge):
+            fail(id, wish.request, saying: .streamFileTooLarge)
+        case .failure(.notAllowed), .failure(.damaged):
+            // The console of the engine says why.
+            fail(id, wish.request)
         }
     }
 
@@ -235,39 +234,45 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
         wish.losses += 1
         wish.data = Data()
         queue.asyncAfter(deadline: .now() + .seconds(min(wish.losses, 4))) { [weak self] in
-            guard let self, !wish.request.isCancelled else { return }
+            guard let self, !isStopped, !wish.request.isCancelled else { return }
             load(wish)
         }
     }
 
-    private func grant(_ playlist: FyrePlaylist, to wish: Wish) {
-        Task { [self] in
+    /// Gives the player a playlist, unless it does not want it any more by then.
+    private func grant(_ playlist: FyrePlaylist, from address: URL, to wish: Wish, _ id: UInt64) {
+        wish.work = Task { [self] in
             let text = if Self.loadsParts {
                 await sortedForLine(playlist).text { $0.address.absoluteString }
             } else {
-                await checked(playlist)
+                await checked(playlist, from: address)
             }
             queue.async { [self] in
-                if !files.isStopped, !wish.request.isCancelled { give(Data(text.utf8), to: wish) }
+                guard wishes[id] != nil else { return }
+                drop(id)
+                give(Data(text.utf8), to: wish)
             }
         }
     }
 
-    /// The playlist for a player that loads the parts itself. It gets the address of each part from which the page may load.
+    /// The playlist for a player that loads the parts itself. It only hears of those that the page may load.
     ///
     /// Nobody can check where a server sends the player on to from there. That can also be an address in the network of the user, but the page
     /// never sees the answer. A browser checks this, too. The player only chooses the right quality if it loads the parts itself.
-    private func checked(_ playlist: FyrePlaylist) async -> String {
-        // There can be thousands of parts, but only on a few servers.
-        let parts = playlist.files.filter { $0.kind == .part }.map { ($0.url.server, $0.url) }
-        var refused: Set<URL> = []
-        for (server, part) in Dictionary(parts, uniquingKeysWith: { first, _ in first }) where await !files.mayLoad(from: part) {
-            refused.insert(server)
-            queue.async { [self] in tellRefusal(of: part) }
+    func checked(_ playlist: FyrePlaylist, from address: URL) async -> String {
+        let parts = await user.allowed(playlist.files.filter { $0.kind == .part }.map(\.url), in: address)
+        var allowed = Set(parts)
+        // There can be thousands of parts, but only on a few servers. A part can also be in its address itself.
+        for (server, parts) in Dictionary(grouping: parts.filter { !$0.isDataURL }, by: { $0.host() ?? "" })
+        where await !names.mayLoad(from: server, on: [user.page?.host()].compactMap(\.self)) {
+            allowed.subtract(parts)
+            queue.async { [self] in
+                if refusedServers.insert(server).inserted { onFailure(.refusedAddress(parts[0])) }
+            }
         }
         return playlist.text { file in
             guard file.kind == .part else { return file.address.absoluteString }
-            return refused.contains(file.url.server) ? FyreStreamFile.nowhere : file.url.absoluteString
+            return allowed.contains(file.url) ? file.url.absoluteString : FyreStreamFile.nowhere
         }
     }
 
@@ -275,13 +280,31 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     /// line is. It goes down to a lower quality when they come too late, but it never goes up.
     private func sortedForLine(_ playlist: FyrePlaylist) async -> FyrePlaylist {
         guard let best = playlist.bestQuality else { return playlist }
-        let list = await files.sample(best.url)
+        let list = await sample(best.url)
         let parts = FyrePlaylist(String(decoding: list.data, as: UTF8.self), from: list.address).files.filter { $0.kind == .part }
         // If the line is too slow even for the list, the lowest quality comes first.
         var speed = 0.0
         // The first part can be the small head that all others need.
-        if let part = parts.dropFirst().first ?? parts.first { speed = await files.sample(part.url).speed }
+        if let part = parts.dropFirst().first ?? parts.first { speed = await sample(part.url).speed }
         return playlist.sorted(for: speed)
+    }
+
+    /// Loads a file, but only for a second, or 5 MB of it. `speed` is how many bits have come per second, without the time until the server
+    /// has answered. `address` is the last one, after all redirects.
+    private func sample(_ url: URL) async -> (data: Data, address: URL, speed: Double) {
+        let (parts, continuation) = AsyncStream<FyreResourceEvent.Part>.makeStream()
+        let id = user.files.load(FyreFileRequest(.part, at: url), for: user) { _, part in continuation.yield(part) }
+        defer { user.files.cancel(id) }
+        queue.asyncAfter(deadline: .now() + .seconds(1)) { continuation.finish() }
+        var (data, address, begin) = (Data(), url, ContinuousClock.now)
+        loading: for await part in parts {
+            switch part {
+            case .answer(let answer) where answer.status == 200: (address, begin) = (answer.url ?? url, .now)
+            case .bytes(let bytes) where data.count < 5_000_000: data.append(bytes)
+            default: break loading
+            }
+        }
+        return (data, address, Double(data.count) * 8 / ((ContinuousClock.now - begin) / .seconds(1)))
     }
 
     private func give(_ data: Data, to wish: Wish) {
@@ -307,8 +330,18 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     }
 }
 
-private extension URL {
-    /// The address without its path. A page may load everything from a server, or nothing.
-    var server: URL { URL(string: "/", relativeTo: self)?.absoluteURL ?? self }
+private extension FyreResourceRequest.Range {
+    init(of request: AVAssetResourceLoadingDataRequest?) {
+        self.init(
+            offset: UInt64(request?.requestedOffset ?? 0),
+            length: request?.requestsAllDataToEndOfResource == true ? nil : UInt64(request?.requestedLength ?? 2)
+        )
+    }
+
+    /// Reads a header such as `bytes=0-99`.
+    init?(header: String) {
+        guard let ends = header.wholeMatch(of: /bytes=(\d+)-(\d*)/), let first = UInt64(ends.1) else { return nil }
+        self.init(offset: first, length: UInt64(ends.2).map { $0 < first ? 1 : $0 - first + 1 })
+    }
 }
 #endif

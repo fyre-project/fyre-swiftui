@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Gives the page the files and texts that people paste into an element.
 #if os(iOS) || os(macOS)
@@ -47,9 +48,23 @@ private struct PasteDestinationModifierBody<Content: View>: View {
 
     var body: some View {
         let element = target.element
-        content.pasteDestination(for: FyreTransferItem.self) { items in
-            element?.receive(items, as: actionEvent)
+        content.pasteDestination(for: PastedItem.self) { items in
+            let missing = items.first.map { max(0, $0.count - items.count) } ?? 1
+            element?.receive(items.map(\.item) + [FyreTransferItem?](repeating: nil, count: missing), as: actionEvent)
         }
+    }
+}
+
+/// A thing from the clipboard. SwiftUI leaves out those that do not come, so each one also says how many there were.
+private struct PastedItem: Transferable {
+    let item: FyreTransferItem
+    let count: Int
+
+    /// SwiftUI asks for this before it reads a thing, so nobody has copied something else yet.
+    static var transferRepresentation: some TransferRepresentation {
+        let types = UIPasteboard.general.types(forItemSet: nil) ?? []
+        let count = types.count { types in types.contains { UTType($0)?.conforms(to: .data) == true } }
+        ProxyRepresentation { (item: FyreTransferItem) in Self(item: item, count: count) }
     }
 }
 #endif

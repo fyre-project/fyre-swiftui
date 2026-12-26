@@ -33,15 +33,9 @@ struct ActionTests {
                 context: nil, eventNumber: 1, clickCount: 2, pressure: type == .leftMouseUp ? 0 : 1
             )
         }
-        let letGo: @MainActor () -> Void = { event(.leftMouseUp).map { NSApplication.shared.postEvent($0, atStart: false) } }
-        // The table waits until the button goes up. Sometimes nobody has that event any more, so it comes again until the table has it.
-        let release = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated(letGo) }
-        RunLoop.main.add(release, forMode: .common)
-        RunLoop.main.add(release, forMode: .eventTracking)
-        release.fire()
+        // The table waits for the button to go up itself, so that event is there before.
+        event(.leftMouseUp).map { NSApplication.shared.postEvent($0, atStart: false) }
         event(.leftMouseDown).map(table.mouseDown)
-        release.invalidate()
-        NSApplication.shared.discardEvents(matching: .leftMouseUp, before: nil)
     }
 
     @Test("A sheet tells the page once that it has gone, after `dismiss` if the user has closed it")
@@ -99,6 +93,7 @@ struct ActionTests {
             )
             .map(window.sendEvent)
         }
+        await waitUntilPressCanLast()
         mouse(.leftMouseDown)
         #expect(await waitUntil { !pressings().isEmpty })
         mouse(.leftMouseUp)

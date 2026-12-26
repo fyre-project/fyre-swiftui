@@ -17,6 +17,7 @@ enum BackgroundApp {
         NSApplication.shared.finishLaunching()
         hideWindows()
         hidePointer()
+        noteReleases()
         keepRunning()
         return true
     }()
@@ -36,6 +37,21 @@ enum BackgroundApp {
     private static func keepRunning() {
         CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
             while true { CFRunLoopRun() }
+        }
+    }
+
+    /// When somebody has last taken the release of the mouse out of the queue of the app, as a list does, a scroll bar or a text view.
+    private(set) static var lastRelease = -TimeInterval.infinity
+
+    private static func noteReleases() {
+        typealias Next = @convention(c) (NSApplication, Selector, UInt64, NSDate?, NSString, Bool) -> NSEvent?
+        let next = #selector(NSApplication.nextEvent(matching:until:inMode:dequeue:))
+        replace(next, in: NSApplication.self, of: Next.self) { real in
+            { app, mask, end, mode, isTaken in
+                let event = real(app, next, mask, end, mode, isTaken)
+                if isTaken, event?.type == .leftMouseUp { lastRelease = ProcessInfo.processInfo.systemUptime }
+                return event
+            } as @convention(block) (NSApplication, UInt64, NSDate?, NSString, Bool) -> NSEvent?
         }
     }
 
@@ -86,10 +102,12 @@ enum BackgroundApp {
         }
     }
 
-    /// Puts the block that `makeBlock` returns in the place of a method of `NSWindow`. It gets the real method.
-    private static func replace<Method>(_ selector: Selector, of type: Method.Type, by makeBlock: (Method) -> Any) {
-        guard let method = class_getInstanceMethod(NSWindow.self, selector) else {
-            preconditionFailure("NSWindow has no method \(selector)")
+    /// Puts the block that `makeBlock` returns in the place of a method. It gets the real method.
+    private static func replace<Method>(
+        _ selector: Selector, in owner: AnyClass = NSWindow.self, of type: Method.Type, by makeBlock: (Method) -> Any
+    ) {
+        guard let method = class_getInstanceMethod(owner, selector) else {
+            preconditionFailure("\(owner) has no method \(selector)")
         }
         let real = unsafeBitCast(method_getImplementation(method), to: type)
         method_setImplementation(method, imp_implementationWithBlock(makeBlock(real)))

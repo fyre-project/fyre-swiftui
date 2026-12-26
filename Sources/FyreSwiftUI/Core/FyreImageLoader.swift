@@ -33,37 +33,6 @@ extension Task where Failure == any Error {
     }
 }
 
-/// Errors raised while fetching or decoding remote images through ``FyreImageLoader``.
-enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
-    case unsupportedScheme(String)
-    /// A page may not load from this address, or from the one that the server has redirected to.
-    case refusedAddress
-    case invalidHTTPStatus(Int)
-    case responseTooLarge(limitBytes: Int)
-    case emptyResponse
-    case decodeFailed
-    case transportFailed(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .unsupportedScheme(let scheme):
-            return "Unsupported image URL scheme '\(scheme)'."
-        case .refusedAddress:
-            return "The image has an address that is not allowed."
-        case .invalidHTTPStatus(let status):
-            return "Image request failed with HTTP status \(status)."
-        case .responseTooLarge(let limitBytes):
-            return "Image response exceeded the maximum allowed size (\(limitBytes) bytes)."
-        case .emptyResponse:
-            return "Image response was empty."
-        case .decodeFailed:
-            return "Unable to decode image data."
-        case .transportFailed(let message):
-            return message
-        }
-    }
-}
-
 /// Cache and decoding safety limits for ``FyreImageLoader``.
 struct FyreImageLoaderConfiguration: Sendable, Equatable {
     var maxEntries: Int
@@ -103,17 +72,12 @@ struct FyreImageLoaderConfiguration: Sendable, Equatable {
     }
 }
 
-/// Bounded, off-main-actor image loader with request coalescing, and deterministic LRU + memory-budget eviction.
-/// ``FyreImageFile`` decodes the images.
+/// Keeps the images of pages in memory, within limits. ``FyreImageFile`` decodes them.
 ///
-/// Synchronous cache reads (`cachedImage(from:for:)`) allow `<AsyncImage>` views to render cached
-/// bitmaps on the very first frame without flicker, while misses coalesce concurrent callers
-/// onto a single off-main-actor fetch + `CGImageSource` decode.
+/// Only the engine knows how long an image is good for, and what a page may load. So each page asks the engine once for each of its images,
+/// and shows those that the loader still has in the meantime, from the first frame on.
 ///
-/// The server says how long an image is good for, and only the fetcher knows what it has said. So each page asks for its
-/// images again, and shows those that the loader still has in the meantime.
-///
-/// Pages of different origins share neither images nor downloads, only the limits for the memory.
+/// Pages of different origins share no images, only the limits for the memory.
 final class FyreImageLoader: Sendable {
     private struct CacheEntry: Sendable {
         let image: FyreDecodedImage
@@ -145,7 +109,7 @@ final class FyreImageLoader: Sendable {
         var maxEvicted = 100
         var totalBytes: Int = 0
         var accessTick: UInt64 = 0
-        var inFlight: [FyreDownload: InFlightEntry] = [:]
+        var inFlight: [FyreFileWait: InFlightEntry] = [:]
 
         mutating func nextTick() -> UInt64 {
             accessTick &+= 1
@@ -193,27 +157,16 @@ final class FyreImageLoader: Sendable {
 
     let configuration: FyreImageLoaderConfiguration
 
-    private let fetcher: any FyreImageResourceFetcher
     private let state: Mutex<State>
 
-    init(
-        fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher(),
-        configuration: FyreImageLoaderConfiguration = .default
-    ) {
-        self.fetcher = fetcher
+    init(configuration: FyreImageLoaderConfiguration = .default) {
         self.configuration = configuration
         self.state = Mutex(State())
     }
 
-    /// Returns an image synchronously if a page of the same origin as `page` has loaded it, updating LRU recency.
-    ///
-    /// Without a page, it is one that the app itself has loaded.
-    func cachedImage(from url: URL, for page: URL?) -> FyreDecodedImage? {
-        state.withLock { $0.image(from: FyreDownload(url, for: page)) }
-    }
-
-    /// The same for a page that has begun at `start`. An image that nobody may keep has to have come since then.
-    func cachedImage(from url: URL, for page: URL?, since start: ContinuousClock.Instant?) -> FyreDecodedImage? {
+    /// The image from an address, if a page of the same origin has loaded it. For a page that has begun at `start`, one that nobody may keep
+    /// has to have come since then.
+    func cachedImage(from url: URL, for page: URL?, since start: ContinuousClock.Instant? = nil) -> FyreDecodedImage? {
         let download = FyreDownload(url, for: page)
         return state.withLock { state in
             let mayBeOlder = state.known(download)?.version.mayBeKept == true
@@ -236,14 +189,13 @@ final class FyreImageLoader: Sendable {
         state.withLock { $0.inFlight.count }
     }
 
-    /// Number of callers sharing the in-flight request of a page for `url`.
-    func waiterCount(from url: URL, for page: URL?) -> Int {
-        state.withLock { $0.inFlight[FyreDownload(url, for: page)]?.activeWaiters ?? 0 }
+    /// How many elements of a page wait for the image from this address.
+    func waiterCount(from url: URL, for user: FyreFileUser) -> Int {
+        state.withLock { $0.inFlight[FyreFileWait(url, for: user)]?.activeWaiters ?? 0 }
     }
 
     /// Removes all cached images immediately (called on system memory pressure and engine shutdown).
     func clearCache() {
-        (fetcher as? FyreDefaultImageFetcher)?.clearCache()
         let evicted: [FyreDownload: CacheEntry] = state.withLock { state in
             let old = state.entries
             state.entries.removeAll(keepingCapacity: false)
@@ -273,25 +225,12 @@ final class FyreImageLoader: Sendable {
         withExtendedLifetime(evicted) {}
     }
 
-    /// Loads, decodes, and caches the image at `url`. An image in a `data:` address needs no fetch.
+    /// Loads an image for an element, unless its page has it already. It has enough pixels for a view that has `pixels` on the screen, or
+    /// without them all that are in its file.
     ///
-    /// Concurrent callers for the same `url` and pages of the same origin share a single underlying
-    /// fetch + decode task. Cancelling one caller unblocks only that caller; the underlying fetch is
-    /// cancelled only when all of its waiters have cancelled.
-    ///
-    /// `page` is the address of the page that shows the image. An app that loads one ahead needs it, too. Without it, the
-    /// image is only there for the app itself, and no name of a server may lead into the network of the user.
-    func loadImage(from url: URL, for page: URL? = nil) async throws -> FyreDecodedImage {
-        try await loadImage(from: url, for: page, since: nil)
-    }
-
-    /// The same for a page that has begun at `start`. It asks again for an image that the loader has from before.
-    ///
-    /// The image has enough pixels for a view that has `pixels` on the screen, or without them all that are in its file.
-    func loadImage(
-        from url: URL, for page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize? = nil
-    ) async throws -> FyreDecodedImage {
-        let image = try await loadAnySize(from: FyreDownload(url, for: page), for: page, since: start, pixels: pixels)
+    /// Without a `user`, it is for a screen of the app, which only shows images that are in the address itself.
+    func loadImage(from url: URL, for user: FyreFileUser?, pixels: CGSize? = nil) async throws -> FyreDecodedImage {
+        let image = try await loadAnySize(from: url, for: user, pixels: pixels)
         let halvings = image.file.halvings(for: pixels)
         return halvings < image.halvings ? try await resize(image, halved: halvings) : image
     }
@@ -311,9 +250,10 @@ final class FyreImageLoader: Sendable {
 
     /// The image as somebody has it already. If nobody has, it gets as many pixels as the first one needs who asks for it.
     private func loadAnySize(
-        from download: FyreDownload, for page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize?
+        from url: URL, for user: FyreFileUser?, pixels: CGSize?
     ) async throws -> FyreDecodedImage {
-        if let cached = state.withLock({ $0.image(from: download, since: start) }) {
+        let wait = FyreFileWait(url, for: user)
+        if let cached = state.withLock({ $0.image(from: wait.download, since: user?.pageStart) }) {
             return cached
         }
         try Task.checkCancellation()
@@ -321,7 +261,7 @@ final class FyreImageLoader: Sendable {
         let signpost = FyreSignposts.beginInterval("ImageLoad")
         defer { FyreSignposts.endInterval("ImageLoad", signpost) }
 
-        let (entryID, sharedTask) = acquireOrCreateInFlight(for: download, on: page, since: start, pixels: pixels)
+        let (entryID, sharedTask) = acquireOrCreateInFlight(for: wait, user: user, pixels: pixels)
         let released = Mutex<Bool>(false)
 
         let releaseWaiter: @Sendable () -> Void = { [weak self] in
@@ -331,7 +271,7 @@ final class FyreImageLoader: Sendable {
                 return true
             }
             guard shouldRelease else { return }
-            self?.releaseInFlightWaiter(for: download, entryID: entryID)
+            self?.releaseInFlightWaiter(for: wait, entryID: entryID)
         }
 
         return try await withTaskCancellationHandler {
@@ -342,118 +282,110 @@ final class FyreImageLoader: Sendable {
         }
     }
 
-    /// Returns the bytes of the image in an address like `data:image/png;base64,iVBOR...`.
-    private static func embeddedData(in url: URL) throws -> Data {
+    /// The image in an address like `data:image/png;base64,iVBOR...`. Screens of the app are there without the engine, too.
+    private static func embeddedFile(in url: URL) throws -> (data: Data, version: FyreFileVersion) {
         let address = url.absoluteString
-        guard FyreNode.sanitizedURL(from: address, context: .image) != nil,
-              let comma = address.firstIndex(of: ",")
-        else {
-            throw FyreImageLoadError.unsupportedScheme("data")
-        }
         // Every image format has control bytes, which an address can only hold as base64.
-        guard address[..<comma].lowercased().hasSuffix(";base64"),
+        guard FyreNode.sanitizedURL(from: address, context: .embeddedImage) != nil, let comma = address.firstIndex(of: ","),
+              address[..<comma].lowercased().hasSuffix(";base64"),
               let base64 = address[address.index(after: comma)...].removingPercentEncoding,
-              let data = Data(base64Encoded: base64)
-        else {
-            throw FyreImageLoadError.decodeFailed
-        }
-        return data
+              let data = Data(base64Encoded: base64) else { throw FyreFileError.unreadable }
+        return (data, FyreFileVersion(of: data, FyreResourceAnswer(url: nil)))
     }
 
     // MARK: - Internal Coalescing & LRU Storage
 
     private func acquireOrCreateInFlight(
-        for download: FyreDownload, on page: URL?, since start: ContinuousClock.Instant?, pixels: CGSize?
+        for wait: FyreFileWait, user: FyreFileUser?, pixels: CGSize?
     ) -> (UUID, Task<FyreDecodedImage, any Error>) {
-        state.withLock { state in
+        let download = wait.download
+        return state.withLock { state in
             // It can have come since the caller has looked.
-            if let image = state.image(from: download, since: start) {
+            if let image = state.image(from: download, since: user?.pageStart) {
                 return (UUID(), Task { image })
             }
-            if var existing = state.inFlight[download] {
+            if var existing = state.inFlight[wait] {
                 existing.activeWaiters += 1
-                state.inFlight[download] = existing
+                state.inFlight[wait] = existing
                 return (existing.id, existing.task)
             }
 
             let entryID = UUID()
-            let fetcher = self.fetcher
-            let config = self.configuration
-            let url = download.url
             // The task keeps the old image, so that it is still there if the server has no other one.
             let old = state.known(download)
 
-            let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreDecodedImage in
+            let task = Task.detached(priority: .userInitiated) { [weak self, configuration] () throws -> FyreDecodedImage in
                 do {
-                    let data: Data
-                    let version: FyreFileVersion
-                    if url.isDataURL {
-                        data = try Self.embeddedData(in: url)
-                        version = FyreFileVersion(of: data)
-                    } else {
-                        (data, version) = try await fetcher.fetchFile(
-                            from: url, for: page, maxBytes: config.maxDownloadBytes, unlessSameAs: old?.version
+                    let (data, version) = if let user {
+                        try await user.load(
+                            FyreFileRequest(.image, at: download.url, maxBytes: configuration.maxDownloadBytes), unlessSameAs: old?.version
                         )
+                    } else {
+                        try Self.embeddedFile(in: download.url)
                     }
                     try Task.checkCancellation()
-                    if data.count > config.maxDownloadBytes {
-                        throw FyreImageLoadError.responseTooLarge(limitBytes: config.maxDownloadBytes)
-                    }
-                    let image = if let old, old.version.digest == version.digest {
-                        old.image
+                    // Another page can have loaded the same image in the meantime.
+                    let image = if let same = [old, self?.known(download)].compactMap(\.self).first(where: { $0.version.digest == version.digest }) {
+                        same.image
                     } else {
                         try FyreImageFile.decode(
                             data, from: download, for: pixels, replacing: old?.image,
-                            mayBeKept: version.mayBeKept, maxPixels: config.maxPixels
+                            mayBeKept: version.mayBeKept, maxPixels: configuration.maxPixels
                         )
                     }
-                    self?.completeInFlight(download, entryID: entryID, image: image, version: version)
+                    self?.completeInFlight(wait, entryID: entryID, image: image, version: version)
                     return image
                 } catch {
-                    self?.failInFlight(download, entryID: entryID, error: error)
+                    self?.failInFlight(wait, entryID: entryID, error: error)
                     throw error
                 }
             }
 
-            state.inFlight[download] = InFlightEntry(id: entryID, task: task, activeWaiters: 1)
+            state.inFlight[wait] = InFlightEntry(id: entryID, task: task, activeWaiters: 1)
             return (entryID, task)
         }
     }
 
-    private func releaseInFlightWaiter(for download: FyreDownload, entryID: UUID) {
+    private func known(
+        _ download: FyreDownload
+    ) -> (image: FyreDecodedImage, version: FyreFileVersion, time: ContinuousClock.Instant)? {
+        state.withLock { $0.known(download) }
+    }
+
+    private func releaseInFlightWaiter(for wait: FyreFileWait, entryID: UUID) {
         let taskToCancel: Task<FyreDecodedImage, any Error>? = state.withLock { state in
-            guard var entry = state.inFlight[download], entry.id == entryID else {
+            guard var entry = state.inFlight[wait], entry.id == entryID else {
                 return nil
             }
             entry.activeWaiters -= 1
             if entry.activeWaiters <= 0 {
-                state.inFlight.removeValue(forKey: download)
+                state.inFlight.removeValue(forKey: wait)
                 return entry.task
             }
-            state.inFlight[download] = entry
+            state.inFlight[wait] = entry
             return nil
         }
         taskToCancel?.cancel()
     }
 
-    private func completeInFlight(
-        _ download: FyreDownload, entryID: UUID, image: FyreDecodedImage, version: FyreFileVersion
-    ) {
+    private func completeInFlight(_ wait: FyreFileWait, entryID: UUID, image: FyreDecodedImage, version: FyreFileVersion) {
         let evicted: [CacheEntry] = state.withLock { state in
-            if state.inFlight[download]?.id == entryID {
-                state.inFlight.removeValue(forKey: download)
+            if state.inFlight[wait]?.id == entryID {
+                state.inFlight.removeValue(forKey: wait)
             }
-            return insertIntoCacheLocked(download, image: image, version: version, state: &state)
+            return insertIntoCacheLocked(wait.download, image: image, version: version, state: &state)
         }
         withExtendedLifetime(evicted) {}
     }
 
-    private func failInFlight(_ download: FyreDownload, entryID: UUID, error: any Error) {
+    private func failInFlight(_ wait: FyreFileWait, entryID: UUID, error: any Error) {
+        let download = wait.download
         let removed: CacheEntry? = state.withLock { state in
-            if state.inFlight[download]?.id == entryID {
-                state.inFlight.removeValue(forKey: download)
+            if state.inFlight[wait]?.id == entryID {
+                state.inFlight.removeValue(forKey: wait)
             }
-            if Task.isCancelled { return nil }
+            // What this page may not load can still be there for another one.
+            if Task.isCancelled || error as? FyreFileError == .notAllowed { return nil }
             // Without an answer, the old image stays, unless nobody may keep it.
             if error.isAnswer || state.known(download)?.version.mayBeKept == false { return state.remove(download) }
             state.entries[download]?.time = .now
