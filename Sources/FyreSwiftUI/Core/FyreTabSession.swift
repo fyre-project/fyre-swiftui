@@ -333,7 +333,7 @@ public final class FyreTabSession: Identifiable {
 
     /// The answers that the engine has not taken yet, by the identifier of their request.
     @ObservationIgnored
-    private(set) var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
+    private var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
 
     @ObservationIgnored
     private var layoutUpdatePending: Bool = false
@@ -2435,7 +2435,11 @@ public final class FyreTabSession: Identifiable {
             if isLifecycleScreen { reportDropped(from: nodeID) }
             return
         }
-        outboundContinuation.yield(operation)
+        // The engine has to know first what the user has answered before. Until then, it ignores a step out of the page, for example.
+        outboundContinuation.yield { [answers = Array(dialogAnswers.values)] in
+            for answer in answers { await answer.value }
+            await operation()
+        }
     }
 
     /// Whether `event` of `node` goes nowhere: its page is frozen, because another one covers it or the user has left it.

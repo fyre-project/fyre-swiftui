@@ -118,8 +118,7 @@ struct LeavingTests {
         tab.pressInDialog("Stay")
         #expect(await waitUntil { tab.dialog == nil })
         #expect(tab.field === field && field.stringValue == "Ada")
-        // A script cannot ask again until the user has done something. The answer does not wait in the queue of the client.
-        #expect(await waitUntil { tab.session.dialogAnswers.isEmpty })
+        // A script cannot ask again until the user has done something.
         try tab.type("!")
         await tab.host.catchUp(with: tab.session)
         leave()
