@@ -25,7 +25,7 @@ extension FyreElementRegistry {
         registerView(
             "PasteButton",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["disabled"],
+                observedAttributes: ["supportedContentTypes", "disabled"],
                 defaultAriaRole: "button",
                 dispatchedEvents: ["paste"]
             )

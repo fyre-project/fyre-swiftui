@@ -1113,8 +1113,8 @@ OffsetShape(shape:offset:)                    ios macos tvos watchos visionos   
 OutlineGroup(_:children:)                     ios macos visionos                              | takes code
 OutlineGroup(_:children:content:)             ios macos visionos                              | takes code
 OutlineGroup(_:id:children:content:)          ios macos visionos                              | takes code
-PasteButton(payloadType:)                     ios macos visionos                              | empty element; missing: supportedContentTypes, the kinds of data that it takes
-PasteButton(supportedContentTypes:)           ios macos visionos                              | empty element; missing: supportedContentTypes, the kinds of data that it takes
+PasteButton(payloadType:)                     ios macos visionos                              | supportedContentTypes
+PasteButton(supportedContentTypes:)           ios macos visionos                              | supportedContentTypes
 Path()                                        ios macos tvos watchos visionos                 | empty element
 Path(_:)                                      ios macos tvos watchos visionos                 | string
 Path(ellipseIn:)                              ios macos tvos watchos visionos                 | <Ellipse>
