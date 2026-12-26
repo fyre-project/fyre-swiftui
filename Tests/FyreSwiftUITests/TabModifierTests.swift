@@ -143,6 +143,71 @@ struct TabModifierTests {
         #expect(messages.count == 3, "\(messages)")
     }
 
+    @Test("A tab keeps the view of its content when the page changes what it or its section says about itself")
+    func keepsViews() async throws {
+        let identities = Identities()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Kept") { Kept(node: $0, identities: identities) }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <TabView style="tabViewStyle(.sidebarAdaptable)">
+            <TabSection id="section" header="More">
+                <Button template="menu">Rename</Button>
+                <Tab id="tab" title="Home" value="home"><Kept id="kept" label="0" /></Tab>
+                <Tab title="Jazz" value="jazz"><Text>Jazz</Text></Tab>
+            </TabSection>
+        </TabView>
+        """)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 400))
+        #expect(await waitUntil { identities.all.count == 1 })
+        // Not here: customizationID, and what the user can do with the tab, such as contextMenu and draggable. SwiftUI has no
+        // form of them that does nothing, so a tab gets a new view when its style gains or loses one, as in an app that adds
+        // them in an `if`.
+        let attributes: [(String, String, String?)] = [
+            ("tab", "badge", "3"), ("tab", "badge", "New"), ("tab", "badge", "0"), ("tab", "badge", nil),
+            ("tab", "title", "Start"), ("tab", "systemImage", "house"), ("tab", "systemImage", nil),
+            ("section", "header", nil), ("section", "header", "Again"),
+        ]
+        var styles: [String?] = [
+            "springLoadingBehavior(.enabled)", "tabPlacement(.pinned)", "defaultVisibility(.hidden, for: .tabBar)",
+            "customizationBehavior(.automatic, for: .tabBar)", nil,
+        ]
+        var sectionStyles: [String?] = [
+            "sectionActions(content: :menu)", "defaultSectionExpansion(.automatic)",
+            "defaultVisibility(.hidden, for: .tabBar)", nil,
+        ]
+        if #available(macOS 27, *) {
+            // Before, it is about what the tab shows.
+            styles.insert("help('Home')", at: 0)
+            sectionStyles.insert("help('More')", at: 0)
+        }
+        let changes = attributes + styles.map { ("tab", "style", $0) } + sectionStyles.map { ("section", "style", $0) }
+        func id(_ element: String) -> FyreNodeID {
+            var nodes = [host.currentRoot(for: session.id)].compactMap(\.self)
+            while let node = nodes.popLast() {
+                if node.attributes["id"] == element { return node.id }
+                nodes += node.children
+            }
+            return 0
+        }
+        for (step, (element, name, value)) in changes.enumerated() {
+            let before = identities.all.count
+            // The label comes in the same commit, so the change is there when the content shows it.
+            host.emitOps(tabID: session.id, ops: [
+                value.map { .setAttribute(nodeID: id(element), name: name, value: $0) }
+                    ?? .removeAttribute(nodeID: id(element), name: name),
+                .setAttribute(nodeID: id("kept"), name: "label", value: "\(step + 1)"),
+            ])
+            #expect(await waitUntil { window.layout(); return identities.label == "\(step + 1)" })
+            _ = await waitUntilStill { window.layout(); return identities.all.count }
+            #expect(identities.all.count == before, "\(name) of \(element): \(value ?? "none")")
+        }
+        window.close()
+        await engine.shutdown()
+    }
+
     /// The popover that hangs on a window.
     private func popover(next window: NSWindow) -> NSWindow? {
         NSApp.windows.first { $0.isVisible && $0.parent === window && $0.className.contains("Popover") }
@@ -160,6 +225,30 @@ struct TabModifierTests {
     /// The help texts that VoiceOver finds.
     private func describe<Content: View>(_ window: HostedWindow<Content>) -> [String] {
         window.accessibilityElements.flatMap(\.all).compactMap(\.help)
+    }
+}
+
+/// The identities that the content of a tab has had, and the label that it has shown last.
+@MainActor
+private final class Identities {
+    private(set) var all: [UUID] = []
+    private(set) var label = ""
+
+    func show(_ label: String, identity: UUID) {
+        if all.last != identity { all.append(identity) }
+        self.label = label
+    }
+}
+
+private struct Kept: View {
+    let node: FyreNode
+    let identities: Identities
+    @State private var identity = UUID()
+
+    var body: some View {
+        let label = node.attributeValue(for: "label") ?? ""
+        identities.show(label, identity: identity)
+        return SwiftUI.Text(label)
     }
 }
 
@@ -212,6 +301,7 @@ private final class StockSidebar {
                     .draggable("a summer")
                     .dropDestination(for: String.self) { log.entries.append("drop \($0)") }
                     .swipeActions { SwiftUI.Button("Delete") {} }
+                    .swipeActions(edge: .leading) { SwiftUI.Button("Mark") {} }
                     .popover(isPresented: $model.showsHint) { SwiftUI.Text("A hint").padding() }
                 SwiftUI.TabSection("Playlists") {
                     SwiftUI.Tab(value: "jazz") { SwiftUI.Text("Jazz") } label: { SwiftUI.Text("Jazz") }
@@ -249,7 +339,8 @@ private final class SidebarPage {
 
     init(
         summer style: String = "contextMenu(menuItems: :menu); draggable('a summer'); dropDestination(action: dropped); "
-            + "swipeActions(content: :swipe); popover(isPresented: attr(hint), content: :hint)"
+            + "swipeActions(content: :swipe); swipeActions(edge: .leading, content: :mark); "
+            + "popover(isPresented: attr(hint), content: :hint)"
     ) async throws {
         host.registerRoute("/", vml: """
         <TabView style="tabViewStyle(.sidebarAdaptable)">
@@ -257,7 +348,7 @@ private final class SidebarPage {
             <Tab id="summer" title="Summer" value="summer" hint="false" style="\(style)">
                 <Text>Summer photos</Text>
                 <Button id="close" template="menu">Close</Button>
-                <Button id="delete" template="swipe">Delete</Button>
+                <Button id="delete" template="swipe">Delete</Button><Button template="mark">Mark</Button>
                 <Text template="hint" style="padding()">A hint</Text>
             </Tab>
             <TabSection header="Playlists" style="contextMenu(menuItems: :menu)">
