@@ -2,11 +2,11 @@ name: FyreShowcase
 options:
   bundleIdPrefix: dev.fyre
   deploymentTarget:
-    iOS: "18.0"
-    macOS: "15.0"
-    tvOS: "18.0"
-    watchOS: "11.0"
-    visionOS: "2.0"
+    iOS: "26.0"
+    macOS: "26.0"
+    tvOS: "26.0"
+    watchOS: "26.0"
+    visionOS: "26.0"
   xcodeVersion: "26.0"
   createIntermediateGroups: true
 
@@ -27,10 +27,10 @@ targets:
       - tvOS
       - visionOS
     deploymentTarget:
-      iOS: "18.0"
-      macOS: "15.0"
-      tvOS: "18.0"
-      visionOS: "2.0"
+      iOS: "26.0"
+      macOS: "26.0"
+      tvOS: "26.0"
+      visionOS: "26.0"
     sources:
       - path: Sources
       - path: Resources
@@ -80,7 +80,7 @@ targets:
   FyreShowcaseWatch:
     type: application
     platform: watchOS
-    deploymentTarget: "11.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Sources
       - path: Resources
@@ -120,10 +120,10 @@ targets:
       - tvOS
       - visionOS
     deploymentTarget:
-      iOS: "18.0"
-      macOS: "15.0"
-      tvOS: "18.0"
-      visionOS: "2.0"
+      iOS: "26.0"
+      macOS: "26.0"
+      tvOS: "26.0"
+      visionOS: "26.0"
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
@@ -194,7 +194,7 @@ targets:
   FyreShowcaseWatchTests:
     type: bundle.unit-test
     platform: watchOS
-    deploymentTarget: "11.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
@@ -225,7 +225,7 @@ targets:
   FyreShowcaseUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "18.0"
+    deploymentTarget: "26.0"
     sources:
       - path: UITests
     dependencies:

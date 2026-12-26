@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "FyreSwiftUI",
     defaultLocalization: "en",
-    platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26), .watchOS(.v26), .visionOS(.v26)],
     products: [
         .library(
             name: "FyreBridge",

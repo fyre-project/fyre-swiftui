@@ -55,9 +55,9 @@ struct PublicAPITests {
     private static func printInterface(of module: String, to output: URL) throws {
         let xcode = try #require(compiler)
         #if arch(arm64)
-        let target = "arm64-apple-macos15.0"
+        let target = "arm64-apple-macos26.0"
         #else
-        let target = "x86_64-apple-macos15.0"
+        let target = "x86_64-apple-macos26.0"
         #endif
         let process = Process()
         process.executableURL = xcode.appending(path: tool)
