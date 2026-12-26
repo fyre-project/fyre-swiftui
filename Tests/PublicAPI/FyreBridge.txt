@@ -265,9 +265,11 @@ FyreEngineHost: func requestResync(tabID: FyreTabID) async
 FyreEngineHost: func respondToCall(id: UInt64, response: FyreCallResponse) async
 FyreEngineHost: func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
 FyreEngineHost: func respondToFile(id: UInt64, destination: URL?) async
+FyreEngineHost: func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool
 FyreEngineHost: func retry(tabID: FyreTabID, isFromUser: Bool) async
 FyreEngineHost: func retryFile(id: UInt64) async
 FyreEngineHost: func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+FyreEngineHost: func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data
 FyreEngineHost: func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
 FyreEngineHost: func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
 FyreEngineHost: func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
@@ -541,7 +543,7 @@ FyrePresentationHint: case popToRoot
 FyrePresentationHint: case push
 FyrePresentationHint: case replace
 FyrePresentationHint: case sheet
-FyrePresentationHint: enum FyrePresentationHint : String, Sendable, Equatable, Hashable
+FyrePresentationHint: enum FyrePresentationHint : String, Codable, Sendable, Equatable, Hashable
 FyreReachabilityState: init(isConnected: Bool, isExpensive: Bool = false, isConstrained: Bool = false, interfaceKind: String = "other")
 FyreReachabilityState: let interfaceKind: String
 FyreReachabilityState: let isConnected: Bool

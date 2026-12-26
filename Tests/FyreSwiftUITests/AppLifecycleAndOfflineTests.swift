@@ -317,10 +317,6 @@ struct AppLifecycleAndOfflineTests {
         let original = FyreRestorableSessionState(
             currentURL: url,
             title: "Order #42",
-            scrollOffsets: [
-                "id:main-scroll": FyreSavedScrollOffset(x: 0, y: 420.5),
-                "id:gallery": FyreSavedScrollOffset(x: 128.25, y: 0),
-            ],
             timestamp: timestamp
         )
 
@@ -328,7 +324,7 @@ struct AppLifecycleAndOfflineTests {
         #expect(data.count <= FyreRestorableSessionState.maxEncodedByteCount)
 
         let decoded = try #require(FyreRestorableSessionState.decode(from: data))
-        #expect(decoded == original)
+        #expect(decoded.currentURL == url && decoded.title == "Order #42" && decoded.timestamp == timestamp && decoded.tab == nil)
 
         // Reject empty and corrupt JSON payloads.
         #expect(FyreRestorableSessionState.decode(from: Data()) == nil)
@@ -341,7 +337,7 @@ struct AppLifecycleAndOfflineTests {
             title: "XSS"
         )
         #expect(unsafeState.encodedData() == nil)
-        let unsafeJSON = Data("{\"schemaVersion\":1,\"currentURL\":\"file:///etc/passwd\",\"timestamp\":0}".utf8)
+        let unsafeJSON = Data("{\"schemaVersion\":2,\"currentURL\":\"file:///etc/passwd\",\"timestamp\":0}".utf8)
         #expect(FyreRestorableSessionState.decode(from: unsafeJSON) == nil)
 
         // Reject oversized (>64 KB) payloads on both encode and decode.
@@ -375,14 +371,15 @@ struct AppLifecycleAndOfflineTests {
         }
     }
 
-    @Test("State restoration persists active URL/scroll offsets and restores on relaunch without clobbering explicit overrides")
+    /// This engine cannot save the whole tab.
+    @Test("State restoration persists the active URL and restores it on relaunch without clobbering explicit overrides")
     @MainActor
     func stateRestorationRelaunchBehavior() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         engine.additionalSites = ["https://app.example.com"]
 
-        // Session 1: navigate to /orders/42 with scrolled ScrollView, then capture encoded state.
+        // Session 1: navigate to /orders/42, then capture encoded state.
         let session1 = try await engine.openTab()
         let homeURL = try #require(URL(string: "https://app.example.com/home"))
         let ordersURL = try #require(URL(string: "https://app.example.com/orders/42"))
@@ -413,27 +410,13 @@ struct AppLifecycleAndOfflineTests {
         )
         #expect(await waitUntil { session1.navigation.rootEntry?.url == ordersURL && session1.store.node(for: 2) != nil } == true)
 
-        session1.geometry.updateScroll(
-            2,
-            metrics: FyreScrollMetrics(
-                offsetX: 0,
-                offsetY: 315,
-                contentWidth: 320,
-                contentHeight: 1600,
-                viewportWidth: 320,
-                viewportHeight: 600
-            ),
-            isFromUser: false
-        )
-
         let restorer1 = FyreSessionStateRestorer()
         let persistedData = try #require(restorer1.captureEncodedData(from: session1))
         let decoded = try #require(FyreRestorableSessionState.decode(from: persistedData))
         #expect(decoded.currentURL == ordersURL)
-        #expect(decoded.title == "Order 42")
-        #expect(decoded.scrollOffsets["id:orders-list"] == FyreSavedScrollOffset(x: 0, y: 315))
+        #expect(decoded.title == "Order 42" && decoded.tab == nil)
 
-        // Session 2 (relaunch with defaultURL == homeURL): restores persisted /orders/42 and scroll offset.
+        // Session 2 (relaunch with defaultURL == homeURL): restores persisted /orders/42.
         let session2 = try await engine.openTab()
         host.emitNavigation(
             FyreNavigationEvent(
@@ -463,12 +446,6 @@ struct AppLifecycleAndOfflineTests {
                 )
             } == true
         )
-
-        // When target document mounts, pending scroll offsets replay via session.scrollTo.
-        host.emitOps(tabID: session2.id, ops: [.resetDocument(root: doc)])
-        #expect(await waitUntil { session2.store.node(for: 2) != nil } == true)
-        restorer2.applyPendingScrollOffsetsIfPossible(to: session2)
-        #expect(session2.latestScrollCommand?.target == .offset(containerNodeID: 2, x: 0, y: 315))
 
         // Session 3 (relaunch with explicitOverrideURL): must NOT restore persisted URL.
         let session3 = try await engine.openTab()
@@ -517,7 +494,7 @@ struct AppLifecycleAndOfflineTests {
 
     /// A saved session that shows `address`, as it is stored or handed over.
     private func savedSession(at address: String) -> Data {
-        Data(#"{"schemaVersion":1,"currentURL":"\#(address)","timestamp":0}"#.utf8)
+        Data(#"{"schemaVersion":2,"currentURL":"\#(address)","timestamp":0}"#.utf8)
     }
 
     @Test(

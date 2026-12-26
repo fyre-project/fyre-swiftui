@@ -66,6 +66,7 @@ enum CraneRecordedNavAction: Sendable, Equatable {
     case retry(isFromUser: Bool)
     case stop
     case close(promptUnload: Bool)
+    case restoreTab(saved: Data, key: String)
 }
 
 extension FyrePresentationHint? {
@@ -1859,6 +1860,7 @@ struct CraneWireDecoder {
             case 5: action = .returnToEntry(key: try readString(), url: try readString(), left: try readStringList())
             case 6: action = .forgetEntry(key: try readString())
             case 7: action = .stop
+            case 8: action = .restoreTab(saved: try readRawBytes(), key: try readString())
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))

@@ -206,7 +206,8 @@ struct NavigationContainerTests {
     func viewOfLink() async throws {
         let expected = try await drawing(size: size) { isPushed in
             NavigationStack {
-                Text("First").navigationDestination(isPresented: isPushed) {
+                // On macOS 26, a stack is as large as its page, and where the next one stands depends on the height of this one.
+                Text("First").padding(30).navigationDestination(isPresented: isPushed) {
                     VStack {
                         Text("Text")
                         Button("Button") {}

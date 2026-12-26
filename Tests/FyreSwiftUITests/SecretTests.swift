@@ -92,8 +92,9 @@ struct SecretTests {
             #if DEBUG
             dump(tools, to: &outputs["DevTools and MCP server", default: ""])
             #endif
-            let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
-            outputs["saved state"] = String(decoding: state, as: UTF8.self)
+            let state = try #require(FyreRestorableSessionState.capture(from: session))
+            outputs["saved state"] = String(decoding: try #require(state.encodedData()), as: UTF8.self)
+            outputs["saved history"] = String(decoding: try #require(state.tab).history, as: UTF8.self)
             await store.flushPersistence()
             for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
                 outputs["saved screens"] = try String(contentsOf: file, encoding: .utf8)
@@ -176,8 +177,9 @@ struct SecretTests {
         ]
         dump(session, to: &outputs["tab", default: ""])
         dump(engine, to: &outputs["engine", default: ""])
-        let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
-        outputs["saved state"] = String(decoding: state, as: UTF8.self)
+        let state = try #require(FyreRestorableSessionState.capture(from: session))
+        outputs["saved state"] = String(decoding: try #require(state.encodedData()), as: UTF8.self)
+        outputs["saved history"] = String(decoding: try #require(state.tab).history, as: UTF8.self)
         for (name, text) in outputs {
             #expect(!text.contains("swordfish"), "\(name): \(text.prefix(300))")
             #expect(!text.isEmpty, "\(name)")

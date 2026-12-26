@@ -18,7 +18,7 @@ final class NavigationCoordinator {
     /// The next page comes in place unless the developer asks for a push. So a native page can stand for several entries of the
     /// history, and shows one of them. Two are equal if they have the same ``id``, whatever they show, so that SwiftUI keeps the
     /// views.
-    struct StackEntry: Identifiable, Hashable, Sendable {
+    struct StackEntry: Codable, Identifiable, Hashable, Sendable {
         /// The key of the entry with which the native page has been opened.
         let id: String
         /// The key of the entry that it shows now.
@@ -183,7 +183,7 @@ final class NavigationCoordinator {
     private var isApplyingEngineNavigation: Bool = false
 
     /// What the user sees, and what is below.
-    private struct Stack {
+    fileprivate struct Stack: Codable {
         var root: StackEntry?
         var path: [StackEntry]
         var sheet: StackEntry?
@@ -304,7 +304,7 @@ final class NavigationCoordinator {
     @ObservationIgnored
     private var history: [String: Int] = [:]
 
-    private struct NativePage {
+    fileprivate struct NativePage: Codable {
         let id: StackEntry.ID
         let hint: FyrePresentationHint?
     }
@@ -326,9 +326,9 @@ final class NavigationCoordinator {
     @ObservationIgnored
     private var hiddenStacks: [String: HiddenStacks] = [:]
 
-    private struct HiddenStacks {
+    fileprivate struct HiddenStacks: Codable {
         let place: StackEntry
-        let stacks: [FyreInnerStack]
+        var stacks: [FyreInnerStack]
     }
 
     /// If the last event has shown a new entry of the same document in place, what the native page has shown before that.
@@ -342,6 +342,10 @@ final class NavigationCoordinator {
     /// The place of the ``activeCommittedEntryKey`` in the history.
     @ObservationIgnored
     private var committedEntryIndex: Int = 0
+
+    /// The sheet and the cover of a restored tab. They wait until the page below is there.
+    @ObservationIgnored
+    private var restoredModals: Stack?
 
     @ObservationIgnored
     private var syntheticKeyCounter: UInt64 = 0
@@ -979,6 +983,96 @@ final class NavigationCoordinator {
         lastStacks.removeAll()
         hiddenStacks.removeAll()
         shownEntries.removeAll()
+        restoredModals = nil
+    }
+
+    // MARK: - After a Restart
+
+    /// All native pages, and what the client has to know of those without elements.
+    struct Saved: Codable {
+        fileprivate var stack: Stack
+        fileprivate var history: [String: Int]
+        fileprivate var nativePages: [String: NativePage]
+        fileprivate let entriesOutside: [StackEntry.ID: [String]]
+        fileprivate var hiddenStacks: [String: HiddenStacks]
+        fileprivate let kinds: [String: FyrePageKind]
+
+        /// The addresses of all pages to which the user can come from here, also in the stacks that a page without them covers
+        var urls: [URL] {
+            let hidden = hiddenStacks.values.flatMap { [$0.place] + $0.stacks.flatMap { [$0.first] + $0.path } }
+            return (stack.pages + hidden).map(\.url)
+        }
+
+        /// The older half of the pages in the client's own stack goes. "Back" then leads to the first page. Returns `false` if there are none.
+        mutating func dropOldPages() -> Bool {
+            let gone = stack.path.prefix((stack.path.count + 1) / 2)
+            guard !gone.isEmpty else { return false }
+            stack.path.removeFirst(gone.count)
+            stack.innerStacks.removeAll { stack in gone.contains { $0.id == stack.placeID } }
+            for page in gone { stack.frontEntries[page.id] = nil }
+            for (key, page) in nativePages where gone.contains(where: { $0.id == page.id }) { (nativePages[key], history[key]) = (nil, nil) }
+            return true
+        }
+    }
+
+    /// `nil` if there is no page yet.
+    var saved: Saved? {
+        guard let top = stack.top else { return restoredModals.map(saved) }
+        return saved(restoredModals ?? stack.settled(at: top))
+    }
+
+    private func saved(_ stack: Stack) -> Saved {
+        Saved(stack: stack, history: history, nativePages: nativePages, entriesOutside: entriesOutside, hiddenStacks: hiddenStacks, kinds: lastKinds)
+    }
+
+    /// Shows all these pages without their elements. Returns the one that has to load first: the one in front, or the one below a sheet or a
+    /// cover, so that nobody sees an empty window behind that.
+    func restore(_ saved: Saved) -> StackEntry? {
+        reset()
+        var stack = saved.stack
+        // The numbers of the elements begin anew, and none of them is that high.
+        var ids: [FyreNodeID: FyreNodeID] = [:]
+        func renumber(_ stacks: inout [FyreInnerStack]) {
+            for index in stacks.indices {
+                let id = ids[stacks[index].id] ?? ~FyreNode.allocateInstanceID()
+                ids[stacks[index].id] = id
+                stacks[index].stack.id = id
+            }
+        }
+        renumber(&stack.innerStacks)
+        (history, nativePages, entriesOutside, hiddenStacks, lastKinds) = (saved.history, saved.nativePages, saved.entriesOutside, saved.hiddenStacks, saved.kinds)
+        for key in hiddenStacks.keys { renumber(&hiddenStacks[key]!.stacks) }
+        for inner in stack.innerStacks {
+            for (count, page) in inner.path.enumerated() {
+                lastStacks[page.id] = FyreInnerStack(stack: inner.stack, placeID: inner.placeID, first: inner.first, path: Array(inner.path[...count]))
+            }
+        }
+        for page in stack.pages.reversed() { shownEntries[page.id] = page }
+
+        var below = stack
+        (below.sheet, below.cover) = (nil, nil)
+        let places = Set(below.places.map(\.id))
+        below.innerStacks.removeAll { !places.contains($0.placeID) }
+        below.frontEntries = below.frontEntries.filter { places.contains($0.key) }
+        guard let first = below.top else { return nil }
+        rootEntry = below.root
+        show(below)
+        (activeCommittedEntryKey, committedEntryIndex) = (first.entryKey, currentEntryIndex)
+        if places.count < stack.places.count { restoredModals = stack }
+        return first
+    }
+
+    /// The page below is there now. So the sheet and the cover open again, and the engine follows.
+    func openRestoredModals() {
+        guard let restored = restoredModals else { return }
+        restoredModals = nil
+        guard steps.isEmpty, activeSheet == nil, activeFullScreenCover == nil else { return }
+        var after = stack
+        (after.sheet, after.cover) = (restored.sheet, restored.cover)
+        let places = Set(after.places.map(\.id)).subtracting(stack.places.map(\.id))
+        after.innerStacks += restored.innerStacks.filter { places.contains($0.placeID) }
+        after.frontEntries.merge(restored.frontEntries.filter { places.contains($0.key) }) { $1 }
+        go(from: stack, to: after, isBack: false)
     }
 
     // MARK: - Private Transition Helpers
