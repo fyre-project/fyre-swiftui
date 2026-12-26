@@ -290,7 +290,7 @@ struct NavigationContainerTests {
     /// Compares a page that is in a stack with a title with the same view in SwiftUI, from the top of the screen to its end.
     private func expectSameScreen(_ page: String, @ViewBuilder expected: () -> some View) async throws {
         #if os(iOS) || os(tvOS)
-        let size = CGSize(width: 400, height: UIScreen.main.bounds.height)
+        let size = CGSize(width: 400, height: sceneOfApp.screen.bounds.height)
         #endif
         let view = HostedWindow(NavigationStack { expected().navigationTitle("Title") }, size: size)
         let expected = try #require(await settledDrawing(patience: patience) { shown(in: view, size: size) })

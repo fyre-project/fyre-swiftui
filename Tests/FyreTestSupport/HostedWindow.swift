@@ -300,6 +300,15 @@ private final class InvisibleWindow: NSWindow {
 import SwiftUI
 import UIKit
 
+/// The scene of the app that runs the tests.
+@MainActor
+public var sceneOfApp: UIWindowScene {
+    guard let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first else {
+        preconditionFailure("The app that runs the tests has no scene")
+    }
+    return scene
+}
+
 /// A SwiftUI view in a real window.
 ///
 /// Windows compete for the keyboard focus and for the main run loop, so the test's suite needs the
@@ -317,11 +326,10 @@ public final class HostedWindow<Content: View> {
         // Nobody touches the device while tests run. After some minutes it would lock itself, and the system ends the app.
         UIApplication.shared.isIdleTimerDisabled = true
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
-        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         #if os(tvOS)
-        window = scene.map(RemoteWindow.init(windowScene:)) ?? RemoteWindow()
+        window = RemoteWindow(windowScene: sceneOfApp)
         #else
-        window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+        window = UIWindow(windowScene: sceneOfApp)
         #endif
         window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light

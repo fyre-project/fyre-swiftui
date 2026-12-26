@@ -78,7 +78,7 @@ public func settledDrawing(
     #if os(tvOS)
     // For some seconds after the start of an app, an Apple TV leaves room for colors that are brighter than any it can show.
     // White is darker until then.
-    _ = await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom }
+    _ = await waitUntil { sceneOfApp.screen.currentEDRHeadroom <= sceneOfApp.screen.potentialEDRHeadroom }
     #endif
     var last: Drawing?
     var unchanged = 0

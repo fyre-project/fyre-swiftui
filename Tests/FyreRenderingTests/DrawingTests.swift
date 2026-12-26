@@ -103,7 +103,7 @@ struct DrawingTests {
         let window = HostedWindow(Text("Black on white"), size: CGSize(width: 320, height: 240))
         defer { window.close() }
         let first = await settledDrawing { window.hasAppeared ? window.draw() : nil }
-        #expect(await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom })
+        #expect(await waitUntil { sceneOfApp.screen.currentEDRHeadroom <= sceneOfApp.screen.potentialEDRHeadroom })
         #expect(first != nil && first == window.draw())
     }
     #endif
