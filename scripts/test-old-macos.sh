@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the tests of the package on a Mac that is too old for Xcode 27. A Mac with Xcode packs them, and the old one runs them.
+# Runs the tests of the package on a Mac with the oldest macOS that we support, if it has no Xcode 27, like those of GitHub. Another Mac
+# packs them, and the old one runs them. With Xcode 27, `swift test` does the same.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -32,7 +33,7 @@ pack() {
   tar -czf "$PACK" -C "$TESTS_DIR" .
 }
 
-# start BUNDLE [OPTION...]   Starts the tests of a bundle, and ends them after 20 minutes. DeepPageTests needs about ten there.
+# start BUNDLE [OPTION...]   Starts the tests of a bundle, and ends them after 20 minutes.
 start() {
   local binary="$TESTS_DIR/$1.xctest/Contents/MacOS/$1"
   shift
