@@ -801,11 +801,11 @@ sharedBackgroundVisibility                    ios:26 macos:26
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 
 [TableRowContent]
-contextMenu                                   ios macos visionos                              | not done yet (#356)
-draggable                                     ios macos visionos                              | not done yet (#356)
-dropDestination                               ios macos visionos                              | not done yet (#356)
-itemProvider                                  ios macos visionos                              | not done yet (#356)
-onHover                                       macos                                           | not done yet (#356)
+contextMenu                                   ios macos visionos
+draggable                                     ios macos visionos
+dropDestination                               ios macos visionos
+itemProvider                                  ios macos visionos
+onHover                                       macos
 selectionDisabled                             ios macos visionos                              | an attribute
 
 [TableColumnContent]

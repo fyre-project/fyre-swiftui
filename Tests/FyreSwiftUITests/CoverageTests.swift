@@ -214,10 +214,12 @@ struct CoverageTests {
     private static let elementStyles = [
         "alignment": "alignment(.trailing)",
         "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
+        "contextMenu": "contextMenu(menuItems: :x)",
         "customizationID": "customizationID('x')", "defaultSectionExpansion": "defaultSectionExpansion(.automatic)",
         "defaultVisibility": "defaultVisibility(.hidden)",
-        "disabledCustomizationBehavior": "disabledCustomizationBehavior(.resize)", "help": #"help("x")"#,
-        "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)",
+        "disabledCustomizationBehavior": "disabledCustomizationBehavior(.resize)", "draggable": #"draggable("x")"#,
+        "dropDestination": "dropDestination(action: x)", "help": #"help("x")"#, "itemProvider": #"itemProvider("x")"#,
+        "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)", "onHover": "onHover(perform: x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
         "visibilityPriority": "visibilityPriority(.automatic)",
     ]
