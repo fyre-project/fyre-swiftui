@@ -306,10 +306,10 @@ final class PagePointer {
 
     private static func isSolid(_ node: FyreNode, _ style: ModifierCollection) -> Bool {
         !layouts.contains(node.tagName) || style.modifiers.contains { entry in
-            switch entry.modifier {
-            case is BackgroundModifier, is ContentShapeModifier, is GlassEffectModifier: true
-            default: false
-            }
+            #if !os(visionOS)
+            if entry.modifier is GlassEffectModifier { return true }
+            #endif
+            return entry.modifier is BackgroundModifier || entry.modifier is ContentShapeModifier
         }
     }
 }
