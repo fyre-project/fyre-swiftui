@@ -278,6 +278,8 @@ protocol RuntimeShapeModifier {
 
 An app does not see these protocols. It registers any `ViewModifier` with a closure that reads `FyreArguments`, and its modifiers report the same errors as ours.
 
+The mark of a chart or the pin on a map is no view. A package registers those with `registerContent` and `registerContentModifier`, all with the type that such parts have in common, and its view gets them from `FyreRenderContext.content(of:in:as:)` (`FyreContent.swift`). The client itself registers none.
+
 ### Adding a New Modifier
 
 1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable).

@@ -11,11 +11,14 @@ import SwiftUI
 @MainActor
 public final class FyreArguments {
     private let call: ModifierCall
+    /// The element that has the style, if it is no view.
+    private let element: FyreNode?
     private var knownLabels: Set<String> = []
     private var knownPositions = 0
 
-    init(_ call: ModifierCall) {
+    init(_ call: ModifierCall, of element: FyreNode? = nil) {
         self.call = call
+        self.element = element
     }
 
     // MARK: - Values of Swift and SwiftUI
@@ -106,6 +109,7 @@ public final class FyreArguments {
     private nonisolated func convert<Value: FyreStyleValue>(_ argument: ModifierArgument) throws -> Value? {
         // It says why it refuses a name.
         if Value.self == FyreEventName.self { return try FyreEventName(argument, modifier: call.name) as? Value }
+        if Value.self == FyreTemplate.self { return FyreTemplate(syntax: argument.expression, element: element) as? Value }
         return (Value.self as? any SyntaxConvertible.Type)?.init(syntax: argument.expression) as? Value
     }
 
