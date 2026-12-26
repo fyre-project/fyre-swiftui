@@ -133,9 +133,9 @@ struct ScrollCommandTests {
         defer { page.close() }
         #expect(await page.stillShows("text-0"))
         page.send([.scrollIntoView(nodeID: page.id("it"), anchor: .top)])
-        #expect(await page.stillShows("text-100"))
+        #expect(await page.stillShows("text-100"), "\(page.place(of: "text-100"))")
         // Only the header is above it, and the padding of a list.
-        #expect(await page.stillShows("text-104"))
+        #expect(await page.stillShows("text-104"), "\(page.place(of: "text-104"))")
     }
 
     @Test("A command that comes right after another one is not lost", arguments: 0..<12)
