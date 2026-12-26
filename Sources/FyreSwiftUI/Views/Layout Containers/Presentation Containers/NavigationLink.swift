@@ -40,8 +40,12 @@ struct NavigationLink: View {
     var body: some View {
         if node.isLinkToPage || nearestStack?.takesItems == false {
             if isInStackOrColumn, !isInMenu {
-                let hasNoArrow = arrow == .automatic && activeSession?.opensPage(node) == false
-                link.navigationLinkIndicatorVisibility(hasNoArrow ? .hidden : arrow)
+                // A list says `.hidden` to its rows, and draws the arrows all the same. So a link with an arrow stays as it is.
+                if arrow != .visible, activeSession?.opensPage(node) == false {
+                    link.navigationLinkIndicatorVisibility(.hidden)
+                } else {
+                    link
+                }
             } else {
                 SwiftUI.Button(action: tap) { labelView }
             }
