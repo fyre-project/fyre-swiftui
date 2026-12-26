@@ -164,6 +164,26 @@ struct LinkTests {
         await tab.close()
     }
 
+    @Test("In a list, the user selects a <DisclosureGroup> without following a link in it")
+    func linksInDisclosureGroup() async throws {
+        let tab = try await TestTab(.plain("""
+        <List id="list" selection="none">
+            <DisclosureGroup tag="folder" isExpanded="true">
+                <Text template="label">Folder</Text>
+                <NavigationLink id="a" destination="/a">Ada</NavigationLink><NavigationLink id="b" destination="/b">Bob</NavigationLink>
+            </DisclosureGroup>
+        </List>
+        """))
+        let table = try #require(await waitUntil { tab.window.all(NSTableView.self).first?.numberOfRows == 3 }
+            ? tab.window.all(NSTableView.self).first : nil)
+        for (row, value) in ["folder", "a", "b"].enumerated() {
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            #expect(await waitUntil { tab.node { $0.explicitID == "list" }?.selectedValues == [value] && tab.taps.count == row })
+        }
+        #expect(tab.taps.map { id in tab.node { $0.id == id }?.explicitID } == ["a", "b"])
+        await tab.close()
+    }
+
     @Test("In a sidebar, the row of a link stays selected on the next page, until the user comes back")
     func selectedRow() async throws {
         let page = TestTab.Markup.plain("""
