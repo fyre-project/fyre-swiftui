@@ -122,6 +122,42 @@ struct PageInPlaceTests {
         await session.engine.shutdown()
     }
 
+    #if os(macOS)
+    /// Two pages that both have a bar. A first page only has one if it has tabs.
+    enum Step: CaseIterable { case tabsToPlain, plainToTabs, inFrontOfTabs }
+
+    @MainActor
+    private final class Heights {
+        var all: [CGFloat] = []
+    }
+
+    /// If no page has a bar for a moment, SwiftUI takes it away and brings a new one. Then the window gets smaller and larger again, or
+    /// only larger, and stays like that.
+    @Test("On a Mac, the window keeps its size between two pages that both have a bar, also on the way back", arguments: Step.allCases)
+    func heightOfWindow(step: Step) async throws {
+        let contents: [Content] = step == .plainToTabs ? [.plain, .tabs] : [.tabs, .plain]
+        let (window, session, _) = try await open("one", contents, at: step == .inFrontOfTabs ? .firstPage : .pushedPage)
+        let height = window.window.frame.height, heights = Heights()
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window.window, queue: nil) { _ in
+            MainActor.assumeIsolated { heights.all.append(window.window.frame.height) }
+        }
+        func arrive(at name: String) async {
+            // This only happens if something lays the window out before SwiftUI does.
+            #expect(await react(to: { session.url == Self.url(name) }) { window.layout() })
+            _ = await settledDrawing { window.draw() }
+            #expect(heights.all.isEmpty, "At \(name). Before, it was \(height) points high")
+            heights.all = []
+        }
+        session.navigate(to: Self.url("two"), presentationHint: step == .inFrontOfTabs ? .push : nil)
+        await arrive(at: "two")
+        session.goBack()
+        await arrive(at: "one")
+        NotificationCenter.default.removeObserver(observer)
+        window.close()
+        await session.engine.shutdown()
+    }
+    #endif
+
     /// Lets something happen after which the window shows `expected`, and nothing in between.
     private func expectOneStep(
         from before: Drawing, to expected: Drawing, in window: HostedWindow<FyreView>, named name: String, isBarLate: Bool = false,
