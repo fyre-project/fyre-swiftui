@@ -48,7 +48,7 @@ struct NavigationLink: View {
                     link
                 }
             } else {
-                SwiftUI.Button(action: tap) { labelView }
+                SwiftUI.Button { tap() } label: { labelView }
             }
         } else if nearestStack != nil {
             // The view is an item of the stack, or SwiftUI closes it when a page appears in front of it.
@@ -71,14 +71,23 @@ struct NavigationLink: View {
             // There, a link that only asks opens its view all the same. If it has a value, the list selects the row, and nothing opens.
             SwiftUI.NavigationLink(value: FyreLinkInList(node)) { labelView }
                 // The list does not say that VoiceOver presses the link. On macOS 26, it does not hear a click that a gesture takes, either.
-                .simultaneousGesture(TapGesture().onEnded(tap), including: listFollowsClick ? .subviews : .all)
+                .simultaneousGesture(TapGesture().onEnded { tap() }, including: listFollowsClick ? .subviews : .all)
                 .accessibilityAction { tap() }
         } else {
-            LinkThatAsks(ask: tap) { labelView }
+            linkThatAsks
         }
         #else
-        LinkThatAsks(ask: tap) { labelView }
+        linkThatAsks
         #endif
+    }
+
+    private var linkThatAsks: some View {
+        LinkThatAsks { letGo in
+            guard tap(), let activeSession else { return letGo() }
+            activeSession.letGoOfLink[node.id] = letGo
+        } label: {
+            labelView
+        }
     }
 
     #if os(macOS)
@@ -90,7 +99,9 @@ struct NavigationLink: View {
     }
     #endif
 
-    private func tap() {
+    /// Returns whether the page hears a click.
+    @discardableResult
+    private func tap() -> Bool {
         node.followLink(in: session, stack: nearestStack, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
     }
 
@@ -121,7 +132,8 @@ struct NavigationLink: View {
 ///
 /// Only the older one of its links asks before it opens something, with `isActive`. SwiftUI warns of that, unless `body` is deprecated, too.
 private struct LinkThatAsks<Label: View>: View {
-    let ask: () -> Void
+    /// On an iPhone, the row stays pressed until this calls the function that it gets.
+    let ask: (_ letGo: @escaping @MainActor () -> Void) -> Void
     @ViewBuilder let label: Label
 
     /// An iPhone lets go of the row when the link updates.
@@ -136,8 +148,7 @@ private struct LinkThatAsks<Label: View>: View {
         let _ = taps
         SwiftUI.NavigationLink(isActive: Binding(get: { false }, set: { isActive in
             guard isActive else { return }
-            taps += 1
-            ask()
+            ask { taps += 1 }
         })) {
             EmptyView()
         } label: {
@@ -168,17 +179,19 @@ extension FyreNode {
         } == true
     }
 
-    /// The user has chosen this `<NavigationLink>`. In a list on a Mac, one click can come twice: from the link and from the list.
+    /// The user has chosen this `<NavigationLink>`. In a list on a Mac, one click can come twice: from the link and from the list. Returns
+    /// whether the page hears a click.
+    @discardableResult
     func followLink(
         in session: FyreTabSession?, stack: FyreNearestStack?, fyreContext: FyreRenderContext, isFrozenSnapshot: Bool
-    ) {
+    ) -> Bool {
         let activeSession = session ?? fyreContext.session
-        guard activeSession?.hasJustActivated != true, !ancestors.contains(where: { $0.isTurnedOff(in: activeSession) }) else { return }
+        guard activeSession?.hasJustActivated != true, !ancestors.contains(where: { $0.isTurnedOff(in: activeSession) }) else { return false }
         if isLinkToPage {
-            FyreControlHelpers.activate(self, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
-        } else if let stack, !stack.takesItems {
-            activeSession?.openLink(viewOfLink, in: stack.id)
+            return FyreControlHelpers.activate(self, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
         }
+        if let stack, !stack.takesItems { activeSession?.openLink(viewOfLink, in: stack.id) }
+        return false
     }
 }
 

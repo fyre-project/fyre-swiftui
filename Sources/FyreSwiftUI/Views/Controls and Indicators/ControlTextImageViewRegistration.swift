@@ -386,20 +386,23 @@ enum FyreControlHelpers {
         node.isDisabled
     }
 
+    /// Returns whether the page hears a click.
     @MainActor
+    @discardableResult
     static func activate(
         _ node: FyreNode,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
-    ) {
+    ) -> Bool {
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
-            guard !activeSession.drops("click", of: node, if: isFrozen) else { return }
+            guard !activeSession.drops("click", of: node, if: isFrozen) else { return false }
             activeSession.activate(node.id)
-        } else if !isFrozen {
-            fyreContext.withNode(node).activate(node.id)
+            return !activeSession.isInvalidated
         }
+        if !isFrozen { fyreContext.withNode(node).activate(node.id) }
+        return false
     }
 
     @MainActor

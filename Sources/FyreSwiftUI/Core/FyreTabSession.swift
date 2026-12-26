@@ -151,6 +151,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     let refreshes = FyreRefreshes()
 
+    /// How each link that the user has tapped looks as before again. The engine says when the click is over, whatever comes of it.
+    @ObservationIgnored
+    var letGoOfLink: [FyreNodeID: @MainActor () -> Void] = [:]
+
     /// Whether a script can close the tab, as in a window that a script has opened.
     @ObservationIgnored
     var isScriptClosable = false
@@ -566,6 +570,7 @@ public final class FyreTabSession: Identifiable {
         wrongValues.end()
         leaving.tabIsGone()
         refreshes.endAll()
+        for id in letGoOfLink.keys { receiveClickEnd(of: id) }
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -1673,6 +1678,8 @@ public final class FyreTabSession: Identifiable {
         wrongValues.userPressed(nodeID)
         dispatchInput(.activate(nodeID: nodeID))
     }
+
+    func receiveClickEnd(of nodeID: FyreNodeID) { letGoOfLink.removeValue(forKey: nodeID)?() }
 
     /// Dispatches a live form control edit with a monotonic per-node `editRevision` and
     /// mirrors the in-flight control state locally without ever mutating DOM attributes.

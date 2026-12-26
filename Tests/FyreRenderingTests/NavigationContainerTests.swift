@@ -1,4 +1,5 @@
 #if !os(watchOS)
+import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
@@ -275,21 +276,73 @@ struct NavigationContainerTests {
     }
 
     #if os(iOS)
-    @Test("A tap on a link in a list opens nothing by itself, and the row is free again")
-    func tappedRow() async throws {
+    /// What comes of a tap on a link, if no page slides in.
+    enum EndOfClick: CaseIterable {
+        case stopped, noAddress, wrongAddress, website, placeOnPage, file, noPage
+
+        var link: String {
+            switch self {
+            case .stopped: "destination='/orders'"
+            case .noAddress: "value='5'"
+            case .wrongAddress: "destination='javascript:alert(1)'"
+            case .website: "destination='https://news.example/'"
+            case .placeOnPage: "destination='#there'"
+            case .file: "destination='/report'"
+            case .noPage: "destination='/nothing'"
+            }
+        }
+    }
+
+    private func host(link: String) -> LocalVMLMockHost {
         let host = LocalVMLMockHost()
-        host.registerRoute("/", vml: "<NavigationStack><List><NavigationLink destination='/orders'>Orders</NavigationLink></List></NavigationStack>")
-        let clicks = Mutex(0)
-        host.stopClicks { clicks.withLock { $0 += 1 } }
-        let session = try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/"))
-        let window = HostedWindow(FyreView(session: session), size: size)
-        defer { window.close() }
+        host.registerRoute("/", vml: "<NavigationStack><List><NavigationLink \(link)>Orders</NavigationLink></List></NavigationStack>")
+        host.registerRoute("/orders", vml: "<Text>All orders</Text>")
+        host.registerDynamicRoute("/nothing") { _ in FyreRouteResponse(status: 204) }
+        host.registerDynamicRoute("/report") { _ in
+            FyreRouteResponse(contentType: "application/pdf", headers: ["Content-Disposition": "attachment; filename=\"report.pdf\""], body: Data("PDF".utf8))
+        }
+        return host
+    }
+
+    /// Shows the page of `host`. No browser opens, and nobody gets a file.
+    private func show(_ host: LocalVMLMockHost) async throws -> (session: FyreTabSession, window: HostedWindow<some View>) {
+        let engine = FyreEngine(host: host)
+        engine.onFile = { _ in .refuse }
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session).environment(\.openURL, OpenURLAction { _ in .handled }), size: size)
         #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
+        return (session, window)
+    }
+
+    @Test("Whatever comes of a tap on a link in a list, the row is free again", arguments: EndOfClick.allCases)
+    func tappedRow(end: EndOfClick) async throws {
+        let host = host(link: end.link)
+        let clicks = Mutex(0)
+        host.onClicks(areStopped: end == .stopped) { _ in clicks.withLock { $0 += 1 } }
+        let (session, window) = try await show(host)
+        defer { window.close() }
         for count in 1...2 {
             window.selectRow(0)
-            #expect(await waitUntil { clicks.withLock(\.self) == count && !window.hasSelectedRow })
+            #expect(await waitUntil { clicks.withLock(\.self) == count && !window.hasSelectedRow && !session.showsNextPage })
         }
-        #expect(!session.showsNextPage)
+        await session.engine.shutdown()
+    }
+
+    /// In SwiftUI, a row stays pressed until the next page begins to slide in. Until a script is done, nobody knows whether one does.
+    @Test("The row of a link in a list stays pressed until the click is over")
+    func pressedRow() async throws {
+        let host = host(link: "destination='/orders'")
+        host.onClicks(areStopped: false) { [weak host] tabID in
+            host?.emitDialog(FyreDialogRequest(id: 1, tabID: tabID, kind: .confirm(message: "Leave the list?")))
+        }
+        let (session, window) = try await show(host)
+        defer { window.close() }
+        window.selectRow(0)
+        // SwiftUI would have let go of the row long before the dialog is on the screen.
+        #expect(await waitUntil { session.hasDialog && window.window.rootViewController?.presentedViewController?.isBeingPresented == false })
+        #expect(window.hasSelectedRow && !session.showsNextPage)
+        session.acceptDialog()
+        #expect(await waitUntil { session.showsNextPage && !window.hasSelectedRow })
         await session.engine.shutdown()
     }
     #endif
