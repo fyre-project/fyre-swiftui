@@ -100,7 +100,7 @@ struct MarkdownPictures {
 
 extension MarkdownPictures {
     /// The rich text of some Markdown, as Foundation reads it, and its pictures. Of a link, Foundation only says which words it has, so this also
-    /// looks for the pictures in there.
+    /// looks for the pictures and formats in there.
     static func read(_ markdown: String) throws -> (text: AttributedString, pictures: MarkdownPictures) {
         // Foundation counts such a line break as one sign when it says where something is.
         let markdown = markdown.replacing("\r\n", with: "\n")
@@ -116,21 +116,30 @@ extension MarkdownPictures {
 
     private static func readLinks(in markdown: String) throws -> (text: AttributedString, pictures: MarkdownPictures) {
         let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: markdown.contains("![")
+            interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: markdown.contains("](")
         )
         let read = try AttributedString(markdown: markdown, options: options)
         guard options.appliesSourcePositionAttributes else { return (read, MarkdownPictures(in: read)) }
         func letters(of text: AttributedString) -> [Character] { text.characters.filter { !$0.isWhitespace && $0 != "\u{fffc}" } }
+        // If there is code at an end of a link, the place leaves out its marks.
+        func withMarksOfCode(_ place: Range<String.Index>) -> Range<String.Index> {
+            let start = markdown[..<place.lowerBound].reversed().prefix { $0 == "`" }.count
+            return markdown.index(place.lowerBound, offsetBy: -start)..<(markdown[place.upperBound...].firstIndex { $0 != "`" } ?? place.upperBound)
+        }
         var text = AttributedString(), pictures = MarkdownPictures(in: text), start = 0
         for (link, place, range) in read.runs[\.link, \.markdownSourcePosition] {
             var words = AttributedString(read[range]), source = words
-            // What is between the brackets of a link is Markdown, too.
-            if link != nil, let place = place.flatMap({ Range($0, in: markdown) }), markdown[place].contains("![") {
+            // What is between the brackets of a link is Markdown, too. With HTML, it can have the same letters.
+            if link != nil, let place = place.flatMap({ Range($0, in: markdown) }).map(withMarksOfCode),
+               markdown[place].contains("<") || markdown[place] != String(words.characters) {
                 let inside = try AttributedString(markdown: String(markdown[place]), options: options)
                 if letters(of: inside) == letters(of: words), let attributes = words.runs.first?.attributes {
                     (words, source) = (inside, inside)
                     words.setAttributes(attributes)
-                    for (picture, range) in inside.runs[\.imageURL] { words[range].imageURL = picture }
+                    for (picture, intent, range) in inside.runs[\.imageURL, \.inlinePresentationIntent] {
+                        words[range].imageURL = picture
+                        if let intent { words[range].inlinePresentationIntent = intent.union(attributes.inlinePresentationIntent ?? []) }
+                    }
                 }
             }
             for (url, _, range) in source.runs[\.imageURL, \.markdownSourcePosition] {
