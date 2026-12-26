@@ -83,9 +83,7 @@ final class FileUITests: ShowcaseUITestCase {
     /// even hide the button, and one on the file brings it back. So this taps until the preview is gone, as a user does.
     private func closePreview(in app: XCUIApplication) {
         let preview = preview(in: app)
-        // Before iOS 26, the button is called "Done".
-        let isClose = NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label == 'Done'")
-        let close = app.buttons.matching(isClose).firstMatch
+        let close = app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 3 * timeout), "The preview does not open")
         for _ in 0..<10 where preview.exists {
             (close.exists ? close : preview).tap()

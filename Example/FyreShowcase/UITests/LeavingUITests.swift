@@ -46,8 +46,7 @@ final class LeavingUITests: ShowcaseUITestCase {
         expectToExist(app.buttons["Message on a Sheet"])
     }
 
-    func testASwipeOnThePage() throws {
-        guard #available(iOS 26, *) else { throw XCTSkip("This iOS only knows the swipe from the edge.") }
+    func testASwipeOnThePage() {
         let app = openPage("Message")
         expectQuestion(in: app) { app in
             let row = app.staticTexts["Row 3"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
