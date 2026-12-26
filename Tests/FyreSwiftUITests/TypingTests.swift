@@ -311,6 +311,21 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("Links and pictures keep their titles in a rich text", .enabled(if: TextControl.hasRichText), arguments: [
+        (0..<0, #"x[Terms](/terms "Valid from May") ![a map](/map.png 'Here')."#), (3..<3, #"[Terxms](/terms "Valid from May") ![a map](/map.png 'Here')."#),
+        (8..<8, #"[Terms](/terms "Valid from May") ![a xmap](/map.png 'Here')."#),
+    ])
+    func keepsTitles(selection: Range<Int>, markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer(#"[Terms](/terms "Valid from May") ![a map](/map.png 'Here')."#, to: 0)
+        #expect(page.text == "Terms a map.")
+        await page.select(selection)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
+        await page.close()
+    }
+
     @Test("The words of a link keep their formats in a rich text", .enabled(if: TextControl.hasRichText))
     func keepsFormatsInLink() async throws {
         let page = try await Page(.richTextEditor)

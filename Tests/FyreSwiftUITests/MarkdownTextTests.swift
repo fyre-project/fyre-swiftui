@@ -158,6 +158,22 @@ struct MarkdownTextTests {
         #expect(MarkdownText(text, pictures: pictures).text == "See [a **b** `c`](/d).")
     }
 
+    @Test("Links and pictures keep their titles", arguments: [
+        ([], #"[Terms](/terms "Valid from May")"#), ([], "![A map](/map.png 'Our shop')"), ([], "[a](/b (c)) ![](/d (e))"),
+        ([], #"[![a](/b "c")![](/d)](/e "f")"#), ([], #"[a](/b "c \" d")"#), ([], #"[a **b** `c`](/d "*e* `f`")"#), ([], #"[a](/b "c")[d](/b)[e](/b "f")"#),
+        ([], #"[a](/b_(c) "d")"#), ([], #"[a](/b) "c")"#), ([], "[a](/b \"c\nd\")"), ([], #"![a](/b "c")![a](/b "d")![a](/b)"#),
+        ([.types("x", in: 0..<0)], #"x[ab](/c "d")"#), ([.types("x", in: 1..<1)], #"![axb](/c "d")"#),
+        ([.cuts(0..<2), .pastes(in: 2..<2)], #" c![ab](/d "e")"#), ([.cuts(0..<2), .pastes(in: 2..<2)], #" c[ab](/d "e")"#),
+    ] as [([UserEdit], String)])
+    func titles(edits: [UserEdit], expected: String) {
+        let old = switch edits.first {
+        case .types: expected.replacing("x", with: "")
+        case .cuts: String(expected.dropFirst(2)) + " c"
+        default: expected
+        }
+        #expect(Self.markdown(of: old, after: edits) == expected)
+    }
+
     @Test("Equal pictures next to each other stay as many as they are", arguments: [
         ("![star](/x)![star](/x)![star](/x)", [], "![star](/x)![star](/x)![star](/x)"), ("![](/x)![](/x)", [], "![](/x)![](/x)"),
         ("![a](/x)![](/x)![b](/x)", [], "![a](/x)![](/x)![b](/x)"), ("[![a](/x)![a](/x)](/y)", [], "[![a](/x)![a](/x)](/y)"),
