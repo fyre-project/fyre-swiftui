@@ -1,6 +1,6 @@
-# Every form of SwiftUI's modifiers, and each action of its modifiers and views, written by
-# scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take code. A view
-# comes as a template, which a page gives.
+# Every form of SwiftUI's modifiers, each action of its modifiers and views, and each initializer of its views,
+# written by scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take
+# code. A view comes as a template, which a page gives.
 
 [forms]
 accessibilityAction(_:)                       ios macos tvos watchos visionos
@@ -871,3 +871,407 @@ TextField(onCommit:)                          visionos
 TextField(onEditingChanged:)                  visionos
 TextFieldLink(onSubmit:)                      watchos
 userActivity(_:)                              ios macos tvos watchos visionos
+
+[initializers]
+AngularGradient(colors:center:angle:)         ios macos tvos watchos visionos
+AngularGradient(colors:center:startAngle:endAngle:)  ios macos tvos watchos visionos
+AngularGradient(gradient:center:angle:)       ios macos tvos watchos visionos
+AngularGradient(gradient:center:startAngle:endAngle:)  ios macos tvos watchos visionos
+AngularGradient(stops:center:angle:)          ios macos tvos watchos visionos
+AngularGradient(stops:center:startAngle:endAngle:)  ios macos tvos watchos visionos
+AnyShape(_:)                                  ios macos tvos watchos visionos
+AnyView(_:)                                   ios macos tvos watchos visionos
+AnyView(erasing:)                             ios macos tvos watchos visionos
+ArrangementView(_:)                           ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+ArrangementView(primary:secondary:)           ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+AsyncImage(request:scale:)                    ios:27 macos:27 tvos:27 watchos:27 visionos:27
+AsyncImage(request:scale:content:placeholder:)  ios:27 macos:27 tvos:27 watchos:27 visionos:27
+AsyncImage(request:scale:transaction:content:)  ios:27 macos:27 tvos:27 watchos:27 visionos:27
+AsyncImage(url:scale:)                        ios macos tvos watchos visionos
+AsyncImage(url:scale:content:placeholder:)    ios macos tvos watchos visionos
+AsyncImage(url:scale:transaction:content:)    ios macos tvos watchos visionos
+Button(_:)                                    ios macos tvos watchos visionos
+Button(_:image:)                              ios macos tvos watchos visionos
+Button(_:image:role:)                         ios macos tvos watchos visionos
+Button(_:role:)                               ios macos tvos watchos visionos
+Button(_:systemImage:)                        ios macos tvos watchos visionos
+Button(_:systemImage:role:)                   ios macos tvos watchos visionos
+Button(label:)                                ios macos tvos watchos visionos
+Button(role:)                                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
+Button(role:label:)                           ios macos tvos watchos visionos
+Canvas(opaque:colorMode:rendersAsynchronously:)  ios macos tvos watchos visionos
+Canvas(opaque:colorMode:rendersAsynchronously:symbols:)  ios macos tvos watchos visionos
+Capsule(style:)                               ios macos tvos watchos visionos
+Circle()                                      ios macos tvos watchos visionos
+Color(_:)                                     ios macos tvos watchos visionos
+Color(_:bundle:)                              ios macos tvos watchos visionos
+Color(_:red:green:blue:opacity:)              ios macos tvos watchos visionos
+Color(_:white:opacity:)                       ios macos tvos watchos visionos
+Color(cgColor:)                               ios macos tvos watchos visionos
+Color(hue:saturation:brightness:opacity:)     ios macos tvos watchos visionos
+Color(nsColor:)                               macos
+Color(uiColor:)                               ios tvos watchos visionos
+ColorPicker(_:selection:supportsOpacity:)     ios macos visionos
+ColorPicker(selection:supportsOpacity:label:)  ios macos visionos
+ConcentricRectangle()                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(corners:isUniform:)       ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(topLeadingCorner:topTrailingCorner:bottomLeadingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformBottomCorners:topLeadingCorner:topTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformLeadingCorners:topTrailingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformLeadingCorners:uniformTrailingCorners:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformTopCorners:bottomLeadingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformTopCorners:uniformBottomCorners:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle(uniformTrailingCorners:topLeadingCorner:bottomLeadingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ContainerRelativeShape()                      ios macos tvos watchos visionos
+ContentUnavailableView(_:image:description:)  ios macos tvos watchos visionos
+ContentUnavailableView(_:systemImage:description:)  ios macos tvos watchos visionos
+ContentUnavailableView(label:description:actions:)  ios macos tvos watchos visionos
+ControlGroup(_:)                              ios macos tvos visionos
+ControlGroup(_:content:)                      ios macos tvos visionos
+ControlGroup(_:image:content:)                ios macos tvos visionos
+ControlGroup(_:systemImage:content:)          ios macos tvos visionos
+ControlGroup(content:)                        ios macos tvos visionos
+ControlGroup(content:label:)                  ios macos tvos visionos
+DatePicker(_:selection:displayedComponents:)  ios macos watchos visionos
+DatePicker(_:selection:in:displayedComponents:)  ios macos watchos visionos
+DatePicker(selection:displayedComponents:label:)  ios macos watchos visionos
+DatePicker(selection:in:displayedComponents:label:)  ios macos watchos visionos
+DebugReplaceableView(erasing:)                ios:26 macos:26 tvos:26 watchos:26 visionos:26
+DefaultDocumentGroupLaunchActions()           ios macos visionos
+DefaultGlassEffectShape()                     ios:26 macos:26 tvos:26 watchos:26
+DisclosureGroup(_:content:)                   ios macos visionos
+DisclosureGroup(_:isExpanded:content:)        ios macos visionos
+DisclosureGroup(content:label:)               ios macos visionos
+DisclosureGroup(isExpanded:content:label:)    ios macos visionos
+Divider()                                     ios macos tvos watchos visionos
+DocumentLaunchView(_:for:_:onDocumentOpen:)   ios
+DocumentLaunchView(_:for:_:onDocumentOpen:background:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:background:backgroundAccessoryView:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:background:backgroundAccessoryView:overlayAccessoryView:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:background:overlayAccessoryView:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:backgroundAccessoryView:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:backgroundAccessoryView:overlayAccessoryView:)  ios
+DocumentLaunchView(_:for:_:onDocumentOpen:overlayAccessoryView:)  ios
+DocumentLaunchView(_:for:backgroundStyle:_:onDocumentOpen:)  ios
+DocumentLaunchView(_:for:backgroundStyle:_:onDocumentOpen:backgroundAccessoryView:)  ios
+DocumentLaunchView(_:for:backgroundStyle:_:onDocumentOpen:backgroundAccessoryView:overlayAccessoryView:)  ios
+DocumentLaunchView(_:for:backgroundStyle:_:onDocumentOpen:overlayAccessoryView:)  ios
+EditButton()                                  ios visionos
+Ellipse()                                     ios macos tvos watchos visionos
+EllipticalGradient(colors:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos
+EllipticalGradient(gradient:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos
+EllipticalGradient(stops:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos
+EmptyView()                                   ios macos tvos watchos visionos
+EquatableView(content:)                       ios macos tvos watchos visionos
+FillShapeView(shape:style:fillStyle:background:)  ios macos tvos watchos visionos
+ForEach(_:)                                   ios macos visionos
+ForEach(_:content:)                           ios macos tvos watchos visionos
+ForEach(_:editActions:content:)               ios macos tvos watchos visionos
+ForEach(_:id:content:)                        ios macos tvos watchos visionos
+ForEach(_:id:editActions:content:)            ios macos tvos watchos visionos
+ForEach(sections:content:)                    ios macos tvos watchos visionos
+ForEach(subviews:content:)                    ios macos tvos watchos visionos
+Form(_:)                                      ios macos tvos watchos visionos
+Form(content:)                                ios macos tvos watchos visionos
+Gauge(value:in:label:)                        ios macos watchos visionos
+Gauge(value:in:label:currentValueLabel:)      ios macos watchos visionos
+Gauge(value:in:label:currentValueLabel:markedValueLabels:)  ios macos watchos visionos
+Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos
+Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)  ios macos watchos visionos
+GeometryReader(content:)                      ios macos tvos watchos visionos
+GeometryReader3D(content:)                    visionos
+GlassEffectContainer(spacing:content:)        ios:26 macos:26 tvos:26 watchos:26
+Grid(alignment:horizontalSpacing:verticalSpacing:content:)  ios macos tvos watchos visionos
+GridRow(alignment:content:)                   ios macos tvos watchos visionos
+Group(content:)                               ios macos tvos watchos visionos
+Group(sections:transform:)                    ios macos tvos watchos visionos
+Group(subviews:transform:)                    ios macos tvos watchos visionos
+GroupBox(_:)                                  ios macos visionos
+GroupBox(_:content:)                          ios macos visionos
+GroupBox(content:)                            ios macos visionos
+GroupBox(content:label:)                      ios macos visionos
+HelpLink()                                    macos
+HelpLink(anchor:)                             macos
+HelpLink(anchor:book:)                        macos
+HelpLink(destination:)                        macos
+HSplitView(content:)                          macos
+HStack(alignment:spacing:content:)            ios macos tvos watchos visionos
+Image(_:)                                     ios macos tvos watchos visionos
+Image(_:bundle:)                              ios macos tvos watchos visionos
+Image(_:bundle:label:)                        ios macos tvos watchos visionos
+Image(_:scale:orientation:label:)             ios macos tvos watchos visionos
+Image(_:variableValue:bundle:)                ios macos tvos watchos visionos
+Image(_:variableValue:bundle:label:)          ios macos tvos watchos visionos
+Image(decorative:bundle:)                     ios macos tvos watchos visionos
+Image(decorative:scale:orientation:)          ios macos tvos watchos visionos
+Image(decorative:variableValue:bundle:)       ios macos tvos watchos visionos
+Image(nsImage:)                               macos
+Image(size:label:opaque:colorMode:)           ios macos tvos watchos visionos
+Image(systemName:)                            ios macos tvos watchos visionos
+Image(systemName:variableValue:)              ios macos tvos watchos visionos
+Image(uiImage:)                               ios tvos watchos visionos
+KeyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos
+KeyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos
+Label(_:)                                     ios macos tvos watchos visionos
+Label(_:image:)                               ios macos tvos watchos visionos
+Label(_:systemImage:)                         ios macos tvos watchos visionos
+Label(title:icon:)                            ios macos tvos watchos visionos
+LabeledContent(_:)                            ios macos tvos watchos visionos
+LabeledContent(_:content:)                    ios macos tvos watchos visionos
+LabeledContent(_:value:)                      ios macos tvos watchos visionos
+LabeledContent(_:value:format:)               ios macos tvos watchos visionos
+LabeledContent(content:label:)                ios macos tvos watchos visionos
+LazyHGrid(rows:alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos
+LazyHStack(alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos
+LazyVGrid(columns:alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos
+LazyVStack(alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos
+LinearGradient(colors:startPoint:endPoint:)   ios macos tvos watchos visionos
+LinearGradient(gradient:startPoint:endPoint:)  ios macos tvos watchos visionos
+LinearGradient(stops:startPoint:endPoint:)    ios macos tvos watchos visionos
+Link(_:destination:)                          ios macos tvos watchos visionos
+Link(destination:label:)                      ios macos tvos watchos visionos
+List(_:children:rowContent:)                  ios macos visionos
+List(_:children:selection:rowContent:)        ios macos visionos
+List(_:editActions:rowContent:)               ios macos tvos watchos visionos
+List(_:editActions:selection:rowContent:)     ios macos tvos visionos
+List(_:id:children:rowContent:)               ios macos visionos
+List(_:id:children:selection:rowContent:)     ios macos visionos
+List(_:id:editActions:rowContent:)            ios macos tvos watchos visionos
+List(_:id:editActions:selection:rowContent:)  ios macos tvos visionos
+List(_:id:rowContent:)                        ios macos tvos watchos visionos
+List(_:id:selection:rowContent:)              ios macos tvos watchos visionos
+List(_:rowContent:)                           ios macos tvos watchos visionos
+List(_:selection:rowContent:)                 ios macos tvos watchos visionos
+List(content:)                                ios macos tvos watchos visionos
+List(selection:content:)                      ios macos tvos watchos visionos
+Menu(_:)                                      ios macos tvos visionos
+Menu(_:content:)                              ios macos tvos visionos
+Menu(_:image:content:)                        ios macos tvos visionos
+Menu(_:systemImage:content:)                  ios macos tvos visionos
+Menu(content:label:)                          ios macos tvos visionos
+MeshGradient(width:height:bezierPoints:colors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos
+MeshGradient(width:height:bezierPoints:resolvedColors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos
+MeshGradient(width:height:locations:colors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos
+MeshGradient(width:height:points:colors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos
+MeshGradient(width:height:points:resolvedColors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos
+Model3D(asset:)                               visionos:26
+Model3D(asset:content:)                       visionos:26
+Model3D(from:configurations:)                 visionos:26
+Model3D(from:configurations:content:placeholder:)  visionos:26
+Model3D(from:configurations:transaction:content:)  visionos:26
+Model3D(named:bundle:)                        visionos
+Model3D(named:bundle:content:placeholder:)    visionos
+Model3D(named:bundle:transaction:content:)    visionos
+Model3D(url:)                                 visionos
+Model3D(url:content:placeholder:)             visionos
+Model3D(url:transaction:content:)             visionos
+ModifiedContent(content:modifier:)            ios macos tvos watchos visionos
+MultiDatePicker(_:selection:)                 ios visionos
+MultiDatePicker(_:selection:in:)              ios visionos
+MultiDatePicker(selection:in:label:)          ios visionos
+MultiDatePicker(selection:label:)             ios visionos
+NavigationLink(_:destination:)                ios macos tvos watchos visionos
+NavigationLink(_:value:)                      ios macos tvos watchos visionos
+NavigationLink(destination:label:)            ios macos tvos watchos visionos
+NavigationLink(value:label:)                  ios macos tvos watchos visionos
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(columnVisibility:sidebar:content:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(columnVisibility:sidebar:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(sidebar:content:detail:)  ios macos tvos watchos visionos
+NavigationSplitView(sidebar:detail:)          ios macos tvos watchos visionos
+NavigationStack(path:root:)                   ios macos tvos watchos visionos
+NavigationStack(root:)                        ios macos tvos watchos visionos
+NewDocumentButton(_:contentType:)             ios macos visionos
+NewDocumentButton(_:contentType:source:)      ios:27 visionos:27
+NewDocumentButton(_:for:contentType:)         visionos
+ObjectCapturePointCloudView(session:)         ios
+ObjectCaptureView(session:)                   ios
+ObjectCaptureView(session:cameraFeedOverlay:)  ios
+OffsetShape(shape:offset:)                    ios macos tvos watchos visionos
+OutlineGroup(_:children:)                     ios macos visionos
+OutlineGroup(_:children:content:)             ios macos visionos
+OutlineGroup(_:id:children:content:)          ios macos visionos
+PasteButton(payloadType:)                     ios macos visionos
+PasteButton(supportedContentTypes:)           ios macos visionos
+Path()                                        ios macos tvos watchos visionos
+Path(_:)                                      ios macos tvos watchos visionos
+Path(ellipseIn:)                              ios macos tvos watchos visionos
+Path(roundedRect:cornerRadii:style:)          ios macos tvos watchos visionos
+Path(roundedRect:cornerRadius:style:)         ios macos tvos watchos visionos
+Path(roundedRect:cornerSize:style:)           ios macos tvos watchos visionos
+PhaseAnimator(_:content:)                     ios macos tvos watchos visionos
+PhaseAnimator(_:trigger:content:)             ios macos tvos watchos visionos
+PhotosPicker(_:selection:matching:preferredItemEncoding:)  ios macos watchos visionos
+PhotosPicker(_:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos
+PhotosPicker(_:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:)  ios macos watchos visionos
+PhotosPicker(_:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos
+PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:)  ios:27.3 macos:27.3 visionos:27.3
+PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios:27.3 macos:27.3 visionos:27.3
+PhotosPicker(selection:matching:preferredItemEncoding:label:)  ios macos watchos visionos
+PhotosPicker(selection:matching:preferredItemEncoding:photoLibrary:label:)  ios macos visionos
+PhotosPicker(selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:label:)  ios macos watchos visionos
+PhotosPicker(selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:label:)  ios macos visionos
+PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:label:)  ios:27.3 macos:27.3 visionos:27.3
+PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:label:)  ios:27.3 macos:27.3 visionos:27.3
+Picker(_:image:selection:content:)            ios macos tvos watchos visionos
+Picker(_:image:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(_:image:sources:selection:content:)    ios macos tvos watchos visionos
+Picker(_:image:sources:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(_:selection:content:)                  ios macos tvos watchos visionos
+Picker(_:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(_:sources:selection:content:)          ios macos tvos watchos visionos
+Picker(_:sources:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(_:systemImage:selection:content:)      ios macos tvos watchos visionos
+Picker(_:systemImage:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(_:systemImage:sources:selection:content:)  ios macos tvos watchos visionos
+Picker(_:systemImage:sources:selection:content:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(selection:content:label:)              ios macos tvos watchos visionos
+Picker(selection:content:label:currentValueLabel:)  ios macos tvos watchos visionos
+Picker(sources:selection:content:label:)      ios macos tvos watchos visionos
+Picker(sources:selection:content:label:currentValueLabel:)  ios macos tvos watchos visionos
+ProgressView()                                ios macos tvos watchos visionos
+ProgressView(_:)                              ios macos tvos watchos visionos
+ProgressView(_:value:total:)                  ios macos tvos watchos visionos
+ProgressView(label:)                          ios macos tvos watchos visionos
+ProgressView(timerInterval:countsDown:)       ios macos tvos watchos visionos
+ProgressView(timerInterval:countsDown:label:)  ios macos tvos watchos visionos
+ProgressView(timerInterval:countsDown:label:currentValueLabel:)  ios macos tvos watchos visionos
+ProgressView(value:total:)                    ios macos tvos watchos visionos
+ProgressView(value:total:label:)              ios macos tvos watchos visionos
+ProgressView(value:total:label:currentValueLabel:)  ios macos tvos watchos visionos
+RadialGradient(colors:center:startRadius:endRadius:)  ios macos tvos watchos visionos
+RadialGradient(gradient:center:startRadius:endRadius:)  ios macos tvos watchos visionos
+RadialGradient(stops:center:startRadius:endRadius:)  ios macos tvos watchos visionos
+RealityView()                                 ios macos tvos:26 visionos
+RealityView(attachments:)                     visionos
+RealityView(placeholder:)                     ios macos tvos:26 visionos
+RealityView(placeholder:attachments:)         visionos
+Rectangle()                                   ios macos tvos watchos visionos
+RenameButton()                                ios macos tvos watchos visionos
+RotatedShape(shape:angle:anchor:)             ios macos tvos watchos visionos
+RoundedRectangle(cornerRadius:style:)         ios macos tvos watchos visionos
+RoundedRectangle(cornerSize:style:)           ios macos tvos watchos visionos
+ScaledShape(shape:scale:anchor:)              ios macos tvos watchos visionos
+ScrollView(_:content:)                        ios macos tvos watchos visionos
+ScrollView(_:showsIndicators:content:)        visionos
+ScrollViewReader(content:)                    ios macos tvos watchos visionos
+Section(_:content:)                           ios macos tvos watchos visionos
+Section(_:isExpanded:content:)                ios macos tvos watchos visionos
+Section(content:)                             ios macos tvos watchos visionos
+Section(content:footer:)                      ios macos tvos watchos visionos
+Section(content:header:)                      ios macos tvos watchos visionos
+Section(content:header:footer:)               ios macos tvos watchos visionos
+Section(isExpanded:content:header:)           ios macos tvos watchos visionos
+SecureField(_:text:)                          ios macos tvos watchos visionos
+SecureField(_:text:prompt:)                   ios macos tvos watchos visionos
+SecureField(text:prompt:label:)               ios macos tvos watchos visionos
+SettingsLink()                                macos
+SettingsLink(label:)                          macos
+ShareLink(_:item:subject:message:)            ios macos watchos visionos
+ShareLink(_:item:subject:message:preview:)    ios macos watchos visionos
+ShareLink(_:items:subject:message:)           ios macos watchos visionos
+ShareLink(item:subject:message:)              ios macos watchos visionos
+ShareLink(item:subject:message:label:)        ios macos watchos visionos
+ShareLink(item:subject:message:preview:)      ios macos watchos visionos
+ShareLink(item:subject:message:preview:label:)  ios macos watchos visionos
+ShareLink(items:subject:message:)             ios macos watchos visionos
+ShareLink(items:subject:message:label:)       ios macos watchos visionos
+SignInWithAppleButton(_:)                     ios macos tvos watchos visionos
+Slider(value:in:)                             ios macos watchos visionos
+Slider(value:in:label:)                       ios macos watchos visionos
+Slider(value:in:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos
+Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios:26 macos:26 watchos:26 visionos:26
+Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:ticks:)  ios:26 macos:26 watchos:26 visionos:26
+Slider(value:in:step:)                        ios macos watchos visionos
+Slider(value:in:step:label:)                  ios macos watchos visionos
+Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos
+Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios:26 macos:26 watchos:26 visionos:26
+Spacer(minLength:)                            ios macos tvos watchos visionos
+Stepper(_:)                                   ios macos watchos visionos
+Stepper(_:value:in:step:)                     ios macos watchos visionos
+Stepper(_:value:in:step:format:)              ios macos watchos visionos
+Stepper(_:value:step:)                        ios macos watchos visionos
+Stepper(_:value:step:format:)                 ios macos watchos visionos
+Stepper(label:)                               ios macos watchos visionos
+Stepper(value:in:step:format:label:)          ios macos watchos visionos
+Stepper(value:in:step:label:)                 ios macos watchos visionos
+Stepper(value:step:format:label:)             ios macos watchos visionos
+Stepper(value:step:label:)                    ios macos watchos visionos
+StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos
+StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos
+SubscriptionView(content:publisher:)          ios macos tvos watchos visionos
+Table(_:children:columnCustomization:columns:)  ios macos visionos
+Table(_:children:selection:columnCustomization:columns:)  ios macos visionos
+Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos
+Table(_:children:sortOrder:columnCustomization:columns:)  ios macos visionos
+Table(_:columnCustomization:columns:)         ios macos visionos
+Table(_:columns:)                             ios macos visionos
+Table(_:selection:columnCustomization:columns:)  ios macos visionos
+Table(_:selection:columns:)                   ios macos visionos
+Table(_:selection:sortOrder:columnCustomization:columns:)  ios macos visionos
+Table(_:selection:sortOrder:columns:)         ios macos visionos
+Table(_:sortOrder:columnCustomization:columns:)  ios macos visionos
+Table(_:sortOrder:columns:)                   ios macos visionos
+Table(of:columnCustomization:columns:rows:)   ios macos visionos
+Table(of:columns:rows:)                       ios macos visionos
+Table(of:selection:columnCustomization:columns:rows:)  ios macos visionos
+Table(of:selection:columns:rows:)             ios macos visionos
+Table(of:selection:sortOrder:columnCustomization:columns:rows:)  ios macos visionos
+Table(of:selection:sortOrder:columns:rows:)   ios macos visionos
+Table(of:sortOrder:columnCustomization:columns:rows:)  ios macos visionos
+Table(of:sortOrder:columns:rows:)             ios macos visionos
+Table(selection:sortOrder:columns:rows:)      ios macos visionos
+Table(sortOrder:columns:rows:)                ios macos visionos
+TabView(content:)                             ios macos tvos watchos visionos
+TabView(selection:content:)                   ios macos tvos watchos visionos
+Text(_:)                                      ios macos tvos watchos visionos
+Text(_:format:)                               ios macos tvos watchos visionos
+Text(_:formatter:)                            ios macos tvos watchos visionos
+Text(_:style:)                                ios macos tvos watchos visionos
+Text(_:tableName:bundle:comment:)             ios macos tvos watchos visionos
+Text(timerInterval:pauseTime:countsDown:showsHours:)  ios macos tvos watchos visionos
+Text(verbatim:)                               ios macos tvos watchos visionos
+TextEditor(text:)                             ios macos visionos
+TextEditor(text:selection:)                   ios macos visionos
+TextField(_:text:)                            ios macos tvos watchos visionos
+TextField(_:text:axis:)                       ios macos tvos watchos visionos
+TextField(_:text:prompt:)                     ios macos tvos watchos visionos
+TextField(_:text:prompt:axis:)                ios macos tvos watchos visionos
+TextField(_:text:selection:prompt:axis:)      ios macos visionos
+TextField(_:value:format:prompt:)             ios macos tvos watchos visionos
+TextField(_:value:formatter:)                 ios macos tvos watchos visionos
+TextField(_:value:formatter:prompt:)          ios macos tvos watchos visionos
+TextField(text:prompt:axis:label:)            ios macos tvos watchos visionos
+TextField(text:prompt:label:)                 ios macos tvos watchos visionos
+TextField(text:selection:prompt:axis:label:)  ios macos visionos
+TextField(value:format:prompt:label:)         ios macos tvos watchos visionos
+TextField(value:formatter:prompt:label:)      ios macos tvos watchos visionos
+TextFieldLink(_:prompt:)                      watchos
+TextFieldLink(prompt:label:)                  watchos
+TimelineView(_:content:)                      ios macos tvos watchos visionos
+Toggle(_:)                                    ios macos tvos watchos visionos
+Toggle(_:image:isOn:)                         ios macos tvos watchos visionos
+Toggle(_:image:sources:isOn:)                 ios macos tvos watchos visionos
+Toggle(_:isOn:)                               ios macos tvos watchos visionos
+Toggle(_:sources:isOn:)                       ios macos tvos watchos visionos
+Toggle(_:systemImage:isOn:)                   ios macos tvos watchos visionos
+Toggle(_:systemImage:sources:isOn:)           ios macos tvos watchos visionos
+Toggle(isOn:label:)                           ios macos tvos watchos visionos
+Toggle(sources:isOn:label:)                   ios macos tvos watchos visionos
+TransformedShape(shape:transform:)            ios macos tvos watchos visionos
+TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26
+TupleView(_:)                                 ios macos tvos watchos visionos
+UnevenRoundedRectangle(cornerRadii:style:)    ios macos tvos watchos visionos
+UnevenRoundedRectangle(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)  ios macos tvos watchos visionos
+VideoPlayer(player:)                          ios macos tvos watchos visionos
+VideoPlayer(player:videoOverlay:)             ios macos tvos watchos visionos
+ViewThatFits(in:content:)                     ios macos tvos watchos visionos
+VSplitView(content:)                          macos
+VStack(alignment:spacing:content:)            ios macos tvos watchos visionos
+WindowVisibilityToggle(windowID:)             macos
+ZStack(alignment:content:)                    ios macos tvos watchos visionos
+ZStack(alignment:spacing:content:)            visionos
+ZStackContent3D(spacing:content:)             visionos

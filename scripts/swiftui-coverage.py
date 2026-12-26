@@ -15,6 +15,9 @@ CoverageTests fails until each new form is taken or named there.
 An action is a closure of a modifier or view that tells what the user or the system did, such as
 `digitalCrownRotation(onIdle:)`. SwiftUIForms.txt has all of them too. The list names those that no event of the client
 tells a page.
+
+An initializer of a view is a form too. SwiftUIForms.txt has all of them, and the list has a line for each one, which
+says how a page writes it, or why it cannot. CoverageTests fails until each new one has such a line.
 """
 
 import pathlib
@@ -146,7 +149,8 @@ def labels(declaration):
     arguments, actions = [], []
     for part in parts + [part]:
         label, _, kind = part.partition(":")
-        words = [word for word in label.split() if not word.startswith("@")]
+        # An attribute can have types of its own, such as `@TableColumnBuilder<Value, Never>`.
+        words = re.sub(r'@[\w.]+(<(?:[^<>]|<[^<>]*>)*>)?', '', label).split()
         if not words:
             continue
         # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
@@ -239,9 +243,10 @@ def add(table, name, platform, introduced, deprecated):
 
 
 def read_sdks():
-    """Returns the modifiers, the public structs, the forms of the modifiers, the actions and the modifiers of each type
-    in CONTENT, each as {name: {platform: (version, deprecated)}}, and the names of the structs that are views."""
-    modifiers, structs, rows, forms, actions, conforms = {}, {}, {}, {}, {}, {}
+    """Returns the modifiers, the public structs, the forms of the modifiers, the actions, the modifiers of each type
+    in CONTENT and the initializers of the views, each as {name: {platform: (version, deprecated)}}, and the names of
+    the structs that are views."""
+    modifiers, structs, rows, forms, actions, conforms, initializers = {}, {}, {}, {}, {}, {}, {}
     contents = {type_name: {} for type_name in CONTENT}
     for platform, sdk in PLATFORMS.items():
         for file in interface_files(sdk):
@@ -262,6 +267,10 @@ def read_sdks():
                     if name not in NOT_ACTIONS:
                         add(actions, name, platform, introduced, deprecated)
                 if member == "init":
+                    # A label with an underscore in front is not for apps, such as `Image(_systemName:)`.
+                    if not any(label.startswith("_") and label != "_" for label in arguments):
+                        form = f"{type_name}({''.join(label + ':' for label in arguments)})"
+                        add(initializers, form, platform, introduced, deprecated)
                     continue
                 # What the rows of a list can do counts only for names that a view does not have.
                 add(rows if type_name == "DynamicViewContent" else modifiers, member, platform, introduced, deprecated)
@@ -274,7 +283,8 @@ def read_sdks():
     views &= structs.keys()
     # An initializer is named after its type, and only those of views count.
     actions = {name: found for name, found in actions.items() if name[0].islower() or name.split("(")[0] in views}
-    return rows | modifiers, structs, views, forms, actions, contents
+    initializers = {name: found for name, found in initializers.items() if name.split("(")[0] in views}
+    return rows | modifiers, structs, views, forms, actions, contents, initializers
 
 
 def platform_words(found):
@@ -290,7 +300,8 @@ def platform_words(found):
 
 def read_list():
     """The sections of the list, each as {name: (platforms, note)}."""
-    sections, section = {name: {} for name in ["modifiers", "elements", *CONTENT, "forms", "actions"]}, None
+    names = ["modifiers", "elements", *CONTENT, "forms", "actions", "initializers"]
+    sections, section = {name: {} for name in names}, None
     if LIST.exists():
         for line in LIST.read_text().splitlines():
             if line.startswith("["):
@@ -314,7 +325,7 @@ def current(table):
 
 
 def main():
-    modifiers, structs, views, forms, actions, contents = read_sdks()
+    modifiers, structs, views, forms, actions, contents, initializers = read_sdks()
     old = read_list()
     header = [line for line in (LIST.read_text().splitlines() if LIST.exists() else []) if line.startswith("#")]
     lines = header + ["", "[modifiers]"]
@@ -346,24 +357,30 @@ def main():
                 note = "old name"
             lines.append(row(name, platform_words(found), note))
 
-    forms, actions = current(forms), current(actions)
+    forms, actions, initializers = current(forms), current(actions), current(initializers)
     # Written by hand, and kept here as long as the SDK has the form or action.
     for section, found in (("forms", forms), ("actions", actions)):
         lines += ["", f"[{section}]"]
         for name in sorted(old[section].keys() & found.keys(), key=str.lower):
             lines.append(row(name, found[name], old[section][name][1]))
+    # Each initializer has a line. A new one of a view that the client leaves out gets the reason of the view.
+    lines += ["", "[initializers]"]
+    for name in sorted(initializers, key=str.lower):
+        note = old["initializers"].get(name, ("", ""))[1] or old["elements"].get(name.split("(")[0], ("", ""))[1]
+        lines.append(row(name, initializers[name], note))
     LIST.write_text("\n".join(lines).strip() + "\n")
     lines = [
-        "# Every form of SwiftUI's modifiers, and each action of its modifiers and views, written by",
-        "# scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take code. A view",
-        "# comes as a template, which a page gives.", "", "[forms]",
+        "# Every form of SwiftUI's modifiers, each action of its modifiers and views, and each initializer of its views,",
+        "# written by scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take",
+        "# code. A view comes as a template, which a page gives.", "", "[forms]",
     ]
     lines += [row(form, forms[form]) for form in sorted(forms, key=str.lower)]
     lines += ["", "[actions]"] + [row(name, actions[name]) for name in sorted(actions, key=str.lower)]
+    lines += ["", "[initializers]"] + [row(name, initializers[name]) for name in sorted(initializers, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
     of_content = sum(len(names) for names in contents.values())
     print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {of_content} modifiers of elements without "
-          f"a view, {len(forms)} forms and {len(actions)} actions to {LIST.parent}")
+          f"a view, {len(forms)} forms, {len(actions)} actions and {len(initializers)} initializers to {LIST.parent}")
 
 
 if __name__ == "__main__":
