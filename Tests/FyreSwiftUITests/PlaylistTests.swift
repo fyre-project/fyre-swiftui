@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 @testable import FyreSwiftUI
+#if SWIFT_PACKAGE
 import FyreTestSupport
+#endif
 
 /// The playlists of a stream (HLS), as the system's player gets them from the client. `StreamTests` play whole streams.
 @Suite("Playlists", .oneAtATime)
