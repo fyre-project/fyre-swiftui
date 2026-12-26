@@ -238,45 +238,4 @@ extension NSWindow {
     }
 }
 
-extension NSTableView {
-    /// The middle of a row, in the coordinates of its window.
-    fileprivate func middle(ofRow row: Int) -> NSPoint {
-        let rect = rect(ofRow: row)
-        return convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-    }
-
-    /// The menu of a secondary click on a row.
-    fileprivate func menu(ofRow row: Int) -> NSMenu? {
-        guard let window, let click = NSEvent.mouseEvent(
-            with: .rightMouseDown, location: middle(ofRow: row), modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ) else { return nil }
-        let menu = menu(for: click)
-        if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
-        return menu
-    }
-
-    /// The text that a drag of a row puts on the pasteboard. SwiftUI shows a table as an outline view.
-    fileprivate func dragged(row: Int) -> String? {
-        guard let outline = self as? NSOutlineView, let item = outline.item(atRow: row),
-              let writer = outline.dataSource?.outlineView?(outline, pasteboardWriterForItem: item) else { return nil }
-        let pasteboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.clearContents()
-        pasteboard.writeObjects([writer])
-        return pasteboard.string(forType: .string)
-    }
-
-    /// Drops something on a row, and says whether the table takes it. The caller releases the pasteboard of the drag
-    /// later, because SwiftUI loads what is on it after the drop.
-    fileprivate func drop(_ items: [any NSPasteboardWriting], onRow row: Int) -> (Drag?, Bool) {
-        guard let outline = self as? NSOutlineView, let window, let source = outline.dataSource,
-              let item = outline.item(atRow: row) else { return (nil, false) }
-        let drag = Drag(of: items, in: window)
-        let child = NSOutlineViewDropOnItemIndex
-        let operation = source.outlineView?(outline, validateDrop: drag, proposedItem: item, proposedChildIndex: child)
-        guard let operation, !operation.isEmpty else { return (drag, false) }
-        return (drag, source.outlineView?(outline, acceptDrop: drag, item: item, childIndex: child) == true)
-    }
-}
 #endif

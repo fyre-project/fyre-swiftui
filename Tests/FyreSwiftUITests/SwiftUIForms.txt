@@ -620,7 +620,7 @@ searchSelection(_:)                           ios:26 macos:26 visionos:26
 searchSuggestions(_:)                         ios macos tvos watchos visionos
 searchSuggestions(_:for:)                     ios macos tvos watchos visionos
 searchToolbarBehavior(_:)                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
-sectionActions(content:)                      ios macos visionos
+sectionActions(content:)                      ios macos tvos visionos
 sectionIndexLabel(_:)                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
 selectionDisabled(_:)                         ios macos tvos watchos visionos
 sensoryFeedback(_:trigger:)                   ios macos tvos watchos visionos:26

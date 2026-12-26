@@ -479,7 +479,7 @@ searchScopes                                  ios macos tvos visionos
 searchSelection                               ios:26 macos:26 visionos:26
 searchSuggestions                             ios macos tvos watchos visionos
 searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
-sectionActions                                ios macos visionos
+sectionActions                                ios macos tvos visionos
 sectionIndexLabel                             ios:26 macos:26 tvos:26 watchos:26 visionos:26
 selectionDisabled                             ios macos tvos watchos visionos
 sensoryFeedback                               ios macos tvos watchos visionos:26
@@ -761,25 +761,25 @@ ZStackContent3D                               visionos                          
 
 [TabContent]
 accessibilityHint                             ios macos tvos watchos visionos                 | an attribute
-accessibilityIdentifier                       ios macos tvos watchos visionos                 | not done yet (#355)
-accessibilityInputLabels                      ios macos tvos watchos visionos                 | not done yet (#355)
+accessibilityIdentifier                       ios macos tvos watchos visionos
+accessibilityInputLabels                      ios macos tvos watchos visionos
 accessibilityLabel                            ios macos tvos watchos visionos                 | an attribute
 accessibilityValue                            ios macos tvos watchos visionos                 | an attribute
 badge                                         ios macos visionos                              | an attribute
-contextMenu                                   ios macos visionos                              | not done yet (#355)
+contextMenu                                   ios macos visionos
 customizationBehavior                         ios macos visionos                              | not done yet (#323)
 customizationID                               ios macos tvos watchos visionos                 | not done yet (#323)
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultVisibility                             ios macos visionos                              | not done yet (#323)
 disabled                                      ios:18.4 macos:15.4 tvos:18.4 visionos:2.4      | an attribute
-draggable                                     ios:18.1 macos:15.1 visionos:2.1                | not done yet (#355)
-dropDestination                               ios macos visionos                              | not done yet (#355)
+draggable                                     ios:18.1 macos:15.1 visionos:2.1
+dropDestination                               ios macos visionos
 help                                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 hidden                                        ios macos visionos                              | an attribute
-popover                                       ios macos visionos                              | not done yet (#355)
-sectionActions                                ios macos tvos visionos                         | not done yet (#355)
-springLoadingBehavior                         ios macos tvos watchos visionos                 | not done yet (#355)
-swipeActions                                  ios macos visionos                              | not done yet (#355)
+popover                                       ios macos visionos
+sectionActions                                ios macos tvos visionos
+springLoadingBehavior                         ios macos tvos watchos visionos
+swipeActions                                  ios macos visionos
 tabPlacement                                  ios macos tvos watchos visionos                 | not done yet (#323)
 
 [ToolbarContent]

@@ -212,7 +212,8 @@ struct CoverageTests {
     /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
     /// `name(x)`.
     private static let elementStyles = [
-        "alignment": "alignment(.trailing)",
+        "accessibilityIdentifier": #"accessibilityIdentifier("x")"#,
+        "accessibilityInputLabels": #"accessibilityInputLabels(["x"])"#, "alignment": "alignment(.trailing)",
         "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
         "contextMenu": "contextMenu(menuItems: :x)",
         "customizationID": "customizationID('x')", "defaultSectionExpansion": "defaultSectionExpansion(.automatic)",
@@ -220,7 +221,9 @@ struct CoverageTests {
         "disabledCustomizationBehavior": "disabledCustomizationBehavior(.resize)", "draggable": #"draggable("x")"#,
         "dropDestination": "dropDestination(action: x)", "help": #"help("x")"#, "itemProvider": #"itemProvider("x")"#,
         "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)", "onHover": "onHover(perform: x)",
+        "popover": "popover(isPresented: attr(x), content: :x)", "sectionActions": "sectionActions(content: :x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
+        "springLoadingBehavior": "springLoadingBehavior(.enabled)", "swipeActions": "swipeActions(content: :x)",
         "visibilityPriority": "visibilityPriority(.automatic)",
     ]
 

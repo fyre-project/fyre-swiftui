@@ -42,10 +42,10 @@ FRAMEWORKS = [
 MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewContent"}
 # What a page writes as an element without a view of its own, such as `<Tab>`. Each has a part of the list.
 CONTENT = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
-# Of the modifiers that they have and no view has, these are also registered for a style.
+# Of the modifiers that they have and no view has on all their platforms, these are also registered for a style.
 OF_CONTENT = {
     "alignment", "axisBehavior", "contentMarginsRemoved", "customizationID", "defaultSectionExpansion", "defaultVisibility",
-    "disabledCustomizationBehavior", "sharedBackgroundVisibility", "visibilityPriority",
+    "disabledCustomizationBehavior", "sectionActions", "sharedBackgroundVisibility", "visibilityPriority",
 }
 # Not modifiers, although they are public methods of these types.
 NOT_MODIFIERS = {"body", "path"}
