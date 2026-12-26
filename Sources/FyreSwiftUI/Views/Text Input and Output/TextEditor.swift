@@ -318,13 +318,7 @@ struct TextEditor: View {
 
     static func attributedString(fromMarkdown markdown: String) -> AttributedString {
         guard !markdown.isEmpty else { return AttributedString() }
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace
-        )
-        if let parsed = try? AttributedString(markdown: markdown, options: options) {
-            return parsed
-        }
-        return AttributedString(markdown)
+        return (try? MarkdownPictures.read(markdown)) ?? AttributedString(markdown)
     }
 
     static func markdown(from attributed: AttributedString, fontContext: Font.Context? = nil) -> String {

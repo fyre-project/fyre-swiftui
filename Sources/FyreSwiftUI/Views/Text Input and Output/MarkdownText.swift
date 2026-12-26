@@ -139,11 +139,14 @@ struct MarkdownText {
         var start = 0
         while start < pieces.count {
             let end = pieces[start...].dropFirst().firstIndex(where: \.isWord) ?? pieces.count
-            var formats: Formats = []
+            var style = Style()
             if pieces[start].isWord, end < pieces.count {
-                formats = pieces[start...end].reduce(pieces[start].style.formats) { $0.intersection($1.style.formats) }
+                let (before, after) = (pieces[start].style, pieces[end].style)
+                style.formats = pieces[start...end].reduce(before.formats) { $0.intersection($1.style.formats) }
+                // A link goes on if only a picture starts or ends there.
+                if before.formats == after.formats, pieces[start...end].allSatisfy({ $0.style.link == before.link }) { style.link = before.link }
             }
-            for index in start..<end where !pieces[index].isWord { pieces[index].style = Style(formats: formats) }
+            for index in start..<end where !pieces[index].isWord { pieces[index].style = style }
             start = end
         }
         return pieces

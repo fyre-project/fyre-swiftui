@@ -185,10 +185,10 @@ struct MarkdownSigns {
         row.lowerBound > 0 && condition(signs[row.lowerBound - 1]) || row.upperBound < signs.count && condition(signs[row.upperBound])
     }
 
-    /// A star next to a tilde would see what is behind it, such as a space.
+    /// A star next to a tilde would see what is behind it, such as a space. And Foundation does not say where a link is that ends with one.
     private mutating func protectTildes(next rows: [Row]) {
         for row in rows where signs[row.lowerBound].scalar == "~" && signs[row.lowerBound].role == .text {
-            if isNext(to: row, { $0.role == .opening || $0.role == .closing }) { escape(row) }
+            if isNext(to: row, { $0.role == .opening || $0.role == .closing || $0.role == .other && $0.scalar == "]" }) { escape(row) }
         }
     }
 
