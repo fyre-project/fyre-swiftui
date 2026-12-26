@@ -134,17 +134,18 @@ struct NextScreenView: View {
         if let next = screen {
             SwiftUI.Group {
                 if let failure = next.failure {
-                    failed(failure, hint: next.hint)
+                    failed(failure, hint: next.hint).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let link = next.link, link.hasTemplate("destination") {
+                    // It is only as large as it needs, as the page will be. On macOS 26, a stack puts a small page somewhere else than one
+                    // that fills it.
                     ViewOfElement(view: FyreOpenedView(
                         id: .init(of: link, template: "destination"), stackID: next.stackID.map(FyreStackID.element) ?? .client(from: 0),
                         node: link, isPresented: nil, destination: ViewReference(reference: "destination")
                     ), session: session, isFrozen: true)
                 } else {
-                    waiting(for: next.entry.url)
+                    waiting(for: next.entry.url).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             SwiftUI.ZStack {
                 if let title = entry?.title {
