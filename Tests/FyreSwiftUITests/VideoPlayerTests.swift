@@ -138,21 +138,61 @@ struct VideoPlayerTests {
         await close(session, window)
     }
 
-    @Test("A stream (HLS) does not play, and the page hears what does", arguments: [
+    /// `StreamTests` play them in all their forms.
+    @Test("A stream (HLS) is ready to play, whatever its server calls it", arguments: [
         ("index.m3u8", "application/vnd.apple.mpegurl"), ("index.php", "application/x-mpegurl"),
         // A server can also call a list of a stream a video.
         ("film.mp4", "video/mp4"),
     ])
     func streams(path: String, type: String) async throws {
-        let parts = try await server(silentVideo())
-        defer { parts.stop() }
-        let list = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n\(parts.url.absoluteString)/part.mp4\n#EXT-X-ENDLIST\n"
-        let server = try await server(Data(list.utf8), type: type)
+        let film = try await SilentFilm.parts(seconds: 1)
+        let server = try await server(Data(), type: type)
         defer { server.stop() }
+        server.change {
+            $0.files = ["/head.mp4": film.head, "/part.m4s": film.parts[0], "/\(path)": Data("""
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:1
+            #EXT-X-MAP:URI="head.mp4"
+            #EXTINF:1,
+            part.m4s
+            #EXT-X-ENDLIST
+            """.utf8)]
+        }
         let (session, window) = try await show(#"<VideoPlayer url="\#(path)" />"#, at: server.url.appending(path: "page"))
-        #expect(await waitUntil { isTold("MP4 or MOV", in: session) })
-        #expect(await waitUntil { player(in: window)?.currentItem?.status == .failed })
-        #expect(parts.requests == [])
+        _ = try await readyPlayer(in: window)
+        #expect(server.paths.contains("/part.m4s"))
+        #expect(!isTold("video", in: session))
+        await close(session, window)
+    }
+
+    /// The player gets the parts from the client here, so it cannot see how fast the line is.
+    @Test("On a Mac, a stream begins with the best quality that the line can do")
+    func quality() async throws {
+        let film = try await SilentFilm.parts(seconds: 3)
+        let server = try await server(Data())
+        defer { server.stop() }
+        server.change {
+            // The line to this computer can do that at any time.
+            $0.files["/index.m3u8"] = Data("""
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=64x64
+            low/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2000,RESOLUTION=64x64
+            high/index.m3u8
+            """.utf8)
+            for quality in ["low", "high"] {
+                let parts = film.parts.indices.map { "#EXTINF:1,\n\($0).m4s\n" }.joined()
+                let list = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-MAP:URI=\"head.mp4\"\n\(parts)#EXT-X-ENDLIST\n"
+                $0.files["/\(quality)/index.m3u8"] = Data(list.utf8)
+                $0.files["/\(quality)/head.mp4"] = film.head
+                for (number, part) in film.parts.enumerated() { $0.files["/\(quality)/\(number).m4s"] = part }
+            }
+        }
+        let (session, window) = try await show(#"<VideoPlayer url="index.m3u8" />"#, at: server.url.appending(path: "page"))
+        _ = try await readyPlayer(in: window)
+        #expect(await waitUntil { server.paths.contains("/high/2.m4s") })
+        #expect(server.paths.filter { $0.hasPrefix("/low/") && $0.hasSuffix(".m4s") } == [])
         await close(session, window)
     }
 
@@ -296,36 +336,6 @@ struct VideoPlayerTests {
         var all: [FyreVideoError] = []
     }
 
-    /// One second of black, 64 by 64 points, without a sound track.
-    private func silentVideo() async throws -> Data {
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).mp4")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
-        writer.shouldOptimizeForNetworkUse = true
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
-        ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
-        ])
-        writer.add(input)
-        #expect(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &buffer)
-        let black = try #require(buffer)
-        CVPixelBufferLockBaseAddress(black, [])
-        memset(CVPixelBufferGetBaseAddress(black), 0, CVPixelBufferGetDataSize(black))
-        CVPixelBufferUnlockBaseAddress(black, [])
-        for frame in 0..<30 {
-            #expect(await waitUntil { input.isReadyForMoreMediaData })
-            #expect(adaptor.append(black, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
-        }
-        input.markAsFinished()
-        await withCheckedContinuation { done in writer.finishWriting { done.resume() } }
-        #expect(writer.status == .completed)
-        return try Data(contentsOf: file)
-    }
+    private func silentVideo() async throws -> Data { try await SilentFilm.mp4() }
 }
 #endif
