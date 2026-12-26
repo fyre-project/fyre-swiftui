@@ -374,6 +374,7 @@ FyreHostDelegate: func hostDidFailNavigation(tabID: FyreTabID, failure: FyreNavi
 FyreHostDelegate: func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String)
 FyreHostDelegate: func hostDidFailToReadCommit(tabID: FyreTabID)
 FyreHostDelegate: func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
+FyreHostDelegate: func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
 FyreHostDelegate: func hostDidOfferFile(_ offer: FyreFileOffer)
 FyreHostDelegate: func hostDidReceiveResource(_ event: FyreResourceEvent)
 FyreHostDelegate: func hostDidReportFile(_ progress: FyreFileProgress)

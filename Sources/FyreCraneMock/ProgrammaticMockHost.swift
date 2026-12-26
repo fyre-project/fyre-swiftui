@@ -236,6 +236,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             if let page = try? decoder.readBeforeUnload() {
                 delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
             }
+        case UInt32(CRANE_EVENT_REFRESHED.rawValue):
+            if let end = try? decoder.readRefreshEnd() {
+                delegate.hostDidFinishRefresh(tabID: end.tabID, nodeID: end.nodeID, hasWaited: end.hasWaited)
+            }
         case UInt32(CRANE_EVENT_TAB_DESTROYED.rawValue):
             if let tabID = try? decoder.readU64() {
                 delegate.hostDidDestroyTab(tabID)
@@ -967,6 +971,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder()
         encoder.writeNavigationAbort(tabID: tabID, reason: reason)
         emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Says that the page is done with the `refresh` of an element. This engine does not say it by itself.
+    public func emitRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        var encoder = CraneWireEncoder()
+        encoder.writeRefreshEnd(tabID: tabID, nodeID: nodeID, hasWaited: hasWaited)
+        emitEvent(kind: UInt32(CRANE_EVENT_REFRESHED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
     }
 
     /// Says which controls of a form have a wrong value.

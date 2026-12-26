@@ -854,7 +854,7 @@ public final class FyreEngine {
         case .fileProgress(let progress):
             routeTabEvent(event, tabID: progress.tabID)
 
-        case .pageCanAsk(let tabID, _), .tabDestroyed(let tabID):
+        case .pageCanAsk(let tabID, _), .refreshEnd(let tabID, _, _), .tabDestroyed(let tabID):
             routeTabEvent(event, tabID: tabID)
 
         case .invalidControls(let invalid):
@@ -921,6 +921,8 @@ public final class FyreEngine {
             session.receiveProgress(progress)
         case .pageCanAsk(_, let entryIndex):
             session.navigation.entryThatCanAsk = entryIndex
+        case .refreshEnd(_, let nodeID, let hasWaited):
+            session.refreshes.pageIsDone(with: nodeID, hasWaited: hasWaited)
         case .tabDestroyed:
             session.receiveEnd()
         case .invalidControls(let invalid):
@@ -1284,6 +1286,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case file(FyreFileOffer)
     case fileProgress(FyreFileProgress)
     case pageCanAsk(tabID: FyreTabID, entryIndex: Int?)
+    case refreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
     case tabDestroyed(FyreTabID)
     case invalidControls(FyreInvalidControls)
 }
@@ -1390,6 +1393,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
         enqueue(.pageCanAsk(tabID: tabID, entryIndex: entryIndex))
+    }
+
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        enqueue(.refreshEnd(tabID: tabID, nodeID: nodeID, hasWaited: hasWaited))
     }
 
     func hostDidDestroyTab(_ tabID: FyreTabID) {

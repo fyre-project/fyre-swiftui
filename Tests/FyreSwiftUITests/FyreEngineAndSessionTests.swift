@@ -1695,33 +1695,4 @@ struct FyreEngineAndSessionTests {
 
         await engine.shutdown()
     }
-
-    @Test("RefreshableModifier settles immediately on commit")
-    func eventDrivenRefreshSettlement() async throws {
-        let host = LocalVMLMockHost()
-        let engine = FyreEngine(host: host, registry: .standard())
-        let session = try await engine.openTab()
-        _ = host.loadVML(#"<VStack id="root"><Text id="t1">Hello</Text></VStack>"#, into: session.id)
-        #expect(await waitUntil { session.store.root != nil } == true)
-
-        let rootNode = try #require(session.store.root?.children.first)
-
-        // RefreshableModifier settles on the next commit, not when its timeout runs out.
-        let seqBefore = session.store.lastSequence
-        var hasSettled = false
-        let refresh = Task {
-            await RefreshableModifier.awaitRefreshSettlement(
-                session: session,
-                initialSequence: seqBefore,
-                timeout: .seconds(3600)
-            )
-            hasSettled = true
-        }
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: rootNode.id, name: "refreshed", value: "true")])
-        #expect(await waitUntil { hasSettled } == true)
-        #expect(session.store.lastSequence > seqBefore)
-        refresh.cancel()
-
-        await engine.shutdown()
-    }
 }

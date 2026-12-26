@@ -495,6 +495,12 @@ struct CraneWireEncoder {
         writeU8(reason.rawValue)
     }
 
+    mutating func writeRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        writeU64(tabID)
+        writeU64(nodeID)
+        writeBool(hasWaited)
+    }
+
     mutating func writeNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure) {
         writeU64(tabID)
         writeString(failure.url.absoluteString)
@@ -1437,6 +1443,10 @@ struct CraneWireDecoder {
         let tabID = try readU64()
         guard let reason = FyreNavigationAbortReason(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
         return (tabID: tabID, reason: reason)
+    }
+
+    mutating func readRefreshEnd() throws -> (tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
+        (tabID: try readU64(), nodeID: try readU64(), hasWaited: try readBool())
     }
 
     mutating func readNavigationFailure() throws -> (tabID: FyreTabID, failure: FyreNavigationFailure) {

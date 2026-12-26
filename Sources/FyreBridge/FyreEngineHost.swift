@@ -224,6 +224,11 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
     /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
     func hostDidRequestDismissal(_ dismissal: FyreDismissal)
+    /// The page is done with a `refresh`, which the client has sent as ``FyreInputEvent/customEvent(nodeID:name:detailJSON:isFromUser:)`` when
+    /// the user has pulled an element down. There is exactly one for each of them, unless the tab closes. With `hasWaited`, a script has said
+    /// with `event.waitUntil(promise)` how long it needs, and that is over now. Without it, no script has said that. Then this comes at once,
+    /// and the client decides when the spinner goes.
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
     /// Which page can ask before the user leaves it: the first entry that it has in the history. If several can, it is the one
     /// nearest to the user. `entryIndex` is `nil` if none can, as at the start.
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
@@ -260,6 +265,8 @@ public extension FyreHostDelegate {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {}
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
+
+    func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {}
 
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {}
 

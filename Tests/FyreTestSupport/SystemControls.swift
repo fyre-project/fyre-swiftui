@@ -116,6 +116,19 @@ extension HostedWindow {
         control.sendActions(for: .valueChanged)
     }
 
+    #if !os(tvOS)
+    private var spinner: UIRefreshControl? { control(UIScrollView.self) { $0.refreshControl != nil }?.refreshControl }
+
+    /// Pulls a list down so far that it loads again, and lets go.
+    public func pullDown() {
+        spinner?.beginRefreshing()
+        spinner?.sendActions(for: .valueChanged)
+    }
+
+    /// Whether the list that the user has pulled down still has its spinner.
+    public var isRefreshing: Bool { spinner?.isRefreshing ?? false }
+
+    #endif
     /// What a `TextField` or a `SecureField` shows.
     public func text(in index: Int) -> String { control(UITextField.self, index)?.text ?? "" }
 
