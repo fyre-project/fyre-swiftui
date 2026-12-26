@@ -103,15 +103,17 @@ private struct FocusedBoolBody<Content: View>: View {
                     )
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
-                    KeyboardFocus.moveToNewControl($isFocused, to: binding.value(on: activeNode), in: activeSession) {
-                        suppressedEchoValue = $0
+                    let serverValue = binding.value(on: activeNode)
+                    if isFocused != serverValue {
+                        suppressedEchoValue = serverValue
+                        isFocused = serverValue
                     }
                 }
                 .onEveryChange(of: binding.value(on: activeNode)) { _, serverValue in
                     guard !effectiveFrozen else { return }
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
-                        KeyboardFocus.move($isFocused, to: serverValue, in: activeSession)
+                        isFocused = serverValue
                     }
                 }
         } else {
@@ -175,11 +177,11 @@ private struct FocusedEqualsBody<Content: View>: View {
                     binding.reportFocus($focusedField, equals: equals, to: activeNode, in: activeSession)
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
-                    KeyboardFocus.moveToNewControl(
-                        $focusedField, to: binding.text(on: activeNode) == equals ? equals : nil, in: activeSession
-                    ) {
-                        suppressedEchoTarget = $0
+                    let target: String? = binding.text(on: activeNode) == equals ? equals : nil
+                    if focusedField != target {
+                        suppressedEchoTarget = target
                         hasSuppressedEcho = true
+                        focusedField = target
                     }
                 }
                 .onEveryChange(of: binding.text(on: activeNode)) { _, newValue in
@@ -188,7 +190,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                     if focusedField != target {
                         suppressedEchoTarget = target
                         hasSuppressedEcho = true
-                        KeyboardFocus.move($focusedField, to: target, in: activeSession)
+                        focusedField = target
                     }
                 }
         } else {

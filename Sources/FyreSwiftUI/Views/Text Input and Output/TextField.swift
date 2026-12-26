@@ -91,9 +91,8 @@ struct TextField: View {
             .onSteadySubmit(submit)
             .onAppear {
                 showPageText()
-                KeyboardFocus.moveToNewControl(
-                    $isFocused, to: !isDisabled && activeSession?.store.focusRequest?.nodeID == node.id, in: activeSession
-                )
+                let shouldFocus = !isDisabled && activeSession?.store.focusRequest?.nodeID == node.id
+                if isFocused != shouldFocus { isFocused = shouldFocus }
             }
             .onEveryChange(of: FyrePageText(currentText, of: node)) { _, _ in
                 showPageText()

@@ -60,10 +60,7 @@ private struct DefaultFocusBody<Content: View>: View {
             content
                 .transformEnvironment(\.fyreFocusAreas) { $0[reference.attributeName] = $focus }
                 .defaultFocus($focus, value, priority: priority)
-                .connect(
-                    Binding(get: { focus }, set: { value in KeyboardFocus.moveToNewControl($focus, to: value, in: session) }),
-                    with: page, nowhere: nil
-                )
+                .connect(Binding(get: { focus }, set: { focus = $0 }), with: page, nowhere: nil)
         } else {
             content
         }
