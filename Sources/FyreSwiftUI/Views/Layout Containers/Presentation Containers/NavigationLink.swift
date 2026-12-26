@@ -161,12 +161,19 @@ extension FyreNode {
     /// The view inside of this `<NavigationLink>`.
     fileprivate var viewOfLink: FyreOpenedView.ID { FyreOpenedView.ID(of: self, template: "destination") }
 
+    /// Whether the page has turned this element off, also with the modifier `disabled(true)`. A list follows a link without asking its view.
+    private func isTurnedOff(in session: FyreTabSession?) -> Bool {
+        isDisabled || hasEffectiveStyle && session?.engine.modifierParser.parse(for: self).viewModifiers.modifiers.contains {
+            if case .disabled(true) as DisabledModifier = $0.modifier { true } else { false }
+        } == true
+    }
+
     /// The user has chosen this `<NavigationLink>`. In a list on a Mac, one click can come twice: from the link and from the list.
     func followLink(
         in session: FyreTabSession?, stack: FyreNearestStack?, fyreContext: FyreRenderContext, isFrozenSnapshot: Bool
     ) {
         let activeSession = session ?? fyreContext.session
-        guard !ancestors.contains(where: \.isDisabled), activeSession?.hasJustActivated != true else { return }
+        guard activeSession?.hasJustActivated != true, !ancestors.contains(where: { $0.isTurnedOff(in: activeSession) }) else { return }
         if isLinkToPage {
             FyreControlHelpers.activate(self, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
         } else if let stack, !stack.takesItems {
