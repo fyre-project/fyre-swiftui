@@ -431,15 +431,22 @@ public final class HostedWindow<Content: View> {
         window.rootViewController = nil
     }
 
-    #if os(tvOS)
     /// Whether a page, a sheet or an alert still opens or closes.
-    public var isMoving: Bool { isMoving(hosting) }
+    public var isMoving: Bool { controllers.contains { $0.transitionCoordinator != nil } }
 
-    private func isMoving(_ controller: UIViewController) -> Bool {
-        controller.transitionCoordinator != nil
-            || (controller.children + [controller.presentedViewController].compactMap(\.self)).contains(where: isMoving)
+    /// How many pages the first native stack has. While the last one still slides away, it does not count any more.
+    public var pagesInStack: Int? { controllers.lazy.compactMap { $0 as? UINavigationController }.first?.viewControllers.count }
+
+    /// All controllers in the window, from the outside to the inside.
+    private var controllers: [UIViewController] {
+        var all: [UIViewController] = [hosting], index = 0
+        while index < all.count {
+            // A controller also names what the ones around it have presented.
+            all += (all[index].children + [all[index].presentedViewController].compactMap(\.self)).filter { !all.contains($0) }
+            index += 1
+        }
+        return all
     }
-    #endif
 }
 
 #if os(tvOS)

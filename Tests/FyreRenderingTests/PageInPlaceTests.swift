@@ -251,6 +251,11 @@ struct PageInPlaceTests {
             guard isLeft else { continue }
             session.goBack()
             #expect(await waitUntil { !session.isLoading })
+            #if !os(macOS)
+            // The screen can already look right while it still slides in, and the way back only begins after that. On an Apple TV, both together
+            // take longer than a drawing has to stay the same.
+            #expect(await waitUntil { window.pagesInStack == 1 && !window.isMoving })
+            #endif
             let back = try #require(await settledDrawing(expected: start, patience: .seconds(1)) { shown(in: window) })
             compare(back, with: start, named: "back")
         }
