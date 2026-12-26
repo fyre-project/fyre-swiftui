@@ -393,8 +393,13 @@ struct DownloadTests {
         let answer = FyreRouteResponse.file(Kind.image.file(), headers: headers)
         let server = FileServer()
         var loading: [FyreNodeID] = []
+        var isLoading = false
         let registry = FyreElementRegistry.standard()
-        registry.registerView("Loading") { node in SwiftUI.Text("Loading").onAppear { loading.append(node.id) } }
+        registry.registerView("Loading") { node in
+            SwiftUI.Text("Loading")
+                .onAppear { (loading, isLoading) = (loading + [node.id], true) }
+                .onDisappear { isLoading = false }
+        }
         let host = ProgrammaticMockHost()
         server.serve(host)
         let engine = FyreEngine(host: host, registry: registry)
@@ -414,7 +419,8 @@ struct DownloadTests {
         open(0, image: 1)
         #expect(await waitUntil { server.requests == [photo] && loading == [2] })
         server.answer(answer, at: photo)
-        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 })
+        // The next page comes in place, so a placeholder that is still on the screen would stay there for it.
+        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && !isLoading })
         server.hold(photo)
         open(isReload ? 0 : 1, image: 3)
         // On a busy Mac, the request can be at the server before the placeholder is on the screen.
