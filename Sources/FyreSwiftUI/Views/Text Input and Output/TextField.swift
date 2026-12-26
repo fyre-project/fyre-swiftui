@@ -118,6 +118,7 @@ struct TextField: View {
                     if activeSession.pendingFocusNodeID != node.id {
                         activeSession.setFocus(node.id)
                     }
+                    selection.reportSoon(reportSelection)
                 } else {
                     activeSession.finishTextEdit(node.id)
                     // SwiftUI does not hand over the word in a field that gets disabled.
@@ -253,7 +254,8 @@ struct TextField: View {
     private func reportSelection() {
         let text = draftState.displayedText(authoritative: currentText)
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-        guard text == currentText, activeSession?.drops("selectionchange", of: node, if: isFrozen) != true,
+        guard !Self.hasFormat(node), text == currentText,
+              activeSession?.drops("selectionchange", of: node, if: isFrozen) != true,
               let selected = PageTextSelection.newSelection(
                   in: text, known: node.selectedPositions, of: node, session: activeSession
               ) else { return }

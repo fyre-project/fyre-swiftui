@@ -42,6 +42,24 @@ final class FormsUITests: ShowcaseUITestCase {
         expectField(field, and: "Display Name", toShow: "Fyre Swift", in: app)
     }
 
+    /// iOS puts the cursor at the start or the end of a word. The next letter shows where that is.
+    func testTapIntoAText() {
+        let app = open("/forms")
+        let field = app.textFields.firstMatch
+        expectToExist(field)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        expect(field, \.hasKeyboardFocus, true)
+
+        let cursor = value(nextTo: "Cursor", in: app)
+        scroll(.down, to: cursor, in: app)
+        let isKnown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != 'none'"), object: cursor)
+        wait(for: [isKnown], timeout: timeout)
+        let place = Int(cursor.label)
+        scroll(.up, to: field, in: app)
+        type("7", into: field)
+        XCTAssertEqual(field.text?.prefix { $0 != "7" }.count, place, "\(field.text ?? "no text")")
+    }
+
     func testKeysOfAHardwareKeyboard() {
         let app = open("/forms")
         expectToExist(app.textFields.firstMatch)

@@ -67,6 +67,17 @@ struct PageTextSelection: DynamicProperty {
         return selected
     }
 
+    /// Calls `report` in a moment. SwiftUI writes a selection before the text that it belongs to. When the user taps into a text,
+    /// it also writes the selection before it says that the control has the focus.
+    func reportSoon(_ report: @escaping @MainActor () -> Void) {
+        guard !box.isReporting else { return }
+        box.isReporting = true
+        Task {
+            box.isReporting = false
+            if !box.isWaiting { report() }
+        }
+    }
+
     /// Gives the control its selection when it updates. When SwiftUI has written another one, `report` gets called.
     func binding<Selection>(_ type: Selection.Type, report: @escaping @MainActor () -> Void) -> Binding<Selection?> {
         box.isWaiting = false
@@ -81,13 +92,7 @@ struct PageTextSelection: DynamicProperty {
                 guard !box.isWaiting else { return }
                 box.selection = newValue
                 box.isFromPage = false
-                guard !box.isReporting else { return }
-                box.isReporting = true
-                // SwiftUI writes the selection before the text that it belongs to.
-                Task {
-                    box.isReporting = false
-                    if !box.isWaiting { report() }
-                }
+                reportSoon(report)
             }
         )
     }

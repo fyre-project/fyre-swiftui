@@ -1536,6 +1536,32 @@ struct ComposedWordTests {
 }
 
 @MainActor
+@Suite("Tapping into a text", .oneAtATime)
+struct TapIntoTextTests {
+    /// UIKit does both in the same moment, but SwiftUI hears of the focus later than of the cursor.
+    @Test("The page hears where the user has put the cursor together with the focus", arguments: [
+        "<TextField id='text' value='Ada' />", "<TextField id='text' value='Ada' axis='vertical' />",
+        "<TextEditor id='text' value='Ada' />", "<TextEditor id='text' value='Ada' format='markdown' />",
+    ])
+    func cursor(control: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<VStack>\(control)</VStack>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 390, height: 600))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.textInput != nil })
+        let node = try #require(session.store.root?.descendant(withID: "text"))
+        let input = try #require(window.textInput)
+        (input as? UIView)?.becomeFirstResponder()
+        input.moveCursor(to: 1)
+        #expect(await waitUntil { node.selectedPositions == 1..<1 })
+        #expect(window.focusedInput?.cursor == 1)
+        await engine.shutdown()
+    }
+}
+
+@MainActor
 @Suite("Coming back to a text", .oneAtATime)
 struct ReturnToTextTests {
     @Test("The keyboard comes back, and the cursor is where it was", arguments: [
