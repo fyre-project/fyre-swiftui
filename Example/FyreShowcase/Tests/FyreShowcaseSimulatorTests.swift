@@ -1147,6 +1147,8 @@ struct FyreShowcaseSimulatorTests {
         // Only the first site has a bold file, too.
         await load("Brand Qeorgia", weight: .bold, BoxFont.file(width: 1500, isBold: true), for: pages[0])
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
         await engine.shutdown()
     }
 
@@ -1166,6 +1168,8 @@ struct FyreShowcaseSimulatorTests {
             }
             #expect(await waitUntil { [false, true].map { width(isBold: $0) } == [20, 40] })
         }
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
         await engine.shutdown()
     }
 
@@ -1192,6 +1196,8 @@ struct FyreShowcaseSimulatorTests {
         _ = await waitUntil(timeout: .seconds(5)) { widths() == expected }
         #expect(widths() == expected)
         #expect(width(.regular, isBold: true) == 13)
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
         await engine.shutdown()
     }
 
@@ -1202,7 +1208,8 @@ struct FyreShowcaseSimulatorTests {
         server.serve(host)
         let registry = FyreFontRegistry(configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600)))
         let engine = FyreEngine(host: host, fontRegistry: registry)
-        let page = FyrePageFonts(registry, in: try await engine.openTab())
+        let session = try await engine.openTab()
+        let page = FyrePageFonts(registry, in: session)
         for (name, weight) in [("regular", .regular), ("bold", .bold)] as [(String, FyreFontWeight)] {
             let address = URL(string: "https://app.example/\(name).ttf")
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
@@ -1223,6 +1230,8 @@ struct FyreShowcaseSimulatorTests {
         server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
         #expect(await waitUntil { look(isBold: true) == "40 points of a letter" })
         #expect(look(isBold: false) == "20 points of a letter")
+        // Only the test keeps the tab, and its fonts need it.
+        withExtendedLifetime(session) {}
         await engine.shutdown()
     }
 }
