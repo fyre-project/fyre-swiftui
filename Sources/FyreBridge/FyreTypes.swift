@@ -1272,6 +1272,8 @@ public struct FyreStateAttribute: Sendable, Equatable, Hashable {
         case dayOnly, timeOnly
         /// A color that cannot be translucent.
         case opaque
+        /// A time that also has its seconds. It only counts together with `timeOnly`.
+        case seconds
     }
 
     public let state: State

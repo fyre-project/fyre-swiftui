@@ -636,6 +636,7 @@ FyreStateAttribute.State: case opaque
 FyreStateAttribute.State: case placeholder
 FyreStateAttribute.State: case readOnly
 FyreStateAttribute.State: case required
+FyreStateAttribute.State: case seconds
 FyreStateAttribute.State: case selected
 FyreStateAttribute.State: case timeOnly
 FyreStateAttribute.State: enum State : UInt8, Sendable, CaseIterable
