@@ -3,7 +3,6 @@
 //  FyreSwiftUI
 //
 
-import Combine
 import SwiftUI
 import FyreBridge
 
@@ -119,6 +118,9 @@ struct TextView: View {
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
         let links = Links()
         let resolved = buildText(using: parser, session: context.session, fonts: fonts, links: links)
+        // Here, because no view follows what this changes. With an `onAppear` and an `onReceive` for each text, a long page opens later, and takes
+        // much longer to close.
+        let _ = reportRenderedText(resolved.plainText)
         let (styledText, viewModifiers, usesSizeDependentVariant): (SwiftUI.Text, ModifierCollection, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
@@ -135,13 +137,6 @@ struct TextView: View {
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .modifier(viewModifiers.on(node))
             .modifier(PageLinks(node: node, links: links.nodes.isEmpty ? nil : links, session: context.session, isFrozen: context.isFrozenSnapshot))
-            .onAppear {
-                reportRenderedText(resolved.plainText)
-            }
-            // A page has many texts. This costs less than `onEveryChange`, but can tell of the same text again.
-            .onReceive(Just((resolved.plainText, node.instanceID))) { text, _ in
-                reportRenderedText(text)
-            }
     }
 
     /// A link in Markdown has no element, so the engine does not know it. It can have any address, also a relative one.
