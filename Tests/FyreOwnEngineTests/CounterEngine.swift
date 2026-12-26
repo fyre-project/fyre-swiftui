@@ -85,7 +85,7 @@ final class CounterEngine: FyreEngineHost {
     func shutdown() async {}
     func setSites(_ sites: [String]) async {}
     func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {}
-    func navigate(tabID: FyreTabID, url: URL) async {}
+    func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
     func goHistory(tabID: FyreTabID, delta: Int) async {}

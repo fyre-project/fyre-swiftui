@@ -193,8 +193,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     private final class PageEventBox: @unchecked Sendable {
-        let handler: @Sendable (FyreTabID, String) -> Void
-        init(_ handler: @escaping @Sendable (FyreTabID, String) -> Void) { self.handler = handler }
+        let handler: @Sendable (FyreTabID, String) -> Bool
+        init(_ handler: @escaping @Sendable (FyreTabID, String) -> Bool) { self.handler = handler }
     }
 
     private let handle: OpaquePointer
@@ -326,8 +326,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         guard let ctx else { return false }
         let box = Unmanaged<PageEventBox>.fromOpaque(ctx).takeUnretainedValue()
         var decoder = CraneWireDecoder(bytes: eventWire)
-        if let name = try? decoder.readString() { box.handler(tabID, name) }
-        return false
+        return (try? decoder.readString()).map { box.handler(tabID, $0) } ?? false
     }
 
     private static let cProbeCallback: crane_supports_probe_fn = { ctx, stmtBytes in
@@ -748,20 +747,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         url: URL? = nil,
         presentationHint: FyrePresentationHint? = nil
     ) -> RenderCommit? {
-        let hintTag: UInt8
-        switch presentationHint {
-        case nil: hintTag = 0
-        case .push: hintTag = 1
-        case .replace: hintTag = 2
-        case .sheet: hintTag = 3
-        case .fullScreenCover: hintTag = 4
-        case .popToRoot: hintTag = 5
-        }
         let urlStr = (url ?? Self.fallbackURL).absoluteString
         var outCommitWire = crane_owned_bytes_t()
         let status = withCraneBytes(urlStr) { urlBytes in
             withCraneBytes(vml) { vmlBytes in
-                crane_mock_host_load_vml_ex(handle, tabID, urlBytes, vmlBytes, hintTag, &outCommitWire)
+                crane_mock_host_load_vml_ex(handle, tabID, urlBytes, vmlBytes, presentationHint.number, &outCommitWire)
             }
         }
         defer { crane_bytes_free(outCommitWire) }
@@ -837,8 +827,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     /// Runs `handler` in the middle of each event that a page hears. So what ``runScript(_:_:on:in:)`` does there for `load`, a script
-    /// does while its page still loads.
-    func onPageEvent(_ handler: @escaping @Sendable (FyreTabID, _ name: String) -> Void) {
+    /// does while its page still loads. It returns whether a script stops the event with `preventDefault()`.
+    func onPageEvent(_ handler: @escaping @Sendable (FyreTabID, _ name: String) -> Bool) {
         let context = Unmanaged.passRetained(PageEventBox(handler)).toOpaque()
         crane_mock_host_set_event_hook(handle, Self.cPageEventCallback, context, Self.cDestroyPageEventBox)
     }
@@ -1031,9 +1021,9 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         withExtendedLifetime(geometry) {}
     }
 
-    public func navigate(tabID: FyreTabID, url: URL) async {
+    public func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {
         withCraneBytes(url.absoluteString) { urlBytes in
-            crane_mock_host_navigate(handle, tabID, urlBytes)
+            crane_mock_host_navigate(handle, tabID, urlBytes, presentationHint.number)
         }
     }
 

@@ -28,7 +28,7 @@ struct Table: View {
         let columns = buildColumns(rowCount: rows.count)
         if !columns.isEmpty {
             TableContent(node: node, rows: rows, columns: columns)
-                .modifier(FyreScrollContainer(node: node))
+                .scrollContainer(for: node)
         }
     }
 }

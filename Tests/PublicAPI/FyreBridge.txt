@@ -212,7 +212,7 @@ FyreDocument: let root: FyreSubtreeNode
 FyreDocument: let title: String?
 FyreDocument: let url: URL
 FyreDocument: struct FyreDocument : Sendable, Equatable
-FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDefinitionSpec: let contextSpecificModifiers: Bool
 FyreElementDefinitionSpec: let controlStateSchema: FyreControlStateSchema
 FyreElementDefinitionSpec: let defaultAriaRole: String
@@ -224,6 +224,8 @@ FyreElementDefinitionSpec: let formRole: FyreFormRole
 FyreElementDefinitionSpec: let formRoleAttributes: [String]
 FyreElementDefinitionSpec: let jsMethods: [String]
 FyreElementDefinitionSpec: let jsProperties: [String]
+FyreElementDefinitionSpec: let linkAttributes: [String]
+FyreElementDefinitionSpec: let linkOpens: FyreLinkOpens
 FyreElementDefinitionSpec: let maxAttributes: [String]
 FyreElementDefinitionSpec: let minAttributes: [String]
 FyreElementDefinitionSpec: let observedAttributes: [String]
@@ -248,6 +250,7 @@ FyreEngineHost: func goBack(tabID: FyreTabID) async
 FyreEngineHost: func goForward(tabID: FyreTabID) async
 FyreEngineHost: func goHistory(tabID: FyreTabID, delta: Int) async
 FyreEngineHost: func navigate(tabID: FyreTabID, url: URL) async
+FyreEngineHost: func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
 FyreEngineHost: func notifyLayoutUpdated(tabID: FyreTabID) async
 FyreEngineHost: func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
 FyreEngineHost: func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode
@@ -449,6 +452,10 @@ FyreLifecycleTemplateKind: case disconnected
 FyreLifecycleTemplateKind: case error
 FyreLifecycleTemplateKind: case launch
 FyreLifecycleTemplateKind: enum FyreLifecycleTemplateKind : String, Sendable, Equatable, Hashable, CaseIterable, Codable
+FyreLinkOpens: case inBrowser
+FyreLinkOpens: case inPlace
+FyreLinkOpens: case push
+FyreLinkOpens: enum FyreLinkOpens : UInt8, Sendable, Equatable, Hashable
 FyreMeasurementMode: case once
 FyreMeasurementMode: case stop
 FyreMeasurementMode: case untilStopped
@@ -462,12 +469,13 @@ FyreMemoryPressureLevel: case warning
 FyreMemoryPressureLevel: enum FyreMemoryPressureLevel : Sendable, Equatable
 FyreMotionCapability: func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
 FyreMotionCapability: protocol FyreMotionCapability : FyreCapabilityProvider
-FyreNavigationEvent: init(tabID: FyreTabID, kind: FyreNavigationKind, url: URL, title: String? = nil, entryIndex: Int = 0, entryKey: String = "", presentationHint: FyrePresentationHint? = nil, isRestored: Bool = false)
+FyreNavigationEvent: init(tabID: FyreTabID, kind: FyreNavigationKind, url: URL, title: String? = nil, entryIndex: Int = 0, entryKey: String = "", presentationHint: FyrePresentationHint? = nil, isRestored: Bool = false, sourceNodeID: FyreNodeID? = nil)
 FyreNavigationEvent: let entryIndex: Int
 FyreNavigationEvent: let entryKey: String
 FyreNavigationEvent: let isRestored: Bool
 FyreNavigationEvent: let kind: FyreNavigationKind
 FyreNavigationEvent: let presentationHint: FyrePresentationHint?
+FyreNavigationEvent: let sourceNodeID: FyreNodeID?
 FyreNavigationEvent: let tabID: FyreTabID
 FyreNavigationEvent: let title: String?
 FyreNavigationEvent: let url: URL

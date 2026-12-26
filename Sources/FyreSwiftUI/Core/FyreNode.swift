@@ -149,11 +149,18 @@ public final class FyreNode: Identifiable {
     /// The number by which SwiftUI knows the views of this element: the `id` of the first node that they have shown.
     /// When the user comes back to a page, the engine can send it with new nodes, but the views stay.
     @ObservationIgnored
-    private(set) var viewID: FyreNodeID
+    var viewID: FyreNodeID
 
     /// The value of the tab that a `<TabView>` shows.
     @ObservationIgnored
     var shownTab: String?
+
+    /// What the engine has said about this `<TabView>`, if it shows the tab of the page before instead.
+    @ObservationIgnored
+    var stateOfEngine: FyreControlState?
+
+    /// The column of a `<NavigationSplitView>` that is on the screen if there is only room for one, as on an iPhone.
+    var shownColumn = NavigationSplitViewColumn.sidebar
 
     /// Whether this `<NavigationStack>` stands for the stack that the client keeps around every page. The ``FyreNodeStore``
     /// decides it once.
@@ -281,6 +288,15 @@ public final class FyreNode: Identifiable {
 
     /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
+
+    /// How often another page has brought an element with the same `id` to the same place, which has to get a new view. For SwiftUI,
+    /// it would be the same one.
+    @ObservationIgnored
+    private(set) var viewGeneration = 0
+
+    /// The same for what is in a scroll view. The view around it stays then, with all that the style of the element has put there.
+    @ObservationIgnored
+    private(set) var contentGeneration = 0
 
     /// What the engine has found wrong with the control, while the client shows it.
     var wrongValue: FyreWrongValue?
@@ -1073,18 +1089,28 @@ public final class FyreNode: Identifiable {
     /// elements come before them.
     ///
     /// `content` gets each `<NavigationStack>` of that copy. It returns the one whose elements are the same as those in the
-    /// new one, or `nil` if there is none.
-    func takeViews(from previous: FyreNode, inStack content: (FyreNode) -> FyreNode? = { $0 }) {
+    /// new one, or `nil` if there is none. If `previous` is not a copy but another page, `keeping` says what stays of the view of an
+    /// element that is at the same place there.
+    func takeViews(
+        from previous: FyreNode, inStack content: (FyreNode) -> FyreNode? = { $0 },
+        keeping: (_ node: FyreNode, _ previous: FyreNode) -> KeptView = { _, _ in .all }
+    ) {
         guard Element(self) == Element(previous) else { return }
         var stack = [(node: self, previous: previous)]
         while let (node, previous) = stack.popLast() {
+            let kept = keeping(node, previous)
+            guard kept != .nothing else {
+                node.viewGeneration = previous.viewGeneration + 1
+                continue
+            }
             node.takeView(of: previous)
+            if kept == .style { node.contentGeneration += 1 }
             let isStack = previous.tagName == "NavigationStack"
             // The engine can have kept the page. Then it still has its nodes.
             guard let previous = isStack ? content(previous) : previous, previous !== node,
                   !node.rawChildren.isEmpty, !previous.rawChildren.isEmpty else { continue }
             var candidates = Dictionary(grouping: previous.rawChildren.reversed(), by: Element.init)
-            for child in node.rawChildren {
+            for child in node.rawChildren where kept == .all || child.templateName != nil {
                 if let match = candidates[Element(child)]?.popLast() {
                     stack.append((child, match))
                 }
@@ -1093,14 +1119,27 @@ public final class FyreNode: Identifiable {
         }
     }
 
+    /// What the next page can have of the view of an element.
+    enum KeptView {
+        case all
+        /// The view of a scroll view goes, and all that scrolls in it. What the style has put around it stays, such as a search field, the
+        /// title and the buttons in the bar.
+        case style
+        case nothing
+    }
+
     /// Lets this page get views of its own.
     func forgetViews() {
         guard viewID != id else { return }
         for node in nodesOfPage.values { node.viewID = node.id }
     }
 
+    func isSameElement(as other: FyreNode) -> Bool { Element(self) == Element(other) }
+
     func takeView(of previous: FyreNode) {
         viewID = previous.viewID
+        viewGeneration = previous.viewGeneration
+        contentGeneration = previous.contentGeneration
         // What the view is built from may only grow, or SwiftUI builds it again.
         viewState.formUnion(previous.viewState)
         hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
@@ -1109,13 +1148,20 @@ public final class FyreNode: Identifiable {
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
         // The depth of an element on another page has been counted without that room.
         if id == previous.id { keepsRoomForEffect = previous.keepsRoomForEffect }
-        if tagName == "TabView" { takeSelectedTab(from: previous) }
+        takeChoice(of: previous)
     }
 
-    /// The user stays in the same tab, unless this page asks for another one than the page before it.
-    func takeSelectedTab(from previous: FyreNode) {
-        shownTab = previous.shownTab
-        if attributes["selection"] == previous.attributes["selection"] { controlState = previous.controlState }
+    /// The user stays in the same tab, unless this page asks for another one than the page before it, and in the same column.
+    func takeChoice(of previous: FyreNode) {
+        if tagName == "TabView" {
+            shownTab = previous.shownTab
+            if attributes["selection"] == previous.attributes["selection"], controlState != previous.controlState {
+                stateOfEngine = stateOfEngine ?? controlState
+                controlState = previous.controlState
+            }
+        } else if tagName == "NavigationSplitView" {
+            shownColumn = previous.shownColumn
+        }
     }
 
     /// The same page in new nodes, which have the same views.
@@ -1132,7 +1178,7 @@ public final class FyreNode: Identifiable {
         return copy
     }
 
-    private func copyWithoutChildren(parent: FyreNode?) -> FyreNode {
+    func copyWithoutChildren(parent: FyreNode?) -> FyreNode {
         let copy = FyreNode(
             id: id,
             kind: kind,
@@ -1147,6 +1193,7 @@ public final class FyreNode: Identifiable {
             secrets: secrets
         )
         copy.takeView(of: self)
+        copy.stateOfEngine = stateOfEngine
         copy.isClientStack = isClientStack
         copy.treePaintOrder = treePaintOrder
         copy.outboundEditRevision = outboundEditRevision

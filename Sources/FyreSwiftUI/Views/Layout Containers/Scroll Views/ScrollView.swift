@@ -29,7 +29,7 @@ struct ScrollView: View {
         SwiftUI.ScrollView(axes, showsIndicators: showsIndicators) {
             node.childrenViews()
         }
-        .modifier(FyreScrollContainer(node: node))
+        .scrollContainer(for: node)
     }
 }
 

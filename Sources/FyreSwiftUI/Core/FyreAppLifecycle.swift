@@ -23,6 +23,9 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     /// into `https://shop.example.com/products/42?tab=specs` while blocking path traversal.
     let customSchemeToOrigin: [String: URL]
 
+    /// How the page of a link appears. Without a hint, it comes in place of the one in front. With `.push`, the user can go back from it.
+    let presentationHint: FyrePresentationHint?
+
     /// Optional final transformation applied after scheme/host validation or custom-scheme rewriting.
     /// Return `nil` to reject the URL.
     let transform: (@Sendable (URL) -> URL?)?
@@ -31,6 +34,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
 
     public init(
         customSchemeToOrigin: [String: URL] = [:],
+        presentationHint: FyrePresentationHint? = nil,
         transform: (@Sendable (URL) -> URL?)? = nil
     ) {
         var normalizedOrigins: [String: URL] = [:]
@@ -41,12 +45,13 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
             normalizedOrigins[key] = origin
         }
         self.customSchemeToOrigin = normalizedOrigins
+        self.presentationHint = presentationHint
         self.transform = transform
         self.transformToken = transform == nil ? nil : UUID()
     }
 
     public static func == (lhs: FyreDeepLinkConfiguration, rhs: FyreDeepLinkConfiguration) -> Bool {
-        lhs.customSchemeToOrigin == rhs.customSchemeToOrigin
+        lhs.customSchemeToOrigin == rhs.customSchemeToOrigin && lhs.presentationHint == rhs.presentationHint
             && lhs.transformToken == rhs.transformToken
     }
 
@@ -229,7 +234,7 @@ struct FyreDeepLinkRouter: Sendable, Equatable {
         FyreLoggers.navigation.debug(
             "Navigating session \(session.id) to resolved deep link \(resolved.schemeAndHost, privacy: .public)"
         )
-        session.navigate(to: resolved)
+        session.navigate(to: resolved, presentationHint: configuration.presentationHint)
         return resolved
     }
 }

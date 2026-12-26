@@ -9,9 +9,14 @@ struct FyreCoveredPage {
     let url: URL?
     /// The page gets them back when the user returns.
     let files: FyrePageFiles
-    let root: FyreNode
+    /// The ID of its root, which says to the engine which document it is.
+    let documentID: FyreNodeID
+    /// `nil` if another page has come in its place, so that no view shows it any more.
+    private(set) var root: FyreNode?
     /// The elements with pages of their own inside, in the order of the document.
-    let containers: [FyreNode]
+    private(set) var containers: [FyreNode]
+    /// The same without what is inside, and where they were on the page, if this has no elements any more.
+    private var lastContainers: [(place: [String], container: FyreNode)] = []
 
     /// Nobody can type in a covered page, so it forgets its passwords. The engine still has them.
     init(
@@ -22,6 +27,7 @@ struct FyreCoveredPage {
         self.url = url
         self.files = files
         self.root = root
+        documentID = root.id
         var containers: [FyreNode] = []
         var stack = [root]
         while let node = stack.popLast() {
@@ -31,6 +37,16 @@ struct FyreCoveredPage {
         }
         self.containers = containers
     }
+
+    /// The engine sends the elements again if the user comes back, but only the client knows the files, the tabs and the columns.
+    mutating func dropElements() {
+        guard root != nil else { return }
+        lastContainers = containers.map { ($0.place, $0.copyWithoutChildren(parent: nil)) }
+        (root, containers) = (nil, [])
+    }
+
+    /// The tabs and columns that the user has chosen, by the places of their elements.
+    var choices: [(place: [String], container: FyreNode)] { containers.map { ($0.place, $0) } + lastContainers }
 }
 
 /// What the views of a history entry show.
@@ -46,15 +62,16 @@ struct FyreShownPage {
 
 extension FyreTabSession {
     func page(for entry: NavigationCoordinator.StackEntry?) -> FyreShownPage {
+        let entry = entry.map(navigation.current)
         func shown(_ root: FyreNode?, _ containers: [FyreNode], isFrozen: Bool) -> FyreShownPage {
             FyreShownPage(root: root, containers: containers.filter { !$0.isInHiddenElement }, isFrozen: isFrozen)
         }
-        if let page = entry.flatMap({ navigation.coveredPage(for: $0.id) }) {
-            return shown(page.root, page.containers, isFrozen: true)
+        if let page = entry.flatMap({ navigation.coveredPage(for: $0.entryKey) }), let root = page.root {
+            return shown(root, page.containers, isFrozen: true)
         }
         let isFrozen = entry != nil && entry != navigation.topEntry
         let committedKey = navigation.activeCommittedEntryKey
-        guard entry == nil || committedKey == nil || committedKey == entry?.id else {
+        guard entry == nil || committedKey == nil || committedKey == entry?.entryKey else {
             return shown(nil, [], isFrozen: true)
         }
         return shown(store.root, store.navigationContainers, isFrozen: isFrozen)
@@ -158,7 +175,7 @@ extension FyreShownPage {
     func takeSelectedTabs(from previous: FyreShownPage) {
         guard root !== previous.root else { return }
         for tabView in containers where tabView.tagName == "TabView" {
-            previous.containers.first { $0.viewID == tabView.viewID }.map(tabView.takeSelectedTab)
+            previous.containers.first { $0.viewID == tabView.viewID }.map(tabView.takeChoice)
         }
     }
 
@@ -173,17 +190,18 @@ extension FyreShownPage {
         return stacks.first(where: \.isInSelectedTab) ?? stacks.first
     }
 
-    /// The stack that is at the same place as `other` on the page before: the one with the same `id`, or in the same tags
-    /// and tabs.
-    func stack(atPlaceOf other: FyreNode, among others: [FyreNode], in stacks: [FyreNode]) -> FyreNode? {
-        if let id = other.explicitID, let stack = stacks.first(where: { $0.explicitID == id }) { return stack }
-        let place = other.place
+    /// Says where one of these stacks is, so that it can be found on another page.
+    func description(of stack: FyreNode, in stacks: [FyreNode]) -> FyreStackOnPage {
+        let tags = stack.place
         // Several stacks can be in the same tags, side by side.
-        let position = others.filter { $0.place == place }.firstIndex { $0 === other } ?? 0
-        let candidates = stacks.filter { $0.place == place }
-        guard position < candidates.count else { return nil }
-        let stack = candidates[position]
-        return stack.explicitID == nil || other.explicitID == nil ? stack : nil
+        let position = stacks.filter { $0.place == tags }.firstIndex { $0 === stack } ?? 0
+        return FyreStackOnPage(id: stack.viewID, explicitID: stack.explicitID, tags: tags, position: position)
+    }
+
+    /// The one of these stacks that is the same as on another page. One with the same `id` counts more than one at the same place.
+    func stack(sameAs other: FyreStackOnPage, in stacks: [FyreNode]) -> FyreNode? {
+        let found = stacks.filter { description(of: $0, in: stacks).isSame(as: other) }
+        return found.first { $0.explicitID != nil && $0.explicitID == other.explicitID } ?? found.first
     }
 }
 
@@ -222,12 +240,26 @@ extension FyreNode {
     }
 
     /// Whether every `<TabView>` around this element shows the tab with it.
-    var isInSelectedTab: Bool {
+    var isInSelectedTab: Bool { hiddenTabs.isEmpty }
+
+    /// Lets every `<TabView>` around this element show the tab with it.
+    func selectTabs() {
+        for (tabView, tab) in hiddenTabs {
+            tabView.shownTab = tab
+            tabView.controlState = .selection(values: [tab])
+        }
+    }
+
+    /// The tabs with this element that are not chosen, by their values.
+    private var hiddenTabs: [(tabView: FyreNode, tab: String)] {
+        var hidden: [(FyreNode, String)] = []
         var tab: FyreNode?
         for node in ancestors {
-            if node.tagName == "TabView", let tab, TabView.tabValue(for: tab) != TabView.shownTab(of: node) { return false }
+            if node.tagName == "TabView", let value = tab.map(TabView.tabValue), value != TabView.shownTab(of: node) {
+                hidden.append((node, value))
+            }
             if node.tagName != "TabSection" { tab = node }
         }
-        return true
+        return hidden
     }
 }

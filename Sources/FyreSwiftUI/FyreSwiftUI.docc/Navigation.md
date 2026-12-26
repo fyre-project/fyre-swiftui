@@ -12,6 +12,10 @@ A `<NavigationLink>` opens the next page. It slides in over the one before, with
 </List>
 ```
 
+The page hears the tap first, as a `click`. So the router of a framework can stop it and show the next page itself, which slides in, too.
+
+In every other way, the next page comes in place of the last one, without an animation, as if the app only showed something else. That goes for a form, a redirect, and a script with `location.href` or `pushState`. What both pages have stays on the screen, such as the tabs, a sidebar and the keyboard, and the page begins at its start.
+
 [Section 7 of the VML specification](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#7-navigation-history-modals--multi-window) has all rules.
 
 ## The App's Own Sites
@@ -26,6 +30,16 @@ A window that is restored can open before any other. So if your app restores win
 
 `<Link>` always opens the browser, or the app for a `mailto:` or `tel:` address. An app that wants to show websites itself sets SwiftUI's `openURL` around its ``FyreView``. An Apple TV and an Apple Watch have no browser, and show the address instead.
 
+## Pages That the App Opens
+
+A page that your app opens with ``FyreTabSession/navigate(to:presentationHint:)`` comes in place, too, unless you ask for a push:
+
+```swift
+session.navigate(to: order, presentationHint: .push)
+```
+
+``FyreDeepLinkConfiguration`` has the same parameter for deep links. The first page has no back button, as in every app. To offer a way back from a page that came in place, call ``FyreTabSession/goBack()``. It goes one step back in the history, and ``FyreTabSession/canGoBack`` says whether there is one.
+
 ## Stacks
 
 The client has one stack around all pages. If a page has a `<NavigationStack>` as its outermost element, that stands for this one, and gives the page a bar with a title. What shows nothing itself, such as a `<WebForm>`, can be around it. A page can have more stacks inside, for example one in each tab:
@@ -37,7 +51,7 @@ The client has one stack around all pages. If a page has a `<NavigationStack>` a
 </TabView>
 ```
 
-If the next page has a stack at the same place, it opens in there, and the tabs stay as they are. If not, it covers everything. [Section 7.1](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#the-back-button) says when two stacks are at the same place.
+If the page of a `<NavigationLink>` has a stack at the same place, it opens in there, and the tabs stay as they are. If not, it covers everything. [Section 7.1](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#the-back-button) says when two stacks are at the same place.
 
 ## A Page Inside Your App
 
@@ -85,7 +99,7 @@ A script can close a window that a script has opened, and no other one. For a wi
 
 ## Before the User Leaves a Page
 
-A page can ask before the user leaves it, for example while a form is not saved yet. As on the web, its script cancels the event `beforeunload`. The app then asks in the language of the user, before a step back, a reload, or when a window or a sheet closes. [Section 7.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#74-leaving-a-page) has an example, and says when nobody is asked.
+A page can ask before the user leaves it, for example while a form is not saved yet. As on the web, its script cancels the event `beforeunload`. The app then asks in the language of the user, before another page comes in its place, before a step back or a reload, or when a window or a sheet closes. A `<NavigationLink>` asks nothing, because the page stays below the next one. [Section 7.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#74-leaving-a-page) has an example, and says when nobody is asked.
 
 If your own code closes a ``FyreView``, for example with a "Done" button on a sheet, let the page ask first:
 

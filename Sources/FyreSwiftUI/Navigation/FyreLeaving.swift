@@ -19,7 +19,9 @@ final class FyreLeaving {
     weak var wayOut: FyreWayOut?
 
     private struct Place {
-        let entryID: String
+        /// The native page, and what it has shown.
+        let pageID: String
+        let entryKey: String?
         let focusedNodeID: FyreNodeID?
         let scrolled: [(node: FyreNode, metrics: FyreScrollMetrics, row: FyreNode?)]
         /// Whether SwiftUI has taken the views away in which the user was there.
@@ -45,9 +47,10 @@ final class FyreLeaving {
     func follow(_ move: NavigationCoordinator.Move) {
         // Before the engine has followed, a second step begins on a page that the user has not used.
         if place == nil || navigation.isHoldingStep {
-            place = navigation.activeCommittedEntryKey.map {
+            place = navigation.committedPageID.map {
                 Place(
-                    entryID: $0, focusedNodeID: session.pendingFocusNodeID ?? focusBeforeSwipe,
+                    pageID: $0, entryKey: navigation.activeCommittedEntryKey,
+                    focusedNodeID: session.pendingFocusNodeID ?? focusBeforeSwipe,
                     scrolled: FyreRestorableSessionState.scrolledContainers(in: session)
                 )
             }
@@ -96,7 +99,7 @@ final class FyreLeaving {
     /// The engine shows another page, or the one that stays.
     func engineHasMoved() {
         if !isClosing { patience?.cancel() }
-        if place?.entryID != navigation.activeCommittedEntryKey { place = nil }
+        if place?.entryKey != navigation.activeCommittedEntryKey { place = nil }
         pageStays()
     }
 
@@ -120,10 +123,10 @@ final class FyreLeaving {
 
     /// SwiftUI has built views of a page, or has taken some away. It can do the first before the second, and then the old ones must
     /// not take what is for the new ones.
-    func viewsHaveChanged(of entryID: String, areGone: Bool) {
-        guard place?.entryID == entryID else { return }
+    func viewsHaveChanged(of pageID: String, areGone: Bool) {
+        guard place?.pageID == pageID else { return }
         if areGone { place?.isLost = true }
-        guard let place, place.isLost, session.hasViews(of: entryID), entryID == navigation.topEntry?.id else { return }
+        guard let place, place.isLost, session.hasViews(of: pageID), pageID == navigation.topEntry?.id else { return }
         self.place = nil
         for (node, metrics, row) in place.scrolled {
             if let row {

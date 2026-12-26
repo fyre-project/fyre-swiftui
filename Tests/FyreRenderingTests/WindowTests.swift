@@ -179,7 +179,7 @@ struct WindowTests {
         }
         let id: FyreTabID = isInWindow ? 2 : 1
         let tab = try #require(shop.engine.session(for: id))
-        tab.navigate(to: Shop.order(2))
+        tab.navigate(to: Shop.order(2), presentationHint: .push)
         #expect(await waitUntil { shop.address(ofTab: id) == Shop.order(2) })
         #if !os(macOS)
         #expect(await waitUntil { shop.visibleFirstPages == (isInWindow ? 1 : 0) })

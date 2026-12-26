@@ -26,7 +26,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 18)
+        #expect(entries.count == 19)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))

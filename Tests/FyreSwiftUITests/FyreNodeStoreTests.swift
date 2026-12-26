@@ -3,6 +3,7 @@ import Observation
 import Synchronization
 import Testing
 import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
@@ -487,6 +488,34 @@ struct FyreNodeStoreTests {
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: page), .setFocus(nodeID: 2)])) == .applied)
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.setFocus(nodeID: nil)])) == .applied)
         #expect([2, 3].map { store.node(for: $0)?.hasHadFocus } == [true, false])
+    }
+
+    /// The `goal` can also be a text without an element, such as "Prices".
+    @Test("VoiceOver goes to the first thing in an element that it can read", arguments: [
+        (#"<Text id="place">Prices</Text>"#, "place"),
+        (#"<TextField id="place" />"#, "place"),
+        (#"<VStack id="place" role="button"><Text>Prices</Text></VStack>"#, "place"),
+        (#"<Rectangle id="place" aria-label="Prices" />"#, "place"),
+        (#"<Section id="place"><Text>Tea</Text><Text id="goal" template="header">Prices</Text></Section>"#, "goal"),
+        (#"<DisclosureGroup id="place"><Text>Tea</Text><Text id="goal" template="label">Prices</Text></DisclosureGroup>"#, "goal"),
+        (#"<VStack id="place"><Divider /><HStack><Spacer /><Text id="goal">Prices</Text></HStack></VStack>"#, "goal"),
+        (#"<VStack id="place"><Image systemName="star" aria-hidden="true" /><Text hidden="">Old</Text><Text id="goal">Prices</Text></VStack>"#, "goal"),
+        (#"<VStack id="place" style="sheet(isPresented: attr(open), content: :more)"><Text template="more">More</Text><Text id="goal">Prices</Text></VStack>"#, "goal"),
+        (#"<TabView id="place" selection="b"><Tab value="a"><Text>Tea</Text></Tab><Tab value="b"><Text id="goal">Prices</Text></Tab></TabView>"#, "goal"),
+        (#"<VStack id="place"> Prices <Text>Tea</Text></VStack>"#, "Prices"),
+        (#"<HStack id="place"><Divider /></HStack>"#, nil),
+    ])
+    func goalOfVoiceOver(vml: String, goal: String?) throws {
+        let store = FyreNodeStore()
+        var nextID: FyreNodeID = 1
+        let page = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: page)])) == .applied)
+        let place = try #require(store.root?.descendant(withID: "place"))
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.setFocus(nodeID: place.id)])) == .applied)
+        #expect(store.focusedNodeID == place.id)
+        let node = store.focusRequest?.voiceOverNodeID.flatMap(store.node(for:))
+        #expect(node?.explicitID ?? node?.textValue.trimmingCharacters(in: .whitespaces) == goal)
+        #expect(node?.hasHadFocus ?? true)
     }
 
     @Test("removeNode clears focusedNodeID when focused node or ancestor is removed, keeps unrelated focus")

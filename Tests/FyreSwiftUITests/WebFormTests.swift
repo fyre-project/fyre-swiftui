@@ -92,7 +92,7 @@ struct WebFormTests {
                 : "<NavigationStack>\(button)</NavigationStack>",
             next: "<NavigationStack>\(Self.form)</NavigationStack>"
         )
-        page.session.navigate(to: page.address("/next"))
+        page.session.navigate(to: page.address("/next"), presentationHint: .push)
         #expect(await waitUntil { page.hasNode("field") })
         try await page.type("Ada", into: "field")
         page.window.send(.keyDown, typing: "\r", keyCode: 36)

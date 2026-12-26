@@ -899,15 +899,18 @@ struct PageFontsTests {
         var all: [CGFloat] = []
     }
 
-    @Test("On the way to the next page and back, a text is never drawn without its font", arguments: [false, true])
-    func drawnWithFont(isInAddress: Bool) async throws {
+    @Test(
+        "On the way to the next page and back, a text is never drawn without its font",
+        arguments: [false, true], [.push, nil] as [FyrePresentationHint?]
+    )
+    func drawnWithFont(isInAddress: Bool, hint: FyrePresentationHint?) async throws {
         let address = isInAddress ? "data:font/ttf;base64,\(BoxFont.file().base64EncodedString())" : "brand.ttf"
         let host = LocalVMLMockHost()
-        for page in ["one", "two"] {
+        for (page, text) in ["one": "A", "two": "AA"] {
             host.registerRoute("/\(page)", vml: """
             <vml>
                 <head><FontFace family="Brand" src="\(address)"/></head>
-                <body><NavigationStack><Text style='font(.custom("Brand", fixedSize: 20))'>A</Text></NavigationStack></body>
+                <body><NavigationStack><Text style='font(.custom("Brand", fixedSize: 20))'>\(text)</Text></NavigationStack></body>
             </vml>
             """)
         }
@@ -927,15 +930,15 @@ struct PageFontsTests {
         #expect(await waitUntil { widths.all.last == 40 })
 
         widths.all = []
-        session.navigate(to: second)
-        #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 40 })
+        session.navigate(to: second, presentationHint: hint)
+        #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 80 })
         session.goBack()
         #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
         _ = await waitUntilStill {
             window.layout()
             return widths.all.count
         }
-        #expect(Set(widths.all) == [40])
+        #expect(Set(widths.all).isSubset(of: [40, 80]), "\(widths.all)")
         #expect(server.requests.count == (isInAddress ? 0 : 2))
         window.close()
         await engine.shutdown()
@@ -1051,7 +1054,7 @@ private struct FontTab {
         send([.resetDocument(FyreDocument(url: url, root: body))])
         fonts()
         session.receiveNavigation(FyreNavigationEvent(
-            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: key ?? "page \(root)"
+            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: key ?? "page \(root)", presentationHint: .push
         ))
     }
 

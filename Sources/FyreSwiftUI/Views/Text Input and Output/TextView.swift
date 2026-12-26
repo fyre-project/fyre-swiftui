@@ -33,6 +33,20 @@ struct TextView: View {
         let plainText: String
     }
 
+    /// The `<Link>` elements in the text. SwiftUI only says to which address the user has tapped, so each link gets another one.
+    @MainActor
+    fileprivate final class Links {
+        private(set) var nodes: [URL: FyreNode] = [:]
+
+        func add(_ node: FyreNode, to address: URL) -> URL {
+            // Browsers ignore what comes after `:~:`. It only leaves the app if the user copies the text.
+            let mark = (address.fragment == nil ? "#" : "") + ":~:\(nodes.count)"
+            let url = nodes[address] == nil ? address : URL(string: address.absoluteString + mark) ?? address
+            nodes[url] = node
+            return url
+        }
+    }
+
     private let isNested: Bool
     private let depth: Int
 
@@ -103,7 +117,8 @@ struct TextView: View {
         let context = surroundings.context
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
-        let resolved = buildText(using: parser, session: context.session, fonts: fonts)
+        let links = Links()
+        let resolved = buildText(using: parser, session: context.session, fonts: fonts, links: links)
         let (styledText, viewModifiers, usesSizeDependentVariant): (SwiftUI.Text, ModifierCollection, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
@@ -119,7 +134,7 @@ struct TextView: View {
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .modifier(viewModifiers.on(node))
-            .modifier(PageLinks(node: node, session: context.session))
+            .modifier(PageLinks(node: node, links: links.nodes.isEmpty ? nil : links, session: context.session, isFrozen: context.isFrozenSnapshot))
             .onAppear {
                 reportRenderedText(resolved.plainText)
             }
@@ -129,24 +144,24 @@ struct TextView: View {
             }
     }
 
-    /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
-    static func linkAction(for node: FyreNode, session: FyreTabSession?, openURL: OpenURLAction) -> OpenURLAction {
-        OpenURLAction { url in
-            let page = FyreControlHelpers.pageURL(of: node, in: session)
-            if let url = FyreNode.sanitizedURL(from: url.absoluteString, relativeTo: page, context: .link) {
-                session?.finishTyping(before: node.id)
-                openURL(url)
-                return .handled
-            }
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Did not open '\(url.absoluteString)'.",
-                hint: FyreNode.FyreURLContext.link.rule,
-                node: node,
-                session: session
-            )
-            return .discarded
+    /// A link in Markdown has no element, so the engine does not know it. It can have any address, also a relative one.
+    static func openMarkdownLink(
+        _ url: URL, in node: FyreNode, session: FyreTabSession?, openURL: OpenURLAction
+    ) -> OpenURLAction.Result {
+        let page = FyreControlHelpers.pageURL(of: node, in: session)
+        if let url = FyreNode.sanitizedURL(from: url.absoluteString, relativeTo: page, context: .link) {
+            session?.finishTyping(before: node.id)
+            openURL(url)
+            return .handled
         }
+        FyreDiagnostics.emit(
+            code: .attr001,
+            message: "Did not open '\(url.absoluteString)'.",
+            hint: FyreNode.FyreURLContext.link.rule,
+            node: node,
+            session: session
+        )
+        return .discarded
     }
 
     @ViewBuilder
@@ -180,9 +195,10 @@ struct TextView: View {
     private func textResult(
         using parser: ModifierParser?,
         session: FyreTabSession? = nil,
-        fonts: FyrePageFonts? = nil
+        fonts: FyrePageFonts? = nil,
+        links: Links = Links()
     ) -> ResolvedTextResult {
-        let baseResult = buildText(using: parser, session: session, fonts: fonts)
+        let baseResult = buildText(using: parser, session: session, fonts: fonts, links: links)
         if node.hasEffectiveStyle {
             let parsed = parser?.parse(for: node)
                 ?? ModifierParser.parseStatic(for: node)
@@ -203,11 +219,7 @@ struct TextView: View {
     /// safely preserving URLs containing `)` and literal Markdown metacharacters in the link text,
     /// falling back to `title` when child text is empty.
     @MainActor
-    static func inlineLinkAttributedString(
-        for child: FyreNode,
-        baseURL: URL?,
-        session: FyreTabSession? = nil
-    ) -> AttributedString {
+    static func inlineLinkAttributedString(for child: FyreNode, baseURL: URL?) -> AttributedString {
         var normalizedLabel = Self.normalizeTextSegment(
             child.textContent,
             isFirst: true,
@@ -220,14 +232,15 @@ struct TextView: View {
             normalizedLabel = title
         }
         var attributed = AttributedString(normalizedLabel)
-        attributed.link = child.linkURL(relativeTo: baseURL, session: session)
+        attributed.link = child.linkURL(relativeTo: baseURL)
         return attributed
     }
 
     private func buildText(
         using parser: ModifierParser?,
         session: FyreTabSession?,
-        fonts: FyrePageFonts? = nil
+        fonts: FyrePageFonts? = nil,
+        links: Links
     ) -> ResolvedTextResult {
         if let content {
             return ResolvedTextResult(text: SwiftUI.Text(content), plainText: content)
@@ -384,7 +397,7 @@ struct TextView: View {
                     case "Text":
                         if depth < Self.maxNestingDepth {
                             let nested = TextView(node: child, surroundings: surroundings, isNested: true, depth: depth + 1)
-                                .textResult(using: parser, session: session, fonts: fonts)
+                                .textResult(using: parser, session: session, fonts: fonts, links: links)
                             parts.append(nested.text)
                             plainText.append(nested.plainText)
                         } else {
@@ -403,7 +416,8 @@ struct TextView: View {
                         }
                     case "Link":
                         let baseURL = FyreControlHelpers.pageURL(of: node, in: session)
-                        let attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL, session: session)
+                        var attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL)
+                        attributed.link = attributed.link.map { links.add(child, to: $0) }
                         var linkText = SwiftUI.Text(attributed)
                         if child.hasEffectiveStyle {
                             let parsed = parser?.parse(for: child)
@@ -502,15 +516,28 @@ struct TextView: View {
     }
 }
 
-/// Lets the links in a text, and a `<Link>`, open as those of a page do.
-struct PageLinks: ViewModifier {
+/// Follows the links in a text.
+private struct PageLinks: ViewModifier {
     let node: FyreNode
+    /// `nil` if the text has no `<Link>`. Then this is the same as before when the text changes, and SwiftUI leaves it alone.
+    let links: TextView.Links?
     let session: FyreTabSession?
+    let isFrozen: Bool
 
     @Environment(\.openURL) private var openURL
 
     func body(content: Content) -> some View {
-        content.environment(\.openURL, TextView.linkAction(for: node, session: session, openURL: openURL))
+        content.environment(\.openURL, OpenURLAction { open($0) })
+    }
+
+    /// The page hears a tap on a `<Link>`, and the engine follows it.
+    private func open(_ url: URL) -> OpenURLAction.Result {
+        guard let link = links?.nodes[url] else {
+            return TextView.openMarkdownLink(url, in: node, session: session, openURL: openURL)
+        }
+        guard !link.isDisabled else { return .discarded }
+        FyreControlHelpers.activate(link, session: session, isFrozenSnapshot: isFrozen)
+        return .handled
     }
 }
 

@@ -351,14 +351,14 @@ struct KeyboardTests {
 
     @Test("After a move to the next page, the engine hears nothing more of the field that had the focus", arguments: [
         false, true,
-    ])
-    func leavesFocusBehind(hasStack: Bool) async throws {
+    ], [.push, nil] as [FyrePresentationHint?])
+    func leavesFocusBehind(hasStack: Bool, hint: FyrePresentationHint?) async throws {
         let page = try await Page(hasStack: hasStack)
         page.navigate(.committed, to: "home", index: 0)
         await page.focus(Page.textField)
         page.replace(with: "Next")
         await page.settle()
-        page.navigate(.committed, to: "next", index: 1)
+        page.navigate(.committed, to: "next", index: 1, hint: hint)
         #expect(await waitUntil { page.isShown("Next") })
         await page.settle()
 
@@ -715,7 +715,7 @@ private final class Page {
     }
 
     /// The engine says where the user is now.
-    func navigate(_ kind: FyreNavigationKind, to key: String, index: Int, hint: FyrePresentationHint? = nil) {
+    func navigate(_ kind: FyreNavigationKind, to key: String, index: Int, hint: FyrePresentationHint? = .push) {
         host.emitNavigation(FyreNavigationEvent(
             tabID: session.id,
             kind: kind,

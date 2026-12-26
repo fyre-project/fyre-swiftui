@@ -43,7 +43,7 @@ struct ZoomTestView: View {
                 // XCTest does not go on after a tap until nothing moves any more, and the app cannot see when it does.
                 // swiftlint:disable:next fixed_wait
                 try? await Task.sleep(for: .seconds(3))
-                await host.navigate(tabID: tabID, url: URL(string: "https://fyre.local/photo")!)
+                await host.navigate(tabID: tabID, url: URL(string: "https://fyre.local/photo")!, presentationHint: .push)
             }
         }
         return try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/photos"))

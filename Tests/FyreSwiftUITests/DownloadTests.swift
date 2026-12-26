@@ -744,7 +744,7 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 })
         // Then only a view that stays still has the image.
         engine.imageLoader.clearCache()
-        session.navigate(to: second)
+        session.navigate(to: second, presentationHint: .push)
         #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && session.navigation.activeURL == second })
         session.goBack()
         #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
@@ -1043,7 +1043,7 @@ struct FontsOfSitesTests {
         let text = try #require(session.store.navigationContainers.first?.children.first { $0.tagName == "HStack" })
         // The next page of the same site has a font with the same name. The one of the other site has none.
         for page in [URL(string: "https://app.example/first?page=2")!, second] {
-            session.navigate(to: page)
+            session.navigate(to: page, presentationHint: .push)
             #expect(await waitUntil { session.navigation.activeURL == page && session.pageURL == page })
             let view = NodeView(node: text).fyreSessionEnvironment(session)
             // Each letter is 40 points wide.

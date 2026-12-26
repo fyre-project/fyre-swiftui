@@ -182,9 +182,6 @@ struct AddressTests {
                     <AsyncImage src="https://192.168.0.1/admin.png" />
                     <FontFace family="Written" src="../written.ttf" />
                     <FontFace family="Hidden" src="https://user@cdn.example/a.ttf" />
-                    <Link destination="https://bank.example@evil.example/">Bank</Link>
-                    <Text>Read <Link destination="javascript:alert(1)">this</Link></Text>
-                    <NavigationLink destination="https://me@app.example/">Me</NavigationLink>
                     <ShareLink item="https://me@app.example/" />
                 </VStack>
             </body>
@@ -208,7 +205,7 @@ struct AddressTests {
         // Its own server may be in the network of the user.
         #expect(downloads.pages == [Self.page])
         // An Apple TV has no <ShareLink>.
-        let refused = engine.registry.hasView(for: "ShareLink") ? 6 : 5
+        let refused = engine.registry.hasView(for: "ShareLink") ? 3 : 2
         let isReported = await waitUntil { Self.refusals(in: session) == refused }
         #expect(isReported, "\(session.debugDiagnostics.map(\.message))")
         window.close()

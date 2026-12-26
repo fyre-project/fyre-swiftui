@@ -590,7 +590,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
             .environment(\.fyreAccessibilityFocus, $accessibilityFocusedNodeID)
             .onEveryChange(of: hasModalOverlay ? nil : session.store.focusRequest, initial: true) { _, request in
                 // When the user moves the focus, VoiceOver stays where it is.
-                if request != nil || hasModalOverlay { accessibilityFocusedNodeID = request?.nodeID }
+                if request != nil || hasModalOverlay { accessibilityFocusedNodeID = request?.voiceOverNodeID }
             }
     }
 }
@@ -809,7 +809,7 @@ private struct FyreRootDocumentView: View {
     private var documentBody: some View {
         if session.hasRenderedBody {
             if place == .outside {
-                ClientNavigationStack(session: session)
+                ClientNavigationStack(session: session).modifier(ChangesInPlace(session: session))
             } else {
                 PageInStackOfApp(session: session, item: item)
             }

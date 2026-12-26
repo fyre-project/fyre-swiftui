@@ -39,6 +39,11 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     /// The attributes that say something about the element, such as `axis="vertical"`. `disabled` and `aria-disabled` mean
     /// the same for every element without this, and so do `required`, `readonly` and `multiple` for every control.
     public let stateAttributes: [FyreStateAttribute]
+    /// The attributes that hold the address of a link. The first one that is not blank counts.
+    public let linkAttributes: [String]
+    /// How the page of a link comes. With `.push`, the element is a link without an address, too. Then only a script of the page knows
+    /// where it leads.
+    public let linkOpens: FyreLinkOpens
     /// The attribute that holds where the selection of a text starts, or an empty string.
     public let selectionStartAttribute: String
     /// The attribute that holds where the selection of a text ends, or an empty string.
@@ -64,6 +69,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         defaultMin: String? = nil,
         defaultMax: String? = nil,
         stateAttributes: [FyreStateAttribute] = [],
+        linkAttributes: [String] = [],
+        linkOpens: FyreLinkOpens = .inPlace,
         selectionStartAttribute: String = "",
         selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
@@ -86,6 +93,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.defaultMin = defaultMin
         self.defaultMax = defaultMax
         self.stateAttributes = stateAttributes
+        self.linkAttributes = linkAttributes
+        self.linkOpens = linkOpens
         self.selectionStartAttribute = selectionStartAttribute
         self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
@@ -863,6 +872,8 @@ public final class FyreElementRegistry {
                 defaultMin: descriptor?.defaultMin,
                 defaultMax: descriptor?.defaultMax,
                 stateAttributes: descriptor?.stateAttributes ?? [],
+                linkAttributes: descriptor?.linkAttributes ?? [],
+                linkOpens: descriptor?.linkOpens ?? .inPlace,
                 selectionStartAttribute: descriptor?.selectionStartAttribute ?? "",
                 selectionEndAttribute: descriptor?.selectionEndAttribute ?? "",
                 defaultAriaRole: descriptor?.defaultAriaRole ?? "",

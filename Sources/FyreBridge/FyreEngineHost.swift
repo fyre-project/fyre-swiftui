@@ -362,7 +362,8 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// With `promptUnload`, the pages of the tab can ask the user first. If the user wants to stay, nothing happens.
     func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
 
-    func navigate(tabID: FyreTabID, url: URL) async
+    /// Opens an address for the app, such as a deep link. A page that has a hint of its own counts more than `presentationHint`.
+    func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
     func reload(tabID: FyreTabID) async
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
@@ -423,6 +424,9 @@ public extension FyreEngineHost {
     ) async throws -> FyreTabID {
         try await createTab(initialURL: initialURL, profile: profile, isScriptClosable: false, geometry: geometry)
     }
+
+    /// Opens an address in place of the page in front.
+    func navigate(tabID: FyreTabID, url: URL) async { await navigate(tabID: tabID, url: url, presentationHint: nil) }
 
     /// Closes a tab without asking anybody.
     func closeTab(_ tabID: FyreTabID) async { await closeTab(tabID, promptUnload: false) }

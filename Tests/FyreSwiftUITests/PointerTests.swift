@@ -69,7 +69,7 @@ struct PointerTests {
         page.window.movePointer(to: home.box.middle)
         #expect(await waitUntil { isBold("home") })
 
-        page.session.navigate(to: URL(string: "https://fyre.local/detail")!)
+        page.session.navigate(to: URL(string: "https://fyre.local/detail")!, presentationHint: .push)
         #expect(await waitUntil { isBold("detail") })
         page.session.goBack()
         #expect(await waitUntil { isBold("home") })
@@ -550,7 +550,8 @@ private final class PointerPage {
     /// The engine says where the user is now.
     func navigate(_ kind: FyreNavigationKind, to key: String, index: Int) {
         host.emitNavigation(FyreNavigationEvent(
-            tabID: session.id, kind: kind, url: URL(string: "https://fyre.local/\(key)")!, entryIndex: index, entryKey: key
+            tabID: session.id, kind: kind, url: URL(string: "https://fyre.local/\(key)")!, entryIndex: index, entryKey: key,
+            presentationHint: .push
         ))
     }
 

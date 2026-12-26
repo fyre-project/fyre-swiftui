@@ -38,7 +38,7 @@ struct NavigationTransitionTests {
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: photosURL)
         let cards = try await growingCards(session) {
-            session.navigate(to: photoURL)
+            session.navigate(to: photoURL, presentationHint: .push)
         } close: {
             session.goBack()
         }
@@ -171,7 +171,7 @@ struct NavigationTransitionTests {
         var tabs: Drawing?
         // A busy machine can miss the whole animation.
         for _ in 1...8 where !hasSlidIn || !hasSlidOut {
-            session.navigate(to: photoURL)
+            session.navigate(to: photoURL, presentationHint: .push)
             let hasOpened = await waitUntil {
                 let x = tabsX()
                 hasSlidIn = hasSlidIn || x.map((1..<401).contains) == true

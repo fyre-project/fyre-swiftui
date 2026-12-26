@@ -28,7 +28,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     public enum NavigationAction: Sendable, Equatable {
-        case navigate(url: URL)
+        case navigate(url: URL, presentationHint: FyrePresentationHint? = nil)
         case reload
         case goHistory(delta: Int)
         case returnToEntry(key: String, url: URL, left: [String])
@@ -451,9 +451,9 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         withExtendedLifetime(evictedGeometry) {}
     }
 
-    public func navigate(tabID: FyreTabID, url: URL) async {
+    public func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {
         withCraneBytes(url.absoluteString) { urlBytes in
-            crane_mock_host_navigate(handle, tabID, urlBytes)
+            crane_mock_host_navigate(handle, tabID, urlBytes, presentationHint.number)
         }
     }
 
@@ -683,8 +683,9 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         guard baseline < all.count else { return [] }
         return all[baseline...].map { item in
             switch item.action {
-            case let .navigate(urlStr):
-                return RecordedNavigation(tabID: item.tabID, action: .navigate(url: URL(string: urlStr) ?? Self.fallbackURL))
+            case let .navigate(urlStr, hint):
+                let url = URL(string: urlStr) ?? Self.fallbackURL
+                return RecordedNavigation(tabID: item.tabID, action: .navigate(url: url, presentationHint: hint))
             case .reload:
                 return RecordedNavigation(tabID: item.tabID, action: .reload)
             case let .goHistory(delta):

@@ -390,6 +390,13 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var isNewPageWaiting = false
 
+    /// What was on the screen when that new page has come.
+    @ObservationIgnored
+    private var lastPage: FyreLastPage?
+
+    /// Grows each time a page comes in place of another one. Then nothing is animated.
+    private(set) var changesInPlace = 0
+
     /// Ends the wait for the engine after a second. It is there as long as a covered page stays on the screen because of
     /// that wait.
     @ObservationIgnored
@@ -407,9 +414,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
-    /// The roots of all pages of the tab, until nobody needs their elements any more.
+    /// The roots of all pages of the tab, until nobody needs their elements any more. SwiftUI lets go of a root before it takes away what is
+    /// on the page.
     @ObservationIgnored
-    private let knownRoots = NSHashTable<FyreNode>.weakObjects()
+    private var knownRoots: [FyreNode] = []
 
     /// Whether a page that is gone is still on the screen, because it moves away.
     @ObservationIgnored
@@ -609,8 +617,8 @@ public final class FyreTabSession: Identifiable {
             navigation.dropElements()
             store.reset()
         }
-        knownRoots.allObjects.forEach { $0.unlinkSubtreeIteratively() }
-        knownRoots.removeAllObjects()
+        knownRoots.forEach { $0.unlinkSubtreeIteratively() }
+        knownRoots = []
     }
 
     /// Lets go of the elements of all pages that nobody can come back to, once they have left the screen.
@@ -619,16 +627,11 @@ public final class FyreTabSession: Identifiable {
     /// its whole page (#296).
     private func emptyGonePages() {
         let pages = [store.root].compactMap(\.self) + navigation.coveredRoots
-        pages.forEach(knownRoots.add)
-        isPageLeaving = false
-        for root in knownRoots.allObjects where !pages.contains(where: { $0 === root }) {
-            if root.nodesOfPage.values.contains(where: \.isOnScreen) {
-                isPageLeaving = true
-            } else {
-                root.unlinkSubtreeIteratively()
-                knownRoots.remove(root)
-            }
-        }
+        let gone = knownRoots.filter { root in !pages.contains { $0 === root } }
+        let leaving = gone.filter { $0.nodesOfPage.values.contains(where: \.isOnScreen) }
+        isPageLeaving = !leaving.isEmpty
+        for root in gone where !leaving.contains(where: { $0 === root }) { root.unlinkSubtreeIteratively() }
+        knownRoots = pages + leaving
     }
 
     /// An element has left the screen, perhaps as the last one of its page.
@@ -701,7 +704,10 @@ public final class FyreTabSession: Identifiable {
         // A copy of the same page has the same root, whether the tab has asked for it or not.
         let isNewPage = isNewCopy && commit.rootID != store.root?.id
 
-        if isNewPage, !isNewPageWaiting { returnToPage() }
+        if isNewPage, !isNewPageWaiting {
+            returnToPage()
+            lastPage = notePage()
+        }
         let previousRoot = store.root
 
         let shrunkElements: [FyreNode] = commit.ops.compactMap { op in
@@ -743,7 +749,7 @@ public final class FyreTabSession: Identifiable {
                 blocksScriptDialogs = false
                 let previousFiles = pageFiles
                 // The events with its fonts come before the one that says whether the user has come back.
-                pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
+                pageFiles = store.root.flatMap { navigation.coveredPage(withDocument: $0.id) }?.files
                     ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)
@@ -920,11 +926,24 @@ public final class FyreTabSession: Identifiable {
         let previousPathEntries = navigation.path
         let previousPages = navigation.places.map { ($0, shownPage(at: $0)) }
         let previousPage = previousPages.first?.1 ?? page(for: nil)
+        let previousKey = navigation.activeCommittedEntryKey
+        var event = event
+        if let source = event.sourceNodeID.flatMap({ previousPage.root?.nodesOfPage[$0] }) {
+            // The router of a page can take its time, and the user can have used something else since.
+            lastUsedNode = source
+            // As in SwiftUI, a link in a sidebar shows its page in the next column. A screen with room for only one goes there.
+            if let splitView = source.splitViewOfLink, engine.registry.elementDescriptor(for: source.tagName)?.linkOpens == .push,
+               store.root?.element(at: splitView.node) != nil
+            {
+                splitView.node.shownColumn = splitView.nextColumn
+                event = event.inPlace
+            }
+        }
         var sharedStack: (previous: FyreNode, new: FyreNode)?
         let arrival = navigation.handleNavigationEvent(event, sharedStack: {
             sharedStack = stackInUse(on: previousPage)
-            return sharedStack?.previous.viewID
-        }, leavePage: {
+            return sharedStack.map { previousPage.description(of: $0.previous, in: previousPage.innerStacks(isOnSheet: isOnSheet)) }
+        }, losesStack: { stackOfNewPage(sameAs: $0.stack) == nil }, leavePage: {
             // It is still the same document, so both pages have the same files.
             isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageURL, pageFiles) }
         })
@@ -932,19 +951,26 @@ public final class FyreTabSession: Identifiable {
         lastUsedNode = nil
         if arrival != .inSharedStack { sharedStack = nil }
         // What the same place on the screen has shown until now.
+        let pageThere = previousPages.first { $0.0 == navigation.topPlace }?.1
         let pageBefore = switch arrival {
-        case .whereItWas: previousPages.first { $0.0 == navigation.topPlace }?.1
-        case .inSharedStack: previousPage
+        case .whereItWas: pageThere
+        case .inPlace, .inSharedStack: pageThere ?? previousPage
         case .inFront: nil as FyreShownPage?
         }
-        if isNewPageWaiting {
+        if isNewPageWaiting, arrival == .inPlace { tellVoiceOverOfPage(event.title) }
+        let isReloaded = isNewPageWaiting && !event.isRestored && previousKey == navigation.activeCommittedEntryKey
+        let hasViews = navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage)?.root != nil
+        if isNewPageWaiting, let pageBefore, arrival == .inPlace || arrival == .whereItWas && !hasViews {
+            isNewPageWaiting = false
+            showInPlace(of: pageBefore, last: arrival == .inPlace ? lastPage : nil)
+        } else if isNewPageWaiting {
             isNewPageWaiting = false
             returnToPage(isWhereItWas: arrival == .whereItWas, pageBefore: pageBefore, sharedStack: sharedStack?.previous)
             if let sharedStack, sharedStack.new.viewID != sharedStack.previous.viewID {
                 // It has the same `id`, but other elements around it.
                 sharedStack.new.takeView(of: sharedStack.previous)
             }
-        } else if navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage) != nil {
+        } else if hasViews {
             if let pageBefore { shownPage(at: navigation.topPlace).takeSelectedTabs(from: pageBefore) }
             waitForEngine { $0.returnToPage() }
         } else if let sharedStack, let previous = previousPage.root {
@@ -952,6 +978,10 @@ public final class FyreTabSession: Identifiable {
             keepOpenedViews(of: previous, exceptIn: sharedStack.new)
             navigation.dropEmptyInnerStacks()
         }
+        // A new page can come late, when the user is already in another tab.
+        if arrival != .inSharedStack { showTabOfPage() }
+        if isReloaded, let main = lastPage?.mainScrollView { scrollReloadedPageToStart(main) }
+        lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
     }
@@ -965,13 +995,67 @@ public final class FyreTabSession: Identifiable {
     private func stackInUse(on page: FyreShownPage) -> (previous: FyreNode, new: FyreNode)? {
         guard isOnSheet || placeInApp == .outside else { return nil }
         let stacks = page.innerStacks(isOnSheet: isOnSheet)
-        let newPage = self.page(for: nil)
         guard let previous = page.stackInUse(lastUsed: lastUsedNode, in: stacks),
-              let new = newPage.stack(atPlaceOf: previous, among: stacks, in: newPage.innerStacks(isOnSheet: isOnSheet))
-        else {
-            return nil
-        }
+              let new = stackOfNewPage(sameAs: page.description(of: previous, in: stacks)) else { return nil }
         return (previous, new)
+    }
+
+    private func stackOfNewPage(sameAs stack: FyreStackOnPage) -> FyreNode? {
+        let page = page(for: nil)
+        return page.stack(sameAs: stack, in: page.innerStacks(isOnSheet: isOnSheet))
+    }
+
+    /// After a page without them, the user comes back to one with stacks in which there still are other pages. For SwiftUI, they have to be
+    /// the same stacks.
+    private func takeStacks() {
+        let page = page(for: nil)
+        for stack in navigation.innerStacks where stack.placeID == navigation.topPlace?.id && !stack.path.isEmpty {
+            if page.innerStack(stack.id) == nil { stackOfNewPage(sameAs: stack.stack)?.viewID = stack.id }
+        }
+    }
+
+    /// Another page comes in place of the one before, on the same native page. `last` says what the user did there, if it was on the screen.
+    private func showInPlace(of pageBefore: FyreShownPage, last: FyreLastPage?) {
+        endOfWait?.cancel()
+        endOfWait = nil
+        let covered = uncover()
+        changesInPlace += 1
+        guard let previous = pageBefore.root else { return takeChoices(of: covered, after: pageBefore) }
+        #if !os(tvOS) && !os(watchOS)
+        if last?.isTyping == true {
+            KeyboardFocus.endWord(in: self)
+            Task { [weak self] in self.map(KeyboardFocus.forgetEdits) }
+        }
+        #endif
+        let main = takeViewsInPlace(from: previous, last: last)
+        takeChoices(of: covered, after: pageBefore)
+        takeStacks()
+        takeOpenedViewsInPlace(from: previous)
+        navigation.dropEmptyInnerStacks()
+        guard let main else { return }
+        // If the user has come back, the engine says where the page was.
+        for index in scrollCommands.indices where scrollContainers(for: scrollCommands[index]).contains(where: { $0 === main }) {
+            scrollCommands[index].isForNewViews = false
+        }
+    }
+
+    /// The engine says where a page was that it has loaded again. If it says nothing, because a script wants to do that itself, the page
+    /// begins at its start. `main` is the scroll view of the copy before.
+    private func scrollReloadedPageToStart(_ main: FyreNode) {
+        guard let main = store.root?.nodesOfPage.values.first(where: { $0.viewID == main.viewID }),
+              !scrollCommands.contains(where: { scrollContainers(for: $0).contains { $0 === main } }) else { return }
+        scrollTo(containerNodeID: main.id, x: 0, y: 0)
+    }
+
+    /// SwiftUI tells VoiceOver of a page that slides in, but not of one that comes in place.
+    private func tellVoiceOverOfPage(_ title: String?) {
+        Task { [weak self, sleep] in
+            // First, the page has to be on the screen.
+            await sleep(.milliseconds(100))
+            guard let self, !isInvalidated else { return }
+            let hasFocus = pendingFocusNodeID != nil || store.focusRequest?.voiceOverNodeID != nil
+            FyreAccessibilityAnnouncementDispatcher.pageChanged(to: title, hasFocus: hasFocus)
+        }
     }
 
     /// Lets the page that the user has come back to show what the engine has now. It keeps its views.
@@ -981,30 +1065,47 @@ public final class FyreTabSession: Identifiable {
     private func returnToPage(isWhereItWas: Bool = true, pageBefore: FyreShownPage? = nil, sharedStack: FyreNode? = nil) {
         endOfWait?.cancel()
         endOfWait = nil
-        let covered = navigation.uncover(store.root)
+        let covered = uncover()
         defer { if covered != nil { emptyGonePages() } }
-        if let covered {
-            // A page that the engine has built again begins once more, and the engine has named all its fonts again.
-            covered.files.start = pageFiles.start
-            covered.files.fonts = pageFiles.fonts
-            pageFiles = covered.files
-        }
         // Its views can be the ones of the tabs in which it was. They are still there, with another page.
         if !isWhereItWas { store.root?.forgetViews() }
         let page = isWhereItWas ? covered : nil
-        guard let root = store.root, let previous = pageBefore?.root ?? page?.root else { return }
+        guard let root = store.root, let previous = pageBefore?.root ?? page?.root else {
+            return takeChoices(of: covered, after: pageBefore)
+        }
         root.takeViews(from: previous) { stack in
             guard let inner = navigation.innerStack(stack.viewID) else { return stack === sharedStack ? nil : stack }
             let shown = inner.path.last ?? inner.first
-            guard shown.id == navigation.activeCommittedEntryKey else {
+            guard shown.entryKey == navigation.activeCommittedEntryKey else {
                 // Behind another page, nobody sees what this one has in the stack.
                 return inner.path.isEmpty ? self.page(for: shown).innerStack(stack.viewID) : nil
             }
             return page?.containers.first { $0.viewID == stack.viewID }
         }
+        takeChoices(of: covered, after: pageBefore)
+        takeStacks()
         keepOpenedViews(of: previous)
-        if let page, page.root !== previous { keepOpenedViews(of: page.root) }
+        if let root = page?.root, root !== previous { keepOpenedViews(of: root) }
         navigation.dropEmptyInnerStacks()
+    }
+
+    /// The user finds the tabs and columns of a page as they have left them. If the page before has the same ones, the user stays there,
+    /// unless the stacks inside are back.
+    private func takeChoices(of covered: FyreCoveredPage?, after pageBefore: FyreShownPage?) {
+        let places = navigation.hasBroughtBackStacks ? [] : pageBefore?.containers.map(\.place) ?? []
+        for (place, last) in covered?.choices ?? [] where !places.contains(place) {
+            store.navigationContainers.first { $0.place == place }?.takeChoice(of: last)
+        }
+    }
+
+    /// Takes the page away that the engine shows again, which gets its files back.
+    private func uncover() -> FyreCoveredPage? {
+        guard let covered = navigation.uncover(store.root) else { return nil }
+        // A page that the engine has built again begins once more, and the engine has named all its fonts again.
+        covered.files.start = pageFiles.start
+        covered.files.fonts = pageFiles.fonts
+        pageFiles = covered.files
+        return covered
     }
 
     // MARK: - Stacks Inside of a Page
@@ -1019,6 +1120,17 @@ public final class FyreTabSession: Identifiable {
         tabView.shownTab = tab
         lastUsedNode = nil
         if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks(isOnSheet: isOnSheet)) { navigation.use(innerStack: stack.viewID) }
+    }
+
+    /// A script or the app can go to a page in the stack of a tab that the user has left. If the chosen tab shows another page in its
+    /// stack, nobody would see this one, so its tab comes.
+    private func showTabOfPage() {
+        let page = page(for: navigation.topEntry)
+        let stacks = page.innerStacks(isOnSheet: isOnSheet)
+        func lastPage(in stack: FyreNode) -> NavigationCoordinator.StackEntry? { navigation.innerStack(stack.viewID)?.path.last }
+        guard let shown = stacks.first(where: \.isInSelectedTab), lastPage(in: shown) != nil,
+              let stack = stacks.first(where: { lastPage(in: $0) == navigation.topEntry }) else { return }
+        stack.selectTabs()
     }
 
     /// Shows a new page without its navigation event.
@@ -1525,6 +1637,7 @@ public final class FyreTabSession: Identifiable {
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
             editRevision = node.outboundEditRevision
+            node.stateOfEngine = nil
             if node.controlState != state {
                 node.controlState = state
                 wrongValues.end()
@@ -1744,11 +1857,14 @@ public final class FyreTabSession: Identifiable {
     /// The title of the page that the user sees.
     public var title: String? { navigation.topEntry?.title }
 
-    /// Whether the user has come here from another page of the tab. Then ``goBack()`` leads there.
-    public var canGoBack: Bool { navigation.topEntry != navigation.rootEntry }
+    /// Whether the history of the tab has a page before this one. Then ``goBack()`` leads there.
+    public var canGoBack: Bool { navigation.currentEntryIndex > 0 }
 
     /// Navigates this tab to `url`. An address of another website opens in the browser.
-    public func navigate(to url: URL) {
+    ///
+    /// The page comes in place of the one in front, without a transition. With a `presentationHint`, it slides in on top of that, or
+    /// comes on a sheet. If the page has a hint of its own, that one counts.
+    public func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil) {
         engine.addFirstSite(of: url)
         requestedURL = url
         guard engine.canShow(url, relativeTo: pageURL) else { return openOutside(url) }
@@ -1768,7 +1884,7 @@ public final class FyreTabSession: Identifiable {
         let sitesAreKnown = engine.maintenanceTask
         enqueueOutbound {
             await sitesAreKnown?.value
-            await host.navigate(tabID: tabID, url: url)
+            await host.navigate(tabID: tabID, url: url, presentationHint: presentationHint)
         }
     }
 
@@ -1795,11 +1911,11 @@ public final class FyreTabSession: Identifiable {
         let host = engine.host
         let tabID = id
         enqueueOutbound {
-            await host.returnToEntry(tabID: tabID, entryKey: move.entry.id, url: move.entry.url, left: move.left)
+            await host.returnToEntry(tabID: tabID, entryKey: move.entry.entryKey, url: move.entry.url, left: move.left)
         }
     }
 
-    private func forgetEntry(_ key: NavigationCoordinator.StackEntry.ID) {
+    private func forgetEntry(_ key: String) {
         let host = engine.host
         let tabID = id
         enqueueOutbound {

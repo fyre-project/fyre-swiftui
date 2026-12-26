@@ -173,7 +173,11 @@ struct NodeContent: View {
             trackedElementView
         default:
             if let explicitID = node.explicitID, !explicitID.isEmpty {
-                trackedElementView.id(explicitID)
+                if node.viewGeneration > 0 {
+                    trackedElementView.id(node.viewGeneration).id(explicitID)
+                } else {
+                    trackedElementView.id(explicitID)
+                }
             } else {
                 trackedElementView
             }
@@ -433,7 +437,7 @@ struct NodeContent: View {
     private var textBody: some View {
         if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
-            SwiftUI.Text(text)
+            let content = SwiftUI.Text(text)
                 .environment(node)
                 .environment(\.fyreContext, nodeContext)
                 .modifier(
@@ -444,6 +448,11 @@ struct NodeContent: View {
                         zOrderBase: parentZOrder
                     )
                 )
+            if node.hasHadFocus {
+                content.modifier(FyreVoiceOverGoal(nodeID: node.id))
+            } else {
+                content
+            }
         }
     }
 }

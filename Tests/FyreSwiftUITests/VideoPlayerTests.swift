@@ -213,12 +213,33 @@ struct VideoPlayerTests {
         let session = try await FyreEngine(host: host).openTab(url: server.url.appending(path: "page"))
         let window = HostedWindow(FyreView(session: session), size: Self.size)
         let first = try await readyPlayer(in: window)
-        session.navigate(to: server.url.appending(path: "next"))
+        session.navigate(to: server.url.appending(path: "next"), presentationHint: .push)
         #expect(await waitUntil { session.navigation.activeURL?.lastPathComponent == "next" })
         session.goBack()
         #expect(await waitUntil { session.pageURL?.lastPathComponent == "page" && player(in: window) != nil })
         #expect(player(in: window) === first)
         #expect(first.currentItem?.status == .readyToPlay)
+        await close(session, window)
+    }
+
+    @Test("A video plays on when a page comes in place that has it, too")
+    func playsOn() async throws {
+        let server = try await server(silentVideo())
+        defer { server.stop() }
+        let host = LocalVMLMockHost()
+        for name in ["page", "next"] { host.registerRoute("/\(name)", vml: "<VStack><Text>\(name)</Text><VideoPlayer url='film.mp4' /></VStack>") }
+        let session = try await FyreEngine(host: host).openTab(url: server.url.appending(path: "page"))
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        let first = try await readyPlayer(in: window)
+        // At its end, it would stop.
+        first.actionAtItemEnd = .none
+        first.isMuted = true
+        first.play()
+        session.navigate(to: server.url.appending(path: "next"))
+        #expect(await waitUntil { session.pageURL?.lastPathComponent == "next" && session.store.root?.textContent == "next" })
+        _ = await waitUntilStill { player(in: window).map(ObjectIdentifier.init) }
+        #expect(player(in: window) === first && first.rate == 1)
+        first.pause()
         await close(session, window)
     }
 

@@ -159,7 +159,7 @@ struct NavigationContainerTests {
         let session = try await openTab(with: "<List><Text>Log In</Text></List>", then: Self.tabsPage)
         let window = HostedWindow(FyreView(session: session), size: size)
         let before = try #require(await settledDrawing { shown(in: window, size: size) })
-        session.navigate(to: Self.nextURL)
+        session.navigate(to: Self.nextURL, presentationHint: .push)
         #expect(await waitUntil { shown(in: window, size: size) != before })
         _ = await settledDrawing { shown(in: window, size: size) }
         session.pressBackButton()
@@ -291,7 +291,7 @@ struct NavigationContainerTests {
     ) async throws -> Drawing {
         let session = try await openTab(with: page, then: next)
         let window = HostedWindow(app(FyreView(session: session)), size: size)
-        let drawing = try await drawing(in: window, size: size) { session.navigate(to: Self.nextURL) }
+        let drawing = try await drawing(in: window, size: size) { session.navigate(to: Self.nextURL, presentationHint: .push) }
         await session.engine.shutdown()
         return drawing
     }

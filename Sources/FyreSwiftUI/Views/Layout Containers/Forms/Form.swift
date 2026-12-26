@@ -13,6 +13,6 @@ struct Form: View {
         SwiftUI.Form {
             FyreRows(parent: node, container: FyreRowContainer(isForm: true), isEditable: false)
         }
-        .modifier(FyreScrollContainer(node: node))
+        .scrollContainer(for: node)
     }
 }

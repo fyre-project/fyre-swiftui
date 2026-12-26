@@ -68,7 +68,7 @@ struct ClientTextTests {
     @Test("The back button of a page with tabs is in the language of the app", arguments: [("de", "Zurück"), ("ar", "الخلف")])
     func back(language: String, title: String) async throws {
         let app = try await App(["/": "<Text>Home</Text>", "/tabs": Self.tabs("<Text>Inbox</Text>")], language: language)
-        app.session.navigate(to: App.address("/tabs"))
+        app.session.navigate(to: App.address("/tabs"), presentationHint: .push)
         await app.shows(title)
         await app.close()
     }
@@ -86,7 +86,7 @@ struct ClientTextTests {
         """
         let page = "<body lang=\"\(pageLanguage)\">\(Self.tabs(content))</body>"
         let app = try await App(["/": "<Text>Home</Text>", "/tabs": page], language: language)
-        app.session.navigate(to: App.address("/tabs"))
+        app.session.navigate(to: App.address("/tabs"), presentationHint: .push)
         await app.shows(back, image, state)
         await app.close()
     }

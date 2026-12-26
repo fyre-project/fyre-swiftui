@@ -30,6 +30,8 @@ struct DialectManifestTests {
                 controlStateSchema: schema,
                 defaultMin: idx.isMultiple(of: 2) ? "0" : nil,
                 defaultMax: idx.isMultiple(of: 2) ? "\(idx)" : nil,
+                linkAttributes: idx.isMultiple(of: 2) ? ["destination", "href"] : [],
+                linkOpens: try #require(FyreLinkOpens(rawValue: UInt8(idx % 3))),
                 defaultAriaRole: schema == .none ? "group" : "textbox",
                 templateSlots: ["label", "slot.\(idx)"],
                 contextSpecificModifiers: idx.isMultiple(of: 2),

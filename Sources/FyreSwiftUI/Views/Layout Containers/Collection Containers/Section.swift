@@ -101,17 +101,13 @@ struct Section: View {
                         .environment(\.fyreRowContainer, nil)
                 }
             } header: {
-                if hasHeader {
-                    node.childrenViews(in: "header")
-                        .environment(\.fyreRowContainer, nil)
-                }
+                if hasHeader { header }
             }
         } else if hasHeader && hasFooter {
             SwiftUI.Section {
                 sectionContent
             } header: {
-                node.childrenViews(in: "header")
-                    .environment(\.fyreRowContainer, nil)
+                header
             } footer: {
                 node.childrenViews(in: "footer")
                     .environment(\.fyreRowContainer, nil)
@@ -120,8 +116,7 @@ struct Section: View {
             SwiftUI.Section {
                 sectionContent
             } header: {
-                node.childrenViews(in: "header")
-                    .environment(\.fyreRowContainer, nil)
+                header
             }
         } else if hasFooter {
             SwiftUI.Section {
@@ -135,6 +130,13 @@ struct Section: View {
                 sectionContent
             }
         }
+    }
+
+    /// On a Mac, SwiftUI scrolls to a section of a form only if something in it has an id.
+    private var header: some View {
+        node.childrenViews(in: "header")
+            .environment(\.fyreRowContainer, nil)
+            .background { if node.isScrollTarget { FyreRowID.place(of: node) } }
     }
 
     private var sectionContent: some View {

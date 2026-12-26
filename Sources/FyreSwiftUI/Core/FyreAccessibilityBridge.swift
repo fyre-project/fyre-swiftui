@@ -305,6 +305,19 @@ enum FyreAccessibilityAnnouncementDispatcher {
     /// Overridable sink used by automated tests to observe announcements deterministically.
     static var onAnnounce: (@MainActor (_ text: String, _ politeness: FyreAriaLivePoliteness) -> Void)?
 
+    /// The same for ``pageChanged(to:hasFocus:)``.
+    static var onPageChange: (@MainActor (_ title: String?, _ hasFocus: Bool) -> Void)?
+
+    /// Tells VoiceOver that another page is on the screen. Its cursor goes there, unless something on the page has the focus.
+    static func pageChanged(to title: String?, hasFocus: Bool) {
+        onPageChange?(title, hasFocus)
+        if !hasFocus {
+            AccessibilityNotification.ScreenChanged(title).post()
+        } else if let title {
+            announce(title, politeness: .polite)
+        }
+    }
+
     /// Posts an accessibility announcement when `text` is non-empty and `politeness != .off`.
     static func announce(_ text: String, politeness: FyreAriaLivePoliteness) {
         guard politeness != .off else { return }
@@ -452,8 +465,6 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     /// Whether the live region is there without an attribute too, so that the view stays the same when one comes.
     private let keepsState: Bool
 
-    @Environment(\.fyreAccessibilityFocus) private var accessibilityFocus
-
     @State private var lastAnnouncedLiveText: String?
 
     /// Reads all that it needs of the element here. If `body` did, SwiftUI would follow the element once more.
@@ -492,8 +503,8 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     /// focus. A field or a scroll view always has it, because its view must stay the same.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
-        if canHaveFocus, let binding = accessibilityFocus {
-            view.accessibilityFocused(binding, equals: nodeID)
+        if canHaveFocus {
+            view.modifier(FyreVoiceOverGoal(nodeID: nodeID))
         } else {
             view
         }
@@ -516,6 +527,29 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
                 }
         } else {
             view
+        }
+    }
+}
+
+/// Lets VoiceOver go to an element or a text.
+///
+/// A list only builds an element when it has scrolled there. So the element also asks for the focus when it appears.
+struct FyreVoiceOverGoal: ViewModifier {
+    let nodeID: FyreNodeID
+
+    @Environment(\.fyreAccessibilityFocus) private var focus
+    @Environment(\.fyreContext) private var fyreContext
+
+    func body(content: Content) -> some View {
+        if let focus {
+            content
+                .accessibilityFocused(focus, equals: nodeID)
+                .onAppear {
+                    let request = fyreContext.session?.store.focusRequest
+                    if request?.voiceOverNodeID == nodeID, request?.isNew == true { focus.wrappedValue = nodeID }
+                }
+        } else {
+            content
         }
     }
 }

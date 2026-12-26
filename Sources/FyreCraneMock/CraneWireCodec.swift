@@ -58,13 +58,27 @@ struct CraneTabHistory: Sendable, Equatable {
 }
 
 enum CraneRecordedNavAction: Sendable, Equatable {
-    case navigate(String)
+    case navigate(String, FyrePresentationHint?)
     case reload
     case goHistory(Int64)
     case returnToEntry(key: String, url: String, left: [String])
     case forgetEntry(key: String)
     case retry(isFromUser: Bool)
     case close(promptUnload: Bool)
+}
+
+extension FyrePresentationHint? {
+    /// Its number in the wire format and in the C interface
+    var number: UInt8 {
+        switch self {
+        case nil: 0
+        case .push: 1
+        case .replace: 2
+        case .sheet: 3
+        case .fullScreenCover: 4
+        case .popToRoot: 5
+        }
+    }
 }
 
 // MARK: - C Bytes Helpers
@@ -462,19 +476,9 @@ struct CraneWireEncoder {
         writeOptString(event.title)
         writeI32(Int32(clamping: event.entryIndex))
         writeString(event.entryKey)
-        writePresentationHint(event.presentationHint)
+        writeU8(event.presentationHint.number)
         writeBool(event.isRestored)
-    }
-
-    mutating func writePresentationHint(_ hint: FyrePresentationHint?) {
-        switch hint {
-        case nil: writeU8(0)
-        case .push: writeU8(1)
-        case .replace: writeU8(2)
-        case .sheet: writeU8(3)
-        case .fullScreenCover: writeU8(4)
-        case .popToRoot: writeU8(5)
-        }
+        writeOptU64(event.sourceNodeID)
     }
 
     mutating func writeNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure) {
@@ -733,6 +737,8 @@ struct CraneWireEncoder {
             writeString(attribute.name)
             writeOptString(attribute.value)
         }
+        writeStringList(spec.linkAttributes)
+        writeU8(spec.linkOpens.rawValue)
         writeString(spec.selectionStartAttribute)
         writeString(spec.selectionEndAttribute)
         writeString(spec.defaultAriaRole)
@@ -1358,7 +1364,8 @@ struct CraneWireDecoder {
             entryIndex: entryIndex,
             entryKey: entryKey,
             presentationHint: hint,
-            isRestored: try readBool()
+            isRestored: try readBool(),
+            sourceNodeID: try readOptU64()
         )
     }
 
@@ -1715,7 +1722,7 @@ struct CraneWireDecoder {
             let tabID = try readU64()
             let action: CraneRecordedNavAction
             switch try readU8() {
-            case 0: action = .navigate(try readString())
+            case 0: action = .navigate(try readString(), try readPresentationHint())
             case 1: action = .reload
             case 2: action = .goHistory(try readI64())
             case 3: action = .retry(isFromUser: try readBool())
@@ -1791,6 +1798,8 @@ struct CraneWireDecoder {
             guard let state = FyreStateAttribute.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
             stateAttributes.append(FyreStateAttribute(state, try readString(), value: try readOptString()))
         }
+        let linkAttributes = try readStringList()
+        guard let linkOpens = FyreLinkOpens(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
         let selectionStartAttribute = try readString()
         let selectionEndAttribute = try readString()
         let defaultAriaRole = try readString()
@@ -1815,6 +1824,8 @@ struct CraneWireDecoder {
             defaultMin: defaultMin,
             defaultMax: defaultMax,
             stateAttributes: stateAttributes,
+            linkAttributes: linkAttributes,
+            linkOpens: linkOpens,
             selectionStartAttribute: selectionStartAttribute,
             selectionEndAttribute: selectionEndAttribute,
             defaultAriaRole: defaultAriaRole,
@@ -1834,7 +1845,7 @@ struct CraneWireDecoder {
         let contentType = try readString()
         let vssMediaType = try readString()
         let elemCount = try readCount()
-        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 71)
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 76)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {

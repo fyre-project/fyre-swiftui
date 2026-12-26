@@ -35,6 +35,8 @@ final class ControlPage {
                 .environment(\.timeZone, user.timeZone)
                 .environment(\.calendar, user.calendar)
                 .environment(\.locale, user.locale)
+                // No test opens the browser of whoever runs it.
+                .environment(\.openURL, OpenURLAction { _ in .discarded })
         }
     }
 

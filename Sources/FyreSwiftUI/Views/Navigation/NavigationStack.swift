@@ -138,6 +138,7 @@ private struct InnerPageView: View {
         .environment(\.fyreEntryToLeave, nil)
         .toolbar { FyreBackButton(entry: entry == nil ? entryToLeave : nil, session: session) }
         .modifier(FrozenPage(isFrozen: page?.isFrozen ?? isFrozenSnapshot))
+        .modifier(ChangesInPlace(session: session))
         .modifier(ComesBackWhenTapped(isLeft: isLeft, stackID: stackID, session: session))
     }
 
@@ -187,9 +188,22 @@ struct ClientPageView: View {
         }
         .environment(\.fyreClientStack, page.clientStack?.viewID)
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks().isEmpty))
+        .modifier(ChangesInPlace(session: session))
         #if os(macOS)
-        .modifier(PageWindowTitle(title: (entry ?? session.navigation.rootEntry)?.title))
+        .modifier(PageWindowTitle(title: (entry ?? session.navigation.rootEntry).map(session.navigation.current)?.title))
         #endif
+    }
+}
+
+/// Shows a page that comes in place of another one at once, also where its elements have an animation.
+struct ChangesInPlace: ViewModifier {
+    let session: FyreTabSession
+
+    func body(content: Content) -> some View {
+        content.transaction(value: session.changesInPlace) {
+            $0.animation = nil
+            $0.disablesAnimations = true
+        }
     }
 }
 
@@ -246,17 +260,18 @@ struct FyreNavigationModalContentView: View {
             }
         }
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks(isOnSheet: true).isEmpty))
+        .modifier(ChangesInPlace(session: session))
         .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
         .onAppear {
             session.noteModalMounted(entryID: entry.id)
-            if isTop, let focusID = session.store.focusRequest?.nodeID {
+            if isTop, let focusID = session.store.focusRequest?.voiceOverNodeID {
                 modalAccessibilityFocus = focusID
             }
         }
         .onEveryChange(of: session.store.focusRequest) { _, request in
             guard isTop, session.activeDialog == nil, let request else { return }
-            if modalAccessibilityFocus != request.nodeID {
-                modalAccessibilityFocus = request.nodeID
+            if modalAccessibilityFocus != request.voiceOverNodeID {
+                modalAccessibilityFocus = request.voiceOverNodeID
             }
         }
         .onDisappear {

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
@@ -12,7 +13,7 @@ extension FyreTCKTests {
     @MainActor
     func severalStacks() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/stacks.json")).objects("scenarios")
-        #expect(scenarios.count == 18)
+        #expect(scenarios.count == 20)
         for scenario in scenarios {
             let tab = try await StacksTab()
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -27,20 +28,29 @@ extension FyreTCKTests {
 /// what the user and the scripts do.
 @MainActor
 private final class StacksTab {
+    private static let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
     private static let tabs = ["inbox", "settings", "help"]
     private static let page = """
     <WebForm id="form" method="post"><VStack><TabView>\(tabs.map { tab($0) }.joined())</TabView>\(button)</VStack></WebForm>
     """
-    private static let pageWithoutTabs = "<WebForm id=\"form\" method=\"post\"><VStack><TextField name=\"name\" />\(button)</VStack></WebForm>"
+    private static let pageWithoutTabs = """
+    <WebForm id="form" method="post"><VStack><TextField name="name" />\(links)\(button)</VStack></WebForm>
+    """
     private static let button = "<Button id=\"send\" type=\"submit\">Send</Button>"
+    private static let links = "<NavigationLink destination=\"/\" /><HyperlinkButton NavigateUri=\"/\" />"
 
     private static func tab(_ name: String) -> String {
-        "<Tab value=\"\(name)\"><NavigationStack id=\"\(name)\"><TextField name=\"\(name)\" /></NavigationStack></Tab>"
+        """
+        <Tab value="\(name)"><NavigationStack id="\(name)">
+            <TextField name="\(name)" />\(links)
+        </NavigationStack></Tab>
+        """
     }
 
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
+    private let router = Router()
     private var chosenTab = "inbox"
     /// What the client has called since the last step.
     private var calls: [Call] = []
@@ -52,6 +62,11 @@ private final class StacksTab {
     private var asker: Int?
     /// Says whether the tab has closed, once the user has closed the window.
     private var closing: Task<Bool, Never>?
+
+    /// While it is on, a script of the page stops the `click` of each link.
+    private final class Router: Sendable {
+        let isOn = Mutex(false)
+    }
 
     /// A step of the user, or an entry that no stack shows any more.
     private struct Call: Equatable, CustomStringConvertible {
@@ -68,7 +83,8 @@ private final class StacksTab {
         }
         host.registerRoute("/login", vml: Self.pageWithoutTabs)
         host.setTime(Date(timeIntervalSince1970: 0))
-        engine = FyreEngine(host: host)
+        host.onPageEvent { [router] _, name in name == "click" && router.isOn.withLock(\.self) }
+        engine = FyreEngine(host: host, registry: .withLinkInPlace())
         session = try await engine.openTab(url: URL(string: "https://app.example/"))
         // The client never loses its patience, because the time of the engine does not pass by itself. Shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(2) || Task.isCancelled } }
@@ -77,7 +93,7 @@ private final class StacksTab {
 
         let (follow, forget) = (session.navigation.onMove, session.navigation.onForget)
         session.navigation.onMove = { [weak self] move in
-            self?.noteCall("returnToEntry", move.entry.id, left: move.left)
+            self?.noteCall("returnToEntry", move.entry.entryKey, left: move.left)
             follow?(move)
         }
         session.navigation.onForget = { [weak self] key in
@@ -94,15 +110,17 @@ private final class StacksTab {
 
     private func noteAddress() {
         guard let entry = session.navigation.topEntry else { return }
-        addresses[entry.id] = entry.url.absoluteString
+        addresses[entry.entryKey] = entry.url.absoluteString
     }
 
     func run(_ step: Fixture, place: Comment) async throws {
         calls = []
         if step.has("user") {
-            try user(step, place: place)
+            try await user(step, place: place)
         } else if step.has("script") {
             script(try step.string("script"), try step.optional("url") ?? step.optional("by", as: Int.self).map(String.init))
+        } else if try step.optional("app") == "opens" {
+            session.navigate(to: try step.url("url"), presentationHint: try step.choice("presentation_hint", of: Self.hints))
         } else if step.has("app") {
             #expect(try step.string("app") == "says_that_memory_is_critical", place)
             engine.handleMemoryPressure(.critical)
@@ -165,15 +183,21 @@ private final class StacksTab {
 
     // MARK: What happens
 
-    private func user(_ step: Fixture, place: Comment) throws {
+    private func user(_ step: Fixture, place: Comment) async throws {
         switch try step.string("user") {
         case "opens":
-            session.lastUsedNode = shownStack?.children.first
-            let url = try step.url("url")
-            if try step.int("presentation_hint") == 5 {
-                _ = host.loadVML(Self.page, into: session.id, url: url, presentationHint: .popToRoot)
-            } else {
-                session.navigate(to: url)
+            let isPush = try step.int("presentation_hint") == 1
+            let (tagName, attribute) = isPush ? ("NavigationLink", "destination") : ("HyperlinkButton", "NavigateUri")
+            let elements = shownStack?.children ?? page.root.map { Array($0.nodesOfPage.values) } ?? []
+            let link = try #require(elements.first { $0.tagName == tagName }, place)
+            let address = try step.string("url")
+            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: link.id, name: attribute, value: address)])
+            let hasRouter = try step.optional("by_a_router") == true
+            router.isOn.withLock { $0 = hasRouter }
+            session.activate(link.id)
+            if hasRouter {
+                await host.catchUp(with: session)
+                script("history.pushState", address)
             }
         case "chooses_a_tab":
             chosenTab = try step.string("tab")

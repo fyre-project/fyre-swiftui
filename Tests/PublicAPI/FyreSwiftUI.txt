@@ -39,7 +39,7 @@ FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: 
 FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value? where Value : RawRepresentable, Value.RawValue == String
 FyreCustomCapability: @MainActor func respond(to call: FyrePageCall) async throws -> (any Encodable)?
 FyreCustomCapability: protocol FyreCustomCapability : FyreCapabilityProvider
-FyreDeepLinkConfiguration: init(customSchemeToOrigin: [String : URL] = [:], transform: (@Sendable (URL) -> URL?)? = nil)
+FyreDeepLinkConfiguration: init(customSchemeToOrigin: [String : URL] = [:], presentationHint: FyrePresentationHint? = nil, transform: (@Sendable (URL) -> URL?)? = nil)
 FyreDeepLinkConfiguration: static func == (lhs: FyreDeepLinkConfiguration, rhs: FyreDeepLinkConfiguration) -> Bool
 FyreDeepLinkConfiguration: struct FyreDeepLinkConfiguration : Sendable, Equatable
 FyreDefaultFontFetcher: convenience init(configuration: URLSessionConfiguration)
@@ -89,7 +89,7 @@ FyreDiagnostics: @MainActor static var minimumSeverity: FyreDiagnosticSeverity
 FyreDiagnostics: @MainActor static var mirrorToStderr: Bool
 FyreDiagnostics: @MainActor static var onEvent: (@MainActor @Sendable (FyreDiagnosticEvent) -> Void)?
 FyreDiagnostics: @discardableResult @MainActor static func addObserver(_ observer: @escaping @MainActor @Sendable (FyreDiagnosticEvent) -> Void) -> UUID
-FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDescriptor: let controlStateSchema: FyreControlStateSchema
 FyreElementDescriptor: let defaultAriaRole: String
 FyreElementDescriptor: let defaultMax: String?
@@ -100,6 +100,8 @@ FyreElementDescriptor: let formRole: FyreFormRole
 FyreElementDescriptor: let formRoleAttributes: [String]
 FyreElementDescriptor: let jsMethods: [String]
 FyreElementDescriptor: let jsProperties: [String]
+FyreElementDescriptor: let linkAttributes: [String]
+FyreElementDescriptor: let linkOpens: FyreLinkOpens
 FyreElementDescriptor: let maxAttributes: [String]
 FyreElementDescriptor: let minAttributes: [String]
 FyreElementDescriptor: let observedAttributes: [String]
@@ -237,7 +239,7 @@ FyreRenderContext: @MainActor func activate(_ nodeID: FyreNodeID)
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String : Any], isFromUser: Bool = false)
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String? = nil, isFromUser: Bool = false)
 FyreRenderContext: @MainActor func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false)
-FyreRenderContext: @MainActor func navigate(to url: URL)
+FyreRenderContext: @MainActor func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil)
 FyreRenderContext: @MainActor func setFocus(_ nodeID: FyreNodeID?)
 FyreRenderContext: @MainActor func url(for name: String, of node: FyreNode, as use: FyreNode.FyreURLContext) -> URL?
 FyreRenderContext: let isFrozenSnapshot: Bool
@@ -254,7 +256,7 @@ FyreTabSession: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: 
 FyreTabSession: @MainActor func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false)
 FyreTabSession: @MainActor func goBack()
 FyreTabSession: @MainActor func goForward()
-FyreTabSession: @MainActor func navigate(to url: URL)
+FyreTabSession: @MainActor func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil)
 FyreTabSession: @MainActor func reload()
 FyreTabSession: @MainActor func retry(isFromUser: Bool = true)
 FyreTabSession: @MainActor func setClientProfile(_ profile: FyreClientProfile)

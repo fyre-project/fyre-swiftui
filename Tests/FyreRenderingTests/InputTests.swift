@@ -83,7 +83,7 @@ struct InputTests {
         guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
         let page = try await EditorPage(EditorPage.longText, isRich: isRich, in: "Form")
         let before = try #require(await waitUntilStill(page.heights))
-        page.session.navigate(to: try #require(URL(string: "https://fyre.local/next")))
+        page.session.navigate(to: try #require(URL(string: "https://fyre.local/next")), presentationHint: .push)
         #expect(await waitUntil { page.session.showsNextPage && page.heights() == nil })
         page.session.goBack()
         #expect(await waitUntil { !page.session.showsNextPage && page.heights() != nil })

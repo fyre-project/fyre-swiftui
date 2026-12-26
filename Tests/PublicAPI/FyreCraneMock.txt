@@ -64,7 +64,7 @@ LocalVMLMockHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
 LocalVMLMockHost: func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot?
 LocalVMLMockHost: func goHistory(tabID: FyreTabID, delta: Int) async
 LocalVMLMockHost: func lastRequestAcceptHeader(for tabID: FyreTabID) -> String?
-LocalVMLMockHost: func navigate(tabID: FyreTabID, url: URL) async
+LocalVMLMockHost: func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
 LocalVMLMockHost: func notifyLayoutUpdated(tabID: FyreTabID) async
 LocalVMLMockHost: func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
 LocalVMLMockHost: func onCallResponse(_ handler: @escaping LocalVMLMockHost.CallResponseHandler)
@@ -133,7 +133,7 @@ ProgrammaticMockHost.LifecycleEvent: enum LifecycleEvent : Sendable, Equatable
 ProgrammaticMockHost.NavigationAction: case close(promptUnload: Bool)
 ProgrammaticMockHost.NavigationAction: case forgetEntry(key: String)
 ProgrammaticMockHost.NavigationAction: case goHistory(delta: Int)
-ProgrammaticMockHost.NavigationAction: case navigate(url: URL)
+ProgrammaticMockHost.NavigationAction: case navigate(url: URL, presentationHint: FyrePresentationHint? = nil)
 ProgrammaticMockHost.NavigationAction: case reload
 ProgrammaticMockHost.NavigationAction: case retry(isFromUser: Bool)
 ProgrammaticMockHost.NavigationAction: case returnToEntry(key: String, url: URL, left: [String])
@@ -192,7 +192,7 @@ ProgrammaticMockHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
 ProgrammaticMockHost: func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot?
 ProgrammaticMockHost: func goHistory(tabID: FyreTabID, delta: Int) async
 ProgrammaticMockHost: func initialURL(for tabID: FyreTabID) -> URL?
-ProgrammaticMockHost: func navigate(tabID: FyreTabID, url: URL) async
+ProgrammaticMockHost: func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
 ProgrammaticMockHost: func notifyLayoutUpdated(tabID: FyreTabID) async
 ProgrammaticMockHost: func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
 ProgrammaticMockHost: func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode

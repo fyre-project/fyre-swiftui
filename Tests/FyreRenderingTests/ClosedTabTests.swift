@@ -77,7 +77,7 @@ struct ClosedTabTests {
         await app.show(FyreView(session: session))
         #expect(await waitUntil { session.hasRenderedBody })
         weak let first = session.store.root
-        session.navigate(to: app.nextAddress)
+        session.navigate(to: app.nextAddress, presentationHint: .push)
         #expect(await waitUntil { session.navigation.coveredPageCount == 1 && app.shown.pixels != nil })
         weak let second = session.store.root
         let before = try #require(await settledDrawing { app.window?.draw() })
@@ -107,7 +107,7 @@ struct ClosedTabTests {
         let app = SmallApp(page: "<Text>Page</Text>")
         let session = try await app.engine.openTab(url: app.address)
         #expect(await waitUntil { session.navigation.rootEntry != nil })
-        session.navigate(to: app.nextAddress)
+        session.navigate(to: app.nextAddress, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.last?.url == app.nextAddress && session.navigation.coveredPageCount == 1 })
 
         let hasChanged = Mutex(false)
@@ -158,6 +158,8 @@ struct GonePageTests {
     enum Way: CaseIterable {
         /// Another page takes its place in the history.
         case replaced
+        /// Another page comes in its place. If the user goes back, the engine sends this one again.
+        case leftInPlace
         /// The user goes back from it and opens another page.
         case leftBehind
         /// Another page covers it, and memory is short.
@@ -165,7 +167,7 @@ struct GonePageTests {
     }
 
     @Test(
-        "A page that nobody can come back to is gone with everything in it",
+        "A page that no view shows any more is gone with everything in it",
         arguments: ClosedTabTests.Input.allCases, Way.allCases
     )
     func pageInOpenTab(input: ClosedTabTests.Input, way: Way) async throws {
@@ -175,7 +177,7 @@ struct GonePageTests {
         let session = try await app.engine.openTab(url: app.address)
         await app.show(FyreView(session: session))
         #expect(await waitUntil { session.navigation.rootEntry != nil })
-        if isSecond { session.navigate(to: app.nextAddress) }
+        if isSecond { session.navigate(to: app.nextAddress, presentationHint: .push) }
         #expect(await waitUntil { app.shown.pixels != nil && session.navigation.path.count == (isSecond ? 1 : 0) })
         weak let root = session.store.root
         app.window.map { input.type("Ada", in: $0) }
@@ -183,13 +185,15 @@ struct GonePageTests {
         switch way {
         case .replaced:
             app.host.loadVML(text, into: session.id, url: app.nextAddress, presentationHint: .replace)
+        case .leftInPlace:
+            session.navigate(to: app.nextAddress)
         case .leftBehind:
             session.goBack()
             #expect(await waitUntil { session.navigation.path.isEmpty && session.navigation.coveredPageCount == 1 })
             app.host.registerRoute("/third", vml: text)
             session.navigate(to: URL(string: "https://app.example/third")!)
         case .dropped:
-            session.navigate(to: app.nextAddress)
+            session.navigate(to: app.nextAddress, presentationHint: .push)
             #expect(await waitUntil { session.navigation.path.count == 1 && session.navigation.coveredPageCount == 1 })
             app.engine.handleMemoryPressure(.critical)
         }

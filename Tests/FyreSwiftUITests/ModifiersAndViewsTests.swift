@@ -217,19 +217,16 @@ struct ModifiersAndViewsTests {
         )
         #expect(URL(syntax: validURLExpr)?.absoluteString == "https://fyre.dev/docs")
 
-        // 2. Link (address + diagnostic emission)
-        let linkEvents = await captureDiagnostics {
-            for (index, raw) in dangerousURLs.enumerated() {
-                let node = FyreNode(
-                    id: FyreNodeID(92_000 + index),
-                    kind: .element,
-                    tagName: "Link",
-                    attributes: ["destination": raw]
-                )
-                #expect(node.linkURL(relativeTo: nil, session: nil) == nil, "<Link> must reject '\(raw)'")
-            }
+        // 2. Link. The engine follows it, and SwiftUI never gets such an address.
+        for (index, raw) in dangerousURLs.enumerated() {
+            let node = FyreNode(
+                id: FyreNodeID(92_000 + index),
+                kind: .element,
+                tagName: "Link",
+                attributes: ["destination": raw]
+            )
+            #expect(node.linkURL(relativeTo: nil).absoluteString == "about:blank", "<Link> must reject '\(raw)'")
         }
-        #expect(linkEvents.filter { $0.code == "FYRE-ATTR-001" }.count == dangerousURLs.count)
 
         let safeLinkNode = FyreNode(
             id: 92_010,
@@ -237,7 +234,7 @@ struct ModifiersAndViewsTests {
             tagName: "Link",
             attributes: ["destination": "https://fyre.dev/guide"]
         )
-        #expect(safeLinkNode.linkURL(relativeTo: nil, session: nil)?.absoluteString == "https://fyre.dev/guide")
+        #expect(safeLinkNode.linkURL(relativeTo: nil).absoluteString == "https://fyre.dev/guide")
 
         // 3. ShareLink rejects dangerous schemes while preserving "Meeting:10am" as plain String item
         #if !os(tvOS)
@@ -679,7 +676,7 @@ struct ModifiersAndViewsTests {
         FyreControlHelpers.activate(node, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.editControl(node, state: .checked(true), session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], isFromUser: true, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
-        FyreControlHelpers.navigate(node, to: URL(string: "https://fyre.dev/next")!, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
+        frozenContext.navigate(to: URL(string: "https://fyre.dev/next")!)
 
         FyreControlHelpers.activate(node, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
         FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], isFromUser: true, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
