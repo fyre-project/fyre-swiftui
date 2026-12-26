@@ -23,7 +23,7 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 79)
+        #expect(cases.count == 84)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
@@ -163,6 +163,8 @@ private final class LinkPage {
         let newWindows = system.windows.filter { openWindows[$0] == nil }
         #expect(newWindows.map(\.url) == (result == "open_window" ? [address] : []), "\(id)")
         #expect(system.windows.count == (["open_window", "show_in_the_window"].contains(result) ? 1 : 0), "\(id)")
+        let features = try testCase.string("window_features")
+        #expect(system.windows.allSatisfy { $0.features == (features.isEmpty ? nil : features) }, "\(id)")
         let tabID = ["navigate_tab": session.id, "show_in_the_window": session.id + 1][result]
         let navigations: [ProgrammaticMockHost.RecordedNavigation] = tabID.map {
             [.init(tabID: $0, action: .navigate(url: address))]

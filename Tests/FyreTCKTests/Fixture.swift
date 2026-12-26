@@ -378,7 +378,8 @@ extension Fixture {
             url: try url("url"),
             target: try choice("target", of: [.browser, .newWindow]),
             hasUserActivation: try bool("has_user_activation"),
-            windowName: try optional("window_name")
+            windowName: try optional("window_name"),
+            windowFeatures: try string("window_features")
         )
     }
 

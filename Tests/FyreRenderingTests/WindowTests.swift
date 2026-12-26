@@ -115,6 +115,19 @@ struct WindowTests {
         await shop.close()
     }
 
+    @Test("The app gets what a script has written about a new window, whatever it is", arguments: [
+        "width=400,height=600", " Width = 400px ; popup,,noopener=0", "",
+    ])
+    func features(text: String) async throws {
+        let shop = try await Shop()
+        shop.opensWindows = false
+        shop.open(Shop.order(1), named: "print", features: text)
+        #expect(await waitUntil { shop.requests.count == 1 })
+        #expect(shop.requests.first?.features == (text.isEmpty ? nil : text))
+        #expect(shop.requests.first?.targetName == "print")
+        await shop.close()
+    }
+
     @Test("A page finds its window again that the system has opened after a restart of the app")
     func restoredWindow() async throws {
         let before = try await Shop()
@@ -298,9 +311,10 @@ private final class Shop {
     }
 
     /// A script opens an address with `window.open`.
-    func open(_ address: URL, named name: String?, from tab: FyreTabSession? = nil) {
+    func open(_ address: URL, named name: String?, features: String = "", from tab: FyreTabSession? = nil) {
         host.emitOpenURL(FyreOpenURLRequest(
-            tabID: (tab ?? tabs[0].session).id, url: address, target: .newWindow, hasUserActivation: true, windowName: name
+            tabID: (tab ?? tabs[0].session).id, url: address, target: .newWindow, hasUserActivation: true, windowName: name,
+            windowFeatures: features
         ))
     }
 

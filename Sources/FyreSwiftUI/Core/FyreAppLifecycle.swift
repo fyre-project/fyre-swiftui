@@ -250,6 +250,8 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public let url: URL
     public let targetName: String?
+    /// How the page wants a new window to look: the third argument of `window.open` as the script has written it, such as
+    /// `width=400,height=600`. What it means is up to the app. A window that is still there stays as it is.
     public let features: String?
     /// The window group of the app in which it opens. `nil` if the app has opened the window itself.
     var windowID: String?
@@ -267,9 +269,9 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// `page` opens `url` in the window with this name, or in a new one if there is no name.
-    init(url: URL, targetName: String?, openedBy page: URL?) {
+    init(url: URL, targetName: String?, features: String?, openedBy page: URL?) {
         let site = page.flatMap { FyreNode.site(of: $0.absoluteString) } ?? "null"
-        self.init(id: targetName.map { "\(site) \($0)" } ?? UUID().uuidString, url: url, targetName: targetName)
+        self.init(id: targetName.map { "\(site) \($0)" } ?? UUID().uuidString, url: url, targetName: targetName, features: features)
     }
 
     public static func == (first: FyreWindowOpenRequest, second: FyreWindowOpenRequest) -> Bool { first.id == second.id }
