@@ -7,7 +7,7 @@ extension FyreTCKTests {
     // MARK: - Wire
 
     /// The client does not read these yet.
-    private static let notReadYet: Set<String> = ["Activated", "RefreshedBundle"]
+    private static let notReadYet: Set<String> = ["Activated"]
 
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
@@ -186,7 +186,7 @@ extension FyreTCKTests {
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
              "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle",
-             "ResourceRequestBundle", "ResourceEventBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle":
+             "ResourceRequestBundle", "ResourceEventBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle", "RefreshedBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -225,6 +225,11 @@ extension FyreTCKTests {
                     let index = try record.int("entry_index")
                     #expect(try page.tabID == record.number("tab_id"))
                     #expect(page.entryIndex == (index < 0 ? nil : index))
+                case "RefreshedBundle":
+                    let end = try decode(frame) { try $0.readRefreshEnd() }
+                    #expect(try end.tabID == record.number("tab_id"))
+                    #expect(try end.nodeID == record.number("node_id"))
+                    #expect(try end.hasWaited == record.bool("has_waited"))
                 case "NavigationStartedBundle":
                     try check(
                         record.navigationStart(),

@@ -202,6 +202,7 @@ ProgrammaticMockHost: func emitNavigationFailure(tabID: FyreTabID, failure: Fyre
 ProgrammaticMockHost: func emitNavigationFailure(tabID: FyreTabID, url: URL, errorDescription: String)
 ProgrammaticMockHost: func emitNavigationStart(_ start: FyreNavigationStart)
 ProgrammaticMockHost: func emitOpenURL(_ request: FyreOpenURLRequest)
+ProgrammaticMockHost: func emitRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
 ProgrammaticMockHost: func emitResource(_ event: FyreResourceEvent)
 ProgrammaticMockHost: func flushStorage() async
 ProgrammaticMockHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
