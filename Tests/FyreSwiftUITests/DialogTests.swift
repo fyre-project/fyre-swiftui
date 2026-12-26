@@ -331,6 +331,21 @@ struct DialogTests {
         #expect(await waitUntil { host.answers == [1: .accepted(text: nil)] && !host.isWaiting })
     }
 
+    /// Until the engine has the answer, it ignores what leads out of the page (client-spec 9.5). The page would then close without a question.
+    @Test("What the user does right after an answer reaches the engine after it")
+    func stepAfterAnswer() async throws {
+        let host = WaitingHost(neededAnswers: 1, turnsOfAnswer: 1_000)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.delegate?.hostDidRequestDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .leavePage))
+        #expect(await waitUntil { session.activeDialog != nil })
+        session.respondToDialog(.dismissed)
+        session.goBack()
+        #expect(await waitUntil { host.answersBeforeStep != nil })
+        #expect(host.answersBeforeStep == [1: .dismissed])
+        await engine.shutdown()
+    }
+
     @Test("Closing a tab answers the dialogs that a tap waits for, before the tab goes")
     func answersWhenClosing() async throws {
         let host = WaitingHost(neededAnswers: 2)
@@ -548,10 +563,13 @@ private final class WaitingHost: FyreEngineHost {
     private struct State {
         var answers: [UInt64: FyreDialogResponse] = [:]
         var answersBeforeClosing: [UInt64: FyreDialogResponse]?
+        var answersBeforeStep: [UInt64: FyreDialogResponse]?
         var waiting: CheckedContinuation<Void, Never>?
     }
 
     private let neededAnswers: Int
+    /// How long an answer is on its way, so that something else can overtake it.
+    private let turnsOfAnswer: Int
     private let state = Mutex(State())
 
     /// Only the engine and the test use it, on the main actor.
@@ -559,10 +577,12 @@ private final class WaitingHost: FyreEngineHost {
 
     var answers: [UInt64: FyreDialogResponse] { state.withLock { $0.answers } }
     var answersBeforeClosing: [UInt64: FyreDialogResponse]? { state.withLock { $0.answersBeforeClosing } }
+    var answersBeforeStep: [UInt64: FyreDialogResponse]? { state.withLock { $0.answersBeforeStep } }
     var isWaiting: Bool { state.withLock { $0.waiting != nil } }
 
-    init(neededAnswers: Int) {
+    init(neededAnswers: Int, turnsOfAnswer: Int = 0) {
         self.neededAnswers = neededAnswers
+        self.turnsOfAnswer = turnsOfAnswer
     }
 
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {
@@ -572,6 +592,7 @@ private final class WaitingHost: FyreEngineHost {
     }
 
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {
+        for _ in 0..<turnsOfAnswer { await Task.yield() }
         let waiting = state.withLock { state -> CheckedContinuation<Void, Never>? in
             state.answers[requestID] = response
             guard state.answers.count == neededAnswers else { return nil }
@@ -596,7 +617,10 @@ private final class WaitingHost: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goHistory(tabID: FyreTabID, delta: Int) async {}
+    func goHistory(tabID: FyreTabID, delta: Int) async {
+        state.withLock { $0.answersBeforeStep = $0.answers }
+    }
+
     func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
     func forgetEntry(tabID: FyreTabID, entryKey: String) async {}
     func requestResync(tabID: FyreTabID) async {}
