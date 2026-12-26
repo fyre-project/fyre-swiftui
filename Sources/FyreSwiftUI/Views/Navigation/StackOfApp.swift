@@ -113,7 +113,7 @@ private final class BrowserOfApp {
 /// Finds out how the app opens websites.
 ///
 /// For SwiftUI, `openURL` is another one with every update around it. If ``StackOfApp`` read it, it would hand over new pages each
-/// time. On macOS 15, a stack in a column updates everything around a new page, so that would never end, and AppKit ends the app.
+/// time. Where a stack then updates everything around a new page, that would never end, and AppKit ends the app.
 private struct FindsBrowser: ViewModifier {
     let browser: BrowserOfApp
 
