@@ -195,17 +195,20 @@ struct TabView: View {
 
     @TabContentBuilder<String>
     private func makeTabSection(for sectionNode: FyreNode) -> some TabContent<String> {
-        tabSection(for: sectionNode)
-            .fyreModifiers(sectionNode.elementModifiers(session: activeSession), of: sectionNode, in: tabContext)
+        let modifiers = sectionNode.elementModifiers(session: activeSession)
+        tabSection(for: sectionNode, saying: modifiers)
+            .fyreModifiers(modifiers, of: sectionNode, in: tabContext)
     }
 
     /// Every section has a header, also an empty one, so that its tabs keep their views when it gets one.
     @TabContentBuilder<String>
-    private func tabSection(for sectionNode: FyreNode) -> some TabContent<String> {
+    private func tabSection(
+        for sectionNode: FyreNode, saying modifiers: [any FyreElementModifier]
+    ) -> some TabContent<String> {
         let sectionTabs = Self.resolveSectionTabNodes(in: sectionNode)
         SwiftUI.TabSection {
             ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
-                makeTab(for: item.node)
+                makeTab(for: item.node, below: modifiers)
             }
         } header: {
             if sectionNode.hasTemplate("header") {
@@ -218,14 +221,18 @@ struct TabView: View {
 
     /// The attributes belong to the tab itself, not to what it shows.
     @TabContentBuilder<String>
-    private func makeTab(for tabNode: FyreNode) -> some TabContent<String> {
+    private func makeTab(
+        for tabNode: FyreNode, below section: [any FyreElementModifier] = []
+    ) -> some TabContent<String> {
         let spec = tabNode.accessibilitySpec
         let value = spec.resolvedValue(in: activeSession?.appLocale ?? .current)
         let tab = badgedTab(for: tabNode)
             .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
             .accessibilityValue(SwiftUI.Text(value ?? ""), isEnabled: value != nil)
-            .fyreModifiers(tabNode.elementModifiers(session: activeSession), of: tabNode, in: tabContext)
+            .fyreModifiers(
+                tabNode.elementModifiers(session: activeSession), of: tabNode, in: tabContext, below: section
+            )
         #if os(watchOS)
         tab
         #else

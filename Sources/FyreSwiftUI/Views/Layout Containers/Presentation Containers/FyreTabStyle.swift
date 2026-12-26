@@ -57,91 +57,34 @@ extension FyreTabContext {
 #endif
 
 /// What the style of a `<Tab>` or `<TabSection>` says about the tab itself.
+///
+/// A tab gets a new view when the code around it takes another branch. So each modifier that can do nothing is always there.
+/// SwiftUI hands down to the tabs what their section says, and such a modifier would replace it. So a tab says it again.
+///
+/// The others have a branch, such as a menu: with an empty one, UIKit gets a menu without items for each tab.
 extension TabContent<String> {
     /// A modifier with branches names what it modifies once in each branch. So each one gets an erased tab: otherwise
     /// the types multiply, and the compiler does not finish.
     private var erased: AnyTabContent<String> { AnyTabContent(self) }
 
     func fyreModifiers(
-        _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?
+        _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?,
+        below section: [any FyreElementModifier] = []
     ) -> AnyTabContent<String> {
-        fyreAccessibility(modifiers).erased
-            .fyreSpringLoading(modifiers).erased
-            .fyreContextMenu(modifiers, of: node, in: tabs).erased
-            .fyreSwipeActions(modifiers, of: node, in: tabs).erased
+        fyreAccessibility(modifiers)
+            .fyreSpringLoading(modifiers, below: section)
+            .tabPlacement(Self.placement(modifiers, below: section))
+            .fyreVisibilityAndBehavior(modifiers, below: section)
             .fyreSectionActions(modifiers, of: node, in: tabs).erased
+            .fyreContextMenu(modifiers, of: node, in: tabs).erased
+            .fyreSwipeActions(modifiers, of: node, in: tabs)
             .fyrePopover(modifiers, of: node, in: tabs).erased
             .fyreDraggable(modifiers).erased
             .fyreDropDestination(modifiers, of: node, in: tabs).erased
-            .fyreCustomization(modifiers)
-            .fyreModifiersSinceOS27(modifiers).erased
+            .fyreCustomizationID(modifiers).erased
+            .fyreModifiersSinceOS27(modifiers, of: node, below: section).erased
     }
 
-    /// Where the tab is, and what the user can do to it.
-    private func fyreCustomization(_ modifiers: [any FyreElementModifier]) -> AnyTabContent<String> {
-        var tab = fyreCustomizationID(modifiers).erased.fyrePlacement(modifiers).erased
-        #if os(iOS) || os(macOS) || os(visionOS)
-        // A style can say these once for each of the three places, and SwiftUI puts them together.
-        let visibility = modifiers.compactMap { $0 as? DefaultVisibilityModifier }.suffix(3)
-        let behavior = modifiers.compactMap { $0 as? TabCustomizationBehaviorModifier }.suffix(3)
-        // Always three of each, so that the tab keeps its identity when the style says one more.
-        for place in 0..<3 {
-            tab = tab.fyreDefaultVisibility(visibility.dropFirst(place).first).erased
-                .fyreCustomizationBehavior(behavior.dropFirst(place).first).erased
-        }
-        #endif
-        return tab
-    }
-
-    @TabContentBuilder<String>
-    private func fyreCustomizationID(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .customizationID(let id)? = modifiers.last(CustomizationIDModifier.self) {
-            customizationID(id)
-        } else {
-            self
-        }
-    }
-
-    @TabContentBuilder<String>
-    private func fyrePlacement(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .tabPlacement(let placement)? = modifiers.last(TabPlacementModifier.self) {
-            tabPlacement(placement)
-        } else {
-            self
-        }
-    }
-
-    #if os(iOS) || os(macOS) || os(visionOS)
-    @TabContentBuilder<String>
-    private func fyreDefaultVisibility(_ call: DefaultVisibilityModifier?) -> some TabContent<String> {
-        if case .defaultVisibility(let visibility, let places)? = call {
-            switch places.count {
-            case 0: defaultVisibility(visibility)
-            case 1: defaultVisibility(visibility, for: places[0])
-            case 2: defaultVisibility(visibility, for: places[0], places[1])
-            default: defaultVisibility(visibility, for: places[0], places[1], places[2])
-            }
-        } else {
-            self
-        }
-    }
-
-    @TabContentBuilder<String>
-    private func fyreCustomizationBehavior(_ call: TabCustomizationBehaviorModifier?) -> some TabContent<String> {
-        if case .customizationBehavior(let behavior, let places)? = call {
-            switch places.count {
-            case 0: customizationBehavior(behavior)
-            case 1: customizationBehavior(behavior, for: places[0])
-            case 2: customizationBehavior(behavior, for: places[0], places[1])
-            default: customizationBehavior(behavior, for: places[0], places[1], places[2])
-            }
-        } else {
-            self
-        }
-    }
-    #endif
-
-    /// Unlike the other modifiers, these two can be there and do nothing, so they need no branches.
     private func fyreAccessibility(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
         let identifier: (text: String, isEnabled: Bool) =
             switch modifiers.last(AccessibilityIdentifierModifier.self) {
@@ -167,13 +110,26 @@ extension TabContent<String> {
             .accessibilityInputLabels(labels.texts, isEnabled: labels.isEnabled)
     }
 
-    @TabContentBuilder<String>
-    private func fyreSpringLoading(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .springLoadingBehavior(let behavior)? = modifiers.last(SpringLoadingBehaviorModifier.self) {
-            springLoadingBehavior(behavior)
-        } else {
-            self
+    private func fyreSpringLoading(
+        _ modifiers: [any FyreElementModifier], below section: [any FyreElementModifier]
+    ) -> some TabContent<String> {
+        var behavior = SpringLoadingBehavior.automatic
+        if case .springLoadingBehavior(let said)? =
+            modifiers.last(SpringLoadingBehaviorModifier.self)
+                ?? section.last(SpringLoadingBehaviorModifier.self)
+        {
+            behavior = said
         }
+        return springLoadingBehavior(behavior)
+    }
+
+    private static func placement(
+        _ modifiers: [any FyreElementModifier], below section: [any FyreElementModifier]
+    ) -> TabPlacement {
+        guard case .tabPlacement(let placement)? =
+            modifiers.last(TabPlacementModifier.self) ?? section.last(TabPlacementModifier.self)
+        else { return .automatic }
+        return placement
     }
 
     @TabContentBuilder<String>
@@ -191,37 +147,20 @@ extension TabContent<String> {
         #endif
     }
 
-    @TabContentBuilder<String>
+    /// SwiftUI puts several of them together, such as one for each edge, or one of the tab and one of its section.
     private func fyreSwipeActions(
         _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?
-    ) -> some TabContent<String> {
+    ) -> AnyTabContent<String> {
         #if os(iOS) || os(macOS) || os(visionOS)
-        if let tabs, case .swipeActions(let edge, let allowsFullSwipe, let content, _)? =
-            modifiers.last(SwipeActionsModifier.self)
-        {
-            swipeActions(edge: edge, allowsFullSwipe: allowsFullSwipe) {
+        guard let tabs else { return erased }
+        return modifiers.compactMap { $0 as? SwipeActionsModifier }.reduce(erased) { tab, modifier in
+            guard case .swipeActions(let edge, let allowsFullSwipe, let content, _) = modifier else { return tab }
+            return tab.swipeActions(edge: edge, allowsFullSwipe: allowsFullSwipe) {
                 tabs.element.view(content, of: node).fyreItemEnvironment()
-            }
-        } else {
-            self
+            }.erased
         }
         #else
-        self
-        #endif
-    }
-
-    @TabContentBuilder<String>
-    private func fyreSectionActions(
-        _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?
-    ) -> some TabContent<String> {
-        #if !os(watchOS)
-        if let tabs, case .sectionActions(let content)? = modifiers.last(SectionActionsModifier.self) {
-            sectionActions { tabs.element.view(content, of: node) }
-        } else {
-            self
-        }
-        #else
-        self
+        erased
         #endif
     }
 
@@ -249,6 +188,75 @@ extension TabContent<String> {
         self
         #endif
     }
+
+    /// Only a section has actions, and it always has them, also none.
+    @TabContentBuilder<String>
+    private func fyreSectionActions(
+        _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?
+    ) -> some TabContent<String> {
+        #if !os(watchOS)
+        if node.tagName == "TabSection" || modifiers.last(SectionActionsModifier.self) != nil {
+            sectionActions {
+                if let tabs, case .sectionActions(let content)? = modifiers.last(SectionActionsModifier.self) {
+                    tabs.element.view(content, of: node)
+                }
+            }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Where the tab is, and whether the user can move and hide it. A style can say this once for each of the three
+    /// places, and SwiftUI puts them together.
+    private func fyreVisibilityAndBehavior(
+        _ modifiers: [any FyreElementModifier], below section: [any FyreElementModifier]
+    ) -> AnyTabContent<String> {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        var tab = erased
+        // What the tab says comes first, so that it counts where both say something about a place.
+        let said = [modifiers, section]
+        let visibility = said.flatMap { $0.compactMap { $0 as? DefaultVisibilityModifier }.suffix(3) }
+        let behavior = said.flatMap { $0.compactMap { $0 as? TabCustomizationBehaviorModifier }.suffix(3) }
+        // Always as many, so that the tab keeps its view when a style says one more.
+        for place in 0..<6 {
+            tab = tab.fyreDefaultVisibility(visibility.dropFirst(place).first)
+                .fyreCustomizationBehavior(behavior.dropFirst(place).first).erased
+        }
+        return tab
+        #else
+        erased
+        #endif
+    }
+
+    #if os(iOS) || os(macOS) || os(visionOS)
+    private func fyreDefaultVisibility(_ call: DefaultVisibilityModifier?) -> some TabContent<String> {
+        var visibility = Visibility.automatic
+        var places: [AdaptableTabBarPlacement] = []
+        if case .defaultVisibility(let said, let named)? = call { (visibility, places) = (said, named) }
+        // The places are variadic, and all these calls have the same type.
+        return switch places.count {
+        case 0: defaultVisibility(visibility)
+        case 1: defaultVisibility(visibility, for: places[0])
+        case 2: defaultVisibility(visibility, for: places[0], places[1])
+        default: defaultVisibility(visibility, for: places[0], places[1], places[2])
+        }
+    }
+
+    private func fyreCustomizationBehavior(_ call: TabCustomizationBehaviorModifier?) -> some TabContent<String> {
+        var behavior = TabCustomizationBehavior.automatic
+        var places: [AdaptableTabBarPlacement] = []
+        if case .customizationBehavior(let said, let named)? = call { (behavior, places) = (said, named) }
+        return switch places.count {
+        case 0: customizationBehavior(behavior)
+        case 1: customizationBehavior(behavior, for: places[0])
+        case 2: customizationBehavior(behavior, for: places[0], places[1])
+        default: customizationBehavior(behavior, for: places[0], places[1], places[2])
+        }
+    }
+    #endif
 
     @TabContentBuilder<String>
     private func fyreDraggable(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
@@ -287,31 +295,53 @@ extension TabContent<String> {
     }
 
     @TabContentBuilder<String>
-    private func fyreModifiersSinceOS27(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+    private func fyreCustomizationID(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if case .customizationID(let id)? = modifiers.last(CustomizationIDModifier.self) {
+            customizationID(id)
+        } else {
+            self
+        }
+    }
+
+    @TabContentBuilder<String>
+    private func fyreModifiersSinceOS27(
+        _ modifiers: [any FyreElementModifier], of node: FyreNode, below section: [any FyreElementModifier]
+    ) -> some TabContent<String> {
         if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
-            fyreHelp(modifiers).fyreDefaultSectionExpansion(modifiers)
+            fyreHelp(modifiers, below: section).fyreDefaultSectionExpansion(modifiers, of: node)
         } else {
             self
         }
     }
 
     @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
+    private func fyreHelp(
+        _ modifiers: [any FyreElementModifier], below section: [any FyreElementModifier]
+    ) -> some TabContent<String> {
+        var text = ""
+        if case .help(let said)? = modifiers.last(HelpModifier.self) ?? section.last(HelpModifier.self) {
+            text = said
+        }
+        return help(text)
+    }
+
+    /// Only a section opens and closes, and it always says how it starts.
+    @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
     @TabContentBuilder<String>
-    private func fyreHelp(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .help(let text)? = modifiers.last(HelpModifier.self) {
-            help(text)
+    private func fyreDefaultSectionExpansion(
+        _ modifiers: [any FyreElementModifier], of node: FyreNode
+    ) -> some TabContent<String> {
+        if node.tagName == "TabSection" || modifiers.last(DefaultSectionExpansionModifier.self) != nil {
+            defaultSectionExpansion(Self.expansion(modifiers))
         } else {
             self
         }
     }
 
     @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
-    @TabContentBuilder<String>
-    private func fyreDefaultSectionExpansion(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .defaultSectionExpansion(let expansion)? = modifiers.last(DefaultSectionExpansionModifier.self) {
-            defaultSectionExpansion(expansion)
-        } else {
-            self
-        }
+    private static func expansion(_ modifiers: [any FyreElementModifier]) -> TabSectionExpansion {
+        guard case .defaultSectionExpansion(let expansion)? = modifiers.last(DefaultSectionExpansionModifier.self)
+        else { return .automatic }
+        return expansion
     }
 }
