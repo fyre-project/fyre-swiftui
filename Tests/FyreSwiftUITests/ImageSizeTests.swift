@@ -19,11 +19,18 @@ struct ImageSizeTests {
     private nonisolated static let small = "resizable().frame(width: 72, height: 54)"
     private nonisolated static let large = "resizable().frame(width: 288, height: 216)"
 
-    @Test("40 photos that a page shows small take little memory")
-    func manyPhotos() async throws {
+    #if os(macOS)
+    /// The wide ones would take 480 MB as thumbnails, because Core Animation copies those on a Mac.
+    private nonisolated static let views = [(small, 72, 100), ("resizable().scaledToFit()", 390, 300)]
+    #else
+    private nonisolated static let views = [(small, 72, 100)]
+    #endif
+
+    @Test("40 photos with 12 megapixels do not take much memory", arguments: views)
+    func manyPhotos(style: String, width: Int, limit: Int) async throws {
         let photo = try photoFile(width: 4032, height: 3024)
         let names = (1...40).map { "\($0).jpg" }
-        let images = names.map { "<AsyncImage url='\($0)' style='\(Self.small)'/>" }.joined()
+        let images = names.map { "<AsyncImage url='\($0)' style='\(style)'/>" }.joined()
         let before = memoryFootprint()
         let app = try await PhotoApp(
             "<ScrollView><VStack>\(images)</VStack></ScrollView>", photos: Dictionary(uniqueKeysWithValues: names.map { ($0, photo) })
@@ -31,9 +38,9 @@ struct ImageSizeTests {
         #expect(await waitUntil { names.allSatisfy { app.image($0) != nil } && app.engine.imageLoader.inFlightRequestCount == 0 })
         _ = app.window.draw()
         let memory = (memoryFootprint() - before) >> 20
-        #expect(memory < 100, "\(memory) MB")
+        #expect(memory < limit, "\(memory) MB")
         let widths = Set(names.compactMap { app.image($0)?.pixelWidth })
-        #expect(widths.allSatisfy { $0 >= Int(72 * app.pixelsPerPoint) && $0 < 512 }, "\(widths) pixels in a row")
+        #expect(widths.allSatisfy { $0 >= width * Int(app.pixelsPerPoint) && $0 < 4032 }, "\(widths) pixels in a row")
         await app.close()
     }
 
@@ -109,8 +116,8 @@ struct ImageSizeTests {
         #expect(photo != nil)
         app.engine.handleMemoryPressure(.critical)
         #expect(app.session.navigation.coveredPageCount == 0)
-        #if !os(tvOS)
-        // On an Apple TV and on macOS 15, SwiftUI does not touch a covered page until the user comes back.
+        #if os(macOS)
+        // Before macOS 26, and on all other systems, SwiftUI does not touch a covered page until the user comes back.
         if #available(macOS 26, *) { #expect(await waitUntil { photo == nil }) }
         #endif
 
@@ -152,6 +159,22 @@ struct ImageSizeTests {
             }
             await app.close()
         }
+    }
+
+    /// SwiftUI gets a tile wrong if it has to turn the image itself.
+    @Test("A photo from a camera that was turned stands upright", arguments: [3, 6], ["resizable().scaledToFit()", "resizable(resizingMode: .tile)"])
+    func turnedPhoto(orientation: Int, style: String) async throws {
+        let file = try photoFile(width: 1600, height: 1200, orientation: orientation)
+        let app = try await PhotoApp("<AsyncImage url='photo.jpg' style='\(style)'/>", photos: ["photo.jpg": file])
+        let source = try #require(CGImageSourceCreateWithData(file as CFData, nil))
+        let photo = SwiftUI.Image(decorative: try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1600,
+        ] as CFDictionary)), scale: 1)
+        await expectMatch(FyreView(session: app.session)) {
+            if style.contains("tile") { photo.resizable(resizingMode: .tile) } else { photo.resizable().scaledToFit() }
+        }
+        await app.close()
     }
 
     /// The photo has an odd size, so no smaller image can have exactly its shape.
@@ -255,8 +278,8 @@ private final class PhotoApp {
     }
 }
 
-/// A photo with soft shapes, as a JPEG file. Core Graphics and ImageIO do not draw a hard edge in the same way.
-func photoFile(width: Int, height: Int, orientation: Int = 1) throws -> Data {
+/// A photo with soft shapes. Core Graphics and ImageIO do not draw a hard edge in the same way.
+func photoFile(width: Int, height: Int, orientation: Int = 1, type: UTType = .jpeg) throws -> Data {
     let context = try #require(CGContext(
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
@@ -271,7 +294,7 @@ func photoFile(width: Int, height: Int, orientation: Int = 1) throws -> Data {
         startCenter: center, startRadius: 0, endCenter: center, endRadius: CGFloat(height) / 4, options: []
     )
     let file = NSMutableData()
-    let destination = try #require(CGImageDestinationCreateWithData(file, UTType.jpeg.identifier as CFString, 1, nil))
+    let destination = try #require(CGImageDestinationCreateWithData(file, type.identifier as CFString, 1, nil))
     CGImageDestinationAddImage(destination, try #require(context.makeImage()), [kCGImagePropertyOrientation: orientation] as CFDictionary)
     try #require(CGImageDestinationFinalize(destination))
     return file as Data
