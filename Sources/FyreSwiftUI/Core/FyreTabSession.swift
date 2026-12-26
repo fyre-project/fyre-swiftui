@@ -745,7 +745,7 @@ public final class FyreTabSession: Identifiable {
                 blocksScriptDialogs = false
                 let previousFiles = pageFiles
                 // The events with its fonts come before the one that says whether the user has come back.
-                pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
+                pageFiles = store.root.flatMap { navigation.coveredPage(withDocument: $0.id) }?.files
                     ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)

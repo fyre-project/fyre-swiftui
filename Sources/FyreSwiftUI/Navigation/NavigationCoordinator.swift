@@ -815,6 +815,9 @@ final class NavigationCoordinator {
         return coveredPages.first { $0.root === root }
     }
 
+    /// The covered page that is the same document as the one with this root. Its elements can be gone.
+    func coveredPage(withDocument id: FyreNodeID) -> FyreCoveredPage? { coveredPages.first { $0.documentID == id } }
+
     /// Keeps the page that the engine has shown so far, because another one covers it.
     func cover(_ root: FyreNode, url: URL?, files: FyrePageFiles) {
         guard maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey else { return }

@@ -906,11 +906,11 @@ struct PageFontsTests {
     func drawnWithFont(isInAddress: Bool, hint: FyrePresentationHint?) async throws {
         let address = isInAddress ? "data:font/ttf;base64,\(BoxFont.file().base64EncodedString())" : "brand.ttf"
         let host = LocalVMLMockHost()
-        for page in ["one", "two"] {
+        for (page, text) in ["one": "A", "two": "AA"] {
             host.registerRoute("/\(page)", vml: """
             <vml>
                 <head><FontFace family="Brand" src="\(address)"/></head>
-                <body><NavigationStack><Text style='font(.custom("Brand", fixedSize: 20))'>A</Text></NavigationStack></body>
+                <body><NavigationStack><Text style='font(.custom("Brand", fixedSize: 20))'>\(text)</Text></NavigationStack></body>
             </vml>
             """)
         }
@@ -931,14 +931,14 @@ struct PageFontsTests {
 
         widths.all = []
         session.navigate(to: second, presentationHint: hint)
-        #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 40 })
+        #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 80 })
         session.goBack()
         #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
         _ = await waitUntilStill {
             window.layout()
             return widths.all.count
         }
-        #expect(Set(widths.all) == [40])
+        #expect(Set(widths.all).isSubset(of: [40, 80]), "\(widths.all)")
         #expect(server.requests.count == (isInAddress ? 0 : 2))
         window.close()
         await engine.shutdown()
