@@ -194,6 +194,19 @@ extension HostedWindow {
         if let field = control(UITextField.self, where: { $0 is UISearchTextField }) { write(text, in: field) }
     }
 
+    /// Taps the search field in the navigation bar.
+    public func focusSearch() { control(UITextField.self) { $0 is UISearchTextField }?.becomeFirstResponder() }
+
+    /// Whether the search field has been tapped, and the search is not open yet.
+    public var isSearchOpening: Bool {
+        var controllers: [UIViewController] = [hosting]
+        while let controller = controllers.popLast() {
+            if controller is UISearchController, controller.isBeingPresented { return true }
+            controllers += controller.children + [controller.presentedViewController].compactMap(\.self)
+        }
+        return false
+    }
+
     public func switchToggle() { use(UISwitch.self) { $0.setOn(!$0.isOn, animated: false) } }
     /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
     public func slide(to step: Int, of count: Int) {
