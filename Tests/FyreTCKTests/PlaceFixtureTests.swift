@@ -37,10 +37,8 @@ private final class PlaceTab {
 
     init(_ scenario: Fixture) async throws {
         url = try scenario.url("url")
-        let page = try scenario.string("vml")
-        host.registerRoute("/article", vml: page)
-        // A page that comes in place and shows the same as the last one stays where it is (client-spec 9.1).
-        host.registerRoute("/other", vml: page.replacing("A heading", with: "Another one"))
+        host.registerRoute("/article", vml: try scenario.string("vml"))
+        if scenario.has("other") { host.registerRoute("/other", vml: try scenario.object("other").string("vml")) }
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: url)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
