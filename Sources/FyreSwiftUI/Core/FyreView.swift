@@ -590,7 +590,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
             .environment(\.fyreAccessibilityFocus, $accessibilityFocusedNodeID)
             .onEveryChange(of: hasModalOverlay ? nil : session.store.focusRequest, initial: true) { _, request in
                 // When the user moves the focus, VoiceOver stays where it is.
-                if request != nil || hasModalOverlay { accessibilityFocusedNodeID = request?.nodeID }
+                if request != nil || hasModalOverlay { accessibilityFocusedNodeID = request?.voiceOverNodeID }
             }
     }
 }

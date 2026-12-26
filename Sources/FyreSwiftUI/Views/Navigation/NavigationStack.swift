@@ -249,14 +249,14 @@ struct FyreNavigationModalContentView: View {
         .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
         .onAppear {
             session.noteModalMounted(entryID: entry.id)
-            if isTop, let focusID = session.store.focusRequest?.nodeID {
+            if isTop, let focusID = session.store.focusRequest?.voiceOverNodeID {
                 modalAccessibilityFocus = focusID
             }
         }
         .onEveryChange(of: session.store.focusRequest) { _, request in
             guard isTop, session.activeDialog == nil, let request else { return }
-            if modalAccessibilityFocus != request.nodeID {
-                modalAccessibilityFocus = request.nodeID
+            if modalAccessibilityFocus != request.voiceOverNodeID {
+                modalAccessibilityFocus = request.voiceOverNodeID
             }
         }
         .onDisappear {

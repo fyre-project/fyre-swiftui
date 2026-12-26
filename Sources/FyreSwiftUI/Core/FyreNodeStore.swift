@@ -43,6 +43,8 @@ public final class FyreNodeStore {
     struct FocusRequest: Equatable {
         let id = UUID()
         let nodeID: FyreNodeID?
+        /// Where VoiceOver goes.
+        let voiceOverNodeID: FyreNodeID?
     }
 
     /// The last wish of the page, until the user moves the focus. The views follow only this, and not ``focusedNodeID``,
@@ -401,7 +403,7 @@ public final class FyreNodeStore {
     /// The page moves the focus.
     private func setFocus(_ nodeID: FyreNodeID?) {
         noteFocus(nodeID)
-        focusRequest = FocusRequest(nodeID: nodeID)
+        focusRequest = FocusRequest(nodeID: nodeID, voiceOverNodeID: nodeID)
         if let node = nodeID.flatMap({ nodesByID[$0] }), !node.hasHadFocus { node.hasHadFocus = true }
     }
 
