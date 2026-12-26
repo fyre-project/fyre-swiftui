@@ -108,9 +108,10 @@ struct ImageSizeTests {
         #expect(await waitUntil { app.session.navigation.coveredPageCount == 1 && app.session.pageURL == app.nextPage })
         #expect(photo != nil)
         app.engine.handleMemoryPressure(.critical)
+        #expect(app.session.navigation.coveredPageCount == 0)
         #if !os(tvOS)
-        // SwiftUI does not touch a covered page on an Apple TV until the user comes back.
-        #expect(await waitUntil { photo == nil })
+        // On an Apple TV and on macOS 15, SwiftUI does not touch a covered page until the user comes back.
+        if #available(macOS 26, *) { #expect(await waitUntil { photo == nil }) }
         #endif
 
         app.session.goBack()
