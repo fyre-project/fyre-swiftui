@@ -410,9 +410,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
-    /// The roots of all pages of the tab, until nobody needs their elements any more.
+    /// The roots of all pages of the tab, until nobody needs their elements any more. SwiftUI lets go of a root before it takes away what is
+    /// on the page.
     @ObservationIgnored
-    private let knownRoots = NSHashTable<FyreNode>.weakObjects()
+    private var knownRoots: [FyreNode] = []
 
     /// Whether a page that is gone is still on the screen, because it moves away.
     @ObservationIgnored
@@ -612,8 +613,8 @@ public final class FyreTabSession: Identifiable {
             navigation.dropElements()
             store.reset()
         }
-        knownRoots.allObjects.forEach { $0.unlinkSubtreeIteratively() }
-        knownRoots.removeAllObjects()
+        knownRoots.forEach { $0.unlinkSubtreeIteratively() }
+        knownRoots = []
     }
 
     /// Lets go of the elements of all pages that nobody can come back to, once they have left the screen.
@@ -622,16 +623,11 @@ public final class FyreTabSession: Identifiable {
     /// its whole page (#296).
     private func emptyGonePages() {
         let pages = [store.root].compactMap(\.self) + navigation.coveredRoots
-        pages.forEach(knownRoots.add)
-        isPageLeaving = false
-        for root in knownRoots.allObjects where !pages.contains(where: { $0 === root }) {
-            if root.nodesOfPage.values.contains(where: \.isOnScreen) {
-                isPageLeaving = true
-            } else {
-                root.unlinkSubtreeIteratively()
-                knownRoots.remove(root)
-            }
-        }
+        let gone = knownRoots.filter { root in !pages.contains { $0 === root } }
+        let leaving = gone.filter { $0.nodesOfPage.values.contains(where: \.isOnScreen) }
+        isPageLeaving = !leaving.isEmpty
+        for root in gone where !leaving.contains(where: { $0 === root }) { root.unlinkSubtreeIteratively() }
+        knownRoots = pages + leaving
     }
 
     /// An element has left the screen, perhaps as the last one of its page.
