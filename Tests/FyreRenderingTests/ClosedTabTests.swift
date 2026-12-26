@@ -204,6 +204,40 @@ struct GonePageTests {
         app.closeWindow()
         await app.engine.shutdown()
     }
+
+    #if os(iOS)
+    /// Otherwise UIKit ends the app, but not every time (#417). So this asks what UIKit does when the page changes. Only seen on an iPhone.
+    @Test("A page whose search field has just been tapped only goes when the search is open", arguments: [0, 1])
+    func openingSearch(pause: Int) async throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let page = """
+        <NavigationStack><List query='' style='navigationTitle("Search").searchable(text: attr(query))'><Picture /></List></NavigationStack>
+        """
+        let app = SmallApp(page: page)
+        let session = try await app.engine.openTab(url: app.address)
+        await app.show(FyreView(session: session), size: UIScreen.main.bounds.size)
+        let window = try #require(app.window)
+        for _ in 0..<3 {
+            #expect(await waitUntil { app.shown.pixels != nil })
+            #expect(await waitUntil { window.focusSearch(); return window.isSearchOpening })
+            if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
+            let isOpening = Mutex<Bool?>(nil)
+            withObservationTracking {
+                _ = session.store.root
+            } onChange: {
+                let now = MainActor.assumeIsolated { window.isSearchOpening }
+                isOpening.withLock { $0 = now }
+            }
+            app.host.loadVML("<Text>Next</Text>", into: session.id, url: app.nextAddress, presentationHint: .replace)
+            #expect(await waitUntil { app.shown.pixels == nil })
+            let wasOpening = isOpening.withLock { $0 }
+            #expect(wasOpening == false)
+            app.host.loadVML(page, into: session.id, url: app.address, presentationHint: .replace)
+        }
+        app.closeWindow()
+        await app.engine.shutdown()
+    }
+    #endif
 }
 
 /// An app that shows a tab in a window.
@@ -224,8 +258,8 @@ private final class SmallApp {
         engine = FyreEngine(host: host, registry: registry)
     }
 
-    func show(_ view: FyreView) async {
-        let window = HostedWindow(view, size: CGSize(width: 400, height: 400))
+    func show(_ view: FyreView, size: CGSize = CGSize(width: 400, height: 400)) async {
+        let window = HostedWindow(view, size: size)
         self.window = window
         #expect(await waitUntil { window.hasAppeared })
     }

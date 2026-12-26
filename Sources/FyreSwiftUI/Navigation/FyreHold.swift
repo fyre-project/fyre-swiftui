@@ -16,15 +16,34 @@ extension FyreTabSession {
     /// Whether a finger moves a page in a native stack, or has just let go of it.
     var isPageAtFinger: Bool {
         #if os(iOS) || os(visionOS)
+        hasController {
+            guard $0 is UINavigationController, let step = $0.transitionCoordinator else { return false }
+            return step.isInteractive || step.initiallyInteractive
+        }
+        #else
+        false
+        #endif
+    }
+
+    /// Whether a search field has just been tapped, and the search is not open yet.
+    var isSearchOpening: Bool {
+        #if os(iOS) || os(visionOS)
+        hasController { $0 is UISearchController && $0.isBeingPresented }
+        #else
+        false
+        #endif
+    }
+
+    #if os(iOS) || os(visionOS)
+    private func hasController(where isIt: (UIViewController) -> Bool) -> Bool {
         var controllers = [window?.rootViewController].compactMap(\.self)
         while let controller = controllers.popLast() {
-            if controller is UINavigationController, let step = controller.transitionCoordinator,
-               step.isInteractive || step.initiallyInteractive { return true }
+            if isIt(controller) { return true }
             controllers += controller.children + [controller.presentedViewController].compactMap(\.self)
         }
-        #endif
         return false
     }
+    #endif
 
     /// Whether "back" leads out of the tab.
     var isOnFirstPage: Bool {
