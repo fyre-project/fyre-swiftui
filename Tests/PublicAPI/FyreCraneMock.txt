@@ -184,6 +184,7 @@ ProgrammaticMockHost: func cssEnv(for tabID: FyreTabID) -> FyreCSSEnv?
 ProgrammaticMockHost: func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
 ProgrammaticMockHost: func emitBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
 ProgrammaticMockHost: func emitCall(_ call: FyreCall)
+ProgrammaticMockHost: func emitClickEnd(tabID: FyreTabID, nodeID: FyreNodeID)
 ProgrammaticMockHost: func emitCommit(_ commit: RenderCommit)
 ProgrammaticMockHost: func emitConnectionState(tabID: FyreTabID, state connectionState: FyreConnectionState)
 ProgrammaticMockHost: func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String)

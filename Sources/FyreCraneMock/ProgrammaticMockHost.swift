@@ -236,6 +236,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             if let page = try? decoder.readBeforeUnload() {
                 delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
             }
+        case UInt32(CRANE_EVENT_ACTIVATED.rawValue):
+            if let end = try? decoder.readClickEnd() {
+                delegate.hostDidFinishClick(tabID: end.tabID, nodeID: end.nodeID)
+            }
         case UInt32(CRANE_EVENT_REFRESHED.rawValue):
             if let end = try? decoder.readRefreshEnd() {
                 delegate.hostDidFinishRefresh(tabID: end.tabID, nodeID: end.nodeID, hasWaited: end.hasWaited)
@@ -971,6 +975,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder()
         encoder.writeNavigationAbort(tabID: tabID, reason: reason)
         emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Says that the click on an element is over. This engine does not say it by itself.
+    public func emitClickEnd(tabID: FyreTabID, nodeID: FyreNodeID) {
+        var encoder = CraneWireEncoder()
+        encoder.writeClickEnd(tabID: tabID, nodeID: nodeID)
+        emitEvent(kind: UInt32(CRANE_EVENT_ACTIVATED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
     }
 
     /// Says that the page is done with the `refresh` of an element. This engine does not say it by itself.
