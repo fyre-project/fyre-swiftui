@@ -936,9 +936,25 @@ private final class Page {
     /// Clicks into the text of the control, a few letters after its start.
     func click() async {
         guard let field else { return }
-        window.drag(from: field.convert(NSPoint(x: 30, y: field.isFlipped ? 8 : field.bounds.height - 8), to: nil), along: [])
+        let place = field.convert(NSPoint(x: 30, y: field.isFlipped ? 8 : field.bounds.height - 8), to: nil)
+        if field is NSTextView {
+            // The app of a test is never in front, and there AppKit keeps the first click from an editor. In front, the window gives
+            // the editor the focus and then the mouse.
+            window.window.makeFirstResponder(field)
+            mouseEvent(.leftMouseUp, at: place).map { NSApplication.shared.postEvent($0, atStart: false) }
+            mouseEvent(.leftMouseDown, at: place).map(field.mouseDown)
+        } else {
+            window.drag(from: place, along: [])
+        }
         #expect(await waitUntil { self.editor != nil })
         await settle()
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, at place: NSPoint) -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+        )
     }
 
     /// Leaves the control.
