@@ -54,6 +54,17 @@ enum KeyboardFocus {
         #endif
     }
 
+    /// Whether an alert closes now, or anything else in front of the page, such as a sheet or the photo library.
+    static func isAlertClosing(in session: FyreTabSession?) -> Bool {
+        #if os(iOS) || os(visionOS)
+        var controller = session?.window?.rootViewController
+        while let next = controller?.presentedViewController { controller = next }
+        return controller?.isBeingDismissed == true
+        #else
+        return false
+        #endif
+    }
+
     /// Moves the focus because the page wants it.
     ///
     /// On macOS 15, SwiftUI only finds a control that the window knows. In a popover, the window has looked for them before a

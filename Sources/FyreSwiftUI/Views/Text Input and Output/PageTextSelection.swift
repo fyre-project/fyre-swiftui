@@ -106,7 +106,8 @@ extension FyreNode {
     /// Selects what the page knows, now that this text control has the focus. If the user has clicked somewhere to give it the
     /// focus, that counts.
     func bringBackSelection(in session: FyreTabSession?) {
-        guard isWaitingForFocus else { return }
+        // When an alert closes, nobody has clicked. The system gives the focus back by itself.
+        guard isWaitingForFocus || KeyboardFocus.isAlertClosing(in: session) else { return }
         isWaitingForFocus = false
         guard KeyboardFocus.isSelectionOfSystem(in: session) else { return }
         hasNewSelection = true
