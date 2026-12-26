@@ -22,6 +22,16 @@ struct PageInPlaceTests {
             <NavigationStack><List style='navigationTitle("§")'>_</List></NavigationStack>
         </Tab></TabView>
         """
+        case scrollViewAtEnd = """
+        <ScrollView style="defaultScrollAnchor(.bottom, for: .initialOffset)"><VStack>_</VStack></ScrollView>
+        """
+        case stackAtEnd = """
+        <NavigationStack style='navigationTitle("§")'>
+            <ScrollView style="defaultScrollAnchor(.bottom, for: .initialOffset)"><VStack>_</VStack></ScrollView>
+        </NavigationStack>
+        """
+
+        var startsAtEnd: Bool { [.scrollViewAtEnd, .stackAtEnd].contains(self) }
 
         /// The bar gets wider and changes its color with an animation, but only if the page itself changes it.
         func page(_ name: String, barWidth: Int) -> String {
@@ -39,7 +49,8 @@ struct PageInPlaceTests {
     private static func url(_ name: String) -> URL { URL(string: "https://fyre.local/\(name)")! }
 
     /// What both pages have. Between the last ones, another native stack is in front.
-    nonisolated static let contents = Content.allCases.map { [$0, $0] } + [[.tabs, .plain], [.plain, .tabs], [.stack, .plain], [.list, .stack]]
+    nonisolated static let contents = Content.allCases.filter { !$0.startsAtEnd }.map { [$0, $0] }
+        + [[.tabs, .plain], [.plain, .tabs], [.stack, .plain], [.list, .stack]]
 
     /// Shows one of the two pages at this place, where no other one was before.
     private func open(
@@ -140,6 +151,12 @@ struct PageInPlaceTests {
         window.close()
         await session.engine.shutdown()
     }
+
+    /// In SwiftUI, such a scroll view stays where the first layout has put it, also if the bar comes or goes after that.
+    @Test("The same for a page that starts at its end, if only one of the two has a bar", arguments: [
+        [Content.stack, .scrollViewAtEnd], [.list, .stackAtEnd],
+    ])
+    func startsAtEnd(contents: [Content]) async throws { try await oneStep(contents: contents, place: .firstPage) }
 
     @Test("After a tap on a link in a sidebar, an iPhone shows the next column, as in SwiftUI. It only has room for one")
     func nextColumn() async throws {
