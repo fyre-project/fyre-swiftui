@@ -1563,7 +1563,8 @@ struct TapIntoTextTests {
     }
 }
 
-#if os(iOS)
+// Only in a simulator, which has a keyboard. Without one, a phone gives a text with `focusable` no focus, also in SwiftUI.
+#if os(iOS) && targetEnvironment(simulator)
 @MainActor
 @Suite("Pasting", .oneAtATime)
 struct PasteTests {
