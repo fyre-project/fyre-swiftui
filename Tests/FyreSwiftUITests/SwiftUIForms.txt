@@ -155,6 +155,8 @@ controlSize(_:)                               ios macos tvos watchos visionos
 coordinateSpace(_:)                           ios macos tvos watchos visionos
 copyable(_:)                                  ios:27 macos
 customAttribute(_:)                           ios macos tvos watchos visionos
+customizationBehavior(_:)                     ios macos tvos watchos visionos
+customizationBehavior(_:for:)                 ios macos visionos
 customizationID(_:)                           ios macos tvos watchos visionos
 cuttable(for:)                                ios:27 macos
 datePickerStyle(_:)                           ios macos watchos visionos
@@ -680,6 +682,7 @@ tabBarMinimizeBehavior(_:)                    ios:26 macos:26 tvos:26 watchos:26
 tabItem(_:)                                   visionos
 tableColumnHeaders(_:)                        ios macos visionos
 tableStyle(_:)                                ios macos visionos
+tabPlacement(_:)                              ios macos tvos watchos visionos
 tabViewBottomAccessory(content:)              ios:26
 tabViewBottomAccessory(isEnabled:content:)    ios:26.1
 tabViewCustomization(_:)                      ios macos visionos

@@ -228,10 +228,10 @@ private final class StockSidebar {
 
     init() async throws {
         window = HostedWindow(Content(log: log, model: model), size: CGSize(width: 600, height: 400))
-        #expect(await waitUntil { self.window.window.sidebarList?.numberOfRows == 4 })
+        #expect(await waitUntil { self.window.window.outlineView?.numberOfRows == 4 })
     }
 
-    func list() throws -> NSOutlineView { try #require(window.window.sidebarList) }
+    func list() throws -> NSOutlineView { try #require(window.window.outlineView) }
 
     var actions: [String] { window.accessibilityElements.flatMap(\.all).flatMap { $0.actions.map(\.name) } }
 
@@ -275,7 +275,7 @@ private final class SidebarPage {
             default: break
             }
         }
-        #expect(await waitUntil { self.window.window.sidebarList?.numberOfRows == 4 })
+        #expect(await waitUntil { self.window.window.outlineView?.numberOfRows == 4 })
     }
 
     var heard: [FyreInputEvent] { events.withLock(\.self) }
@@ -316,23 +316,11 @@ private final class SidebarPage {
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: id(element), name: name, value: value)])
     }
 
-    func list() throws -> NSOutlineView { try #require(window.window.sidebarList) }
+    func list() throws -> NSOutlineView { try #require(window.window.outlineView) }
 
     func close() async {
         window.close()
         await engine.shutdown()
-    }
-}
-
-extension NSWindow {
-    /// The outline view of the sidebar, which does not have to be inside the content view.
-    fileprivate var sidebarList: NSOutlineView? {
-        var views = [contentView?.superview].compactMap(\.self)
-        while let view = views.popLast() {
-            if let view = view as? NSOutlineView { return view }
-            views += view.subviews
-        }
-        return nil
     }
 }
 #endif

@@ -44,5 +44,36 @@ extension NSTableView {
         guard let operation, !operation.isEmpty else { return (drag, false) }
         return (drag, source.outlineView?(outline, acceptDrop: drag, item: item, childIndex: child) == true)
     }
+
+    /// A session that no system has started. SwiftUI only asks to be told of one before it lets a row move.
+    private static let session = class_createInstance(NSDraggingSession.self, 0) as? NSDraggingSession
+
+    /// Moves a row before the one above it in the same section, as the user does with the pointer, and says whether the
+    /// view takes that. Nothing is dragged on the screen. The caller releases the pasteboard of the drag later.
+    func dragUp(row: Int) -> (Drag?, Bool) {
+        guard let outline = self as? NSOutlineView, let window, let source = outline.dataSource,
+              let item = outline.item(atRow: row),
+              let writer = source.outlineView?(outline, pasteboardWriterForItem: item) else { return (nil, false) }
+        let drag = Drag(of: [writer], in: window)
+        drag.draggingSource = outline
+        let parent = outline.parent(forItem: item), child = outline.childIndex(forItem: item) - 1
+        guard let session = Self.session else { return (drag, false) }
+        source.outlineView?(outline, draggingSession: session, willBeginAt: middle(ofRow: row), forItems: [item])
+        let operation = source.outlineView?(outline, validateDrop: drag, proposedItem: parent, proposedChildIndex: child)
+        guard let operation, !operation.isEmpty else { return (drag, false) }
+        return (drag, source.outlineView?(outline, acceptDrop: drag, item: parent, childIndex: child) == true)
+    }
+}
+
+extension NSWindow {
+    /// The first outline view, such as a sidebar, which does not have to be inside the content view.
+    var outlineView: NSOutlineView? {
+        var views = [contentView?.superview].compactMap(\.self)
+        while let view = views.popLast() {
+            if let view = view as? NSOutlineView { return view }
+            views += view.subviews
+        }
+        return nil
+    }
 }
 #endif

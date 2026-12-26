@@ -216,6 +216,7 @@ struct CoverageTests {
         "accessibilityInputLabels": #"accessibilityInputLabels(["x"])"#, "alignment": "alignment(.trailing)",
         "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
         "contextMenu": "contextMenu(menuItems: :x)",
+        "customizationBehavior": "customizationBehavior(.automatic, for: .tabBar)",
         "customizationID": "customizationID('x')", "defaultSectionExpansion": "defaultSectionExpansion(.automatic)",
         "defaultVisibility": "defaultVisibility(.hidden)",
         "disabledCustomizationBehavior": "disabledCustomizationBehavior(.resize)", "draggable": #"draggable("x")"#,
@@ -224,6 +225,7 @@ struct CoverageTests {
         "popover": "popover(isPresented: attr(x), content: :x)", "sectionActions": "sectionActions(content: :x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
         "springLoadingBehavior": "springLoadingBehavior(.enabled)", "swipeActions": "swipeActions(content: :x)",
+        "tabPlacement": "tabPlacement(.pinned)",
         "visibilityPriority": "visibilityPriority(.automatic)",
     ]
 

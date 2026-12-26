@@ -131,7 +131,8 @@ coordinateSpace                               ios macos tvos watchos visionos
 copyable                                      ios:27 macos
 cornerRadius                                  ios macos tvos watchos visionos                 | old name
 customAttribute                               ios macos tvos watchos visionos                 | takes code
-customizationID                               ios macos tvos watchos visionos                 | tvos watchos: not done yet (#323)
+customizationBehavior                         ios macos tvos watchos visionos                 | tvos watchos: an attribute
+customizationID                               ios macos tvos watchos visionos
 cuttable                                      ios:27 macos
 datePickerStyle                               ios macos watchos visionos
 defaultAdaptableTabBarPlacement               ios
@@ -523,6 +524,7 @@ tabBarMinimizeBehavior                        ios:26 macos:26 tvos:26 watchos:26
 tabItem                                       ios macos tvos watchos visionos
 tableColumnHeaders                            ios macos visionos
 tableStyle                                    ios macos visionos
+tabPlacement                                  ios macos tvos watchos visionos
 tabViewBottomAccessory                        ios:26
 tabViewCustomization                          ios macos visionos
 tabViewSearchActivation                       ios:26 macos:26
@@ -767,10 +769,10 @@ accessibilityLabel                            ios macos tvos watchos visionos   
 accessibilityValue                            ios macos tvos watchos visionos                 | an attribute
 badge                                         ios macos visionos                              | an attribute
 contextMenu                                   ios macos visionos
-customizationBehavior                         ios macos visionos                              | not done yet (#323)
-customizationID                               ios macos tvos watchos visionos                 | not done yet (#323)
+customizationBehavior                         ios macos visionos
+customizationID                               ios macos tvos watchos visionos
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
-defaultVisibility                             ios macos visionos                              | not done yet (#323)
+defaultVisibility                             ios macos visionos
 disabled                                      ios:18.4 macos:15.4 tvos:18.4 visionos:2.4      | an attribute
 draggable                                     ios:18.1 macos:15.1 visionos:2.1
 dropDestination                               ios macos visionos
@@ -780,7 +782,7 @@ popover                                       ios macos visionos
 sectionActions                                ios macos tvos visionos
 springLoadingBehavior                         ios macos tvos watchos visionos
 swipeActions                                  ios macos visionos
-tabPlacement                                  ios macos tvos watchos visionos                 | not done yet (#323)
+tabPlacement                                  ios macos tvos watchos visionos
 
 [ToolbarContent]
 axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
@@ -832,7 +834,6 @@ confirmationDialog(_:isPresented:titleVisibility:presenting:actions:message:)  i
 confirmationDialog(_:item:titleVisibility:actions:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 confirmationDialog(_:item:titleVisibility:actions:message:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 cuttable(for:)                                ios:27 macos                                    | takes code: a type
-defaultVisibility(_:for:)                     ios macos visionos                              | not done yet (#323)
 dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
 dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
 dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
