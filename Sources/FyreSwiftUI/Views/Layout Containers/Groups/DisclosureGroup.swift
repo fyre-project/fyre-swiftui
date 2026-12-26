@@ -44,9 +44,9 @@ struct DisclosureGroup: View {
         Binding(
             get: { currentExpanded },
             set: { newValue in
-                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                let current = currentExpanded
-                guard newValue != current else { return }
+                let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+                guard !node.isDisabled, newValue != currentExpanded,
+                      activeSession?.drops("change", of: node, if: isFrozen) != true else { return }
                 localExpanded = newValue
                 if activeSession == nil {
                     hasLocalOverride = true

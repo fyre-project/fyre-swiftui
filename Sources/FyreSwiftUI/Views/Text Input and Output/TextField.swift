@@ -42,7 +42,8 @@ struct TextField: View {
     }
 
     private func submit() {
-        guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        guard !isDisabled, activeSession?.drops("submit", of: node, if: isFrozen) != true else { return }
         activeSession?.submit(node.id, isInAlert: isInAlert)
     }
 
@@ -106,8 +107,9 @@ struct TextField: View {
                 }
             }
             .onEveryChange(of: isFocused) { _, focused in
-                guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-                guard let activeSession else { return }
+                let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+                guard let activeSession,
+                      !activeSession.drops(focused ? "focus" : "blur", of: node, if: isFrozen) else { return }
                 if focused {
                     guard !isDisabled else {
                         isFocused = false
@@ -250,7 +252,8 @@ struct TextField: View {
 
     private func reportSelection() {
         let text = draftState.displayedText(authoritative: currentText)
-        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, text == currentText,
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        guard text == currentText, activeSession?.drops("selectionchange", of: node, if: isFrozen) != true,
               let selected = PageTextSelection.newSelection(
                   in: text, known: node.selectedPositions, of: node, session: activeSession
               ) else { return }

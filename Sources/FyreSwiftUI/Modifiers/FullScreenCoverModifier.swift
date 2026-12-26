@@ -70,7 +70,7 @@ private struct FullScreenCoverModifierBody: View {
                 let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [coverContent], isSheet: true)
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
                     content.fullScreenCover(isPresented: binding, onDismiss: {
-                        activeSession.sheetDidClose(of: activeNode, as: effectiveFrozen ? nil : onDismiss)
+                        activeSession.sheetDidClose(of: activeNode, as: onDismiss, isFrozen: effectiveFrozen)
                     }, content: {
                         SwiftUI.VStack { coverContent }
                             .environment(activeNode)

@@ -23,7 +23,8 @@ struct FyreDropTarget<Content: View>: View {
         } setTargeted: { newValue in
             guard isTargeted != newValue else { return }
             isTargeted = newValue
-            guard let element, !element.isFrozen, let isTargetedEvent else { return }
+            guard let element, let isTargetedEvent,
+                  !element.session.drops(isTargetedEvent, of: element.node, if: element.isFrozen) else { return }
             element.session.dispatchCustomEvent(
                 element.node.id,
                 name: isTargetedEvent,

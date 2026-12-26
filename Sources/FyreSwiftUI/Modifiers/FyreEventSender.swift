@@ -33,7 +33,7 @@ struct FyreEventSender: DynamicProperty {
         let session = session ?? fyreContext.session
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         return { [isFromUser, isPress] name, detail in
-            guard !isFrozen, let node, let session else { return }
+            guard let node, let session, !session.drops(name, of: node, if: isFrozen) else { return }
             session.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser, isPress: isPress)
         }
     }

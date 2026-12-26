@@ -784,6 +784,7 @@ importableFromServices(for:)                  macos                             
 keyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a transform of the app
+navigationDestination(for:destination:)       ios macos tvos watchos visionos                 | takes code: a type
 navigationDestination(item:destination:)      ios macos tvos watchos visionos                 | takes code: an item of the app
 onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
 onGeometryChange3D(for:)                      visionos                                        | takes code: a type

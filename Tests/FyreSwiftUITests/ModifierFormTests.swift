@@ -281,6 +281,14 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("A page has no value of a type, so `navigationDestination(for:)` says what to use instead")
+    func destinationForValue() {
+        let style = "navigationDestination(for: String.self, destination: :order)"
+        let messages = ModifierParser.parseStatic(style).issues.map(\.message)
+        #expect(messages.count == 1 && messages[0].contains("navigationDestination(isPresented:"), "\(messages)")
+        #expect(!FyreElementRegistry.standard().supportsModifierSignature(style))
+    }
+
     @Test("Vision Pro: the space around a window")
     func aroundTheWindow() {
         #if os(visionOS)

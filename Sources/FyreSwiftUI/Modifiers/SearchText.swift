@@ -31,7 +31,7 @@ struct SearchText<Field: View>: View {
         Binding(
             get: { draft.text ?? pageText },
             set: { newValue in
-                guard !isFrozen, newValue != draft.text ?? pageText else { return }
+                guard newValue != draft.text ?? pageText, !session.drops("input", of: node, if: isFrozen) else { return }
                 draft.type(newValue)
                 attribute.sendInput(newValue, node: node, session: session)
             }
@@ -113,7 +113,7 @@ private struct SearchCloser: View {
             .onEveryChange(of: isSearching && !isFrozen, initial: true) { place.isSearching = isSearching && !isFrozen }
             .onEveryChange(of: isCovered, initial: true) { place.isCovered = isCovered }
             .onEveryChange(of: isSearching) { wasSearching, isSearching in
-                guard sendsDismiss, !isFrozen, wasSearching, !isSearching else { return }
+                guard sendsDismiss, wasSearching, !isSearching, !session.drops("dismiss", of: node, if: isFrozen) else { return }
                 session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: "{}", isFromUser: true)
             }
     }
@@ -137,7 +137,8 @@ struct SearchPresentation<Field: View>: View {
             get: { !isFrozen && (chosen ?? attribute.value(on: node)) },
             set: { newValue in
                 let requested = attribute.value(on: node)
-                guard !isFrozen, newValue != chosen ?? requested else { return }
+                guard newValue != chosen ?? requested,
+                      !session.drops(newValue ? "change" : "dismiss", of: node, if: isFrozen) else { return }
                 chosen = newValue
                 attribute.report(
                     newValue, insteadOf: requested, to: node, in: session,
@@ -244,7 +245,8 @@ private struct SearchSelectionField: ViewModifier {
     private func report(_ positions: [Int]?) {
         // Outside the field, nothing that changes the selection comes from the user. A new selection of the page
         // may still be on its way: what a new text of the same update does to the old one does not count.
-        guard !isFrozen, KeyboardFocus.isInSearchField(of: session), pageValue == shownValue, let positions, positions != known else {
+        guard KeyboardFocus.isInSearchField(of: session), pageValue == shownValue, let positions, positions != known,
+              !session.drops("change", of: source.node, if: isFrozen) else {
             return
         }
         let text = text()

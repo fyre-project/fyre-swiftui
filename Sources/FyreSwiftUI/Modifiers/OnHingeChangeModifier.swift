@@ -54,8 +54,8 @@ private struct HingeEvents: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onHingeChange(isEnabled: isEnabled) { oldContext, newContext in
-            guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
-                  let node = node ?? fyreContext.node, let session = session ?? fyreContext.session
+            guard let node = node ?? fyreContext.node, let session = session ?? fyreContext.session,
+                  !session.drops(name, of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot)
             else { return }
             session.dispatchCustomEvent(
                 node.id, name: name, detail: ["oldContext": detail(oldContext), "newContext": detail(newContext)]

@@ -74,7 +74,7 @@ private struct OnVolumeViewpointChangeModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content.onVolumeViewpointChange(updateStrategy: updateStrategy, initial: initial) { oldValue, newValue in
-            guard !frozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,

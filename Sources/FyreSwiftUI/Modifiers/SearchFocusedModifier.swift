@@ -92,7 +92,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                         isSyncingFromAuthoritative = false
                         return
                     }
-                    guard !frozen else { return }
+                    guard !activeSession.drops(newValue ? "focus" : "blur", of: activeNode, if: frozen) else { return }
 
                     if newValue {
                         activeSession.setFocus(activeNode.id)
@@ -152,7 +152,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         isSyncingFromAuthoritative = false
                         return
                     }
-                    guard !frozen else { return }
+                    guard !activeSession.drops(newValue == equals ? "focus" : "blur", of: activeNode, if: frozen) else { return }
 
                     if newValue == equals {
                         activeSession.setFocus(activeNode.id)

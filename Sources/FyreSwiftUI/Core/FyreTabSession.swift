@@ -1839,9 +1839,9 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// The `onDismiss` of a sheet or a cover of `node`: the page hears `event`, if the element is still on it.
-    func sheetDidClose(of node: FyreNode, as event: String?) {
+    func sheetDidClose(of node: FyreNode, as event: String?, isFrozen: Bool) {
         removeClosedDialogHosts()
-        guard let event, store.node(for: node.id) === node else { return }
+        guard let event, !drops(event, of: node, if: isFrozen), store.node(for: node.id) === node else { return }
         dispatchCustomEvent(node.id, name: event, detailJSON: "{}")
     }
 
@@ -2389,6 +2389,23 @@ public final class FyreTabSession: Identifiable {
             return
         }
         outboundContinuation.yield(operation)
+    }
+
+    /// Whether `event` of `node` goes nowhere: its page is frozen, because another one covers it or the user has left it.
+    /// The developer hears of it once for each element and event.
+    func drops(_ event: String, of node: FyreNode?, if isFrozen: Bool) -> Bool {
+        if isFrozen {
+            FyreDiagnostics.emit(
+                code: .evt002,
+                severity: .info,
+                message: "The event '\(event)' was dropped, because nobody can use its page now.",
+                hint: "Another page or a sheet covers the page, or the user has left it.",
+                node: node,
+                session: self,
+                dedupeKey: node.map { "covered:\($0.instanceID):\(event)" }
+            )
+        }
+        return isFrozen
     }
 
     func reportDropped(from nodeID: FyreNodeID? = nil) {

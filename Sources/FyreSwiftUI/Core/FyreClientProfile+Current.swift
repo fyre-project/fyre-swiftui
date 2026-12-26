@@ -229,6 +229,41 @@ struct FyreDisplayReader: UIViewRepresentable {
 }
 #endif
 
+#if os(iOS) || os(tvOS)
+/// An invisible view that says when the user changes between light and dark in the system. What a page asks for with
+/// `preferredColorScheme` only changes its window, and not its scene.
+struct FyreSystemColorSchemeReader: UIViewRepresentable {
+    let onChange: @MainActor (ColorScheme) -> Void
+
+    final class ReaderView: UIView {
+        var onChange: (@MainActor (ColorScheme) -> Void)?
+        private var observed: (scene: UIWindowScene, registration: any UITraitChangeRegistration)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let observed { observed.scene.unregisterForTraitChanges(observed.registration) }
+            observed = window?.windowScene.map { scene in
+                let registration = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+                    self?.onChange?(scene.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+                }
+                return (scene, registration)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.onChange = onChange
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.onChange = onChange
+    }
+}
+#endif
+
 extension CGRect {
     /// How much of the height of a page is under the keyboard.
     func height(under keyboard: CGRect) -> Double {
