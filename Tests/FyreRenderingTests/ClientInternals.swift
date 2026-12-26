@@ -22,6 +22,9 @@ extension FyreTabSession {
         openLink(.init(of: link, template: "destination"), in: .client(from: 0))
     }
 
+    /// Forgets the pages behind the one in front, as when memory is short.
+    func loseCoveredPages() { navigation.dropCoveredPages() }
+
     /// Whether the client has done everything that belongs to the way back.
     var isBackOnFirstPage: Bool { navigation.rootEntry?.entryKey == navigation.activeCommittedEntryKey }
 

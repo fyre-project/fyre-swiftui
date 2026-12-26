@@ -133,6 +133,11 @@ final class NavigationCoordinator {
     /// The pages that the user can come back to. The one that was covered last is at the end.
     private var coveredPages: [FyreCoveredPage] = []
 
+    /// What each covered page has, by the key of its entry. The client still knows it when it has given the page up, so that those in
+    /// front of it stay in their native stacks.
+    @ObservationIgnored
+    private(set) var lastKinds: [String: FyrePageKind] = [:]
+
     /// The views that pages have opened in front of themselves, in the order in which that happened.
     var openedViews: [FyreOpenedView] = []
 
@@ -822,9 +827,9 @@ final class NavigationCoordinator {
     func cover(_ root: FyreNode, url: URL?, files: FyrePageFiles) {
         guard maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey else { return }
         coveredPages.removeAll { $0.entryKey == key }
-        coveredPages.append(
-            FyreCoveredPage(entryKey: key, entryIndex: committedEntryIndex, url: url, files: files, root: root)
-        )
+        let page = FyreCoveredPage(entryKey: key, entryIndex: committedEntryIndex, url: url, files: files, root: root)
+        coveredPages.append(page)
+        lastKinds[key] = page.kind
         dropOldestPages()
     }
 
@@ -851,8 +856,14 @@ final class NavigationCoordinator {
     func dropCoveredPages() {
         let shown = [path.last ?? rootEntry, activeSheet, activeFullScreenCover].compactMap { $0.map(frontEntry)?.entryKey }
         coveredPages.removeAll { page in
-            !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) }
+            !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) } && !hasOpenView(page)
         }
+    }
+
+    /// Whether the page has opened a view that is still there. Without its page, that would leave the native stack, and SwiftUI would
+    /// build the pages in front of it again.
+    private func hasOpenView(_ page: FyreCoveredPage) -> Bool {
+        openedViews.contains { $0.isOpen && $0.node.root === page.root }
     }
 
     /// Lets go of the files of all covered pages.
@@ -883,6 +894,7 @@ final class NavigationCoordinator {
         stackBeforeSteps = nil
         entryThatCanAsk = nil
         coveredPages.removeAll()
+        lastKinds.removeAll()
         openedViews.removeAll()
         innerStacks.removeAll()
         frontEntries.removeAll()
@@ -942,7 +954,7 @@ final class NavigationCoordinator {
         let gone = before.subtracting(knownEntries)
         guard !gone.isEmpty else { return }
         coveredPages.removeAll { gone.contains($0.entryKey) }
-        for key in gone { nativePages[key] = nil }
+        for key in gone { (nativePages[key], lastKinds[key]) = (nil, nil) }
         let known = Set(knownPages.map(\.id))
         entriesOutside = entriesOutside.filter { known.contains($0.key) }
         let pages = Set(nativePages.values.map(\.id))
@@ -998,6 +1010,8 @@ final class NavigationCoordinator {
     }
 
     private func dropOldestPages() {
-        coveredPages.removeFirst(max(0, coveredPages.count - max(0, maxCoveredPages)))
+        while coveredPages.count > max(0, maxCoveredPages), let index = coveredPages.firstIndex(where: { !hasOpenView($0) }) {
+            coveredPages.remove(at: index)
+        }
     }
 }

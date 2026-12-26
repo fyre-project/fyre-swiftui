@@ -252,6 +252,41 @@ struct NavigationContainerTests {
         await session.engine.shutdown()
     }
 
+    @Test("When the first page leaves memory, the page in front keeps its views", arguments: [
+        "<Text>First</Text>", "<NavigationStack><Text>First</Text></NavigationStack>",
+        "<Text>First</Text><NavigationStack><Text>Second</Text></NavigationStack>",
+        "<TabView><Tab title='One' systemImage='house'><Text>First</Text></Tab></TabView>",
+        "<NavigationSplitView><Text>First</Text><Text>Second</Text></NavigationSplitView>",
+        "<NavigationLink id='link'><Text>First</Text><Text template='destination'>Between</Text></NavigationLink>",
+    ])
+    func pageInFrontStays(first: String) async throws {
+        let count = Count()
+        let host = LocalVMLMockHost()
+        host.registerRoute("/first", vml: first)
+        host.registerRoute(Self.nextURL.path, vml: "<NavigationStack><Counted /></NavigationStack>")
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Counted") { _ in count.view }
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/first"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: size)
+        #expect(await waitUntil { window.hasAppeared })
+        if first.contains("destination") {
+            session.openLink("link")
+            #expect(await waitUntil { session.showsNextPage })
+            _ = await settledDrawing(patience: patience) { shown(in: window, size: size) }
+        }
+        session.navigate(to: Self.nextURL, presentationHint: .push)
+        #expect(await waitUntil { session.showsNextPage && count.value == 1 })
+        _ = await settledDrawing(patience: patience) { shown(in: window, size: size) }
+
+        session.loseCoveredPages()
+        _ = await settledDrawing(patience: patience) { shown(in: window, size: size) }
+        #expect(count.value == 1)
+        window.close()
+        await engine.shutdown()
+    }
+
     /// Compares a page that is in a stack with a title with the same view in SwiftUI, from the top of the screen to its end.
     private func expectSameScreen(_ page: String, @ViewBuilder expected: () -> some View) async throws {
         #if os(iOS) || os(tvOS)
@@ -342,6 +377,26 @@ struct NavigationContainerTests {
         </Tab>
     </TabView>
     """
+}
+
+/// How many views SwiftUI has made of ``view``.
+@MainActor
+private final class Count {
+    fileprivate(set) var value = 0
+
+    var view: some View { Counted(count: self) }
+
+    private struct Counted: View {
+        let count: Count
+        @State private var isNew = true
+
+        var body: some View {
+            Color.clear.onAppear {
+                if isNew { count.value += 1 }
+                isNew = false
+            }
+        }
+    }
 }
 
 @Observable

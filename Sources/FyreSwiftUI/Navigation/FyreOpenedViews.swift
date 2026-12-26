@@ -30,6 +30,10 @@ struct FyreOpenedView: Identifiable {
     var isClosed = false
     /// Whether the page has not heard yet that the user has closed it, because it was frozen.
     var owesDismissal = false
+
+    /// Whether the page and the user want it open.
+    @MainActor
+    var isOpen: Bool { !isClosed && isPresented?.value(on: node) != false }
 }
 
 /// What a native stack shows in front of its first page.
@@ -97,9 +101,9 @@ extension FyreTabSession {
             .map { .view($0.id) }
     }
 
-    /// Whether the page and the user want it open. What a closed view has opened goes with it.
+    /// Whether a view shows. What a closed view has opened goes with it.
     private func isOpen(_ view: FyreOpenedView) -> Bool {
-        guard !view.isClosed, view.isPresented?.value(on: view.node) != false else { return false }
+        guard view.isOpen else { return false }
         var node = view.node
         while let parent = node.parent {
             let outer = navigation.openedViews.first {
