@@ -20,6 +20,9 @@ struct List: View {
     @State private var latchedMultiSelect: Bool
     /// The link that the user has chosen last, and which entry of the history was open then. As in SwiftUI on a Mac, its row stays selected
     /// until the user comes back.
+    ///
+    /// It also stays if the click is over and no page has come. The selection says what the user has chosen, and not that something loads. Many
+    /// routers stop the click, load the page themselves, and open it long after that.
     @State private var choice: (link: FyreLinkInList, entryIndex: Int)?
 
     init(node: FyreNode) {
