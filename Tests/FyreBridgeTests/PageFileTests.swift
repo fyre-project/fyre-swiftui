@@ -89,7 +89,7 @@ struct PageFileTests {
     }
 
     @Test("The server of a page says from where each kind of file can come", arguments: [
-        (.image, "img-src"), (.font, "font-src"), (.model, "connect-src"), (.video, "media-src"),
+        (.image, "img-src"), (.font, "font-src"), (.model, "connect-src"), (.video, "media-src"), (.part, "media-src"),
     ] as [(FyreResourceRequest.Kind, String)])
     func policy(kind: FyreResourceRequest.Kind, directive: String) async throws {
         let host = LocalVMLMockHost()

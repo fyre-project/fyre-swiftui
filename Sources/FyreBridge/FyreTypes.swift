@@ -680,7 +680,10 @@ public struct FyreResourceRequest: Sendable, Equatable, Identifiable {
         case font
         /// A 3D model.
         case model
+        /// Also the playlist of a stream (HLS).
         case video
+        /// What a playlist names: a part of the stream, a key or another playlist.
+        case part
     }
 
     /// Some of the bytes of a video.

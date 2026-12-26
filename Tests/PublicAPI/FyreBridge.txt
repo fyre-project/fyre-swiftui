@@ -581,6 +581,7 @@ FyreResourceFailure: enum FyreResourceFailure : UInt8, Sendable, Equatable
 FyreResourceRequest.Kind: case font
 FyreResourceRequest.Kind: case image
 FyreResourceRequest.Kind: case model
+FyreResourceRequest.Kind: case part
 FyreResourceRequest.Kind: case video
 FyreResourceRequest.Kind: enum Kind : UInt8, Sendable, Equatable, CaseIterable
 FyreResourceRequest.Range: init(offset: UInt64, length: UInt64? = nil)

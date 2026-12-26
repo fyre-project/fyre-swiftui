@@ -54,7 +54,7 @@ struct FyreFileUser: Sendable {
 
     /// Those of these parts of a stream that the page may load, if the player of the system does that itself. They are written in `playlist`.
     func allowed(_ parts: [URL], in playlist: URL) async -> [URL] {
-        let answers = await files.host.checkResources(tabID: tabID, nodeID: nodeID, kind: .video, baseURL: playlist, urls: parts)
+        let answers = await files.host.checkResources(tabID: tabID, nodeID: nodeID, kind: .part, baseURL: playlist, urls: parts)
         return zip(parts, answers).filter(\.1).map(\.0)
     }
 }
@@ -86,7 +86,7 @@ struct FyreFileRequest: Sendable {
         case .image: "image/avif, image/webp, image/jxl, image/heic, image/png, image/*;q=0.8, */*;q=0.5"
         case .model: "model/vnd.usdz+zip, model/vnd.reality, */*;q=0.5"
         // The engine writes each font as SFNT, whatever the server has sent.
-        case .font, .video: ""
+        case .font, .video, .part: ""
         }
     }
 }

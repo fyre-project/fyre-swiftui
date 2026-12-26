@@ -16,7 +16,7 @@ import FyreTestSupport
 @Suite("Streams", .oneAtATime)
 struct StreamTests {
     /// How the server keeps the film.
-    enum Form: CaseIterable { case parts, piecesOfOneFile, encryptedParts, qualities }
+    enum Form: CaseIterable { case parts, piecesOfOneFile, encryptedParts, qualities, onePlaylist }
 
     @Test("A stream plays, and nobody sends a cookie of the app or keeps one of the server", arguments: Form.allCases)
     func plays(form: Form) async throws {
@@ -33,7 +33,7 @@ struct StreamTests {
         #if os(macOS)
         #expect(ofPlayer == [])
         #else
-        #expect(!ofPlayer.isEmpty && !ofPlayer.contains { $0.hasSuffix(".m3u8") || $0 == "/key" })
+        #expect(ofPlayer.isEmpty == (form == .onePlaylist) && !ofPlayer.contains { $0.hasSuffix(".m3u8") || $0 == "/key" })
         #endif
         #expect(site.failures.all == [])
         site.server.stop()
@@ -200,6 +200,20 @@ private final class Site {
             """.utf8)
             files["/low.m3u8"] = Self.playlist(names)
             files["/high.m3u8"] = Self.playlist(names)
+        case .onePlaylist:
+            // The addresses in it hold everything else: a quality, its key, and the parts.
+            func address(_ data: Data, _ type: String = "") -> String { "data:\(type);base64,\(data.base64EncodedString())" }
+            let (key, start) = (Data(1...16), Data(count: 16))
+            let quality = Self.playlist(
+                parts.map { address(SilentFilm.encrypted($0, key: key, start: start), "video/mp4") },
+                head: "URI=\"\(address(head, "video/mp4"))\"",
+                key: "#EXT-X-KEY:METHOD=AES-128,URI=\"\(address(key))\",IV=0x\(String(repeating: "0", count: 32))"
+            )
+            files = ["/index.m3u8": Data("""
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=64x64
+            \(address(quality, "application/vnd.apple.mpegurl"))
+            """.utf8)]
         }
         server = try await LocalServer(headers: ["Set-Cookie: tracking=1; Path=/"], ranges: true)
         server.change { [files] in $0.files = files }

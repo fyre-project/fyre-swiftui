@@ -115,8 +115,9 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     }
 
     private func load(_ wish: Wish) {
+        let address = wish.file?.url ?? url
         let maxBytes = wish.file == nil ? nil : Self.maxStreamFileBytes
-        let file = FyreFileRequest(.video, at: wish.file?.url ?? url, maxBytes: maxBytes)
+        let file = FyreFileRequest(address == url ? .video : .part, at: address, maxBytes: maxBytes)
         let id = user.files.load(file, for: user, range: wish.range) { [weak self] id, part in
             guard let self else { return }
             queue.async { self.hear(part, of: id) }
@@ -261,8 +262,8 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     func checked(_ playlist: FyrePlaylist, from address: URL) async -> String {
         let parts = await user.allowed(playlist.files.filter { $0.kind == .part }.map(\.url), in: address)
         var allowed = Set(parts)
-        // There can be thousands of parts, but only on a few servers.
-        for (server, parts) in Dictionary(grouping: parts, by: { $0.host() ?? "" })
+        // There can be thousands of parts, but only on a few servers. A part can also be in its address itself.
+        for (server, parts) in Dictionary(grouping: parts.filter { !$0.isDataURL }, by: { $0.host() ?? "" })
         where await !names.mayLoad(from: server, on: [user.page?.host()].compactMap(\.self)) {
             allowed.subtract(parts)
             queue.async { [self] in
@@ -292,7 +293,7 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
     /// has answered. `address` is the last one, after all redirects.
     private func sample(_ url: URL) async -> (data: Data, address: URL, speed: Double) {
         let (parts, continuation) = AsyncStream<FyreResourceEvent.Part>.makeStream()
-        let id = user.files.load(FyreFileRequest(.video, at: url), for: user) { _, part in continuation.yield(part) }
+        let id = user.files.load(FyreFileRequest(.part, at: url), for: user) { _, part in continuation.yield(part) }
         defer { user.files.cancel(id) }
         queue.asyncAfter(deadline: .now() + .seconds(1)) { continuation.finish() }
         var (data, address, begin) = (Data(), url, ContinuousClock.now)
