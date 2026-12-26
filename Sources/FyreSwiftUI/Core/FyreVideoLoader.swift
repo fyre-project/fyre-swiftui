@@ -255,8 +255,8 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
 
     /// The playlist for a player that loads the parts itself. It gets the address of each part from which the page may load.
     ///
-    /// Nobody can check where a server sends the player on to from there, so that can also be an address in the network of the user. The page
-    /// never sees the answer. Safari has the same player.
+    /// Nobody can check where a server sends the player on to from there. That can also be an address in the network of the user, but the page
+    /// never sees the answer. A browser checks this, too. The player only chooses the right quality if it loads the parts itself.
     private func checked(_ playlist: FyrePlaylist) async -> String {
         // There can be thousands of parts, but only on a few servers.
         let parts = playlist.files.filter { $0.kind == .part }.map { ($0.url.server, $0.url) }
