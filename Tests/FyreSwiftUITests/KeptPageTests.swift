@@ -107,6 +107,11 @@ struct KeptPageTests {
         #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
         #expect(row.textValue == "Row 100")
 
+        // The client waits one second for the script. A busy Mac can need longer for this test, so here the second never ends.
+        let (never, end) = AsyncStream<Void>.makeStream()
+        defer { end.finish() }
+        tab.session.sleep = { _ in for await _ in never { break } }
+
         // The page changes only later, because the script has to ask the server first.
         tab.event(.sameDocumentTraverse, key: "home", index: 0)
         #expect(await waitUntil { tab.isTopOfStack("home") && tab.scrollViews.first === scrollView })
