@@ -165,7 +165,7 @@ struct SecretTests {
         for key in "swordfish" { window.press(KeyEquivalent(key)) }
         window.press(.return)
         #expect(await waitUntil { received.withLock { $0 } == ["swordfish"] })
-        #expect(await waitUntil { status == 200 ? session.navigation.path.count == 1 : session.lastNavigationError != nil })
+        #expect(await waitUntil { status == 200 ? session.navigation.activeURL?.path() == "/sign-in" : session.lastNavigationError != nil })
 
         FyreLoggers.console.error("[FYRE-CONSOLE-001] last")
         var outputs = [
