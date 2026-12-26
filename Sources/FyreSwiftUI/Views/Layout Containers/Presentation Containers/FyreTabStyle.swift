@@ -3,11 +3,14 @@
 //  FyreSwiftUI
 //
 
+import FyreBridge
 import SwiftUI
 
 /// What the modifiers of a tab need from the tab view around it.
 struct FyreTabContext {
     let element: FyreElementContext
+    /// The names of the tabs and sections, see ``TabView/customizationIDs(in:session:)``.
+    let customizationIDs: [FyreNodeID: String]
     #if os(iOS) || os(macOS) || os(visionOS)
     let popovers: FyreTabPopovers
     /// Whether SwiftUI shows a popover as a sheet.
@@ -81,7 +84,7 @@ extension TabContent<String> {
             .fyrePopover(modifiers, of: node, in: tabs).erased
             .fyreDraggable(modifiers).erased
             .fyreDropDestination(modifiers, of: node, in: tabs).erased
-            .fyreCustomizationID(modifiers).erased
+            .fyreCustomizationID(tabs?.customizationIDs[node.id]).erased
             .fyreModifiersSinceOS27(modifiers, of: node, below: section).erased
     }
 
@@ -295,8 +298,8 @@ extension TabContent<String> {
     }
 
     @TabContentBuilder<String>
-    private func fyreCustomizationID(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .customizationID(let id)? = modifiers.last(CustomizationIDModifier.self) {
+    private func fyreCustomizationID(_ id: String?) -> some TabContent<String> {
+        if let id {
             customizationID(id)
         } else {
             self

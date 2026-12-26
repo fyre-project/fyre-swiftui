@@ -35,16 +35,19 @@ struct TabView: View {
     }
 
     /// What the modifiers of the tabs need.
-    private var tabContext: FyreTabContext? {
+    private func tabContext(of entries: [FyreNode]) -> FyreTabContext? {
         guard let session = activeSession else { return nil }
         let element = FyreElementContext(
             session: session, namespace: fyreNamespace ?? fyreContext.namespace,
             isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         )
+        let names = Self.customizationIDs(in: entries, session: session)
         #if os(iOS) || os(macOS) || os(visionOS)
-        return FyreTabContext(element: element, popovers: popovers, isCompact: horizontalSizeClass == .compact)
+        return FyreTabContext(
+            element: element, customizationIDs: names, popovers: popovers, isCompact: horizontalSizeClass == .compact
+        )
         #else
-        return FyreTabContext(element: element)
+        return FyreTabContext(element: element, customizationIDs: names)
         #endif
     }
 
@@ -167,9 +170,10 @@ struct TabView: View {
         let entries = tabEntries
         if !entries.isEmpty {
             let _ = diagnoseDuplicateTabValues(in: tabNodes)
+            let tabs = tabContext(of: entries)
             SwiftUI.TabView(selection: selectionBinding) {
                 ForEach(FyreNode.disambiguatedChildren(entries)) { item in
-                    makeTabEntry(for: item.node)
+                    makeTabEntry(for: item.node, in: tabs)
                 }
             }
         } else {
@@ -185,30 +189,30 @@ struct TabView: View {
     }
 
     @TabContentBuilder<String>
-    private func makeTabEntry(for entryNode: FyreNode) -> some TabContent<String> {
+    private func makeTabEntry(for entryNode: FyreNode, in tabs: FyreTabContext?) -> some TabContent<String> {
         if entryNode.tagName == "TabSection" {
-            makeTabSection(for: entryNode)
+            makeTabSection(for: entryNode, in: tabs)
         } else {
-            makeTab(for: entryNode)
+            makeTab(for: entryNode, in: tabs)
         }
     }
 
     @TabContentBuilder<String>
-    private func makeTabSection(for sectionNode: FyreNode) -> some TabContent<String> {
+    private func makeTabSection(for sectionNode: FyreNode, in tabs: FyreTabContext?) -> some TabContent<String> {
         let modifiers = sectionNode.elementModifiers(session: activeSession)
-        tabSection(for: sectionNode, saying: modifiers)
-            .fyreModifiers(modifiers, of: sectionNode, in: tabContext)
+        tabSection(for: sectionNode, saying: modifiers, in: tabs)
+            .fyreModifiers(modifiers, of: sectionNode, in: tabs)
     }
 
     /// Every section has a header, also an empty one, so that its tabs keep their views when it gets one.
     @TabContentBuilder<String>
     private func tabSection(
-        for sectionNode: FyreNode, saying modifiers: [any FyreElementModifier]
+        for sectionNode: FyreNode, saying modifiers: [any FyreElementModifier], in tabs: FyreTabContext?
     ) -> some TabContent<String> {
         let sectionTabs = Self.resolveSectionTabNodes(in: sectionNode)
         SwiftUI.TabSection {
             ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
-                makeTab(for: item.node, below: modifiers)
+                makeTab(for: item.node, in: tabs, below: modifiers)
             }
         } header: {
             if sectionNode.hasTemplate("header") {
@@ -222,7 +226,7 @@ struct TabView: View {
     /// The attributes belong to the tab itself, not to what it shows.
     @TabContentBuilder<String>
     private func makeTab(
-        for tabNode: FyreNode, below section: [any FyreElementModifier] = []
+        for tabNode: FyreNode, in tabs: FyreTabContext?, below section: [any FyreElementModifier] = []
     ) -> some TabContent<String> {
         let spec = tabNode.accessibilitySpec
         let value = spec.resolvedValue(in: activeSession?.appLocale ?? .current)
@@ -231,7 +235,7 @@ struct TabView: View {
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
             .accessibilityValue(SwiftUI.Text(value ?? ""), isEnabled: value != nil)
             .fyreModifiers(
-                tabNode.elementModifiers(session: activeSession), of: tabNode, in: tabContext, below: section
+                tabNode.elementModifiers(session: activeSession), of: tabNode, in: tabs, below: section
             )
         #if os(watchOS)
         tab
@@ -316,6 +320,54 @@ struct TabView: View {
                 )
             }
         }
+    }
+
+    /// The names under which SwiftUI keeps what the user does to the tabs and sections, by their elements. UIKit ends the app
+    /// if two are the same, so a name that could be there twice does not count.
+    @MainActor
+    static func customizationIDs(in entries: [FyreNode], session: FyreTabSession?) -> [FyreNodeID: String] {
+        let sections = entries.filter { $0.tagName == "TabSection" }
+        let elements = entries.flatMap { $0.tagName == "TabSection" ? resolveSectionTabNodes(in: $0) + [$0] : [$0] }
+        var names: [FyreNodeID: String] = [:]
+        var used: Set<String> = []
+        func leaveOut(_ name: String, of element: FyreNode, because problem: String) {
+            names[element.id] = nil
+            FyreDiagnostics.emit(
+                code: .mod002,
+                message: problem,
+                hint: "Give every <Tab> and every <TabSection> a customizationID of its own.",
+                node: element,
+                session: session,
+                dedupeKey: "tab-customization:\(element.id):\(name)",
+                deferSessionRecord: true
+            )
+        }
+        for element in elements {
+            guard case .customizationID(let name)? = element.elementModifiers(session: session).last(CustomizationIDModifier.self)
+            else { continue }
+            if used.insert(name).inserted {
+                names[element.id] = name
+            } else {
+                leaveOut(name, of: element, because: "Another tab or section has the customizationID \"\(name)\", too.")
+            }
+        }
+        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) {
+            // SwiftUI gives the name of a section to a tab in it that has none.
+            for section in sections where resolveSectionTabNodes(in: section).contains(where: { names[$0.id] == nil }) {
+                guard let name = names[section.id] else { continue }
+                leaveOut(name, of: section, because: "A <TabSection> with a customizationID needs one on each of its tabs, too.")
+            }
+        }
+        #if !os(macOS)
+        if #available(iOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *), names.count < elements.count {
+            // SwiftUI gives a number to each tab that has no name.
+            for element in elements {
+                guard let name = names[element.id], UInt(name).map(String.init) == name else { continue }
+                leaveOut(name, of: element, because: "The customizationID \"\(name)\" can be the number of a tab without one.")
+            }
+        }
+        #endif
+        return names
     }
 
     // MARK: - Selection & Tab Value Helpers
