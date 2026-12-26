@@ -622,6 +622,45 @@ struct CraneWireEncoder {
         writeU8(progress.state.rawValue)
     }
 
+    mutating func writeResourceRequest(_ request: FyreResourceRequest) {
+        writeU64(request.id)
+        writeU64(request.nodeID)
+        writeU8(request.kind.rawValue)
+        writeString(request.url.absoluteString)
+        writeString(request.accept)
+        writeOptU64(request.maxBytes)
+        writeOptString(request.knownVersion)
+        writeBool(request.range != nil)
+        if let range = request.range {
+            writeU64(range.offset)
+            writeOptU64(range.length)
+        }
+    }
+
+    mutating func writeResourceEvent(_ event: FyreResourceEvent) {
+        writeU64(event.id)
+        writeU64(event.tabID)
+        switch event.part {
+        case .answer(let answer):
+            writeU8(0)
+            writeString(answer.url?.absoluteString ?? "")
+            writeU16(UInt16(clamping: answer.status))
+            writeString(answer.mimeType)
+            writeOptU64(answer.size)
+            writeU64(answer.offset)
+            writeOptString(answer.version)
+            writeBool(answer.mayBeKept)
+        case .bytes(let bytes):
+            writeU8(1)
+            writeRawBytes(bytes)
+        case .end:
+            writeU8(2)
+        case .failure(let failure):
+            writeU8(3)
+            writeU8(failure.rawValue)
+        }
+    }
+
     mutating func writeCallResponse(_ response: FyreCallResponse) {
         switch response {
         case let .value(json):
@@ -1555,6 +1594,48 @@ struct CraneWireDecoder {
         let (id, tabID, received) = (try readU64(), try readU64(), try readU64())
         guard let state = FyreFileProgress.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
         return FyreFileProgress(id: id, tabID: tabID, received: received, state: state)
+    }
+
+    mutating func readResourceRequest() throws -> FyreResourceRequest {
+        let (id, nodeID) = (try readU64(), try readU64())
+        guard let kind = FyreResourceRequest.Kind(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        return FyreResourceRequest(
+            id: id,
+            nodeID: nodeID,
+            kind: kind,
+            url: try readURL(),
+            accept: try readString(),
+            maxBytes: try readOptU64(),
+            knownVersion: try readOptString(),
+            range: try readBool() ? FyreResourceRequest.Range(offset: try readU64(), length: try readOptU64()) : nil
+        )
+    }
+
+    mutating func readResourceEvent() throws -> FyreResourceEvent {
+        let (id, tabID) = (try readU64(), try readU64())
+        let part: FyreResourceEvent.Part
+        switch try readU8() {
+        case 0:
+            part = .answer(FyreResourceAnswer(
+                url: URL(string: try readString()),
+                status: Int(try readU16()),
+                mimeType: try readString(),
+                size: try readOptU64(),
+                offset: try readU64(),
+                version: try readOptString(),
+                mayBeKept: try readBool()
+            ))
+        case 1:
+            part = .bytes(try readRawBytes())
+        case 2:
+            part = .end
+        case 3:
+            guard let failure = FyreResourceFailure(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+            part = .failure(failure)
+        default:
+            throw CraneWireError.invalidTag
+        }
+        return FyreResourceEvent(id: id, tabID: tabID, part: part)
     }
 
     mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {

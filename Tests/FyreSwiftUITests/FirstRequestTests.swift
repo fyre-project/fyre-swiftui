@@ -65,6 +65,11 @@ private final class ForgetfulHost: FyreEngineHost {
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func respondToFile(id: UInt64, destination: URL?) async {}
     func retryFile(id: UInt64) async {}
+    func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {}
+    func cancelResource(id: UInt64) {}
+    func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] { urls.map { _ in false } }
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {

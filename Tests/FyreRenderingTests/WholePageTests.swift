@@ -159,7 +159,7 @@ struct WholePageTests {
         let host = LocalVMLMockHost()
         host.onInput { _, _, event in onInput(event) }
         host.registerRoute("/login", vml: Self.page)
-        host.fontResourceFetcher = fonts
+        fonts.serve(host)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: Self.site.appending(path: "login"))
         #expect(await waitUntil { session.hasRenderedBody })

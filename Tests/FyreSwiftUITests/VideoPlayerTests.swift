@@ -22,9 +22,13 @@ struct VideoPlayerTests {
         )
     }
 
-    private func show(_ vml: String, at page: URL) async throws -> (FyreTabSession, HostedWindow<FyreView>) {
+    /// The server of the page allows everything that is not against the `policy`.
+    private func show(_ vml: String, at page: URL, policy: String = "") async throws -> (FyreTabSession, HostedWindow<FyreView>) {
         let host = LocalVMLMockHost()
-        host.registerRoute("/page", vml: vml)
+        host.registerNetwork()
+        host.registerDynamicRoute("/page") { _ in
+            FyreRouteResponse(headers: ["Content-Security-Policy": policy], body: Data(vml.utf8))
+        }
         let session = try await FyreEngine(host: host).openTab(url: page)
         let window = HostedWindow(FyreView(session: session), size: Self.size)
         #expect(await waitUntil { window.hasAppeared && session.store.root != nil })
@@ -54,7 +58,7 @@ struct VideoPlayerTests {
         session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains(words) }
     }
 
-    @Test("A video comes in parts and without cookies, and plays once the user presses play")
+    @Test("A video comes in parts through the engine, and plays once the user presses play")
     func comesInParts() async throws {
         let server = try await server(silentVideo())
         defer { server.stop() }
@@ -97,7 +101,7 @@ struct VideoPlayerTests {
         await close(session, window)
 
         let (second, secondWindow) = try await show(#"<VideoPlayer url="away.mp4" />"#, at: server.url.appending(path: "page"))
-        #expect(await waitUntil { isTold("Refused to load a video", in: second) })
+        #expect(await waitUntil { second.debugDiagnostics.contains { $0.message.contains("away.mp4 is not loaded") } })
         #expect(await waitUntil { player(in: secondWindow)?.currentItem?.status == .failed })
         #expect(other.requests == [])
         await close(second, secondWindow)
@@ -114,18 +118,59 @@ struct VideoPlayerTests {
         await close(session, window)
     }
 
-    @Test("A video whose server name leads into the network of the user is not asked for")
-    func nameOfNetwork() async throws {
+    @Test("A video that the server of the page forbids is not loaded, and the page hears why")
+    func forbidden() async throws {
+        let server = try await server(silentVideo())
+        defer { server.stop() }
+        let (session, window) = try await show(
+            #"<VideoPlayer url="film.mp4" />"#, at: server.url.appending(path: "page"), policy: "media-src 'none'"
+        )
+        #expect(await waitUntil { player(in: window)?.currentItem?.status == .failed })
+        #expect(session.debugDiagnostics.count { $0.message.contains("media-src") } == 1)
+        #expect(server.requests == [])
+        await close(session, window)
+    }
+
+    @Test("A video ends when its server has another one by now")
+    func changedVideo() async throws {
+        let server = try await server(silentVideo())
+        defer { server.stop() }
+        server.change { $0.headers.append("ETag: \"1\"") }
+        server.hold()
+        let (session, window) = try await show(#"<VideoPlayer url="film.mp4" />"#, at: server.url.appending(path: "page"))
+        // This is the first part, and the next one is of the other video.
+        #expect(await waitUntil { server.requests.count == 1 })
+        server.change { $0.headers = $0.headers.map { $0.replacing("ETag: \"1\"", with: "ETag: \"2\"") } }
+        server.release()
+        #expect(await waitUntil { player(in: window)?.currentItem?.status == .failed })
+        await close(session, window)
+    }
+
+    /// On a Mac, the client loads the parts itself. Everywhere else, `StreamTests` play such a stream.
+    @Test("A player that loads the parts of a stream itself only hears of those that the page may load")
+    func partsForPlayer() async throws {
+        let list = try #require(URL(string: "https://cdn.example/films/index.m3u8"))
+        let (session, window) = try await show(
+            #"<VideoPlayer url="film.mp4" />"#, at: #require(URL(string: "https://app.example/page")),
+            policy: "media-src https://cdn.example/films/ https://router.example"
+        )
+        let user = try #require(session.store.root.flatMap { FyreControlHelpers.fileUser($0, in: session) })
+        let names = FyreNameLookup { [$0 == "router.example" ? "192.168.1.1" : "203.0.113.7"] }
         let failures = Failures()
-        let video = try #require(URL(string: "https://video.example/film.mp4"))
-        let loader = FyreVideoLoader(
-            url: video, page: URL(string: "https://app.example/"),
-            names: FyreNameLookup { ["video.example": ["10.0.0.1"]][$0] ?? [] }
-        ) { error in Task { @MainActor in failures.all.append(error) } }
-        let asset = loader.asset()
-        await #expect(throws: (any Error).self) { _ = try await asset.load(.duration) }
-        #expect(await waitUntil { failures.all.first == .refusedAddress(video) })
-        loader.stop()
+        let loader = FyreVideoLoader(url: list, user: user, names: names) { error in Task { @MainActor in failures.all.append(error) } }
+        let parts = ["1.ts", "/other/2.ts", "https://other.example/3.ts", "https://router.example/4.ts", "https://router.example/5.ts"]
+        let playlist = FyrePlaylist("#EXTM3U\n" + parts.map { "#EXTINF:1,\n\($0)\n" }.joined(), from: list)
+        let text = await loader.checked(playlist, from: list)
+        #expect(text.split(separator: "\n").filter { !$0.hasPrefix("#") } == ["https://cdn.example/films/1.ts"] + Array(
+            repeating: Substring(FyreStreamFile.nowhere), count: 4
+        ))
+        // The engine says why the page may not load the second and the third one.
+        #expect(await waitUntil { ["cdn.example/other/2.ts", "other.example/3.ts"].allSatisfy { part in
+            session.debugDiagnostics.contains { $0.message.contains(part) && $0.message.contains("media-src") }
+        } })
+        let fourth = try #require(URL(string: parts[3]))
+        #expect(await waitUntil { failures.all == [.refusedAddress(fourth)] })
+        await close(session, window)
     }
 
     @Test("A server that sends no parts of a file is asked once or twice, and the page hears why")
@@ -249,6 +294,7 @@ struct VideoPlayerTests {
         let server = try await server(silentVideo())
         defer { server.stop() }
         let host = LocalVMLMockHost()
+        host.registerNetwork()
         host.registerRoute("/page", vml: #"<NavigationStack><VideoPlayer url="film.mp4" /></NavigationStack>"#)
         host.registerRoute("/next", vml: "<NavigationStack><Text>Next</Text></NavigationStack>")
         let session = try await FyreEngine(host: host).openTab(url: server.url.appending(path: "page"))
@@ -268,6 +314,7 @@ struct VideoPlayerTests {
         let server = try await server(silentVideo())
         defer { server.stop() }
         let host = LocalVMLMockHost()
+        host.registerNetwork()
         for name in ["page", "next"] { host.registerRoute("/\(name)", vml: "<VStack><Text>\(name)</Text><VideoPlayer url='film.mp4' /></VStack>") }
         let session = try await FyreEngine(host: host).openTab(url: server.url.appending(path: "page"))
         let window = HostedWindow(FyreView(session: session), size: Self.size)
@@ -324,9 +371,10 @@ struct VideoPlayerTests {
     func wholeVideo() async throws {
         let server = try await server(silentVideo(), ranges: false)
         defer { server.stop() }
+        let (session, window) = try await show("<Text>Film</Text>", at: server.url.appending(path: "page"))
+        let user = try #require(session.store.root.flatMap { FyreControlHelpers.fileUser($0, in: session) })
         var video: FyreVideo? = FyreVideo(
-            url: server.url.appending(path: "film.mp4"), page: server.url,
-            source: .whole(FyreDefaultImageFetcher(), maxBytes: FyreVideo.maxWatchBytes)
+            url: server.url.appending(path: "film.mp4"), user: user, source: .whole(maxBytes: FyreVideo.maxWatchBytes)
         ) { _ in }
         let player = try #require(video?.player)
         #expect(await waitUntil { player.currentItem?.status == .readyToPlay })
@@ -336,6 +384,7 @@ struct VideoPlayerTests {
 
         video = nil
         #expect(await waitUntil { player.currentItem == nil && !FileManager.default.fileExists(atPath: file.path) })
+        await close(session, window)
     }
 
     @Test("On the watch, a video that is too large or a stream says why", arguments: [
@@ -344,13 +393,13 @@ struct VideoPlayerTests {
     func wholeVideoRefused(body: Data, error: FyreVideoError) async throws {
         let server = try await server(body, ranges: false)
         defer { server.stop() }
+        let (session, window) = try await show("<Text>Film</Text>", at: server.url.appending(path: "page"))
+        let user = try #require(session.store.root.flatMap { FyreControlHelpers.fileUser($0, in: session) })
         let failures = Failures()
-        let video = FyreVideo(
-            url: server.url.appending(path: "film.mp4"), page: server.url,
-            source: .whole(FyreDefaultImageFetcher(), maxBytes: 1_000)
-        ) { failures.all.append($0) }
+        let video = FyreVideo(url: server.url.appending(path: "film.mp4"), user: user, source: .whole(maxBytes: 1_000)) { failures.all.append($0) }
         #expect(await waitUntil { failures.all == [error] })
         #expect(video.player.currentItem == nil)
+        await close(session, window)
     }
 
     @MainActor

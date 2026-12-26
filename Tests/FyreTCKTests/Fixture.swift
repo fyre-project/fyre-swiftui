@@ -282,6 +282,45 @@ extension Fixture {
         )
     }
 
+    func resourceRequest() throws -> FyreResourceRequest {
+        FyreResourceRequest(
+            id: try number("id"),
+            nodeID: try number("node_id"),
+            kind: try choice("kind", of: FyreResourceRequest.Kind.allCases),
+            url: try url("url"),
+            accept: try string("accept"),
+            maxBytes: try optional("max_bytes", as: NSNumber.self)?.uint64Value,
+            knownVersion: try optional("known_version"),
+            range: try has("range") ? object("range").resourceRange() : nil
+        )
+    }
+
+    private func resourceRange() throws -> FyreResourceRequest.Range {
+        FyreResourceRequest.Range(
+            offset: try number("offset"), length: try optional("length", as: NSNumber.self)?.uint64Value
+        )
+    }
+
+    func resourceEvent() throws -> FyreResourceEvent {
+        let part: FyreResourceEvent.Part = switch try string("part_name") {
+        case "answer":
+            .answer(FyreResourceAnswer(
+                url: try url("url"),
+                status: try int("status"),
+                mimeType: try string("type"),
+                size: try optional("size", as: NSNumber.self)?.uint64Value,
+                offset: try number("offset"),
+                version: try optional("version"),
+                mayBeKept: try bool("can_be_kept")
+            ))
+        case "bytes": .bytes(try bytes("bytes_hex"))
+        case "end": .end
+        case "failure": .failure(try choice("reason", of: [.noAnswer, .notAllowed, .tooLarge, .damaged]))
+        case let name: throw Problem.field("part_name", in: name)
+        }
+        return FyreResourceEvent(id: try number("id"), tabID: try number("tab_id"), part: part)
+    }
+
     func invalidControls() throws -> FyreInvalidControls {
         FyreInvalidControls(
             tabID: try number("tab_id"),

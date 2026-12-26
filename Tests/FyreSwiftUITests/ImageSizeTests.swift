@@ -244,7 +244,8 @@ private final class PhotoApp {
         let registry = FyreElementRegistry.standard()
         registry.registerView("Loading") { [loading] _ in SwiftUI.Color.gray.onAppear { loading.count += 1 } }
         registry.registerImageModifier("modifierOfApp") { _ in { $0.renderingMode(.original) } }
-        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(fetcher: server, configuration: configuration))
+        server.serve(host)
+        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(configuration: configuration))
         session = try await engine.openTab(url: URL(string: Self.origin))
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
     }

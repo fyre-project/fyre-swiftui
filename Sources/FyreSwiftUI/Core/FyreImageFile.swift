@@ -74,17 +74,17 @@ final class FyreImageFile: Sendable {
     var byteCount: Int { data.count }
 
     private init(_ data: Data, from download: FyreDownload?, mayBeKept: Bool, maxPixels: Int) throws {
-        guard !data.isEmpty else { throw FyreImageLoadError.emptyResponse }
+        guard !data.isEmpty else { throw FyreFileError.empty }
         guard let source = Self.source(of: data),
               let type = (CGImageSourceGetType(source) as String?)?.lowercased(), !type.contains("svg"),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else { throw FyreImageLoadError.decodeFailed }
+        else { throw FyreFileError.unreadable }
         func number(_ key: CFString) -> Int { (properties[key] as? NSNumber)?.intValue ?? 0 }
         let size = (number(kCGImagePropertyPixelWidth), number(kCGImagePropertyPixelHeight))
         let (pixels, isTooLarge) = size.0.multipliedReportingOverflow(by: size.1)
         // A panorama from an iPhone has 63 megapixels. A GIF or a WebP file has to be in memory as a whole, also for a smaller image.
         let limit = type.contains("gif") || type.contains("webp") ? 4096 * 4096 : 8192 * 8192
-        guard min(size.0, size.1) > 0, !isTooLarge, pixels <= limit else { throw FyreImageLoadError.decodeFailed }
+        guard min(size.0, size.1) > 0, !isTooLarge, pixels <= limit else { throw FyreFileError.unreadable }
         self.download = download?.url.isDataURL == true ? nil : download
         let orientation = number(kCGImagePropertyOrientation)
         isUpright = orientation <= 1
@@ -165,7 +165,7 @@ final class FyreImageFile: Sendable {
     private func decode(_ data: Data, halved halvings: Int) throws -> FyreDecodedImage {
         var image: CGImage?
         defer { decoded.withLock { $0[halvings] = Decoded(image: image) } }
-        guard let source = Self.source(of: data) else { throw FyreImageLoadError.decodeFailed }
+        guard let source = Self.source(of: data) else { throw FyreFileError.unreadable }
         // ImageIO can divide the sides of an image by 2, 4 and 8.
         image = if halvings == 0 && isUpright || !usesThumbnails && halvings <= 6 {
             CGImageSourceCreateImageAtIndex(source, 0, [
@@ -179,7 +179,7 @@ final class FyreImageFile: Sendable {
                 kCGImageSourceShouldCacheImmediately: true,
             ] as CFDictionary)
         }
-        guard let image else { throw FyreImageLoadError.decodeFailed }
+        guard let image else { throw FyreFileError.unreadable }
         return FyreDecodedImage(cgImage: image, file: self, halvings: halvings)
     }
 

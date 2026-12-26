@@ -24,8 +24,8 @@ struct PageFontDrawingTests {
         let server = FileServer(files: [
             "https://app.example/wide.ttf": BoxFont.file(), "https://app.example/thin.ttf": BoxFont.file(width: 500),
         ])
-        let fonts = FyreFontRegistry(fetcher: server)
-        let engine = FyreEngine(host: host, fontRegistry: fonts)
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let element = try #require(host.currentRoot(for: session.id)?.descendant("font"))
@@ -67,7 +67,8 @@ struct PageFontDrawingTests {
         </HStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
-        let engine = FyreEngine(host: host, fontRegistry: FyreFontRegistry(fetcher: server))
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let page = Self.window(FyreView(session: session))
@@ -101,10 +102,8 @@ struct PageFontDrawingTests {
         </VStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
-        let fonts = FyreFontRegistry(
-            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
-        )
-        let engine = FyreEngine(host: host, fontRegistry: fonts)
+        server.serve(host)
+        let engine = FyreEngine(host: host, fontRegistry: patientFonts())
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let page = Self.window(FyreView(session: session))
@@ -192,7 +191,8 @@ struct PageFontDrawingTests {
         </vml>
         """)
         let server = FileServer(files: ["https://app.example/brand.ttf": BoxFont.variableFile()])
-        let engine = FyreEngine(host: host, fontRegistry: FyreFontRegistry(fetcher: server))
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let page = Self.window(FyreView(session: session))
@@ -212,21 +212,12 @@ struct PageFontDrawingTests {
 
     // MARK: - Text That Something Else Makes Bold or Italic
 
-    /// Fonts of the page, and fonts that the app loads itself.
     @Test("With `display: block`, a text never shows another font of its family, whatever makes it bold or italic", arguments: [
         ["regular", "bold", "italic"], ["bold", "italic", "regular"], ["italic", "regular", "bold"],
-    ], [false, true])
-    func everyFrame(order: [String], areFontsOfApp: Bool) async throws {
+    ])
+    func everyFrame(order: [String]) async throws {
         let server = FileServer()
-        let fonts = patientFonts(from: server)
-        defer { fonts.unregisterAll() }
-        // SwiftUI remembers the names in the files of the app for as long as it runs.
-        let name = areFontsOfApp ? "App\(order.map { $0.prefix(1) }.joined())x" : "Qeorgia"
-        if areFontsOfApp {
-            for font in order { Task { _ = try? await fonts.loadFont(FontRows.descriptor(font, display: .block)) } }
-            #expect(await waitUntil { server.requests.count == 3 })
-        }
-        let page = try await FontRows(fonts: fonts, faces: areFontsOfApp ? "" : """
+        let page = try await FontRows(fonts: patientFonts(), server: server, faces: """
         <FontFace family="Brand" src="regular.ttf" display="block"/>
         <FontFace family="Brand" weight="bold" src="bold.ttf" display="block"/>
         <FontFace family="Brand" fontStyle="italic" src="italic.ttf" display="block"/>
@@ -235,7 +226,7 @@ struct PageFontDrawingTests {
         try #require(await page.show([]))
         for count in 1...3 {
             let font = order[count - 1]
-            server.deliver(FontRows.file(font, named: name), at: "https://app.example/\(font).ttf")
+            server.deliver(FontRows.file(font), at: "https://app.example/\(font).ttf")
             try #require(await page.show(Array(order.prefix(count))), "\(font): \(page.shown)")
         }
         await page.settle()
@@ -275,7 +266,8 @@ struct PageFontDrawingTests {
             <Text>Your cart</Text>
         </HStack>
         """)
-        let engine = FyreEngine(host: host, fontRegistry: patientFonts(from: FileServer()))
+        FileServer().serve(host)
+        let engine = FyreEngine(host: host, fontRegistry: patientFonts())
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let page = Self.window(FyreView(session: session))
@@ -302,7 +294,8 @@ struct PageFontDrawingTests {
         </HStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
-        let engine = FyreEngine(host: host, fontRegistry: patientFonts(from: server))
+        server.serve(host)
+        let engine = FyreEngine(host: host, fontRegistry: patientFonts())
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let page = Self.window(FyreView(session: session))
@@ -347,9 +340,13 @@ struct PageFontDrawingTests {
         </VStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": FontRows.file("regular", named: "Apptype")])
-        let fonts = FyreFontRegistry(fetcher: server)
+        server.serve(host)
+        let fonts = FyreFontRegistry()
         defer { fonts.unregisterAll() }
-        if isFontOfApp { try await fonts.loadFont(FontRows.descriptor("regular")) }
+        func register(_ font: String) throws {
+            fonts.bindAlias(for: FontRows.descriptor(font), registered: try fonts.registerFont(data: FontRows.file(font, named: "Apptype")))
+        }
+        if isFontOfApp { try register("regular") }
         let engine = FyreEngine(host: host, fontRegistry: fonts)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
@@ -365,7 +362,7 @@ struct PageFontDrawingTests {
         page.type("x")
         #expect(await waitUntil { field.typedText == "Axda" })
         server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
-        if isFontOfApp { try await fonts.loadFont(FontRows.descriptor("bold")) }
+        if isFontOfApp { try register("bold") }
         #expect(await waitUntil { page.fontOfControl?.isBold == true })
         #expect(page.isTyping)
         #expect(page.cursor == 2)
@@ -408,8 +405,8 @@ struct PageFontDrawingTests {
     }
     #endif
 
-    private func patientFonts(from server: FileServer) -> FyreFontRegistry {
-        FyreFontRegistry(fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600)))
+    private func patientFonts() -> FyreFontRegistry {
+        FyreFontRegistry(configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600)))
     }
 
     /// Whether a page looks like this view now, or soon.
@@ -458,8 +455,9 @@ private final class FontRows {
     /// What each text has shown, one after the other.
     private(set) var shown = FontRows.rows.map { _ in [String]() }
 
-    init(fonts: FyreFontRegistry, faces: String = "") async throws {
+    init(fonts: FyreFontRegistry, server: FileServer = FileServer(), faces: String = "") async throws {
         let host = LocalVMLMockHost()
+        server.serve(host)
         let rows = Self.rows.map { row in
             let vml = row.vml.replacing("FONT", with: #"font(.custom("Brand", fixedSize: 30))"#)
             return "<HStack style='frame(height: \(Self.height))'>\(vml)</HStack>"
@@ -492,13 +490,12 @@ private final class FontRows {
         }
     }
 
-    static func descriptor(_ font: String, display: FyreFontDisplay = .swap) -> FyreFontFaceDescriptor {
+    static func descriptor(_ font: String) -> FyreFontFaceDescriptor {
         FyreFontFaceDescriptor(
             family: "Brand",
             sourceURL: URL(string: "https://app.example/\(font).ttf"),
             weight: font == "bold" ? .bold : .regular,
-            style: font == "italic" ? .italic : .normal,
-            display: display
+            style: font == "italic" ? .italic : .normal
         )
     }
 

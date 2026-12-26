@@ -673,6 +673,135 @@ public struct FyreFileProgress: Sendable, Equatable {
     }
 }
 
+/// A file that a page shows. The client asks the engine for it, because only the engine knows what the page may load.
+public struct FyreResourceRequest: Sendable, Equatable, Identifiable {
+    public enum Kind: UInt8, Sendable, Equatable, CaseIterable {
+        case image
+        case font
+        /// A 3D model.
+        case model
+        case video
+    }
+
+    /// Some of the bytes of a video.
+    public struct Range: Sendable, Equatable {
+        public let offset: UInt64
+        /// `nil` for everything from there on.
+        public let length: UInt64?
+
+        public init(offset: UInt64, length: UInt64? = nil) {
+            self.offset = offset
+            self.length = length
+        }
+    }
+
+    /// A number of the client. No other file that still loads has it.
+    public let id: UInt64
+    /// The element that shows the file, or the root of the page for the font of a stylesheet. So the engine knows which page wants it.
+    /// `0` stands for a screen of the app.
+    public let nodeID: FyreNodeID
+    public let kind: Kind
+    public let url: URL
+    /// The types that the client can use, as in the header `Accept`. An empty text stands for all.
+    public let accept: String
+    /// A file with more bytes than this ends.
+    public let maxBytes: UInt64?
+    /// The ``FyreResourceAnswer/version`` of the file that the client still has from this address.
+    public let knownVersion: String?
+    public let range: Range?
+
+    public init(
+        id: UInt64,
+        nodeID: FyreNodeID,
+        kind: Kind,
+        url: URL,
+        accept: String = "",
+        maxBytes: UInt64? = nil,
+        knownVersion: String? = nil,
+        range: Range? = nil
+    ) {
+        self.id = id
+        self.nodeID = nodeID
+        self.kind = kind
+        self.url = url
+        self.accept = accept
+        self.maxBytes = maxBytes
+        self.knownVersion = knownVersion
+        self.range = range
+    }
+}
+
+/// What becomes of a ``FyreResourceRequest``: first the answer of the server, then the bytes in pieces, and then the end.
+public struct FyreResourceEvent: Sendable, Equatable {
+    public enum Part: Sendable, Equatable {
+        case answer(FyreResourceAnswer)
+        /// The next bytes.
+        case bytes(Data)
+        /// The file is complete.
+        case end
+        /// Nothing more comes, and there is no file or only a part of it.
+        case failure(FyreResourceFailure)
+    }
+
+    public let id: UInt64
+    public let tabID: FyreTabID
+    public let part: Part
+
+    public init(id: UInt64, tabID: FyreTabID, part: Part) {
+        self.id = id
+        self.tabID = tabID
+        self.part = part
+    }
+}
+
+/// What a server says about a file before its bytes come.
+public struct FyreResourceAnswer: Sendable, Equatable {
+    /// Where the file comes from, after all redirects. `nil` for one that is in the address itself.
+    public let url: URL?
+    /// What it means is up to the client. With 304, the client still has this file, and no bytes come.
+    public let status: Int
+    /// The MIME type, such as `image/png`, or an empty text.
+    public let mimeType: String
+    /// The number of bytes of the whole file, if the server has said it.
+    public let size: UInt64?
+    /// The place of the first byte that comes.
+    public let offset: UInt64
+    /// What the server calls exactly this file, if it has a name for it.
+    public let version: String?
+    /// `false` after `Cache-Control: no-store`. Then the client uses the file for no other page.
+    public let mayBeKept: Bool
+
+    public init(
+        url: URL?,
+        status: Int = 200,
+        mimeType: String = "",
+        size: UInt64? = nil,
+        offset: UInt64 = 0,
+        version: String? = nil,
+        mayBeKept: Bool = true
+    ) {
+        self.url = url
+        self.status = status
+        self.mimeType = mimeType
+        self.size = size
+        self.offset = offset
+        self.version = version
+        self.mayBeKept = mayBeKept
+    }
+}
+
+/// Why a file has not come, or not all of it.
+public enum FyreResourceFailure: UInt8, Sendable, Equatable {
+    /// Nobody answers, or the connection has broken.
+    case noAnswer
+    /// The page may not load it. The console says why.
+    case notAllowed
+    /// It has more than ``FyreResourceRequest/maxBytes``.
+    case tooLarge
+    /// The engine has checked a font and found a mistake in it. The console says where.
+    case damaged
+}
+
 /// How long the engine wants to know where the elements of a tab are.
 public enum FyreMeasurementMode: UInt8, Sendable, Equatable {
     case stop
@@ -955,8 +1084,8 @@ public struct FyreFontFaceDescriptor: Sendable, Equatable, Hashable {
 /// Font face declaration emitted by Crane (or a mock host) to the native renderer.
 ///
 /// When ``data`` is provided (e.g. pre-fetched and WOFF/WOFF2-decompressed SFNT bytes from Crane),
-/// the renderer registers those bytes immediately; when ``data`` is `nil`, the renderer fetches
-/// ``descriptor/sourceURL`` via its configured ``FyreFontResourceFetcher``.
+/// the renderer registers those bytes immediately; when ``data`` is `nil`, the renderer loads
+/// ``descriptor/sourceURL`` with ``FyreEngineHost/loadResource(tabID:request:)``.
 public struct FyreFontFacePayload: Sendable, Equatable {
     /// The tab whose page declares the font.
     public let tabID: FyreTabID

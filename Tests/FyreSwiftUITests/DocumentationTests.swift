@@ -44,6 +44,7 @@ struct DocumentationTests {
             let host = LocalVMLMockHost()
             host.registerRoute("/", vml: page)
             host.registerStylesheet("/styles/app.vss", vss: ".title { bold(); }")
+            host.registerDynamicRoute("*") { _ in .file(imageFile(width: 10)) }
             let engine = FyreEngine(host: host, registry: registry)
             var events: [FyreDiagnosticEvent] = []
             FyreDiagnostics.onEvent = { events.append($0) }

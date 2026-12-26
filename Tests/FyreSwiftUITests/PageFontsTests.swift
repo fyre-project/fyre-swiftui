@@ -848,7 +848,7 @@ struct PageFontsTests {
         tab.show(page: 1)
         tab.name("Brand", Self.regular)
         #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
-        app.server.fail(with: FyreFontRegistrationError.transportFailed("No connection"), at: Self.regular)
+        app.server.answer(nil, at: Self.regular)
         for count in 1...2 {
             tab.show(page: FyreNodeID(10 * count)) { tab.name("Brand", Self.regular) }
             #expect(await waitUntil { app.server.requests.count == 2 * count })
@@ -869,7 +869,8 @@ struct PageFontsTests {
         tab.show(page: 1, elements: [2])
         tab.name("Brand", Self.regular, for: 2)
         #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
-        app.server.fail(with: FyreFontRegistrationError.invalidHTTPStatus(404), at: Self.regular)
+        // As in a browser, the font on a page that says "Not found" does not count.
+        app.server.answer(.file(BoxFont.file(), status: 404), at: Self.regular)
         tab.show(page: 10, elements: [11], index: 1) { tab.name("Brand", Self.regular, for: 11) }
         #expect(await waitUntil { tab.width(of: "Brand") == nil })
         tab.show(page: 20, elements: [21], index: 2) { tab.name("Brand", Self.regular, for: 21) }
@@ -921,8 +922,8 @@ struct PageFontsTests {
             standard.renderView(for: node).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.all.append($0) }
         }
         let server = FileServer(files: ["https://app.example/brand.ttf": BoxFont.file()])
-        let fonts = FyreFontRegistry(fetcher: server)
-        let engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
+        server.serve(host)
+        let engine = FyreEngine(host: host, registry: registry)
         let first = try #require(URL(string: "https://app.example/one"))
         let second = try #require(URL(string: "https://app.example/two"))
         let session = try await engine.openTab(url: first)
@@ -969,7 +970,7 @@ struct PageFontsTests {
     @Test("A font can go and come back at any moment")
     func goesAndComesBack() async throws {
         let registry = FontApp().registry
-        let page = try #require(URL(string: "https://app.example/"))
+        let page = FyreFileUser.page()
         let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: BoxFont.file())
         // The file has another name each time that Core Text gets it.
         let names = Mutex<Set<String>>([])
@@ -1010,9 +1011,8 @@ private struct FontApp {
 
     init(files: [String: Data] = [:], blockDisplayTimeout: Duration = .seconds(3)) {
         server = FileServer(files: files)
-        registry = FyreFontRegistry(
-            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: blockDisplayTimeout)
-        )
+        server.serve(host)
+        registry = FyreFontRegistry(configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: blockDisplayTimeout))
         engine = FyreEngine(host: host, fontRegistry: registry)
     }
 
@@ -1030,7 +1030,7 @@ private struct FontApp {
         let font = FyreFontFacePayload(
             tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Another"), data: BoxFont.file(width: 1)
         )
-        _ = try await registry.loadFile(for: font, on: #require(URL(string: "https://app.example/")))
+        _ = try await registry.loadFile(for: font, on: .page())
         #expect(await waitUntil { registry.registeredFontCount == count })
     }
 

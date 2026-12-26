@@ -77,6 +77,12 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case retry(id: UInt64)
     }
 
+    /// What the client has said about the files that its pages show.
+    public enum RecordedResource: Sendable, Equatable {
+        case load(tabID: FyreTabID, request: FyreResourceRequest)
+        case cancel(id: UInt64)
+    }
+
     public struct RecordedClientProfile: Sendable, Equatable {
         /// `0` for the default profile.
         public let tabID: FyreTabID
@@ -96,8 +102,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     private struct SwiftState: Sendable {
-        var customImageResourceFetcher: (any FyreImageResourceFetcher)?
-        var customFontResourceFetcher: (any FyreFontResourceFetcher)?
         var stubDevToolsInfo: FyreDevToolsInfo?
         var stubDevToolsStartError: (any Error)?
         var isShutdown: Bool = false
@@ -129,6 +133,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var clientProfileHistory: [RecordedClientProfile] = []
         var callResponses: [RecordedCallResponse] = []
         var fileAnswers: [RecordedFileAnswer] = []
+        var resources: [RecordedResource] = []
+        var resourceHandler: (@Sendable (FyreTabID, FyreResourceRequest) -> Void)?
         var sites: [String]?
     }
 
@@ -242,6 +248,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             if let progress = try? decoder.readFileProgress() {
                 delegate.hostDidReportFile(progress)
             }
+        case UInt32(CRANE_EVENT_RESOURCE.rawValue):
+            if let event = try? decoder.readResourceEvent() {
+                delegate.hostDidReceiveResource(event)
+            }
         default:
             break
         }
@@ -294,30 +304,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public var delegate: (any FyreHostDelegate)? {
         get { eventRelay.delegate }
         set { eventRelay.delegate = newValue }
-    }
-
-    public var imageResourceFetcher: (any FyreImageResourceFetcher)? {
-        get { swiftState.withLock { $0.customImageResourceFetcher } }
-        set {
-            let evicted: (any FyreImageResourceFetcher)? = swiftState.withLock { state in
-                let old = state.customImageResourceFetcher
-                state.customImageResourceFetcher = newValue
-                return old
-            }
-            withExtendedLifetime(evicted) {}
-        }
-    }
-
-    public var fontResourceFetcher: (any FyreFontResourceFetcher)? {
-        get { swiftState.withLock { $0.customFontResourceFetcher } }
-        set {
-            let evicted: (any FyreFontResourceFetcher)? = swiftState.withLock { state in
-                let old = state.customFontResourceFetcher
-                state.customFontResourceFetcher = newValue
-                return old
-            }
-            withExtendedLifetime(evicted) {}
-        }
     }
 
     public func setStubDevToolsInfo(_ info: FyreDevToolsInfo?) {
@@ -531,6 +517,23 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         swiftState.withLock { $0.fileAnswers.append(.retry(id: id)) }
     }
 
+    public func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {
+        let handler = swiftState.withLock { state in
+            state.resources.append(.load(tabID: tabID, request: request))
+            return state.resourceHandler
+        }
+        handler?(tabID, request)
+    }
+
+    public func cancelResource(id: UInt64) {
+        swiftState.withLock { $0.resources.append(.cancel(id: id)) }
+    }
+
+    /// Allows everything.
+    public func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] { urls.map { _ in true } }
+
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
     }
@@ -738,6 +741,20 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     /// What the client has said about the files that the test has offered with ``emitFileOffer(_:)``.
     public var recordedFileAnswers: [RecordedFileAnswer] {
         swiftState.withLock { $0.fileAnswers }
+    }
+
+    /// The files that the client has asked for, and those that it needs no longer.
+    public var recordedResources: [RecordedResource] {
+        swiftState.withLock { $0.resources }
+    }
+
+    /// Lets the test play the engine: `handler` gets each file that the client asks for, and ``emitResource(_:)`` sends what comes.
+    public func onLoadResource(_ handler: @escaping @Sendable (FyreTabID, FyreResourceRequest) -> Void) {
+        let old = swiftState.withLock { state in
+            defer { state.resourceHandler = handler }
+            return state.resourceHandler
+        }
+        withExtendedLifetime(old) {}
     }
 
     /// The app's own sites, or `nil` if the client has not named any.
@@ -980,6 +997,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         emitEvent(kind: UInt32(CRANE_EVENT_FILE_PROGRESS.rawValue), tabID: progress.tabID, payload: Data(encoder.bytes))
     }
 
+    /// Sends the next part of a file that the client has asked for.
+    public func emitResource(_ event: FyreResourceEvent) {
+        var encoder = CraneWireEncoder()
+        encoder.writeResourceEvent(event)
+        emitEvent(kind: UInt32(CRANE_EVENT_RESOURCE.rawValue), tabID: event.tabID, payload: Data(encoder.bytes))
+    }
+
     /// Says which page can ask before the user leaves it.
     public func emitBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
         var encoder = CraneWireEncoder()
@@ -1061,6 +1085,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.clientProfileHistory.removeAll()
             state.callResponses.removeAll()
             state.fileAnswers.removeAll()
+            state.resources.removeAll()
             state.dialectCapabilitiesUpdateCount = 0
         }
     }

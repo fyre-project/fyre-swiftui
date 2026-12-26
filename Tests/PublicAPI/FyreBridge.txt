@@ -239,6 +239,8 @@ FyreElementDefinitionSpec: let templateSlots: [String]
 FyreElementDefinitionSpec: let valueAttributes: [String]
 FyreElementDefinitionSpec: let valueIsSecret: Bool
 FyreElementDefinitionSpec: struct FyreElementDefinitionSpec : Sendable, Equatable, Hashable
+FyreEngineHost: func cancelResource(id: UInt64)
+FyreEngineHost: func checkResources(tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]) async -> [Bool]
 FyreEngineHost: func closeTab(_ tabID: FyreTabID) async
 FyreEngineHost: func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
 FyreEngineHost: func createTab(initialURL: URL?, profile: FyreClientProfile? = nil, geometry: GeometrySnapshot) async throws -> FyreTabID
@@ -249,6 +251,7 @@ FyreEngineHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
 FyreEngineHost: func goBack(tabID: FyreTabID) async
 FyreEngineHost: func goForward(tabID: FyreTabID) async
 FyreEngineHost: func goHistory(tabID: FyreTabID, delta: Int) async
+FyreEngineHost: func loadResource(tabID: FyreTabID, request: FyreResourceRequest)
 FyreEngineHost: func navigate(tabID: FyreTabID, url: URL) async
 FyreEngineHost: func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
 FyreEngineHost: func notifyLayoutUpdated(tabID: FyreTabID) async
@@ -280,8 +283,6 @@ FyreEngineHost: func unregisterCapability(id: String) async
 FyreEngineHost: protocol FyreEngineHost : AnyObject, Sendable
 FyreEngineHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
 FyreEngineHost: var delegate: (any FyreHostDelegate)? { get set }
-FyreEngineHost: var fontResourceFetcher: (any FyreFontResourceFetcher)? { get }
-FyreEngineHost: var imageResourceFetcher: (any FyreImageResourceFetcher)? { get }
 FyreFileOffer: init(id: UInt64, tabID: FyreTabID, url: URL, name: String, mimeType: String, size: UInt64? = nil, isAttachment: Bool = false, hasUserActivation: Bool = true)
 FyreFileOffer: let hasUserActivation: Bool
 FyreFileOffer: let id: UInt64
@@ -323,13 +324,6 @@ FyreFontFacePayload: let nodeID: FyreNodeID
 FyreFontFacePayload: let tabID: FyreTabID
 FyreFontFacePayload: struct FyreFontFacePayload : Sendable, Equatable
 FyreFontFacePayload: var descriptor: FyreFontFaceDescriptor
-FyreFontFetchResponse: init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true)
-FyreFontFetchResponse: let data: Data
-FyreFontFetchResponse: let mayBeKept: Bool
-FyreFontFetchResponse: let statusCode: Int?
-FyreFontFetchResponse: struct FyreFontFetchResponse : Sendable, Equatable
-FyreFontResourceFetcher: func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
-FyreFontResourceFetcher: protocol FyreFontResourceFetcher : Sendable
 FyreFontStyle: case italic
 FyreFontStyle: case normal
 FyreFontStyle: case oblique
@@ -380,6 +374,7 @@ FyreHostDelegate: func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDe
 FyreHostDelegate: func hostDidFailToReadCommit(tabID: FyreTabID)
 FyreHostDelegate: func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
 FyreHostDelegate: func hostDidOfferFile(_ offer: FyreFileOffer)
+FyreHostDelegate: func hostDidReceiveResource(_ event: FyreResourceEvent)
 FyreHostDelegate: func hostDidReportFile(_ progress: FyreFileProgress)
 FyreHostDelegate: func hostDidRequestCall(_ call: FyreCall)
 FyreHostDelegate: func hostDidRequestDialog(_ request: FyreDialogRequest)
@@ -397,13 +392,6 @@ FyreIMEPhase: case end
 FyreIMEPhase: case start
 FyreIMEPhase: case update
 FyreIMEPhase: enum FyreIMEPhase : String, Sendable, Equatable
-FyreImageFetchResponse: init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true)
-FyreImageFetchResponse: let data: Data
-FyreImageFetchResponse: let mayBeKept: Bool
-FyreImageFetchResponse: let statusCode: Int?
-FyreImageFetchResponse: struct FyreImageFetchResponse : Sendable, Equatable
-FyreImageResourceFetcher: func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
-FyreImageResourceFetcher: protocol FyreImageResourceFetcher : Sendable
 FyreInputEvent: case activate(nodeID: FyreNodeID)
 FyreInputEvent: case customEvent(nodeID: FyreNodeID, name: String, detailJSON: String?, isFromUser: Bool = false)
 FyreInputEvent: case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false)
@@ -565,6 +553,49 @@ FyreRect: var height: Double
 FyreRect: var width: Double
 FyreRect: var x: Double
 FyreRect: var y: Double
+FyreResourceAnswer: init(url: URL?, status: Int = 200, mimeType: String = "", size: UInt64? = nil, offset: UInt64 = 0, version: String? = nil, mayBeKept: Bool = true)
+FyreResourceAnswer: let mayBeKept: Bool
+FyreResourceAnswer: let mimeType: String
+FyreResourceAnswer: let offset: UInt64
+FyreResourceAnswer: let size: UInt64?
+FyreResourceAnswer: let status: Int
+FyreResourceAnswer: let url: URL?
+FyreResourceAnswer: let version: String?
+FyreResourceAnswer: struct FyreResourceAnswer : Sendable, Equatable
+FyreResourceEvent.Part: case answer(FyreResourceAnswer)
+FyreResourceEvent.Part: case bytes(Data)
+FyreResourceEvent.Part: case end
+FyreResourceEvent.Part: case failure(FyreResourceFailure)
+FyreResourceEvent.Part: enum Part : Sendable, Equatable
+FyreResourceEvent: init(id: UInt64, tabID: FyreTabID, part: FyreResourceEvent.Part)
+FyreResourceEvent: let id: UInt64
+FyreResourceEvent: let part: FyreResourceEvent.Part
+FyreResourceEvent: let tabID: FyreTabID
+FyreResourceEvent: struct FyreResourceEvent : Sendable, Equatable
+FyreResourceFailure: case damaged
+FyreResourceFailure: case noAnswer
+FyreResourceFailure: case notAllowed
+FyreResourceFailure: case tooLarge
+FyreResourceFailure: enum FyreResourceFailure : UInt8, Sendable, Equatable
+FyreResourceRequest.Kind: case font
+FyreResourceRequest.Kind: case image
+FyreResourceRequest.Kind: case model
+FyreResourceRequest.Kind: case video
+FyreResourceRequest.Kind: enum Kind : UInt8, Sendable, Equatable, CaseIterable
+FyreResourceRequest.Range: init(offset: UInt64, length: UInt64? = nil)
+FyreResourceRequest.Range: let length: UInt64?
+FyreResourceRequest.Range: let offset: UInt64
+FyreResourceRequest.Range: struct Range : Sendable, Equatable
+FyreResourceRequest: init(id: UInt64, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, url: URL, accept: String = "", maxBytes: UInt64? = nil, knownVersion: String? = nil, range: FyreResourceRequest.Range? = nil)
+FyreResourceRequest: let accept: String
+FyreResourceRequest: let id: UInt64
+FyreResourceRequest: let kind: FyreResourceRequest.Kind
+FyreResourceRequest: let knownVersion: String?
+FyreResourceRequest: let maxBytes: UInt64?
+FyreResourceRequest: let nodeID: FyreNodeID
+FyreResourceRequest: let range: FyreResourceRequest.Range?
+FyreResourceRequest: let url: URL
+FyreResourceRequest: struct FyreResourceRequest : Sendable, Equatable, Identifiable
 FyreScrollAnchor: case bottom
 FyreScrollAnchor: case center
 FyreScrollAnchor: case leading

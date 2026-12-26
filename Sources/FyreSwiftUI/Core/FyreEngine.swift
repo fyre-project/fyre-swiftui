@@ -30,6 +30,9 @@ public final class FyreEngine {
     /// Shared parser for `style="..."` SwiftUI modifier chains backed by ``registry``.
     let modifierParser: ModifierParser
 
+    /// Asks the host for the files of pages.
+    let files: FyreResourceLoader
+
     /// Bounded, off-main-actor image loader shared across all tabs of this engine.
     let imageLoader: FyreImageLoader
 
@@ -114,10 +117,8 @@ public final class FyreEngine {
     @ObservationIgnored
     private let memoryPressureMonitor = FyreMemoryPressureMonitor()
 
-    #if os(visionOS) || os(watchOS)
-    /// On a watch, videos come whole, like 3D models.
-    @ObservationIgnored
-    private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
+    #if os(visionOS)
+    let modelLoader = FyreModelLoader()
     #endif
 
     /// `bundledTemplates` holds the screens of the app in VML, for when a page cannot be shown and its site has sent none, such as
@@ -151,19 +152,16 @@ public final class FyreEngine {
         FyreAddress.read(with: host)
         self.registry = registry
         self.modifierParser = ModifierParser(registry: registry)
-        self.imageLoader = imageLoader ?? FyreImageLoader(
-            fetcher: host.imageResourceFetcher ?? FyreDefaultImageFetcher()
-        )
-        self.fontRegistry = fontRegistry ?? FyreFontRegistry(
-            fetcher: host.fontResourceFetcher ?? FyreDefaultFontFetcher()
-        )
+        self.files = FyreResourceLoader(host)
+        self.imageLoader = imageLoader ?? FyreImageLoader()
+        self.fontRegistry = fontRegistry ?? FyreFontRegistry()
         self.lifecycleTemplates = lifecycleTemplateStore ?? FyreLifecycleTemplateStore()
         self.lifecycleTemplates.secrets = { registry.secrets }
         FyreClientProfile.warmTargetPlatformCache()
         // This also removes the files that the app has not needed any more when it ended.
         Task.detached(priority: .utility) { _ = FyreFileFolder.shared }
 
-        let bridge = FyreHostDelegateBridge(engine: self)
+        let bridge = FyreHostDelegateBridge(engine: self, files: files)
         self.delegateBridge = bridge
         self.host.delegate = bridge
     }
@@ -174,6 +172,7 @@ public final class FyreEngine {
     }
 
     deinit {
+        files.close()
         if let bridge = delegateBridge {
             let discarded = bridge.takeAndDiscardPendingEvents()
             let dialogIDs = discarded.compactMap { event -> UInt64? in
@@ -694,6 +693,7 @@ public final class FyreEngine {
             return
         }
         lastSentReachability = state
+        files.isOffline = !state.isConnected
         let host = self.host
         enqueueHostMaintenance {
             await host.setNetworkReachability(state)
@@ -713,10 +713,6 @@ public final class FyreEngine {
     public func handleMemoryPressure(_ level: FyreMemoryPressureLevel) {
         modifierParser.clearCache()
         imageLoader.clearCache()
-        fontRegistry.clearCache()
-        #if os(visionOS) || os(watchOS)
-        modelLoader.clearCache()
-        #endif
         pruneDeadSessions()
         for box in sessions.values {
             box.value?.handleMemoryPressure()
@@ -1279,10 +1275,12 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     private let queue: Mutex<QueueState>
     private let engineRef: WeakFyreEngineBox
+    private let files: FyreResourceLoader
 
-    init(engine: FyreEngine) {
+    init(engine: FyreEngine, files: FyreResourceLoader) {
         self.queue = Mutex(QueueState())
         self.engineRef = WeakFyreEngineBox(value: engine)
+        self.files = files
     }
 
     func hostDidEmitCommit(_ commit: RenderCommit) {
@@ -1353,6 +1351,9 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
     func hostDidReportFile(_ progress: FyreFileProgress) {
         enqueue(.fileProgress(progress))
     }
+
+    /// The main actor has nothing to do with it.
+    func hostDidReceiveResource(_ event: FyreResourceEvent) { files.receive(event) }
 
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
         enqueue(.pageCanAsk(tabID: tabID, entryIndex: entryIndex))

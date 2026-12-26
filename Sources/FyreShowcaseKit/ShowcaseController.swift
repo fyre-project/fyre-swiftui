@@ -8,31 +8,22 @@ import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
 
-/// Showcase resource fetcher serving real CoreText-readable SFNT bytes for deterministic
-/// `https://fonts.fyre.local/*` demos while delegating arbitrary `http`/`https` URLs to
-/// `FyreDefaultFontFetcher` for live remote `.ttf`/`.otf` downloads.
-private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendable {
-    private let fallback = FyreDefaultFontFetcher()
+/// Some fonts of this device, as if the server at `fonts.fyre.local` had them.
+private enum ShowcaseFonts {
+    private static let candidates = [
+        "editorial": ["Didot", "Georgia", "Baskerville", "Palatino-Roman", "TimesNewRomanPSMT"],
+        "editorial-italic": ["Didot-Italic", "Georgia-Italic", "Baskerville-Italic", "Palatino-Italic", "TimesNewRomanPS-ItalicMT"],
+        "typewriter": ["AmericanTypewriter", "Chalkduster", "CourierNewPSMT", "Menlo-Regular"],
+    ]
 
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        if url.host?.lowercased() == "fonts.fyre.local" {
-            let candidates: [String]
-            switch url.path.lowercased() {
-            case "/editorial.ttf":
-                candidates = ["Didot", "Georgia", "Baskerville", "Palatino-Roman", "TimesNewRomanPSMT"]
-            case "/editorial-italic.ttf":
-                candidates = ["Didot-Italic", "Georgia-Italic", "Baskerville-Italic", "Palatino-Italic", "TimesNewRomanPS-ItalicMT"]
-            case "/typewriter.ttf":
-                candidates = ["AmericanTypewriter", "Chalkduster", "CourierNewPSMT", "Menlo-Regular"]
-            default:
-                candidates = []
+    static func registerRoutes(on host: LocalVMLMockHost) {
+        for (name, candidates) in candidates {
+            host.registerDynamicRoute("https://fonts.fyre.local/\(name).ttf") { _ in
+                guard let font = loadInstalledFontBytes(candidates: candidates) else { return FyreRouteResponse(status: 404, contentType: "") }
+                // Another website has to allow it.
+                return FyreRouteResponse(contentType: "font/ttf", headers: ["Access-Control-Allow-Origin": "*"], body: font)
             }
-            guard let data = Self.loadInstalledFontBytes(candidates: candidates) else {
-                return FyreFontFetchResponse(data: Data(), statusCode: 404)
-            }
-            return FyreFontFetchResponse(data: data, statusCode: 200)
         }
-        return try await fallback.fetchFontData(from: url, for: page, maxBytes: maxBytes)
     }
 
     private static func loadInstalledFontBytes(candidates: [String]) -> Data? {
@@ -332,7 +323,8 @@ final class ShowcaseController {
 
     init() {
         let localHost = LocalVMLMockHost()
-        localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
+        localHost.registerNetwork()
+        ShowcaseFonts.registerRoutes(on: localHost)
         ShowcaseFixtures.registerAllRoutes(on: localHost)
 
         let stateBox = self.deviceNativeStateBox

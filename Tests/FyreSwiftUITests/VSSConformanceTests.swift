@@ -14,70 +14,6 @@ import FyreTestSupport
 
 // MARK: - Deterministic Test Doubles & Spy Modifiers
 
-private final class VSSMockFontFetcher: FyreFontResourceFetcher, Sendable {
-    private struct State: Sendable {
-        var responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:]
-        var fetchCounts: [URL: Int] = [:]
-    }
-
-    private let state = Mutex(State())
-
-    init(responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:]) {
-        state.withLock { $0.responses = responses }
-    }
-
-    func fetchCount(for url: URL) -> Int {
-        state.withLock { $0.fetchCounts[url] ?? 0 }
-    }
-
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        let responseResult: Result<FyreFontFetchResponse, any Error>? = state.withLock { state in
-            state.fetchCounts[url, default: 0] += 1
-            return state.responses[url]
-        }
-        guard let responseResult else {
-            throw FyreFontRegistrationError.invalidHTTPStatus(404)
-        }
-        let response = try responseResult.get()
-        if response.data.count > maxBytes {
-            throw FyreFontRegistrationError.dataTooLarge(limitBytes: maxBytes)
-        }
-        return response
-    }
-}
-
-private final class VSSMockImageFetcher: FyreImageResourceFetcher, Sendable {
-    private struct State: Sendable {
-        var responses: [URL: Result<FyreImageFetchResponse, any Error>] = [:]
-        var fetchCounts: [URL: Int] = [:]
-    }
-
-    private let state = Mutex(State())
-
-    init(responses: [URL: Result<FyreImageFetchResponse, any Error>] = [:]) {
-        state.withLock { $0.responses = responses }
-    }
-
-    func fetchCount(for url: URL) -> Int {
-        state.withLock { $0.fetchCounts[url] ?? 0 }
-    }
-
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        let result: Result<FyreImageFetchResponse, any Error>? = state.withLock { state in
-            state.fetchCounts[url, default: 0] += 1
-            return state.responses[url]
-        }
-        guard let result else {
-            throw FyreImageLoadError.invalidHTTPStatus(404)
-        }
-        let response = try result.get()
-        if response.data.count > maxBytes {
-            throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes)
-        }
-        return response
-    }
-}
-
 private final class VSSObservationFlag: Sendable {
     private let flag = Mutex<Bool>(false)
 
@@ -671,22 +607,12 @@ struct VSSConformanceTests {
         defer { FyreDiagnostics.removeObserver(token) }
 
         let assetURL = try #require(URL(string: "https://assets.example.com/icon.png"))
-        let imageFetcher = VSSMockImageFetcher(
-            responses: [
-                assetURL: .success(
-                    FyreImageFetchResponse(data: Self.oneByOnePNGData, statusCode: 200)
-                ),
-            ]
-        )
+        let server = FileServer(files: [assetURL.absoluteString: Self.oneByOnePNGData])
         let host = ProgrammaticMockHost()
-        host.imageResourceFetcher = imageFetcher
+        server.serve(host)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         let parser = engine.modifierParser
-
-        // Pre-warm FyreImageLoader cache with the deterministic mock PNG (zero live network).
-        _ = try await engine.imageLoader.loadImage(from: assetURL)
-        #expect(imageFetcher.fetchCount(for: assetURL) == 1)
 
         // 1. <Image> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
         let imageNode = FyreNode(
@@ -722,6 +648,8 @@ struct VSSConformanceTests {
             attributes: ["url": assetURL.absoluteString],
             resolvedStyleStatements: ["frame(width: 48, height: 48)", "resizable()"]
         )
+        // Then the image is there from the first frame on.
+        _ = try await engine.imageLoader.loadImage(from: assetURL, for: FyreControlHelpers.fileUser(asyncImageNode, in: session))
         let parsedAsync = parser.parse(for: asyncImageNode)
         let asyncSplit = parsedAsync.splitImageAndViewModifiers(
             node: asyncImageNode,
@@ -825,17 +753,9 @@ struct VSSConformanceTests {
             Self.loadSystemFontSample(),
             "Expected CoreText system font sample for zero-network @font-face verification"
         )
-        let mockFontFetcher = VSSMockFontFetcher(
-            responses: [
-                fontURL: .success(
-                    FyreFontFetchResponse(data: sampleFontData, statusCode: 200)
-                ),
-            ]
-        )
-        let fontRegistry = FyreFontRegistry(fetcher: mockFontFetcher)
-
+        let server = FileServer(files: [fontURL.absoluteString: sampleFontData])
         let host = LocalVMLMockHost()
-        host.fontResourceFetcher = mockFontFetcher
+        server.serve(host)
 
         let lightProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light)
         let darkProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .dark)
@@ -943,7 +863,7 @@ struct VSSConformanceTests {
         host.registerStylesheet("/styles/app.vss", vss: appVSS, contentType: "text/swiftui+vss")
         host.registerRoute("/dashboard", vml: dashboardVML)
 
-        let engine = FyreEngine(host: host, fontRegistry: fontRegistry)
+        let engine = FyreEngine(host: host)
         engine.setClientProfile(lightProfile)
         let dashboardURL = try #require(URL(string: "https://app.example.com/dashboard"))
         let session = try await engine.openTab(url: dashboardURL)
@@ -953,13 +873,13 @@ struct VSSConformanceTests {
         }
         #expect(loaded == true)
 
-        // Wait for asynchronous @font-face fetch & CoreText registration via mock fetcher (zero live network).
+        // Wait for asynchronous @font-face fetch & CoreText registration.
         let fonts = try #require(session.pageFiles.fonts)
         let fontLoaded = await waitUntil {
-            mockFontFetcher.fetchCount(for: fontURL) == 1
-                && fonts.resolveCustomFont(family: "BrandDisplay", weight: .bold).matchedAlias
+            fonts.resolveCustomFont(family: "BrandDisplay", weight: .bold).matchedAlias
         }
         #expect(fontLoaded == true)
+        #expect(server.requests == [fontURL.absoluteString])
 
         // Verify initial resolved VSS statements in light mode.
         let cardNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "card" })

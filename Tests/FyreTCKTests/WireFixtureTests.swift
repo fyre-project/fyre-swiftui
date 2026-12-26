@@ -6,11 +6,8 @@ import FyreBridge
 extension FyreTCKTests {
     // MARK: - Wire
 
-    /// The client does not load the files of a page through the engine yet (#372).
-    private static let notReadYet: Set<String> = [
-        "ResourceEventBundle", "ResourceRequestBundle", "ResourceEvent", "ResourceRequest", "Activated", "DevToolsOptionsBundle",
-        "DevToolsInfoBundle",
-    ]
+    /// The client does not read these yet.
+    private static let notReadYet: Set<String> = ["Activated", "DevToolsOptionsBundle", "DevToolsInfoBundle"]
 
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
@@ -33,7 +30,7 @@ extension FyreTCKTests {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
         #expect(entries.count == 23)
-        for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
+        for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
             let error = #expect(throws: CraneWireError.self, "\(name)") {
@@ -47,6 +44,8 @@ extension FyreTCKTests {
                 case "FileProgress": _ = try decode(bytes) { try $0.readFileProgress() }
                 case "NavigationAborted": _ = try decode(bytes) { try $0.readNavigationAbort() }
                 case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
+                case "ResourceRequest": _ = try decode(bytes) { try $0.readResourceRequest() }
+                case "ResourceEvent": _ = try decode(bytes) { try $0.readResourceEvent() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
             }
@@ -186,7 +185,8 @@ extension FyreTCKTests {
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
-             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle":
+             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle",
+             "ResourceRequestBundle", "ResourceEventBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -258,6 +258,20 @@ extension FyreTCKTests {
                         in: frame,
                         read: { try $0.readOptString() },
                         write: { $0.writeOptString($1) }
+                    )
+                case "ResourceRequestBundle":
+                    try check(
+                        record.resourceRequest(),
+                        in: frame,
+                        read: { try $0.readResourceRequest() },
+                        write: { $0.writeResourceRequest($1) }
+                    )
+                case "ResourceEventBundle":
+                    try check(
+                        record.resourceEvent(),
+                        in: frame,
+                        read: { try $0.readResourceEvent() },
+                        write: { $0.writeResourceEvent($1) }
                     )
                 case "ConnectionStateBundle":
                     try check(

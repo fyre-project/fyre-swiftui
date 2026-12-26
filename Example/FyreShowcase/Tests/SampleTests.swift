@@ -28,6 +28,10 @@ struct SampleTests {
         }
         """)
 
+        let logo = Data()
+        host.registerDynamicRoute("/logo.png") { _ in FyreRouteResponse(contentType: "image/png", body: logo) }
+        host.registerNetwork()
+
         let engine = FyreEngine(host: host, bundledTemplates: """
         <ProgressView template="connecting" />
         <Text template="disconnected">There is no connection.</Text>

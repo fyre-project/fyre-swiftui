@@ -123,7 +123,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private static let fallbackURL = URL(string: "about:blank")!
 
     private struct SwiftState: Sendable {
-        var customFontResourceFetcher: (any FyreFontResourceFetcher)?
         var capabilities: [String: any FyreCapabilityProvider] = [:]
         var inputHandlers: [InputHandler] = []
         var dialogResponseHandlers: [DialogResponseHandler] = []
@@ -131,6 +130,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         var clientProfileHandlers: [ClientProfileHandler] = []
         var dialogResponses: [UInt64: FyreDialogResponse] = [:]
         var clientProfile: FyreClientProfile = .currentSystemDefault()
+        /// Where the pages of the app come from.
+        var servers: [String] = []
         var isShutdown: Bool = false
     }
 
@@ -290,6 +291,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_FILE_PROGRESS.rawValue):
             if let progress = try? decoder.readFileProgress() {
                 delegate.hostDidReportFile(progress)
+            }
+        case UInt32(CRANE_EVENT_RESOURCE.rawValue):
+            if let event = try? decoder.readResourceEvent() {
+                delegate.hostDidReceiveResource(event)
             }
         default:
             break
@@ -529,6 +534,28 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
                     isOffline
                 )
             }
+        }
+    }
+
+    /// From now on, the images, fonts, 3D models and videos that no route has come from the network. The engine still checks each address, and
+    /// each redirect. A page itself never comes from there, because this engine has neither its scripts nor its cookies.
+    ///
+    /// This is for an app that has no other engine. The requests carry no cookies, and nothing stays for the next one. A server whose name
+    /// leads into the network of the user gets no request.
+    public func registerNetwork() { registerNetwork(MockNetwork(host: self)) }
+
+    func registerNetwork(_ network: MockNetwork) {
+        registerDynamicRoute("*") { [weak self] request in
+            // Only a page has to be VML.
+            guard !request.accept.rawHeader.contains("+vml") else {
+                self?.emitConsole(level: .error, message: """
+                \(request.url.absoluteString) does not load: a page from a server needs Crane. `registerNetwork()` only loads the images, fonts, \
+                3D models and videos of a page.
+                """)
+                return FyreRouteResponse(status: 501, contentType: "")
+            }
+            network.load(request, forPagesFrom: self?.swiftState.withLock(\.servers) ?? [])
+            return .later
         }
     }
 
@@ -925,18 +952,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         set { eventRelay.delegate = newValue }
     }
 
-    public var fontResourceFetcher: (any FyreFontResourceFetcher)? {
-        get { swiftState.withLock { $0.customFontResourceFetcher } }
-        set {
-            let evicted: (any FyreFontResourceFetcher)? = swiftState.withLock { state in
-                let old = state.customFontResourceFetcher
-                state.customFontResourceFetcher = newValue
-                return old
-            }
-            withExtendedLifetime(evicted) {}
-        }
-    }
-
     public var isStarted: Bool {
         querySummary()?.isStarted ?? false
     }
@@ -1009,6 +1024,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     public func setSites(_ sites: [String]) async {
+        swiftState.withLock { $0.servers = sites.compactMap { URL(string: $0)?.host() } }
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeStringList(sites)
         withCraneBytes(encoder.bytes) { crane_mock_host_set_sites(handle, $0) }
@@ -1125,6 +1141,32 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     public func retryFile(id: UInt64) async {
         crane_mock_host_retry_file(handle, id)
+    }
+
+    public func loadResource(tabID: FyreTabID, request: FyreResourceRequest) {
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeResourceRequest(request)
+        let status = withCraneBytes(encoder.bytes) { crane_mock_host_load_resource(handle, tabID, $0) }
+        // The tab can have closed in the meantime.
+        guard status != CRANE_MOCK_OK else { return }
+        delegate?.hostDidReceiveResource(FyreResourceEvent(id: request.id, tabID: tabID, part: .failure(.noAnswer)))
+    }
+
+    public func cancelResource(id: UInt64) { crane_mock_host_cancel_resource(handle, id) }
+
+    public func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] {
+        var encoder = CraneWireEncoder()
+        encoder.writeStringList(urls.map(\.absoluteString))
+        var answers = crane_owned_bytes_t()
+        let status = withCraneBytes(baseURL.absoluteString) { baseURL in
+            withCraneBytes(encoder.bytes) { crane_mock_host_check_resources(handle, tabID, nodeID, kind.rawValue, baseURL, $0, &answers) }
+        }
+        defer { crane_bytes_free(answers) }
+        // The tab can have closed in the meantime.
+        guard status == CRANE_MOCK_OK, answers.len == urls.count else { return urls.map { _ in false } }
+        return UnsafeBufferPointer(start: answers.ptr, count: answers.len).map { $0 == 1 }
     }
 
     public func notifyLayoutUpdated(tabID: FyreTabID) async {

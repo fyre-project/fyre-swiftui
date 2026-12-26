@@ -309,10 +309,14 @@ final class FyrePageFonts {
                 finish(font, with: .success(file))
                 if isNew { return }
             }
-            font.loading = Task { [weak self, weak font, registry, start] in
+            guard let session else { return }
+            // The engine names no element for a rule of a stylesheet. The page itself needs its font.
+            let nodeID = font.isRule ? session.store.root?.id ?? 0 : font.nodeID
+            let user = FyreFileUser(tabID: session.id, nodeID: nodeID, page: page, pageStart: start, files: session.engine.files)
+            font.loading = Task { [weak self, weak font, registry] in
                 let result: Result<FyreFontFile, any Error>
                 do {
-                    result = .success(try await registry.loadFile(for: payload, on: page, since: start))
+                    result = .success(try await registry.loadFile(for: payload, on: user))
                 } catch {
                     result = .failure(error)
                 }
