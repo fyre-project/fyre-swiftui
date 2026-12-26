@@ -18,6 +18,7 @@ struct DiagnosticCodeTests {
     | **`FYRE-ATTR-001`** | `warning` | `attribute` |
     | **`FYRE-VIEW-001`** | `error` | `view` |
     | **`FYRE-VIEW-002`** | `warning` | `view` |
+    | **`FYRE-VIEW-003`** | `error` | `view` |
     | **`FYRE-EVT-001`** | `warning` | `event` |
     | **`FYRE-EVT-002`** | `info` / `warning` | `event` |
     | **`FYRE-BRIDGE-001`** | `error` | `bridge` |

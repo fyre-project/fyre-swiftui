@@ -53,6 +53,7 @@ enum FyreDiagnosticCode: String, Sendable, CaseIterable {
     case attr001 = "FYRE-ATTR-001"
     case view001 = "FYRE-VIEW-001"
     case view002 = "FYRE-VIEW-002"
+    case view003 = "FYRE-VIEW-003"
     case evt001 = "FYRE-EVT-001"
     case evt002 = "FYRE-EVT-002"
     case bridge001 = "FYRE-BRIDGE-001"
@@ -77,7 +78,7 @@ enum FyreDiagnosticCode: String, Sendable, CaseIterable {
         case .tag004: ([.error], .tag)
         case .mod001, .mod002, .mod003, .mod004: ([.warning], .modifier)
         case .attr001: ([.warning], .attribute)
-        case .view001: ([.error], .view)
+        case .view001, .view003: ([.error], .view)
         case .view002: ([.warning], .view)
         case .evt001: ([.warning], .event)
         case .evt002: ([.info, .warning], .event)
