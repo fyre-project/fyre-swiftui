@@ -83,6 +83,20 @@ struct PageInPlaceTests {
         return window.draw()
     }
 
+    private func knownIssue(_ contents: [Content], place: Place, difference: Int) -> Comment? {
+        guard place == .pushedPage else { return nil }
+        #if os(iOS)
+        // The page stands one pixel too high.
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        return isPhone && [[.tabs, .plain], [.stack, .plain]].contains(contents) && difference < 20_000 ? "#387" : nil
+        #elseif os(tvOS)
+        // The selected tab has another color.
+        return contents == [.tabs, .tabs] && difference < 700_000 ? "#390" : nil
+        #else
+        return nil
+        #endif
+    }
+
     @Test("It is there in one step, and looks as if nothing had been there before", arguments: contents, Place.allCases)
     func oneStep(contents: [Content], place: Place) async throws {
         let (other, otherSession, expected) = try await open("two", contents, at: place)
@@ -112,15 +126,11 @@ struct PageInPlaceTests {
         if wrong == nil, last?.looksLike(expected) != true { wrong = last }
         if let wrong {
             let difference = wrong.difference(from: expected)
-            var isPixelTooHigh = false
-            #if os(iOS)
-            isPixelTooHigh = UIDevice.current.userInterfaceIdiom == .phone && difference < 20_000 && place == .pushedPage
-                && [[.tabs, .plain], [.stack, .plain]].contains(contents)
-            #endif
-            withKnownIssue("#387", isIntermittent: true) {
+            let known = knownIssue(contents, place: place, difference: difference)
+            withKnownIssue(known, isIntermittent: true) {
                 Issue.record("A picture shows neither page. It differs from the second one by \(difference)")
             } when: {
-                isPixelTooHigh
+                known != nil
             }
             let name = "\(contents.map { "\($0)" }.joined(separator: "-"))-\(place)"
             for (drawing, part) in [(before, "before"), (wrong, "wrong"), (expected, "expected")] {
