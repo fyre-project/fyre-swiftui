@@ -226,7 +226,7 @@ public final class HostedWindow<Content: View> {
                 pressure: type == .leftMouseUp ? 0 : 1
             )
         }
-        func moveAndLetGo() {
+        let moveAndLetGo: @MainActor () -> Void = {
             let events = path.map { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: path.last ?? start)]
             for event in events.compactMap(\.self) { NSApplication.shared.postEvent(event, atStart: false) }
         }

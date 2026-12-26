@@ -33,10 +33,9 @@ struct ActionTests {
                 context: nil, eventNumber: 1, clickCount: 2, pressure: type == .leftMouseUp ? 0 : 1
             )
         }
+        let letGo: @MainActor () -> Void = { event(.leftMouseUp).map { NSApplication.shared.postEvent($0, atStart: false) } }
         // The table waits until the button goes up. Sometimes nobody has that event any more, so it comes again until the table has it.
-        let release = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { event(.leftMouseUp).map { NSApplication.shared.postEvent($0, atStart: false) } }
-        }
+        let release = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated(letGo) }
         RunLoop.main.add(release, forMode: .common)
         RunLoop.main.add(release, forMode: .eventTracking)
         release.fire()
