@@ -914,6 +914,41 @@ struct FyreShowcaseSimulatorTests {
     /// SwiftUI loses such a sheet, and every later one. `AfterAlertTests` says more about it, but does not run on a watch.
     @Test("A sheet that a page opens together with an alert comes after it, and the next one comes, too")
     func sheetAndAlertOnAWatch() async throws {
+        try await withAlertAndSheet { change in
+            for asks in [true, false] {
+                change(asks, true)
+                // SwiftUI closes the open alert to show the sheet.
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront?.contains("Presentation") == true })
+                change(false, false)
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront == nil })
+            }
+        }
+    }
+
+    /// SwiftUI loses such an alert, and closes the sheet as well.
+    @Test("An alert that a page opens while a sheet still opens comes after it, and the next ones come, too")
+    func alertDuringASheetOnAWatch() async throws {
+        try await withAlertAndSheet { change in
+            change(false, true)
+            #expect(await waitUntil { SimulatorTestSupport.viewInFront != nil })
+            change(true, true)
+            // SwiftUI closes the open sheet to show the alert of the page behind it.
+            #expect(await waitUntil { SimulatorTestSupport.viewInFront?.contains("Alert") == true })
+            change(false, false)
+            #expect(await waitUntil { SimulatorTestSupport.viewInFront == nil })
+            for asks in [false, true] {
+                change(asks, !asks)
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront?.contains(asks ? "Alert" : "Presentation") == true })
+                change(false, false)
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront == nil })
+            }
+        }
+    }
+
+    /// Shows a page that can open an alert and a sheet, and gives `verify` a way to do that.
+    private func withAlertAndSheet(
+        _ verify: @MainActor (_ change: @MainActor (_ asks: Bool, _ open: Bool) -> Void) async throws -> Void
+    ) async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/", vml: """
         <VStack id="page" asks="false" open="false"
@@ -926,18 +961,11 @@ struct FyreShowcaseSimulatorTests {
         try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
             #expect(await waitUntil { session.hasRenderedBody })
             let page = try #require(SimulatorTestSupport.findNode(id: "page", in: session.store.root))
-            for asks in [true, false] {
+            try await verify { asks, open in
                 host.emitOps(tabID: session.id, ops: [
                     .setAttribute(nodeID: page.id, name: "asks", value: "\(asks)"),
-                    .setAttribute(nodeID: page.id, name: "open", value: "true"),
+                    .setAttribute(nodeID: page.id, name: "open", value: "\(open)"),
                 ])
-                // SwiftUI closes the open alert to show the sheet.
-                #expect(await waitUntil { SimulatorTestSupport.viewInFront?.contains("Presentation") == true })
-                host.emitOps(tabID: session.id, ops: [
-                    .setAttribute(nodeID: page.id, name: "asks", value: "false"),
-                    .setAttribute(nodeID: page.id, name: "open", value: "false"),
-                ])
-                #expect(await waitUntil { SimulatorTestSupport.viewInFront == nil })
             }
         }
         await engine.shutdown()
