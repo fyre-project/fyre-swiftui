@@ -150,8 +150,8 @@ struct LeavingTests {
             #expect(await waitUntil { tab.dialog == nil && (tab.session.pageURL?.path() == "/other") == isLeaving })
             if isLeaving { break }
             #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
-            // A script cannot ask again until the user has done something.
-            #expect(await waitUntil { tab.session.dialogAnswers.isEmpty })
+            // A script cannot ask again until the user has done something. This key goes to the engine at once, so the answer has to be there.
+            await tab.host.catchUp(with: tab.session)
             await tab.touch()
         }
         #expect(await waitUntil { tab.field?.stringValue.isEmpty == true })
