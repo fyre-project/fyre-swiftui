@@ -4,11 +4,16 @@ import FyreBridge
 
 /// Why a video does not play, if the author of the page can change that.
 enum FyreVideoError: Error, Equatable, Sendable {
-    case refusedAddress
-    /// A list of the parts of a video, as HLS has it.
+    /// Also of a part of a stream.
+    case refusedAddress(URL)
+    /// A list of the parts of a video, as HLS has it. Only the Apple Watch cannot play one.
     case stream
+    /// A stream that only plays with FairPlay.
+    case protected
     case noByteRanges
     case tooLarge
+    /// A playlist or, on a Mac, a part of a stream.
+    case streamFileTooLarge
 }
 
 /// The video of one `<VideoPlayer>`, with its player. When the element lets go of it, the video stops and nothing of it
@@ -39,11 +44,14 @@ final class FyreVideo {
         switch source {
         #if !os(watchOS)
         case .parts(let names):
-            let loader = FyreVideoLoader(url: url, page: page, names: names) { error in
-                Task { @MainActor in onFailure(error) }
+            let loader = FyreVideoLoader(url: url, page: page, names: names) { [weak self] error in
+                Task { @MainActor in
+                    // A server can have a stream at any address. The player only plays it if it knows that from the start.
+                    if error == .stream { self?.play(isStream: true) } else { onFailure(error) }
+                }
             }
             self.loader = loader
-            player.replaceCurrentItem(with: AVPlayerItem(asset: loader.asset()))
+            play(isStream: url.pathExtension.lowercased() == "m3u8")
         #endif
         case .whole(let fetcher, let maxBytes):
             guard url.pathExtension.lowercased() != "m3u8" else {
@@ -63,13 +71,22 @@ final class FyreVideo {
                     // A file on the device follows no reference to another server.
                     self?.player.replaceCurrentItem(with: AVPlayerItem(url: video))
                 } catch FyreImageLoadError.refusedAddress {
-                    onFailure(.refusedAddress)
+                    onFailure(.refusedAddress(url))
                 } catch FyreImageLoadError.responseTooLarge {
                     onFailure(.tooLarge)
                 } catch {}
             }
         }
     }
+
+    #if !os(watchOS)
+    private func play(isStream: Bool) {
+        let item = (loader?.asset(isStream: isStream)).map(AVPlayerItem.init)
+        // Then the client has sorted the qualities of a stream.
+        item?.startsOnFirstEligibleVariant = FyreVideoLoader.loadsParts
+        player.replaceCurrentItem(with: item)
+    }
+    #endif
 
     deinit {
         loading?.cancel()

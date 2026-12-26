@@ -117,13 +117,14 @@ struct VideoPlayerTests {
     @Test("A video whose server name leads into the network of the user is not asked for")
     func nameOfNetwork() async throws {
         let failures = Failures()
+        let video = try #require(URL(string: "https://video.example/film.mp4"))
         let loader = FyreVideoLoader(
-            url: try #require(URL(string: "https://video.example/film.mp4")), page: URL(string: "https://app.example/"),
+            url: video, page: URL(string: "https://app.example/"),
             names: FyreNameLookup { ["video.example": ["10.0.0.1"]][$0] ?? [] }
         ) { error in Task { @MainActor in failures.all.append(error) } }
         let asset = loader.asset()
         await #expect(throws: (any Error).self) { _ = try await asset.load(.duration) }
-        #expect(await waitUntil { failures.all.first == .refusedAddress })
+        #expect(await waitUntil { failures.all.first == .refusedAddress(video) })
         loader.stop()
     }
 
