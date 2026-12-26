@@ -73,6 +73,31 @@ struct NavigationTransitionTests {
         await engine.shutdown()
     }
 
+    /// The next screen is there before its page, so the link says how it opens (#317).
+    @Test func zoomBeforeThePageIsThere() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute(photosURL.path, vml: """
+        <NavigationStack>
+            <NamespaceContext id="photos"><VStack>
+                \(photo)
+                <NavigationLink destination="/photos/p1">Open
+                    <Rectangle template="destination" style='navigationTransition(.zoom(sourceID: "p1", in: photos))' />
+                </NavigationLink>
+            </VStack></NamespaceContext>
+        </NavigationStack>
+        """)
+        host.registerDynamicRoute(photoURL.path) { _ in .later }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: photosURL)
+        #expect(await waitUntil { session.hasRenderedBody })
+        var nodes = [session.store.root].compactMap(\.self)
+        while let node = nodes.last, node.tagName != "NavigationLink" { nodes = nodes.dropLast() + node.children }
+        let link = try #require(nodes.last)
+        let cards = try await growingCards(session) { session.activate(link.id) } close: { session.goBack() }
+        #expect(cards.allSatisfy { $0.midY < 400 }, "The screen does not always come out of the photo: \(cards)")
+        await engine.shutdown()
+    }
+
     /// The transition is on the stack of the sheet, and so on the whole sheet.
     @Test(arguments: [FyrePresentationHint.sheet, .fullScreenCover])
     func zoomToAStackAbove(hint: FyrePresentationHint) async throws {

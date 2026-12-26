@@ -21,9 +21,7 @@ struct FyreModalPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: sheet, onDismiss: session.removeClosedDialogHosts) { entry in
-                modal(entry, isTop: navigation.activeFullScreenCover == nil, zOrder: 1_800_000_000) {
-                    navigation.activeSheet?.id == entry.id
-                }
+                modal(entry, isTop: session.shownCover == nil, zOrder: 1_800_000_000) { session.shownSheet == entry }
                 .modifier(Cover(entry: cover(isOnSheet: true), onDismiss: session.removeClosedDialogHosts) { entry in
                     coverContent(entry, zOrder: 1_950_000_000)
                 })
@@ -36,23 +34,23 @@ struct FyreModalPresenter: ViewModifier {
 
     private var sheet: Binding<NavigationCoordinator.StackEntry?> {
         Binding(
-            get: { session.showsModals(item) ? unlessAlertOpens(navigation.activeSheet) : nil },
-            set: { if session.showsModals(item) { navigation.activeSheet = $0 } }
+            get: { session.showsModals(item) ? unlessAlertOpens(session.shownSheet) : nil },
+            set: { if session.showsModals(item) { session.shownSheet = $0 } }
         )
     }
 
     /// The system shows no cover next to a sheet, only on top of it.
     private func cover(isOnSheet: Bool) -> Binding<NavigationCoordinator.StackEntry?> {
-        func isHere() -> Bool { session.showsModals(item) && (navigation.activeSheet != nil) == isOnSheet }
+        func isHere() -> Bool { session.showsModals(item) && (session.shownSheet != nil) == isOnSheet }
         return Binding(
-            get: { isHere() ? unlessAlertOpens(navigation.activeFullScreenCover) : nil },
-            set: { if isHere() { navigation.activeFullScreenCover = $0 } }
+            get: { isHere() ? unlessAlertOpens(session.shownCover) : nil },
+            set: { if isHere() { session.shownCover = $0 } }
         )
     }
 
     /// While an alert opens, no other page can, see ``FyreAlerts``.
     private func unlessAlertOpens(_ entry: NavigationCoordinator.StackEntry?) -> NavigationCoordinator.StackEntry? {
-        let open = [navigation.activeSheet?.id, navigation.activeFullScreenCover?.id]
+        let open = [session.shownSheet?.id, session.shownCover?.id]
         opened.openings = opened.openings.filter { open.contains($0.key) }
         guard let entry else { return nil }
         let opening = opened.openings[entry.id] ?? FyreAlerts.Opening()
@@ -61,7 +59,7 @@ struct FyreModalPresenter: ViewModifier {
     }
 
     private func coverContent(_ entry: NavigationCoordinator.StackEntry, zOrder: Int) -> some View {
-        modal(entry, isTop: true, zOrder: zOrder) { navigation.activeFullScreenCover?.id == entry.id }
+        modal(entry, isTop: true, zOrder: zOrder) { session.shownCover == entry }
     }
 
     /// `isOpen` asks the coordinator: a `Binding` still has its old value while SwiftUI builds a view.
@@ -82,6 +80,7 @@ struct FyreModalPresenter: ViewModifier {
     }
 
     private func isHeld(_ entry: NavigationCoordinator.StackEntry) -> Bool {
+        guard entry != navigation.nextScreen?.entry else { return false }
         #if os(tvOS)
         // The same button also goes back in a stack on the sheet.
         guard navigation.frontEntry(of: entry) == entry else { return false }

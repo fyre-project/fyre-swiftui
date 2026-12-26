@@ -91,7 +91,10 @@ extension FyreTabSession {
             if let page = navigation.leavingPages.first(where: { $0.entryKey == entry?.entryKey }), let root = page.root {
                 return shown(root, page.containers, isFrozen: true)
             }
-            return FyreShownPage(root: nil, containers: [], isFrozen: true, lastKind: entry.flatMap { navigation.lastKinds[$0.entryKey] })
+            // On a screen whose page is on its way, the user can try again.
+            return FyreShownPage(
+                root: nil, containers: [], isFrozen: entry != navigation.nextScreen?.entry, lastKind: entry.flatMap { navigation.lastKinds[$0.entryKey] }
+            )
         }
         return shown(store.root, store.navigationContainers, isFrozen: isFrozen)
     }
@@ -118,8 +121,9 @@ extension FyreTabSession {
     func hidesPath(of stack: FyreInnerStack) -> Bool {
         #if os(macOS)
         guard let last = stack.path.last, let place = navigation.places.first(where: { $0.id == stack.placeID }),
-              navigation.frontEntry(of: place) != last, let node = shownPage(at: place).innerStack(stack.id) else { return false }
-        return node.isInSelectedTab && !node.isInSidebar
+              let node = shownPage(at: place).innerStack(stack.id) else { return false }
+        let isInUse = navigation.nextScreen?.stackID.map { $0 == stack.id } ?? (navigation.frontEntry(of: place) == last)
+        return !isInUse && node.isInSelectedTab && !node.isInSidebar
         #else
         return false
         #endif

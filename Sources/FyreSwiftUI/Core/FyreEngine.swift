@@ -811,6 +811,9 @@ public final class FyreEngine {
         case .navigation(let navEvent):
             routeTabEvent(event, tabID: navEvent.tabID)
 
+        case .navigationStart(let start):
+            routeTabEvent(event, tabID: start.tabID)
+
         case .dialog(let request):
             routeTabEvent(event, tabID: request.tabID)
 
@@ -839,7 +842,7 @@ public final class FyreEngine {
         case .cancelledRequest(let request):
             routeTabEvent(event, tabID: request.tabID)
 
-        case .measurement(let tabID, _), .hover(let tabID, _):
+        case .measurement(let tabID, _), .hover(let tabID, _), .navigationAbort(let tabID, _):
             routeTabEvent(event, tabID: tabID)
 
         case .dismissal(let dismissal):
@@ -890,6 +893,10 @@ public final class FyreEngine {
             session.receiveUnreadableCommit()
         case .navigation(let navEvent):
             session.receiveNavigation(navEvent)
+        case .navigationStart(let start):
+            session.receiveNavigationStart(start)
+        case .navigationAbort(_, let reason):
+            session.receiveNavigationAbort(reason)
         case .dialog(let request):
             session.receiveDialog(request)
         case .navigationFailureRich(_, let failure):
@@ -1261,6 +1268,8 @@ private enum FyreHostQueuedEvent: Sendable {
     case commit(RenderCommit)
     case unreadableCommit(tabID: FyreTabID)
     case navigation(FyreNavigationEvent)
+    case navigationStart(FyreNavigationStart)
+    case navigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason)
     case dialog(FyreDialogRequest)
     case console(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
     case navigationFailureRich(tabID: FyreTabID, failure: FyreNavigationFailure)
@@ -1317,6 +1326,14 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
         enqueue(.console(tabID: tabID, level: level, message: message))
+    }
+
+    func hostDidStartNavigation(_ start: FyreNavigationStart) {
+        enqueue(.navigationStart(start))
+    }
+
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        enqueue(.navigationAbort(tabID: tabID, reason: reason))
     }
 
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {

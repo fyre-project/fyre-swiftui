@@ -579,11 +579,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
 
     @AccessibilityFocusState private var accessibilityFocusedNodeID: FyreNodeID?
 
-    private var hasModalOverlay: Bool {
-        session.navigation.activeSheet != nil
-            || session.navigation.activeFullScreenCover != nil
-            || session.activeDialog != nil
-    }
+    private var hasModalOverlay: Bool { session.shownSheet != nil || session.shownCover != nil || session.activeDialog != nil }
 
     func body(content: Content) -> some View {
         content
@@ -825,20 +821,7 @@ private struct FyreRootDocumentView: View {
         } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
             SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
-            SwiftUI.ContentUnavailableView {
-                SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
-            } description: {
-                SwiftUI.Text(error)
-            } actions: {
-                SwiftUI.Button(.ofClient("Retry")) {
-                    session.retry()
-                }
-                if !session.navigation.path.isEmpty {
-                    SwiftUI.Button(.ofClient("Go Back")) {
-                        session.goBack()
-                    }
-                }
-            }
+            FailedPageView(message: error, retry: { session.retry() }, goBack: session.navigation.path.isEmpty ? nil : { session.goBack() })
         } else if session.connectionState == .connecting {
             SwiftUI.ProgressView()
         } else {
@@ -847,9 +830,11 @@ private struct FyreRootDocumentView: View {
     }
 
     var body: some View {
-        let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
+        let next = session.navigation.nextScreen
+        // If the page of the next screen has failed, that says so itself.
+        let activeBodyTemplate = session.hasRenderedBody && next?.failure == nil ? resolveActiveBodyLifecycleTemplate() : nil
         let isCovered = !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
-            || session.pageBelowSheets.isFrozen || session.itemInFront != item
+            || session.pageBelowSheets.isFrozen || next?.coversPage == true || session.itemInFront != item
 
         documentBody
             // VoiceOver does not find it then, and on visionOS, it would shine through the screen above.
@@ -892,7 +877,7 @@ private struct FyreRootDocumentView: View {
                                 context: lifecycleContext,
                                 onAction: handleLifecycleAction
                             )
-                        } else if activeBodyTemplate == nil {
+                        } else if activeBodyTemplate == nil, next?.failure == nil {
                             FyreNavigationErrorOverlay(session: session)
                         }
                     }

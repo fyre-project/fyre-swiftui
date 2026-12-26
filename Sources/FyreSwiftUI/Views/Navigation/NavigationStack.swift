@@ -132,7 +132,7 @@ private struct InnerPageView: View {
             if let stack = page?.innerStack(stackID) ?? node {
                 stack.childrenViews()
             } else {
-                SwiftUI.Color.clear
+                NextScreenView(session: session, entry: shownEntry)
             }
         }
         .environment(\.fyreEntryToLeave, nil)
@@ -183,7 +183,7 @@ struct ClientPageView: View {
             if let root = page.root {
                 NodeView(node: root).id(root.viewID)
             } else {
-                SwiftUI.Color.clear
+                NextScreenView(session: session, entry: entry)
             }
         }
         .environment(\.fyreClientStack, page.clientStack?.viewID)
@@ -256,7 +256,7 @@ struct FyreNavigationModalContentView: View {
             if let root = page.root {
                 NodeView(node: root).id(root.viewID)
             } else {
-                SwiftUI.Color.clear
+                NextScreenView(session: session, entry: entry)
             }
         }
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks(isOnSheet: true).isEmpty))

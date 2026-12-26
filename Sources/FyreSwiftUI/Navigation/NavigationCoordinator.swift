@@ -160,6 +160,9 @@ final class NavigationCoordinator {
         didSet { dropOldestPages() }
     }
 
+    /// The native page, the sheet or the cover of a page that is on its way.
+    var nextScreen: FyreNextScreen?
+
     /// Callback invoked when an external URL should be opened outside the engine.
     @ObservationIgnored
     var onOpenExternalURL: (@MainActor (URL) -> Void)?
@@ -360,7 +363,7 @@ final class NavigationCoordinator {
         handleNavigationEvent(event) { currentRoot.map { ($0, activeURL, FyrePageFiles()) } }
     }
 
-    /// Processes a navigation event of the engine.
+    /// Processes a navigation event of the engine. A new page takes over the `nextScreen`, if there is one.
     ///
     /// `leavePage` returns the page that the user leaves, if that has not been ``cover(_:)``ed yet. Nothing calls it if
     /// the native page stays, or if the user cannot come back to it. `sharedStack` returns the stack that the user is in, if the page
@@ -368,6 +371,7 @@ final class NavigationCoordinator {
     @discardableResult
     func handleNavigationEvent(
         _ event: FyreNavigationEvent,
+        nextScreen: FyreNextScreen? = nil,
         sharedStack: () -> FyreStackOnPage? = { nil },
         losesStack: (FyreInnerStack) -> Bool = { _ in false },
         leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
@@ -401,10 +405,11 @@ final class NavigationCoordinator {
         // What the engine has had in front. The user can already be elsewhere.
         let before = stackBeforeSteps ?? stack
         let lastKey = activeCommittedEntryKey
+        let newPageID = nextScreen?.entry.id ?? key
         let page = nativePages[key] ?? nativePage(
-            for: key, hint: isReplacement && !isPopToRoot ? .replace : event.presentationHint, in: before, losesStack: losesStack
+            withID: newPageID, hint: isReplacement && !isPopToRoot ? .replace : event.presentationHint, in: before, losesStack: losesStack
         )
-        let isInPlace = !isKnown && page.id != key
+        let isInPlace = !isKnown && page.id != newPageID
         let entry = StackEntry(
             id: page.id, entryKey: key, entryIndex: event.entryIndex, url: event.url, title: event.title, presentationHint: page.hint
         )
@@ -694,6 +699,28 @@ final class NavigationCoordinator {
         if !steps.isEmpty { steps[0].isHeld = true }
     }
 
+    /// Opens the screen of a page that is on its way. If there is one at this place already, that stays.
+    func openNextScreen(for url: URL, hint: FyrePresentationHint, stackID: FyreNodeID?, link: FyreNode?) {
+        let last = nextScreen.flatMap { $0.hint == hint && $0.stackID == stackID ? $0.entry : nil }
+        if last == nil { syntheticKeyCounter &+= 1 }
+        let id = last?.id ?? "fyre-next-\(syntheticKeyCounter)"
+        let entry = StackEntry(id: id, entryIndex: currentEntryIndex + 1, url: url, presentationHint: hint)
+        nextScreen = FyreNextScreen(entry: entry, stackID: stackID, link: link)
+    }
+
+    /// The user has gone back from the page in front, before it was there.
+    func goBackFromNewPage() {
+        if let stack = innerStacks.first(where: { !$0.path.isEmpty && $0.path.last == topEntry }) {
+            goBack(inInnerStack: stack.id, to: stack.path.count - 1)
+        } else if activeFullScreenCover != nil {
+            activeFullScreenCover = nil
+        } else if activeSheet != nil {
+            activeSheet = nil
+        } else {
+            _ = path.popLast()
+        }
+    }
+
     // MARK: - Stacks Inside of a Page
 
     func innerStack(_ id: FyreNodeID) -> FyreInnerStack? {
@@ -945,6 +972,7 @@ final class NavigationCoordinator {
         innerStacks.removeAll()
         frontEntries.removeAll()
         nextEntry = nil
+        nextScreen = nil
         history.removeAll()
         nativePages.removeAll()
         entriesOutside.removeAll()
@@ -969,12 +997,12 @@ final class NavigationCoordinator {
         return "fyre-entry-\(event.entryIndex)-\(syntheticKeyCounter)"
     }
 
-    /// The native page for a new entry: the one that the engine had in front, unless the developer has asked for another one.
+    /// The native page for a new entry: the one that the engine had in front, unless the developer has asked for one of its own.
     private func nativePage(
-        for key: String, hint: FyrePresentationHint?, in stack: Stack, losesStack: (FyreInnerStack) -> Bool
+        withID id: StackEntry.ID, hint: FyrePresentationHint?, in stack: Stack, losesStack: (FyreInnerStack) -> Bool
     ) -> NativePage {
         guard [nil, .replace].contains(hint), let last = activeCommittedEntryKey.flatMap({ nativePages[$0] }) else {
-            return NativePage(id: key, hint: hint)
+            return NativePage(id: id, hint: hint)
         }
         // It can only stay in a stack that the next page has, too. Otherwise, everything around that goes with it.
         let lost = stack.innerStacks.first { $0.path.contains { $0.id == last.id } && losesStack($0) }
