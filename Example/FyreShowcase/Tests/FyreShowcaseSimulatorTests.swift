@@ -1495,6 +1495,45 @@ struct PageFocusTests {
         await page.close()
     }
 
+    @Test("A script gives a toggle the focus while it is still moving, and it goes on")
+    func movingToggle() async throws {
+        let page = try await FocusPage("<VStack><Toggle id='control'>News</Toggle></VStack>")
+        #expect(await waitUntil { !page.window.views(UISwitch.self).isEmpty })
+        let toggle = try #require(page.window.views(UISwitch.self).first)
+        toggle.setOn(true, animated: true)
+        toggle.sendActions(for: .valueChanged)
+        page.focus("control")
+        #expect(await waitUntil { page.focused == "control" })
+        #expect(await page.moves() == [])
+        page.window.layout()
+        #expect(page.window.views(UISwitch.self).first === toggle && toggle.isOn)
+        await page.close()
+    }
+
+    @Test("A script gives a menu the focus while it is open, and it stays open")
+    func openMenu() async throws {
+        let page = try await FocusPage("<VStack><Menu id='control' title='More'><Button>Copy</Button></Menu></VStack>")
+        #expect(await waitUntil { page.window.views(UIButton.self).contains { $0.menu != nil } })
+        let button = try #require(page.window.views(UIButton.self).first { $0.menu != nil })
+        func isOpen() -> Bool {
+            var isOpen = false
+            button.contextMenuInteraction?.updateVisibleMenu { menu in
+                isOpen = true
+                return menu
+            }
+            return isOpen
+        }
+        button.performPrimaryAction()
+        #expect(await waitUntil { isOpen() })
+        page.focus("control")
+        #expect(await waitUntil { page.focused == "control" })
+        #expect(await page.moves() == [])
+        page.window.layout()
+        #expect(isOpen() && button.window != nil)
+        button.contextMenuInteraction?.dismissMenu()
+        await page.close()
+    }
+
     @Test("When a script moves the focus from a field to a button, the keyboard goes, and the page hears nothing", arguments: [
         "VStack", "List", "Form",
     ])

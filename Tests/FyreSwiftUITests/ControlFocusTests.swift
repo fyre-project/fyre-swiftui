@@ -80,6 +80,21 @@ struct ControlFocusTests {
         #expect(await page.moves() == (isOnAtStart ? ["button", nil, "button", nil] : ["button", nil]))
         await page.close()
     }
+
+    @Test("A script gives a control the focus for the first time, and its view stays. So a press goes on, for example", arguments: [
+        "Button", "Link", "NavigationLink", "Toggle",
+    ])
+    func keepsView(control: String) async throws {
+        // The view of AppKit in it would be another one if SwiftUI had built the control again.
+        let page = try await Page("<\(control) id='control'><DatePicker value='2026-12-24T18:30' /></\(control)>")
+        #expect(await waitUntil { page.window.view(NSDatePicker.self) != nil })
+        let view = try #require(page.window.view(NSDatePicker.self))
+        page.focus("control")
+        #expect(await waitUntil { page.focused == "control" })
+        #expect(await page.moves() == [])
+        #expect(page.window.view(NSDatePicker.self) === view)
+        await page.close()
+    }
 }
 
 /// A page with a few controls. The test plays the engine.

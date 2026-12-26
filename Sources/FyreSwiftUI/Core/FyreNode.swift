@@ -286,7 +286,7 @@ public final class FyreNode: Identifiable {
     /// Whether an ARIA attribute describes the element, or has done so before. A wrong value describes it, too.
     var hasBeenDescribed: Bool
 
-    /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
+    /// Whether the element has, or once had, the focus of the page while a screen reader was on. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
 
     /// How often another page has brought an element with the same `id` to the same place, which has to get a new view. For SwiftUI,

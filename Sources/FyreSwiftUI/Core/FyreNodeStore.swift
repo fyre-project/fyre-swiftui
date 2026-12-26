@@ -434,8 +434,8 @@ public final class FyreNodeStore {
         focusRequest = request
         // Only the views of these two have to update.
         for node in [previous, next] { node?.focusRequest = request }
-        // That builds the view of the element again, and one with the focus would lose it.
-        if let goal, goal !== previous, !goal.hasHadFocus { goal.hasHadFocus = true }
+        // A screen reader goes there, too. For that, SwiftUI builds the view of the element again, and one with the focus would lose it.
+        if FyreScreenReader.isOn, let goal, goal !== previous, !goal.hasHadFocus { goal.hasHadFocus = true }
     }
 
     /// The element that the page wants the focus for asks for it once more, and that is the last time.
