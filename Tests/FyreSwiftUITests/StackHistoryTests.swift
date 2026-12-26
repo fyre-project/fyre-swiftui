@@ -44,7 +44,7 @@ struct StackHistoryTests {
         await user.engine.shutdown()
     }
 
-    @Test("It is also right when a script does several things before the client hears of the first one", arguments: seeds.prefix(100))
+    @Test("It is also right when a script does several things before the client hears of the first one", arguments: seeds.prefix(100) + [258])
     func severalAtOnce(seed: UInt64) async throws {
         var random = SplitMix64(state: seed)
         let user = try await User()
@@ -74,6 +74,7 @@ struct StackHistoryTests {
     }
 
     private func check(_ user: User) async throws {
+        await user.settle()
         let expected = user.model.screen
         let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
         try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
@@ -116,6 +117,21 @@ struct StackHistoryTests {
             user.take(step)
             try await check(user)
         }
+        await user.engine.shutdown()
+    }
+
+    @Test("A page that comes forward has its own tab, although the one before it was there for no more than a moment")
+    func tabAfterShortPage() async throws {
+        let user = try await User()
+        user.takeAtOnce([.open(hasTabs: true), .go(steps: -1)])
+        try await check(user)
+        user.take(.choose(tab: 1))
+        try await check(user)
+        user.takeAtOnce([.replace(hasTabs: false), .go(steps: 1), .open(hasTabs: false)])
+        try await check(user)
+        user.take(.back)
+        try await check(user)
+        #expect(user.screen.tab == 0)
         await user.engine.shutdown()
     }
 
@@ -709,6 +725,14 @@ private final class User {
         session.pageURL == url(of: model.front) && session.navigation.activeURL == session.pageURL
             && session.store.root.map(session.isFrozen(pageWith:)) == false
             && tabView.map { $0.acknowledgedEditRevision >= $0.outboundEditRevision } != false
+    }
+
+    /// Waits until the client has heard of everything. After a script has gone to other pages and back, the screen is right before that.
+    func settle() async {
+        await host.catchUp(with: session)
+        session.clearDiagnostics()
+        host.emitConsole(tabID: session.id, level: .warning, message: "settled")
+        #expect(await waitUntil { self.session.debugDiagnostics.contains { $0.message.contains("settled") } })
     }
 
     /// Whether the page in front has the same files as the last time, and no other page has them.
