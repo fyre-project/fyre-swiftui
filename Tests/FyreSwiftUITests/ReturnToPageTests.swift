@@ -454,6 +454,9 @@ struct ScrollReportTests {
     }
 
     /// AppKit keeps the rows on the screen where they are, so it moves the table. A list only does that for a row that it has laid out.
+    ///
+    /// AppKit also throws the view of the row away at some time, macOS 15 sooner than others. Then nothing moves until the row comes back, and
+    /// there is nothing to check. A `Table` of SwiftUI does the same (#370).
     @Test("When a row above the screen gets higher, nobody has scrolled", arguments: [Container.table])
     func higherRow(container: Container) async throws {
         let tab = try await EngineTab(container.unevenPage(0..<200))
@@ -461,7 +464,8 @@ struct ScrollReportTests {
         tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
         #expect(await waitUntil { scrollView.contentView.bounds.minY > 0 })
         await tab.rest()
-        try await expectOnlyMovement(in: tab) {
+        let table = try #require(scrollView.documentView as? NSTableView)
+        try await expectOnlyMovement(in: tab, canStay: table.rowView(atRow: 98, makeIfNecessary: false) == nil) {
             // The header hides a part of row 99.
             let text = try #require(tab.rows[98].children.first)
             let style = "frame(height: 300)"
@@ -504,13 +508,15 @@ struct ScrollReportTests {
         await tab.close()
     }
 
-    /// The view moves after `change`, and nothing says that it was the user.
-    private func expectOnlyMovement(in tab: EngineTab, after change: () async throws -> Void) async throws {
+    /// The view moves after `change`, unless it `canStay` where it is, and nothing says that it was the user.
+    private func expectOnlyMovement(
+        in tab: EngineTab, canStay: @autoclosure () -> Bool = false, after change: () async throws -> Void
+    ) async throws {
         let scrollView = try #require(tab.scrollView)
         let start = scrollView.contentView.bounds.minY
         let reports = ScrollReports(to: tab.session.geometry)
         try await change()
-        #expect(await waitUntil { scrollView.contentView.bounds.minY != start && !reports.all.isEmpty })
+        #expect(await waitUntil { scrollView.contentView.bounds.minY != start && !reports.all.isEmpty || canStay() })
         await tab.settle()
         #expect(reports.all.allSatisfy { if case .position(_, _, true) = $0 { false } else { true } }, "\(reports.all)")
         await tab.close()
