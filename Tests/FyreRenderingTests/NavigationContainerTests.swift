@@ -65,6 +65,41 @@ struct NavigationContainerTests {
         }
     }
 
+    #if os(iOS)
+    /// UIKit ends an app that gives it one name twice. On iOS 26, SwiftUI also gives the name of a section to a tab without one,
+    /// and since iOS 27 a number.
+    @Test("A page can use a customizationID twice", arguments: [
+        ["same", "same", "one"], ["a", "one", "one"], ["a", "", "one"], ["", "b", "one"] + (0...30).map(String.init),
+    ])
+    func doubledCustomizationID(names: [String]) async throws {
+        func style(_ name: String) -> String { name.isEmpty ? "" : "customizationID('\(name)')" }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <TabView style="tabViewStyle(.sidebarAdaptable)">
+            <Tab title="A" value="a" style="\(style(names[0]))"><Text>One</Text></Tab>
+            <Tab title="B" value="b" style="\(style(names[1]))"><Text>Two</Text></Tab>
+            <TabSection header="More" style="\(style(names[2]))">
+                <Tab title="C" value="c" style="\(style(names[1]))"><Text>Three</Text></Tab>
+            </TabSection>
+            \(names.dropFirst(3).map { "<Tab title='\($0)' value='\($0)' style=\"\(style($0))\" />" }.joined())
+        </TabView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 900, height: 600))
+        defer { window.close() }
+        func tabs(in controller: UIViewController?) -> UITabBarController? {
+            controller as? UITabBarController ?? controller?.children.lazy.compactMap { tabs(in: $0) }.first
+        }
+        let hasTabs = await waitUntil { tabs(in: window.window.rootViewController) != nil }
+        #expect(hasTabs)
+        tabs(in: window.window.rootViewController)?.sidebar.isHidden = false
+        let drawing = await settledDrawing(patience: patience) { window.draw() }
+        #expect(drawing?.isBlank == false)
+        await engine.shutdown()
+    }
+    #endif
+
     /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
     @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
     func formAroundStack() async throws {

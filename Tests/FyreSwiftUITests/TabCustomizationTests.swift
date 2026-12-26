@@ -23,6 +23,27 @@ struct TabCustomizationTests {
         await page.close()
     }
 
+    @Test("Two tabs or sections cannot have the same name, because UIKit would end the app")
+    func doubledNames() async {
+        func element(_ tag: String, _ id: FyreNodeID, _ name: String?, _ children: [FyreNode] = []) -> FyreNode {
+            let attributes = name.map { ["style": "customizationID('\($0)')"] } ?? [:]
+            return FyreNode(id: id, kind: .element, tagName: tag, attributes: attributes, children: children)
+        }
+        let entries = [
+            element("Tab", 1, "a"), element("Tab", 2, nil),
+            element("TabSection", 3, "c", [element("Tab", 4, "a"), element("Tab", 5, "c")]),
+            element("TabSection", 6, "d", [element("Tab", 7, "e")]),
+            element("TabSection", 8, "f", [element("Tab", 9, "g"), element("Tab", 10, nil)]),
+        ]
+        var names: [FyreNodeID: String] = [:]
+        let diagnostics = await captureDiagnostics { names = TabView.customizationIDs(in: entries, session: nil) }
+        var expected: [FyreNodeID: String] = [1: "a", 5: "c", 6: "d", 7: "e", 8: "f", 9: "g"]
+        var problems = 2
+        if #unavailable(macOS 27) { (expected[8], problems) = (nil, 3) }
+        #expect(names == expected)
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-002" }.count == problems)
+    }
+
     @Test("The sidebar shows what the value of the page says, as in SwiftUI")
     func restores() async throws {
         guard #available(macOS 15.4, *) else { return }
