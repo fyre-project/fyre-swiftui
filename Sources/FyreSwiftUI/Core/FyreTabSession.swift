@@ -134,6 +134,8 @@ public final class FyreTabSession: Identifiable {
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
+    /// Whether ``activeDialog`` is away for a moment, so that SwiftUI opens it as a new one.
+    private(set) var isDialogAway = false
 
     /// The message at a control of a form whose value is wrong.
     @ObservationIgnored
@@ -2124,6 +2126,16 @@ public final class FyreTabSession: Identifiable {
     /// it before, so everything that opens content calls this once the content has gone.
     func removeClosedDialogHosts() {
         dialogHosts.removeAll { !$0.isOpen() }
+    }
+
+    /// ``activeDialog`` is not on the screen. So it comes once more, on `place`. What the page has opened in front of that is not there, and no
+    /// alert of a style either.
+    func openDialogAgain(on place: FyreDialogHost) async {
+        while let last = dialogHosts.last, last !== place { dialogHosts.removeLast() }
+        place.openAlerts = []
+        isDialogAway = true
+        try? await Task.sleep(for: .milliseconds(100))
+        isDialogAway = false
     }
 
     /// The `onDismiss` of a sheet or a cover of `node`: the page hears `event`, if the element is still on it.

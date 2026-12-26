@@ -972,6 +972,10 @@ final class FyreDialogHost {
 
     /// Whether the page still wants the content open.
     @ObservationIgnored var isOpen: () -> Bool = { true }
+    #if canImport(UIKit) && !os(watchOS)
+    /// A view in the content. SwiftUI also runs content that never gets onto the screen.
+    @ObservationIgnored weak var view: UIView?
+    #endif
 
     /// The alerts of styles that are open here. The system shows no second alert above them.
     var openAlerts: Set<UUID> = []
@@ -1009,7 +1013,7 @@ struct FyreDialogPresenter: ViewModifier {
 
     /// If the page opens something in the same step, the dialog shows on that.
     private var presentedDialog: FyreDialogRequest? {
-        guard isInFront, let dialog = session.activeDialog else {
+        guard isInFront, !session.isDialogAway, let dialog = session.activeDialog else {
             opening.end()
             return nil
         }
@@ -1057,6 +1061,9 @@ struct FyreDialogPresenter: ViewModifier {
                 ))
             }
             .modifier(FyreFilePresenter(session: session, isInFront: isInFront))
+            #if canImport(UIKit) && !os(watchOS)
+            .modifier(FindsLostDialogs(session: session, host: host, isPage: isPage))
+            #endif
     }
 
     /// The page has these two further inside, where no offline screen is.

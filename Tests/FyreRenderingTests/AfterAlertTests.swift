@@ -180,6 +180,87 @@ struct AfterAlertTests {
         #expect(page.isOpen && page.session.activeDialog == nil)
         await page.close()
     }
+
+    /// Nobody knows all cases in which SwiftUI loses a dialog. So this takes one off the screen, and SwiftUI does not hear of it.
+    @Test("A dialog that got lost comes again, and its script gets an answer")
+    func lostDialog() async throws {
+        OneAtATimeTrait.takesDialogsAway = true
+        let page = try await Page(.sheet)
+        for id in 1...2 as ClosedRange<UInt64> {
+            page.host.emitDialog(FyreDialogRequest(id: id, tabID: page.session.id, kind: .confirm(message: "Sure?")))
+            #expect(await waitUntil { page.hasAlert && page.isAtRest })
+            if id == 1 {
+                page.takeAlertAway()
+                #expect(await waitUntil { !page.hasAlert })
+                #expect(await waitUntil { page.hasAlert && page.isAtRest })
+            }
+            #expect(page.session.activeDialog?.id == id)
+            page.session.respondToDialog(.accepted(text: nil))
+            #expect(await waitUntil { !page.hasAlert && page.isAtRest })
+        }
+        await page.close()
+    }
+
+    /// What happens while the app shows something of UIKit in front of the page. SwiftUI drops an alert then, and does not bring it later.
+    enum DuringViewOfApp: CaseIterable {
+        case scriptAsks
+        /// The alert of a style gets lost. A dialog of a script comes later, and must not wait for that.
+        case styleAsks
+        /// The dialog is there already.
+        case nothing
+    }
+
+    @Test("A dialog of a script is there when the app has closed what it had in front of the page", arguments: DuringViewOfApp.allCases)
+    func viewOfApp(event: DuringViewOfApp) async throws {
+        OneAtATimeTrait.takesDialogsAway = event != .nothing
+        let page = try await Page(.sheet)
+        func ask() { page.host.emitDialog(FyreDialogRequest(id: 1, tabID: page.session.id, kind: .confirm(message: "Sure?"))) }
+        if event == .nothing {
+            ask()
+            #expect(await waitUntil { page.hasAlert && page.isAtRest })
+        }
+        let view = UIViewController()
+        #if os(tvOS)
+        // A view on the full screen takes an open alert out of the window. SwiftUI then thinks that it is closed, and never closes it.
+        if event == .nothing { view.modalPresentationStyle = .overFullScreen }
+        #endif
+        page.controllers.last?.present(view, animated: false)
+        #expect(await waitUntil { view.viewIfLoaded?.window != nil && page.isAtRest })
+        if event == .scriptAsks { ask() }
+        if event == .styleAsks { page.change(asks: true) }
+        #expect(await waitUntil { event == .styleAsks || page.session.activeDialog != nil })
+        // SwiftUI tries it, and UIKit refuses.
+        _ = await waitUntilStill { page.controllers.count }
+        view.presentingViewController?.dismiss(animated: false)
+        #expect(await waitUntil { view.viewIfLoaded?.window == nil })
+        if event == .styleAsks { ask() }
+        #expect(await waitUntil { page.hasAlert && page.isAtRest })
+        func isFromScript() -> Bool { (page.controllers.last as? UIAlertController)?.message == "Sure?" }
+        // If the alert of the style did not get lost, it goes first.
+        if event == .styleAsks, !isFromScript() { page.change(asks: false) }
+        #expect(await waitUntil { isFromScript() && page.isAtRest })
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { !page.hasAlert && page.session.activeDialog == nil })
+        await page.close()
+    }
+
+    /// The client does not know that the app opens a sheet itself. SwiftUI can lose both then, or show only one of them.
+    @Test("A dialog of a script comes, also if the app opens a sheet of its own at the same time", arguments: [Moment.atOnce, .oneTurnLater])
+    func sheetOfApp(moment: Moment) async throws {
+        OneAtATimeTrait.takesDialogsAway = true
+        let app = AppState()
+        let page = try await Page(.sheet, app: app)
+        app.isOpen = true
+        await page.wait(for: moment)
+        page.host.emitDialog(FyreDialogRequest(id: 1, tabID: page.session.id, kind: .alert(message: "Sure?")))
+        #expect(await waitUntil { page.isAtRest && page.controllers.count > 1 })
+        // As long as the sheet covers the page, the dialog has to wait.
+        app.isOpen = false
+        #expect(await waitUntil { page.hasAlert && page.isAtRest })
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { !page.hasAlert && page.session.activeDialog == nil })
+        await page.close()
+    }
     #endif
 
     @Test("What is open already stays when an alert opens in front of it")
@@ -203,11 +284,11 @@ private final class Page {
     let host = LocalVMLMockHost()
     let session: FyreTabSession
     private let engine: FyreEngine
-    private let window: HostedWindow<FyreView>
+    private let window: HostedWindow<AppView>
     private let inside = Inside()
     private let heard = Heard()
 
-    init(_ kind: AfterAlertTests.Kind, isOpen: Bool = false) async throws {
+    init(_ kind: AfterAlertTests.Kind, isOpen: Bool = false, app: AppState = AppState()) async throws {
         let registry = FyreElementRegistry.standard()
         registry.registerView("Inside") { [inside] _ in InsideView(inside: inside).frame(width: 100, height: 100) }
         host.registerRoute("/", vml: """
@@ -222,7 +303,7 @@ private final class Page {
         engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
         self.session = session
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 600))
+        window = HostedWindow(AppView(session: session, app: app), size: CGSize(width: 600, height: 600))
         #expect(await waitUntil { session.hasRenderedBody && self.window.hasAppeared })
     }
 
@@ -262,10 +343,25 @@ private final class Page {
     var isOpen: Bool { inside.view?.window != nil }
     var hasAlert: Bool { controllers.contains { $0 is UIAlertController } }
     var isAtRest: Bool { !controllers.contains { $0.isBeingPresented || $0.isBeingDismissed } }
-    private var controllers: [UIViewController] {
+    var controllers: [UIViewController] {
         window.window.rootViewController.map { Array(sequence(first: $0, next: \.presentedViewController)) } ?? []
     }
+
+    func takeAlertAway() { controllers.last?.presentingViewController?.dismiss(animated: false) }
     #endif
+}
+
+/// An app that opens a sheet itself.
+@MainActor
+@Observable
+private final class AppState {
+    var isOpen = false
+}
+
+private struct AppView: View {
+    let session: FyreTabSession
+    @Bindable var app: AppState
+    var body: some View { FyreView(session: session).sheet(isPresented: $app.isOpen) { SwiftUI.Text("Of the app") } }
 }
 
 /// What the page has heard.

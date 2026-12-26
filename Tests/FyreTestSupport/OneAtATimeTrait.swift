@@ -18,6 +18,8 @@ import Testing
 /// nobody listens, and warnings count in release builds too. On a Mac, a test fails if it leaves a window open.
 public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     @TaskLocal private static var hasTurn = false
+    /// A test that takes a dialog away itself says so. Otherwise it fails if the client had to bring one back.
+    @MainActor public static var takesDialogsAway = false
 
     public var isRecursive: Bool { true }
 
@@ -56,6 +58,14 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
                 FyreDiagnostics.minimumSeverity = .warning
                 FyreDiagnostics.onEvent = nil
                 FyreDiagnostics.resetDeduplication()
+                // If the client had to bring a dialog back, something is wrong, although the page goes on.
+                Self.takesDialogsAway = false
+                var lostDialogs = 0
+                let observer = FyreDiagnostics.addObserver { if $0.code == "FYRE-VIEW-003" { lostDialogs += 1 } }
+                defer {
+                    FyreDiagnostics.removeObserver(observer)
+                    if lostDialogs > 0, !Self.takesDialogsAway { Issue.record("A dialog got lost, and the client had to open it again", sourceLocation: test.sourceLocation) }
+                }
                 #if os(macOS)
                 defer {
                     await closeWindows(leftBy: test)
