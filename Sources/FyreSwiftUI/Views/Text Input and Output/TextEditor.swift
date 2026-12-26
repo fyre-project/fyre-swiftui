@@ -170,7 +170,7 @@ struct TextEditor: View {
 
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richSelectionBinding: Binding<AttributedTextSelection> {
-        let binding = selection.binding(AttributedTextSelection.self) { reportSelection() }
+        let binding = selection.binding(AttributedTextSelection.self, needsSelection: true) { reportSelection() }
         return Binding(
             get: { binding.wrappedValue ?? AttributedTextSelection() },
             set: { binding.wrappedValue = $0 }
