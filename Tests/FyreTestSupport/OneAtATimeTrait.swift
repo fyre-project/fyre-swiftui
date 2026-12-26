@@ -57,7 +57,10 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
                 FyreDiagnostics.onEvent = nil
                 FyreDiagnostics.resetDeduplication()
                 #if os(macOS)
-                defer { await closeWindows(leftBy: test) }
+                defer {
+                    await closeWindows(leftBy: test)
+                    emptyQueue()
+                }
                 #endif
                 try await function()
             }
@@ -84,6 +87,13 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     #endif
 
     #if os(macOS)
+    /// An app takes each event out of its queue, but here nobody does, and each window leaves one there. If nobody takes any while 1,000 of them
+    /// wait, macOS drops the next ones. Then the mouse of a test never goes up.
+    @MainActor
+    private func emptyQueue() {
+        NSApplication.shared.discardEvents(matching: .any, before: nil)
+    }
+
     /// Does for the body of an exit test, which runs in a process of its own, what the trait does for a test.
     @MainActor
     public static func inOwnProcess(_ body: () async throws -> Void) async rethrows {
