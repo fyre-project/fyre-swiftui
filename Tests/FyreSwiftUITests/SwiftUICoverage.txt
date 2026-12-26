@@ -1177,13 +1177,13 @@ ScaledShape(shape:scale:anchor:)              ios macos tvos watchos visionos   
 ScrollView(_:content:)                        ios macos tvos watchos visionos                 | axes, children
 ScrollView(_:showsIndicators:content:)        visionos                                        | axes, showsIndicators, children
 ScrollViewReader(content:)                    ios macos tvos watchos visionos                 | takes code
-Section(_:content:)                           ios macos tvos watchos visionos                 | :header, children; missing: a section among the rows of a <Table>
-Section(_:isExpanded:content:)                ios macos tvos watchos visionos                 | isExpanded, :header, children; missing: a section among the rows of a <Table>
-Section(content:)                             ios macos tvos watchos visionos                 | children; missing: a section among the rows of a <Table>
+Section(_:content:)                           ios macos tvos watchos visionos                 | :header, children
+Section(_:isExpanded:content:)                ios macos tvos watchos visionos                 | isExpanded, :header, children
+Section(content:)                             ios macos tvos watchos visionos                 | children
 Section(content:footer:)                      ios macos tvos watchos visionos                 | :footer, children
-Section(content:header:)                      ios macos tvos watchos visionos                 | :header, children; missing: a section among the rows of a <Table>
+Section(content:header:)                      ios macos tvos watchos visionos                 | :header, children
 Section(content:header:footer:)               ios macos tvos watchos visionos                 | :header, :footer, children
-Section(isExpanded:content:header:)           ios macos tvos watchos visionos                 | isExpanded, :header, children; missing: a section among the rows of a <Table>
+Section(isExpanded:content:header:)           ios macos tvos watchos visionos                 | isExpanded, :header, children
 SecureField(_:text:)                          ios macos tvos watchos visionos                 | value, children
 SecureField(_:text:prompt:)                   ios macos tvos watchos visionos                 | value, prompt, children
 SecureField(text:prompt:label:)               ios macos tvos watchos visionos                 | value, prompt, children
