@@ -317,15 +317,9 @@ private struct FyreRow: View {
 
     var body: some View {
         // The stack is the one view. SwiftUI looks inside when the row is near the screen.
+        let stack = container.axis == .horizontal ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout())
         stack { content }
             .background { if !container.isList, node.isScrollTarget { FyreRowID.place(of: node) } }
-    }
-
-    private var stack: AnyLayout {
-        guard container.axis == .horizontal else { return AnyLayout(VStackLayout()) }
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) { return AnyLayout(HStackLayout()) }
-        // Before version 26, a `LazyHStack` does not tell a `Divider` that it stands between things side by side.
-        return AnyLayout(ZStackLayout())
     }
 
     var content: some View {

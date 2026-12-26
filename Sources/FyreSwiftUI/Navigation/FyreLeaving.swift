@@ -105,8 +105,8 @@ final class FyreLeaving {
 
     // MARK: - A Page That Stays
 
-    /// iOS takes the focus away as soon as a finger moves a page that zooms, on iOS 18 any page. If the user lets go early, it gives
-    /// the focus back. So a page that stays gets it back, too.
+    /// iOS takes the focus away as soon as a finger moves a page that zooms. If the user lets go early, it gives the focus back. So a page
+    /// that stays gets it back, too.
     func focusHasMoved(from old: FyreNodeID?, to new: FyreNodeID?) {
         focusBeforeSwipe = new == nil && session.isPageAtFinger ? old : nil
     }
