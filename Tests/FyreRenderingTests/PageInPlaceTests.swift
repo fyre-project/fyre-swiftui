@@ -80,25 +80,27 @@ struct PageInPlaceTests {
         let (window, session, before) = try await open("one", contents, at: place)
         #expect(!before.looksLike(expected))
 
-        var steps: [Drawing] = []
+        var last: Drawing?
+        var others: [Drawing] = []
         func draw() -> Drawing? {
-            let drawing = shown(in: window)
-            if let drawing, drawing != steps.last { steps.append(drawing) }
+            guard let drawing = shown(in: window), drawing != last else { return last }
+            last = drawing
+            // An animation could have hundreds of them, and an iPad does not have enough memory for that.
+            if others.count < 5, !drawing.looksLike(before), !drawing.looksLike(expected) { others.append(drawing) }
             return drawing
         }
         session.navigate(to: Self.url("two"))
         #expect(await waitUntil { _ = draw(); return session.url == Self.url("two") })
         _ = await settledDrawing(expected: expected, draw: draw)
-        #expect(steps.last?.looksLike(expected) == true, "\(steps.last?.difference(from: expected) ?? -1)")
-        var others = steps.enumerated().filter { !$0.element.looksLike(before) && !$0.element.looksLike(expected) }
+        #expect(last?.looksLike(expected) == true, "\(last?.difference(from: expected) ?? -1)")
         #if os(macOS)
         // SwiftUI shows and hides the bar of the window with the tabs one moment after the page.
         if place == .firstPage, contents == [.plain, .tabs] || contents == [.tabs, .plain] { others = Array(others.dropFirst()) }
         #endif
-        for (index, step) in others {
-            Issue.record("Picture \(index + 1) of \(steps.count) shows neither page")
+        for (index, other) in others.enumerated() {
+            Issue.record("A picture shows neither page")
             let name = contents.map { "\($0)" }.joined(separator: "-")
-            if let png = step.png { Attachment.record(png, named: "\(name)-\(place)-\(index).png") }
+            if let png = other.png { Attachment.record(png, named: "\(name)-\(place)-\(index).png") }
         }
         window.close()
         await session.engine.shutdown()
