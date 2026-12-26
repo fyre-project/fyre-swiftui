@@ -24,6 +24,25 @@ struct LinkTests {
         }
     }
 
+    /// Notes which row of a list the user sees marked from now on, and -1 for none. The list itself does not say that.
+    @MainActor
+    private final class MarkedRows {
+        private(set) var all: [Int] = []
+        private nonisolated(unsafe) var observer: CFRunLoopObserver?
+
+        init(of table: NSTableView) {
+            // The end of each turn, after the window has been drawn.
+            observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { [weak self, weak table] _, _ in
+                MainActor.assumeIsolated {
+                    if let self, let table, self.all.last != table.selectedRow { self.all.append(table.selectedRow) }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+
+        deinit { observer.map(CFRunLoopObserverInvalidate) }
+    }
+
     private let browser = Browser()
 
     /// The engine of this page only remembers what it hears.
@@ -160,10 +179,11 @@ struct LinkTests {
         let table = try #require(tab.window.all(NSTableView.self).first)
         try await click("b", in: tab)
         #expect(await waitUntil { tab.taps.count == 1 && table.selectedRow == 1 })
+        let marked = MarkedRows(of: table)
         try tab.show(page, key: "b", index: 1, source: tab.taps.first)
         #expect(await waitUntil { tab.shows("b") })
         await tab.settle()
-        #expect(table.selectedRow == 1)
+        #expect(marked.all == [1])
 
         // Another website opens in the browser, but not with the arrow keys.
         try await click("news", in: tab)
@@ -176,6 +196,40 @@ struct LinkTests {
 
         try tab.show(page, key: "home", index: 0)
         #expect(await waitUntil { tab.shows("home") && table.selectedRow == -1 })
+        await tab.close()
+    }
+
+    /// The next page has new links, and SwiftUI on macOS 26 crashes if the list asks one that is gone (#427).
+    @Test("In a sidebar, the server can mark the link of its page, and no page comes without a marked row", arguments: [
+        ("b", [1]), ("news", [2]), ("", []), (#"["b"]"#, [1]), (#"["a", "b"]"#, [0, 1]), ("[]", []),
+    ] as [(String, IndexSet)])
+    func rowMarkedByServer(selection: String, rows: IndexSet) async throws {
+        func page(_ selection: String) -> TestTab.Markup {
+            .plain("""
+            <NavigationSplitView>
+                <List template="sidebar" selection='\(selection)'>
+                    <NavigationLink id="a" destination="/a">Ada</NavigationLink><NavigationLink id="b" destination="/b">Bob</NavigationLink>
+                    <NavigationLink id="news" destination="https://news.example/">News</NavigationLink>
+                </List>
+                <Text template="detail">Letter</Text>
+            </NavigationSplitView>
+            """)
+        }
+        let first = page(selection.hasPrefix("[") ? #"["a"]"# : "a")
+        let tab = try await TestTab(first)
+        let table = try #require(tab.window.all(NSTableView.self).first)
+        #expect(await waitUntil { table.selectedRow == 0 })
+        let marked = MarkedRows(of: table)
+        #expect(await waitUntil { marked.all == [0] })
+        for (key, isNext) in [("one", true), ("two", false), ("three", true)] {
+            try tab.show(isNext ? page(selection) : first, key: key, index: 0, hint: .replace)
+            #expect(await waitUntil { tab.shows(key) && table.selectedRowIndexes == (isNext ? rows : [0]) })
+        }
+        await tab.settle()
+        let next = rows.first ?? -1
+        #expect(marked.all == (next == 0 ? [0] : [0, next, 0, next]))
+        // Nobody has clicked anything.
+        #expect(tab.taps.isEmpty)
         await tab.close()
     }
 
