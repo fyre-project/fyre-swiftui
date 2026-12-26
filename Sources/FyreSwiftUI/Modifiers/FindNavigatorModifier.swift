@@ -48,7 +48,7 @@ private struct FindNavigatorModifierBody: View {
             switch modifier {
             case .findNavigator(let isPresented):
                 let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                FyreStylePresentation(isPresented: binding) { binding, _ in
+                FyreStylePresentation(isPresented: binding, kind: .partOfPage) { binding, _ in
                     content.findNavigator(isPresented: binding)
                 }
             }

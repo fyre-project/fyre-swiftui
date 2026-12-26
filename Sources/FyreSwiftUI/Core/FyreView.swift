@@ -1015,6 +1015,7 @@ struct FyreDialogPresenter: ViewModifier {
                 } else {
                     promptInputText = ""
                 }
+                if newDialog != nil { session.alerts.noteRequest() }
             }
             .alert(
                 dialogTitle(for: presentedDialog),
@@ -1156,6 +1157,8 @@ final class FyreStyleContentState {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     fileprivate(set) var isClosedByUser = false
+    /// The turn of the main thread since which SwiftUI has had it open.
+    @ObservationIgnored fileprivate var shownSince: Int?
     @ObservationIgnored fileprivate var content: FyreStyleContent?
 
     var isSheet: Bool { content?.isSheet == true }
@@ -1194,22 +1197,28 @@ final class FyreStyleContentState {
 /// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
 /// it again. Otherwise SwiftUI would bring it back when a script asks something before the page takes back the attribute.
 struct FyreStylePresentation<Content: View>: View {
+    /// What a style can open: an alert, for which others have to wait, something else in front of the page, or a part of the page.
+    enum Kind { case alert, modal, partOfPage }
+
     let isPresented: Binding<Bool>
-    /// Whether the dialogs of scripts have to wait until it closes.
-    var isAlert = false
+    var kind = Kind.modal
     /// What a form with `method="dialog"` closes, if it is in there.
     var formsInside: FyreStyleContent?
     @ViewBuilder let content: (Binding<Bool>, FyreStyleContentState) -> Content
 
     @Environment(\.fyreDialogHost) private var host
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @State private var id = UUID()
     @State private var state = FyreStyleContentState()
 
     private var isOpen: Bool { isPresented.wrappedValue && !state.isClosedByUser }
+    /// What SwiftUI hears.
+    private var isShown: Bool { isOpen && (kind != .modal || session?.alerts.allows(openSince: state.shownSince) != false) }
 
     var body: some View {
+        let _ = state.shownSince = isShown ? state.shownSince ?? MainThreadTurn.current : nil
         let binding = Binding(
-            get: { isOpen },
+            get: { isShown },
             set: { newValue in
                 // A find bar says twice that it has closed.
                 guard newValue != isOpen else { return }
@@ -1222,9 +1231,10 @@ struct FyreStylePresentation<Content: View>: View {
         let _ = state.content = formsInside
         content(binding, state)
             .onAppear { formsInside?.session.contentsOfStyles.add(state) }
-            .onEveryChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
+            .onEveryChange(of: kind == .alert && isOpen, initial: true) { _, isBlocking in
                 if isBlocking {
                     host?.openAlerts.insert(id)
+                    session?.alerts.noteRequest()
                 } else {
                     host?.openAlerts.remove(id)
                 }
