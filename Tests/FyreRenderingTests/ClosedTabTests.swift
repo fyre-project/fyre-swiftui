@@ -220,6 +220,8 @@ struct GonePageTests {
         for _ in 0..<3 {
             #expect(await waitUntil { app.shown.pixels != nil })
             #expect(await waitUntil { window.focusSearch(); return window.isSearchOpening })
+            // The page has to go so soon after the tap, whatever the search does until then.
+            // swiftlint:disable:next fixed_wait
             if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
             let isOpening = Mutex<Bool?>(nil)
             withObservationTracking {
