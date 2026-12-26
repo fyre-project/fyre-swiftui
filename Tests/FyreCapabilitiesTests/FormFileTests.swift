@@ -191,8 +191,7 @@ struct FormFileTests {
 
     @Test("The app has access to a file while the form is sent, and not after its page is gone")
     func access() async throws {
-        // The answer comes from the address of the page, so it takes the place of the page.
-        let page = try await FilePage(Self.form(action: "/", enctype: "multipart/form-data"))
+        let page = try await FilePage(Self.form)
         let file = ForeignFile(fileURLWithPath: try page.file("cv.txt", "Ada").path)
         let owner = SlowOwner(of: file as URL)
         page.choose([file as URL])
@@ -203,6 +202,9 @@ struct FormFileTests {
         owner.letEverybodyRead()
         #expect(await waitUntil { page.session.store.root !== root })
         #expect(page.session.lastNavigationError == nil)
+        // The user can still go back to the form.
+        #expect(file.isAccessible)
+        page.host.loadVML("<Text>Start</Text>", into: page.session.id, presentationHint: .popToRoot)
         #expect(await waitUntil { !file.isAccessible })
         await page.close()
     }
