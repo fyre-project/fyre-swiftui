@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
@@ -51,6 +52,22 @@ struct StackHistoryTests {
             user.take(user.possibleSteps.randomElement(using: &random)!)
             try await check(user)
             user.takeAtOnce(user.model.movesOfScript(using: &random))
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
+    /// As with the router of a framework: all pages are one document with the same tabs, and a script changes what is in them.
+    @Test("It is also right when a script opens all pages itself, and sometimes says only later that one is a push", arguments: seeds.prefix(50))
+    func router(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User(hasRouter: true)
+        for _ in 0..<15 {
+            user.take(user.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
+            guard .random(using: &random), let step = user.possibleSteps.filter(\.isAtOnce).randomElement(using: &random) else { continue }
+            user.take(step)
+            if .random(using: &random) { user.pageChangesAddress() }
             try await check(user)
         }
         await user.engine.shutdown()
@@ -197,6 +214,14 @@ private enum Step: CustomStringConvertible {
     /// The user types something, and from now on the page asks before the user leaves it. The client can still have to hear that.
     case change(isKnown: Bool)
     case answer(isLeaving: Bool)
+
+    /// Whether a page without tabs comes.
+    var showsPlainPage: Bool {
+        switch self {
+        case .open(false), .show(false), .replace(false): true
+        default: false
+        }
+    }
 
     /// Whether the engine can do it without the client.
     var isOfScript: Bool {
@@ -610,14 +635,35 @@ private final class User {
     private var newAddresses: [Int: URL] = [:]
     /// The page that the engine had in front before the user went on.
     private var frontOfEngine = 0
+    private let router: Router?
 
-    init() async throws {
+    /// The script of a page that opens all others itself. Its tabs stay, and it changes the text in each of them.
+    private final class Router: Sendable {
+        let texts = Mutex<[FyreNodeID]>([])
+
+        func show(_ number: Int, on host: LocalVMLMockHost, in tabID: FyreTabID) {
+            _ = host.emitOps(tabID: tabID, ops: texts.withLock(\.self).enumerated().map { tab, id in
+                .setText(nodeID: id, text: Model.text(of: number, tab: tab))
+            })
+        }
+    }
+
+    init(hasRouter: Bool = false) async throws {
         engine = FyreEngine(host: host)
+        router = hasRouter ? Router() : nil
         let start = URL(string: "https://fyre.local/0")!
         host.registerRoute(start.path(), vml: Self.markup(of: 0, hasTabs: true))
         session = try await engine.openTab(url: start)
         session.navigation.maxCoveredPages = 100
         #expect(await waitUntil { self.isAtRest })
+        guard let router, let root = session.store.root else { return }
+        router.texts.withLock { $0 = root.nodesOfPage.values.filter { $0.kind == .text }.map(\.id).sorted() }
+        host.onPageEvent { [host] tabID, name in
+            guard name == "popstate", let history = host.queryTabHistory(tabID: tabID),
+                  let number = URL(string: history.urls[Int(history.currentIndex)]).flatMap({ Int($0.lastPathComponent) }) else { return false }
+            router.show(number, on: host, in: tabID)
+            return false
+        }
     }
 
     private func url(of number: Int) -> URL { newAddresses[number] ?? URL(string: "https://fyre.local/\(number)")! }
@@ -667,6 +713,7 @@ private final class User {
 
     /// Whether the page in front has the same files as the last time, and no other page has them.
     func hasOwnFiles() -> Bool {
+        if router != nil { return true }
         let known = files.updateValue(session.pageFiles, forKey: model.front)
         return known.map { $0 === session.pageFiles } != false && files.count { $0.value === session.pageFiles } == 1
     }
@@ -735,7 +782,7 @@ private final class User {
     /// that the user has left is not there again yet. On a Mac, a stack with another page than the one in front has no back button.
     var possibleSteps: [Step] {
         model.possibleSteps.filter { step in
-            guard case .back = step else { return !page.isFrozen }
+            guard case .back = step else { return !page.isFrozen && !(router != nil && step.showsPlainPage) }
             return stack.map { !session.stackItems(in: .element($0.viewID)).isEmpty } != false
         }
     }
@@ -748,6 +795,10 @@ private final class User {
         useStack()
         let number = takeInModel(step)
         switch step {
+        case .open(let hasTabs) where router != nil:
+            load(number!, hasTabs: hasTabs, as: .push)
+        case .show(let hasTabs) where router != nil:
+            load(number!, hasTabs: hasTabs, as: nil)
         case .open:
             session.navigate(to: url(of: number!), presentationHint: .push)
         case .show:
@@ -787,7 +838,23 @@ private final class User {
     }
 
     private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint?) {
+        if let router { return open(number, as: hint, with: router) }
         _ = host.loadVML(Self.markup(of: number, hasTabs: hasTabs), into: session.id, url: url(of: number), presentationHint: hint)
+    }
+
+    /// Every second page makes its entry first, as some routers do.
+    private func open(_ number: Int, as hint: FyrePresentationHint?, with router: Router) {
+        func run(_ method: String, _ arguments: [String]) -> FyreCallResponse? { host.runScript(method, arguments, in: session.id) }
+        let url = url(of: number).absoluteString, isLate = number.isMultiple(of: 2)
+        if hint == .replace {
+            _ = run("history.replaceState", [url])
+            return router.show(number, on: host, in: session.id)
+        }
+        if isLate { _ = run("history.pushState", [url]) }
+        let transition = run("document.startViewTransition", [hint?.rawValue].compactMap(\.self))
+        if !isLate { _ = run("history.pushState", [url]) }
+        router.show(number, on: host, in: session.id)
+        if case .value(let transition) = transition { _ = run("transition.updateCallbackDone", [transition]) }
     }
 }
 #endif
