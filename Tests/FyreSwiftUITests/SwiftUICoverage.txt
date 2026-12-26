@@ -1316,7 +1316,7 @@ ToolbarItem(placement:content:)               ios macos tvos watchos visionos   
 ToolbarItemGroup(placement:content:)          ios macos tvos watchos visionos                 | placement, children
 ToolbarItemGroup(placement:content:label:)    ios macos tvos watchos visionos                 | placement, children, :label
 ToolbarSpacer(_:placement:)                   ios:26 macos:26                                 | sizing, placement
-ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | missing: the actions that SwiftUI takes from the commands of the app for a menu without content
+ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | empty element
 ToolbarTitleMenu(content:)                    ios macos tvos watchos visionos                 | children
 TransformedShape(shape:transform:)            ios macos tvos watchos visionos                 | SwiftUI makes it
 TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
