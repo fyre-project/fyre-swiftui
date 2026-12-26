@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/Example/FyreShowcase/FyreShowcase.xcodeproj"
 DERIVED_DATA="${FYRE_SHOWCASE_TEST_DERIVED_DATA:-$ROOT_DIR/.build/simulator-tests-derived-data}"
 LOG_DIR="${FYRE_SHOWCASE_TEST_LOG_DIR:-$ROOT_DIR/.build/simulator-test-logs}"
+# The oldest version of every system that we support.
+OLDEST="$(sed -nE 's/.*\.iOS\(\.v([0-9]+)\).*/\1/p' "$ROOT_DIR/Package.swift")"
 
 usage() {
   cat <<'EOF'
@@ -17,10 +19,10 @@ Usage:
   ./scripts/test-simulators.sh all                Run macOS + iOS + tvOS + watchOS + visionOS tests
   ./scripts/test-simulators.sh simulators         Run iOS + tvOS + watchOS + visionOS simulator tests
   ./scripts/test-simulators.sh macos              Run SwiftPM `swift test` + macOS `FyreShowcaseTests`
-  ./scripts/test-simulators.sh ios [device]       Run unit and, on an iPhone, UI tests on an iOS 18+ Simulator
-  ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS 18+ Simulator
-  ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS 11+ Simulator
-  ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS 2+ Simulator
+  ./scripts/test-simulators.sh ios [device]       Run unit and, on an iPhone, UI tests on an iOS Simulator
+  ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS Simulator
+  ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS Simulator
+  ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS Simulator
   ./scripts/test-simulators.sh tvos watchos ...   Run several of these, one after the other
   ./scripts/test-simulators.sh ios@oldest ...     Run the tests on the oldest iOS that we support, and in the same way
                                                   `tvos@oldest`, `watchos@oldest` and `visionos@oldest`
@@ -43,33 +45,30 @@ resolve_simulator() {
   local platform_key="$1"
   local selector="${2:-}"
 
-  python3 - "$platform_key" "$selector" <<'PY'
+  python3 - "$platform_key" "$selector" "$OLDEST" <<'PY'
 import json, re, subprocess, sys
 
 platform_key = sys.argv[1].lower()
 selector = sys.argv[2].strip()
+oldest = int(sys.argv[3])
 
 platform_map = {
-    "ios": ("iOS", (18, 0), "iPhone"),
-    "tvos": ("tvOS", (18, 0), "Apple TV"),
-    "watchos": ("watchOS", (11, 0), "Apple Watch"),
-    "visionos": ("visionOS", (2, 0), "Apple Vision"),
+    "ios": ("iOS", "iPhone"),
+    "tvos": ("tvOS", "Apple TV"),
+    "watchos": ("watchOS", "Apple Watch"),
+    "visionos": ("visionOS", "Apple Vision"),
 }
 
 if platform_key not in platform_map:
     sys.stderr.write(f"error: unknown simulator platform '{platform_key}'\n")
     sys.exit(1)
 
-expected_os, min_ver, default_prefix = platform_map[platform_key]
+expected_os, default_prefix = platform_map[platform_key]
 raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
 data = json.loads(raw)
 
 def parse_ver(v):
     return tuple(int(p) for p in re.findall(r"\d+", v))
-
-def meets_min(v):
-    padded = v + (0,) * max(0, len(min_ver) - len(v))
-    return padded[:len(min_ver)] >= min_ver
 
 selector_name = selector
 selector_ver = None
@@ -88,7 +87,7 @@ for runtime, devices in data.get("devices", {}).items():
         os_name = "visionOS"
     os_ver_str = m.group(2).replace("-", ".")
     os_ver = parse_ver(os_ver_str)
-    if os_name != expected_os or not meets_min(os_ver):
+    if os_name != expected_os or os_ver[0] < oldest:
         continue
     for d in devices:
         if not d.get("isAvailable", True):
@@ -114,9 +113,8 @@ for runtime, devices in data.get("devices", {}).items():
         candidates.append((priority, udid, name, os_name, os_ver_str))
 
 if not candidates:
-    min_str = ".".join(str(x) for x in min_ver)
     sys.stderr.write(
-        f"error: no available {expected_os} {min_str}+ simulator matched selector '{selector or default_prefix}'\n"
+        f"error: no available {expected_os} {oldest}+ simulator matched selector '{selector or default_prefix}'\n"
     )
     sys.exit(1)
 
@@ -128,12 +126,11 @@ PY
 
 # Creates a simulator with the oldest system that we support, and prints its UDID.
 create_oldest_simulator() {
-  python3 - "$1" <<'PY'
+  python3 - "$1" "$OLDEST" <<'PY'
 import json, subprocess, sys
 
-platform, version = {
-    "ios": ("iOS", "18"), "tvos": ("tvOS", "18"), "watchos": ("watchOS", "11"), "visionos": ("xrOS", "2"),
-}[sys.argv[1]]
+platform = {"ios": "iOS", "tvos": "tvOS", "watchos": "watchOS", "visionos": "xrOS"}[sys.argv[1]]
+version = sys.argv[2]
 
 def simctl(*arguments):
     return subprocess.check_output(["xcrun", "simctl", *arguments], text=True).strip()
