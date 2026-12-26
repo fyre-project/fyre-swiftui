@@ -1227,21 +1227,21 @@ StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios ma
 StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 SubscriptionView(content:publisher:)          ios macos tvos watchos visionos                 | takes code
 Tab(_:image:content:)                         ios macos tvos watchos visionos                 | title, image, children
-Tab(_:image:role:content:)                    ios macos tvos watchos visionos                 | title, image, role, children; missing: the role prominent
+Tab(_:image:role:content:)                    ios macos tvos watchos visionos                 | title, image, role, children
 Tab(_:image:value:content:)                   ios macos tvos watchos visionos                 | title, image, value, children
-Tab(_:image:value:role:content:)              ios macos tvos watchos visionos                 | title, image, value, role, children; missing: the role prominent
+Tab(_:image:value:role:content:)              ios macos tvos watchos visionos                 | title, image, value, role, children
 Tab(_:systemImage:content:)                   ios macos tvos watchos visionos                 | title, systemImage, children
-Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos                 | title, systemImage, role, children; missing: the role prominent
+Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos                 | title, systemImage, role, children
 Tab(_:systemImage:value:content:)             ios macos tvos watchos visionos                 | title, systemImage, value, children
-Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos                 | title, systemImage, value, role, children; missing: the role prominent
+Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos                 | title, systemImage, value, role, children
 Tab(content:)                                 ios macos tvos watchos visionos                 | children
 Tab(content:label:)                           ios macos tvos watchos visionos                 | children, :label
-Tab(role:content:)                            ios macos tvos watchos visionos                 | role, children; missing: the role prominent
-Tab(role:content:label:)                      ios macos tvos watchos visionos                 | role, children, :label; missing: the role prominent
+Tab(role:content:)                            ios macos tvos watchos visionos                 | role, children
+Tab(role:content:label:)                      ios macos tvos watchos visionos                 | role, children, :label
 Tab(value:content:)                           ios macos tvos watchos visionos                 | value, children
 Tab(value:content:label:)                     ios macos tvos watchos visionos                 | value, children, :label
-Tab(value:role:content:)                      ios macos tvos watchos visionos                 | value, role, children; missing: the role prominent
-Tab(value:role:content:label:)                ios macos tvos watchos visionos                 | value, role, children, :label; missing: the role prominent
+Tab(value:role:content:)                      ios macos tvos watchos visionos                 | value, role, children
+Tab(value:role:content:label:)                ios macos tvos watchos visionos                 | value, role, children, :label
 Table(_:children:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows

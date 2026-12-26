@@ -470,6 +470,9 @@ struct TabView: View {
         switch FyreContainerParsing.normalizeToken(raw).lowercased() {
         case "search":
             return .search
+        case "prominent":
+            guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { return nil }
+            return .prominent
         default:
             return nil
         }
