@@ -234,12 +234,17 @@ public final class HostedWindow<Content: View> {
                 pressure: type == .leftMouseUp ? 0 : 1
             )
         }
+        func moveAndLetGo() {
+            let events = path.map { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: path.last ?? start)]
+            for event in events.compactMap(\.self) { NSApplication.shared.postEvent(event, atStart: false) }
+        }
         // Many controls wait for the next events themselves while the mouse is down, before macOS 26 also every button. So
         // these are there before.
-        let moves = path.map { event(.leftMouseDragged, at: $0) }
-        for event in (moves + [event(.leftMouseUp, at: path.last ?? start)]).compactMap(\.self) {
-            NSApplication.shared.postEvent(event, atStart: false)
-        }
+        moveAndLetGo()
+        // On a busy Mac, AppKit can lose them. Then the control would wait forever.
+        let again = Timer(timeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated(moveAndLetGo) }
+        RunLoop.main.add(again, forMode: .eventTracking)
+        defer { again.invalidate() }
         event(.leftMouseDown, at: start).map(window.sendEvent)
         // All others get them from the window.
         while let event = NSApplication.shared.nextEvent(
