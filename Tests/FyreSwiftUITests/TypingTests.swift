@@ -311,6 +311,31 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("The words of a link keep their formats in a rich text", .enabled(if: TextControl.hasRichText))
+    func keepsFormatsInLink() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("Read [the **new** `terms`](/terms)", to: 0)
+        #expect(page.text == "Read the new terms")
+        await page.select(0..<0)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit("xRead [the **new** `terms`](/terms)", revision: 1)])
+        await page.close()
+    }
+
+    @Test("Code in a link that the user pastes stays code", .enabled(if: TextControl.hasRichText))
+    func pastesCodeInLink() async throws {
+        let text = NSMutableAttributedString(string: "Call ", attributes: [.link: "/start"])
+        text.append(NSAttributedString(string: "start", attributes: [.link: "/start", .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]))
+        let clipboard = Clipboard([text])
+        defer { clipboard.close() }
+        let page = try await Page(.richTextEditor)
+        page.editor?.paste(nil)
+        await page.settle()
+        #expect(await page.edits().last?.text == "[Call `start`](/start)")
+        await page.close()
+    }
+
     @Test("Each of several equal pictures stays in a rich text", .enabled(if: TextControl.hasRichText))
     func keepsEqualPictures() async throws {
         let page = try await Page(.richTextEditor)

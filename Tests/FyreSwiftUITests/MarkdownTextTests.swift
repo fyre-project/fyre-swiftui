@@ -48,7 +48,7 @@ struct MarkdownTextTests {
         ([(" a ", .bold), ("  ", .bold), ("b\n\nc", .italic)], " **a**   *b*\n\n*c*"),
         ([("a`b", .code), (" ", []), ("`c", .code)], "``a`b`` `` `c ``"),
         ([("  let *x*\n", .code), (" y ", .code)], "`  let *x*`\n`  y  `"),
-        ([("read ", .link), ("this", [.link, .bold])], "[read](https://fyre.dev/a_(b)) **[this](https://fyre.dev/a_(b))**"),
+        ([("read ", .link), ("this", [.link, .bold])], "[read **this**](https://fyre.dev/a_(b))"),
         ([("wow!", []), ("[a]", .link)], #"wow\![\[a\]](https://fyre.dev/a_(b))"#),
         ([("a", .otherLink)], #"[a](/x?a=1&amp;lt;=2\))"#),
     ] as [([Part], String)])
@@ -127,6 +127,35 @@ struct MarkdownTextTests {
     ] as [([UserEdit], String)])
     func pictures(edits: [UserEdit], markdown: String) {
         #expect(Self.markdown(of: "Here ![a map](/map.png) now", after: edits) == markdown)
+    }
+
+    @Test("The words of a link keep their formats", arguments: [
+        "Read [the **new** terms](/terms)", "[*a* ~~b~~ `c`](/d)", "[`a` b](/d)", "[`a`](/d)", "**[a b](/d)**", "**[a *b* c](/d)**",
+        "**x** [**a** b](/d) **y**", "**x** *[y **a**](/d)*", "**[a *b* *c*](/d)**", "[**a** ![b](/c) *d*](/e)", "[a `]` b](/d)", "[a <b>c</b>](/d)", "[a ~~b~~](/d)", "[a **(b)**](/d) [*c* d](/e)",
+    ])
+    func formatsInLink(markdown: String) {
+        #expect(Self.markdown(of: markdown, after: []) == markdown)
+    }
+
+    /// Whoever reads "[`a]: b`](/c)" in front of another line takes it for the address of a link somewhere else.
+    @Test("Code in a link at the start of a text does not make the link go away")
+    func definitionInLink() {
+        var text = AttributedString("a]: b")
+        text.inlinePresentationIntent = .code
+        text.link = URL(string: "/c")
+        #expect(MarkdownText(text + AttributedString("\nd")).text == "[a\\]: b](/c)\nd")
+        #expect(MarkdownText(AttributedString("d ") + text).text == "d [`a]: b`](/c)")
+    }
+
+    @Test("A link stays in one piece when the user gives a format to a part of it")
+    func formatsPartOfLink() throws {
+        var (text, pictures) = TextEditor.richText(of: "See [a b c](/d).")
+        let old = text
+        for (word, intent) in [("b", InlinePresentationIntent.stronglyEmphasized), ("c", .code)] {
+            text[try #require(text.range(of: word))].inlinePresentationIntent = intent
+        }
+        pictures.follow(from: old, to: text)
+        #expect(MarkdownText(text, pictures: pictures).text == "See [a **b** `c`](/d).")
     }
 
     @Test("Equal pictures next to each other stay as many as they are", arguments: [
@@ -232,7 +261,7 @@ struct MarkdownTextTests {
         }
     }
 
-    /// A character, and what the user sees of its formats. A space shows none, and Foundation finds no code in a link or a picture.
+    /// A character, and what the user sees of its formats. A space shows none, and Foundation finds no code in a picture.
     struct Sign: Equatable {
         let character: Unicode.Scalar
         var intent: UInt = 0
@@ -246,7 +275,7 @@ struct MarkdownTextTests {
         text.runs.flatMap { run in
             text[run.range].unicodeScalars.map { character in
                 guard !character.properties.isWhitespace else { return Sign(character: character) }
-                let seen: InlinePresentationIntent = run.link == nil && run.imageURL == nil ? [.code] : []
+                let seen: InlinePresentationIntent = run.imageURL == nil ? [.code] : []
                 let intent = (run.inlinePresentationIntent ?? []).intersection(seen.union([.stronglyEmphasized, .emphasized, .strikethrough]))
                 return Sign(character: character, intent: intent.rawValue, link: run.link, picture: run.imageURL)
             }
@@ -274,7 +303,7 @@ struct MarkdownTextTests {
     private static let spaces = [" ", " ", "  ", "\n", "\n\n", "\t", "\u{a0}", "\u{3000}", "\u{200b}", " \n", "\\\n"]
 
     private static func randomParts(_ generator: inout Generator) -> [Part] {
-        (0..<Int.random(in: 1...6, using: &generator)).map { _ in
+        var parts: [Part] = (0..<Int.random(in: 1...6, using: &generator)).map { _ in
             let text = (0..<Int.random(in: 1...5, using: &generator)).map { _ in
                 let kind = [signs, signs, letters, letters, spaces].randomElement(using: &generator)!
                 return kind.randomElement(using: &generator)!
@@ -283,6 +312,9 @@ struct MarkdownTextTests {
             if formats.contains(.link) { formats.remove(.otherLink) }
             return (text, formats)
         }
+        // What code can lose there is in `definitionInLink`.
+        for index in parts.indices.prefix(while: { !parts[$0].formats.isDisjoint(with: [.link, .otherLink]) }) { parts[index].formats.remove(.code) }
+        return parts
     }
 }
 #endif
