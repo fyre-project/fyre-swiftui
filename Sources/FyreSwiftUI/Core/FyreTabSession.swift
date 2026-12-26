@@ -268,6 +268,11 @@ public final class FyreTabSession: Identifiable {
     private(set) lazy var keyboard = PageKeyboard(session: self)
     #endif
 
+    #if os(macOS)
+    /// Whether the user can go to buttons with the keyboard, too. ``PageKeyboard`` finds that out.
+    var buttonsTakeFocus = PageKeyboard.isNavigationOn
+    #endif
+
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
     private var pendingSubmits: [(nodeID: FyreNodeID, name: String?)] = []
@@ -1761,6 +1766,10 @@ public final class FyreTabSession: Identifiable {
     public func setFocus(_ nodeID: FyreNodeID?) {
         // The alert about a wrong value takes the focus from the control and gives it back. The page hears of neither.
         if nodeID == nil, wrongValues.isInAlert { return }
+        #if os(tvOS)
+        if nodeID == nil, isFocusBehindDialog { return }
+        if let nodeID, isChoiceOfSystem(nodeID) { return }
+        #endif
         if pendingFocusNodeID != nodeID {
             wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.
@@ -1772,18 +1781,57 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.focus(nodeID: nodeID))
     }
 
-    /// An element has lost the focus. The page hears that nothing has it, unless something else gets it, or a script wants it
-    /// back in this element. Both only show a moment later.
+    #if os(tvOS)
+    /// Whether another dialog, or what a style has opened, is in front of the element that had the focus. It gives it back, too.
+    private var isFocusBehindDialog: Bool {
+        guard let node = pendingFocusNodeID.flatMap(store.node(for:)) else { return false }
+        return activeDialog != nil || contentsOfStyles.allObjects.contains { $0.isOpen && !$0.contains(node) }
+    }
+
+    /// Whether the system itself has chosen this element, for example on a new page. As in a browser, the page takes it that nothing has the
+    /// focus, until somebody moves it or uses the element (client-spec 10.4).
+    private func isChoiceOfSystem(_ nodeID: FyreNodeID) -> Bool {
+        if store.awaitsFocus, let wanted = store.focusedNodeID.flatMap(store.node(for:)), wanted.id != nodeID,
+           FyreControlFocus.canHaveFocus(wanted, in: engine.registry)
+        {
+            // It has only chosen because it could not yet do what the page wants.
+            store.repeatFocusRequest()
+        } else {
+            let first = store.firstFocusNodeID.flatMap(store.node(for:))?.id ?? nodeID
+            guard !store.hasMovedFocus, first == nodeID else { return false }
+        }
+        store.firstFocusNodeID = nodeID
+        return true
+    }
+    #endif
+
+    /// The user uses this element, or its value is wrong and the client moves the focus there. If it has the focus already and the page
+    /// does not know that, it hears it now.
+    func tellFirstFocus(at nodeID: FyreNodeID) {
+        store.hasMovedFocus = true
+        if store.firstFocusNodeID == nodeID { setFocus(nodeID) }
+    }
+
+    /// An element has lost the focus. The page hears that nothing has it, or only the list around it, unless something else gets
+    /// it, or a script wants it back in this element. Both only show a moment later.
     func loseFocus(_ nodeID: FyreNodeID, isFocused: @escaping @MainActor () -> Bool) {
         let request = store.focusRequest
         Task {
             guard !isFocused(), pendingFocusNodeID == nodeID, store.focusRequest == request else { return }
-            setFocus(nil)
+            setFocus(store.node(for: nodeID)?.ancestors.first { store.focusedLists.contains($0.id) }?.id)
+        }
+    }
+
+    /// Whether this element has the focus, or something in it, as far as the page or the client knows.
+    func hasFocus(in node: FyreNode) -> Bool {
+        [pendingFocusNodeID, store.firstFocusNodeID].contains { id in
+            id.flatMap(store.node(for:))?.ancestors.contains { $0 === node } == true
         }
     }
 
     func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {
         if hasFocus {
+            store.focusArrived(at: nodeID)
             lastTextControlID = nodeID
         } else if lastTextControlID == nodeID {
             lastTextControlID = nil
@@ -2595,6 +2643,8 @@ public final class FyreTabSession: Identifiable {
         switch event {
         case .activate(let nodeID), .editControl(let nodeID, _, _, _), .customEvent(let nodeID, _, _, true):
             lastUsedNode = store.node(for: nodeID)
+            // As in a browser, the page hears `focus` before `input` or `click`.
+            if store.firstFocusNodeID == nodeID { tellFirstFocus(at: nodeID) }
         default: break
         }
         let host = engine.host

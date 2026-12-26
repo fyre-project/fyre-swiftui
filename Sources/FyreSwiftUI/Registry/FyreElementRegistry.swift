@@ -332,6 +332,19 @@ public final class FyreElementRegistry {
         elementDescriptors[tagName]
     }
 
+    /// Whether the element is something that people use, and so can have the focus. A list is only if they can select its rows.
+    func isControlOrLink(_ node: FyreNode) -> Bool {
+        guard isControlOrLink(node.tagName) else { return false }
+        let attributes = elementDescriptors[node.tagName]?.formRoleAttributes ?? []
+        return attributes.isEmpty || attributes.contains { node.attributes[$0] != nil }
+    }
+
+    private func isControlOrLink(_ tagName: String) -> Bool {
+        guard let descriptor = elementDescriptors[tagName] else { return false }
+        return [.control, .button].contains(descriptor.formRole)
+            || ["button", "link"].contains(descriptor.defaultAriaRole) || tagName == "Menu"
+    }
+
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
     /// inside a central error boundary, distinguishing successful renders from
     /// thrown-builder fallbacks and unregistered tags.
@@ -855,7 +868,7 @@ public final class FyreElementRegistry {
 
     private var elementDefinitions: [FyreElementDefinitionSpec] {
         viewBuilders.keys.sorted().map { tagName in
-            let descriptor = elementDescriptors[tagName]
+            let descriptor = elementDescriptors[tagName], events = descriptor?.dispatchedEvents ?? []
             return FyreElementDefinitionSpec(
                 tagName: tagName,
                 observedAttributes: descriptor?.observedAttributes ?? [],
@@ -881,7 +894,7 @@ public final class FyreElementRegistry {
                 contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
                 jsProperties: descriptor?.jsProperties ?? [],
                 jsMethods: descriptor?.jsMethods ?? [],
-                dispatchedEvents: descriptor?.dispatchedEvents ?? []
+                dispatchedEvents: events + (isControlOrLink(tagName) ? ["focus", "blur"].filter { !events.contains($0) } : [])
             )
         }
     }

@@ -57,6 +57,10 @@ The photos need no script. The dialog for files opens when a script sets the att
 
 The `type` of a `<TextField>` chooses the keyboard: `email`, `tel`, `url`, `number` or `search`. With `email` and `url`, the user also writes without capital letters and autocorrection. If the page has a modifier for the same thing, such as `keyboardType`, the modifier wins.
 
+## Move the Focus
+
+`autofocus` says which control has the focus when the page opens, and a script moves it with `focus()`. On an Apple TV, both work for every control and link. On a Mac, an iPhone and an iPad, a text field or a date picker can always have the focus. A button, a link or a toggle can have it on a Mac while the user has turned on "Keyboard navigation" in the system settings, and never on an iPhone or an iPad, also not with "Full Keyboard Access".
+
 ## Let the System Fill In
 
 `autocomplete` says what a field is for. The system then suggests a name, an address, a code from a message, or a saved password:

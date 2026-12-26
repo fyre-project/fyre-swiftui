@@ -41,6 +41,45 @@ struct ControlFocusTests {
         #expect(!isInField())
         await page.close()
     }
+
+    @Test("The user turns the keyboard navigation of the Mac on and off, and with the next key, buttons can have the focus or not", arguments: [
+        false, true,
+    ])
+    func keyboardNavigation(isOnAtStart: Bool) async throws {
+        PageKeyboard.navigationInTest = isOnAtStart
+        defer { PageKeyboard.navigationInTest = nil }
+        // A tab knows it before it has a window. Otherwise, a page would build its buttons twice when it opens.
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let hasNavigation = try await engine.openTab().buttonsTakeFocus
+        #expect(hasNavigation == isOnAtStart)
+        await engine.shutdown()
+
+        let registry = FyreElementRegistry.standard()
+        // A button as an app can draw it. This one can have the focus on every Mac.
+        registry.registerView("Button", descriptor: FyreElementDescriptor(defaultAriaRole: "button")) { _ in
+            SwiftUI.DatePicker("", selection: .constant(.now))
+        }
+        let page = try await Page("<VStack><Button id='button' /></VStack>", registry: registry)
+        for isOn in [isOnAtStart, !isOnAtStart, isOnAtStart] {
+            PageKeyboard.navigationInTest = isOn
+            page.window.send(.keyDown, typing: "\u{1b}", keyCode: kVK_Escape)
+            // Right after the key, as with Tab.
+            page.userGoes(to: page.window.view(NSDatePicker.self))
+            #expect(page.responder is NSDatePicker)
+            if isOn {
+                #expect(await waitUntil { page.focused == "button" })
+                page.focus(nil)
+                #expect(await waitUntil { !(page.responder is NSDatePicker) })
+                page.focus("button")
+                #expect(await waitUntil { page.responder is NSDatePicker })
+            }
+            page.window.layout()
+            page.userGoes(to: nil)
+            #expect(await waitUntil { page.focused == nil })
+        }
+        #expect(await page.moves() == (isOnAtStart ? ["button", nil, "button", nil] : ["button", nil]))
+        await page.close()
+    }
 }
 
 /// A page with a few controls. The test plays the engine.
