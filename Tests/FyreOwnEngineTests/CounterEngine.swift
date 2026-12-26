@@ -88,6 +88,7 @@ final class CounterEngine: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
+    func stop(tabID: FyreTabID) async {}
     func goHistory(tabID: FyreTabID, delta: Int) async {}
     func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
     func forgetEntry(tabID: FyreTabID, entryKey: String) async {}

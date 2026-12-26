@@ -210,10 +210,13 @@ extension Fixture {
         }
     }
 
+    func presentationHint() throws -> FyrePresentationHint? {
+        try choice("presentation_hint", of: [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot])
+    }
+
     /// The scenarios leave out the tab.
     func navigationEvent(tabID: FyreTabID? = nil) throws -> FyreNavigationEvent {
-        let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
-        return FyreNavigationEvent(
+        FyreNavigationEvent(
             tabID: try tabID ?? number("tab_id"),
             kind: try choice("kind", of: [
                 .committed, .sameDocumentPush, .sameDocumentReplace, .sameDocumentTraverse,
@@ -222,10 +225,24 @@ extension Fixture {
             title: try optional("title"),
             entryIndex: try int("entry_index"),
             entryKey: try string("entry_key"),
-            presentationHint: try choice("presentation_hint", of: hints),
+            presentationHint: try presentationHint(),
             isRestored: try bool("is_restored"),
             sourceNodeID: try optional("source_node_id", as: NSNumber.self)?.uint64Value
         )
+    }
+
+    func navigationStart() throws -> FyreNavigationStart {
+        FyreNavigationStart(
+            tabID: try number("tab_id"),
+            url: try url("url"),
+            entryKey: try optional("entry_key"),
+            presentationHint: try presentationHint(),
+            sourceNodeID: try optional("source_node_id", as: NSNumber.self)?.uint64Value
+        )
+    }
+
+    func abortReason() throws -> FyreNavigationAbortReason {
+        try choice("reason", of: [.superseded, .stopped, .noPage, .file, .failure, .otherWebsite])
     }
 
     func dialogRequest() throws -> FyreDialogRequest {

@@ -64,6 +64,7 @@ enum CraneRecordedNavAction: Sendable, Equatable {
     case returnToEntry(key: String, url: String, left: [String])
     case forgetEntry(key: String)
     case retry(isFromUser: Bool)
+    case stop
     case close(promptUnload: Bool)
 }
 
@@ -479,6 +480,19 @@ struct CraneWireEncoder {
         writeU8(event.presentationHint.number)
         writeBool(event.isRestored)
         writeOptU64(event.sourceNodeID)
+    }
+
+    mutating func writeNavigationStart(_ start: FyreNavigationStart) {
+        writeU64(start.tabID)
+        writeString(start.url.absoluteString)
+        writeOptString(start.entryKey)
+        writeU8(start.presentationHint.number)
+        writeOptU64(start.sourceNodeID)
+    }
+
+    mutating func writeNavigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        writeU64(tabID)
+        writeU8(reason.rawValue)
     }
 
     mutating func writeNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure) {
@@ -1369,6 +1383,22 @@ struct CraneWireDecoder {
         )
     }
 
+    mutating func readNavigationStart() throws -> FyreNavigationStart {
+        FyreNavigationStart(
+            tabID: try readU64(),
+            url: try readURL(),
+            entryKey: try readOptString(),
+            presentationHint: try readPresentationHint(),
+            sourceNodeID: try readOptU64()
+        )
+    }
+
+    mutating func readNavigationAbort() throws -> (tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        let tabID = try readU64()
+        guard let reason = FyreNavigationAbortReason(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        return (tabID: tabID, reason: reason)
+    }
+
     mutating func readNavigationFailure() throws -> (tabID: FyreTabID, failure: FyreNavigationFailure) {
         let tabID = try readU64()
         let url = try readURL()
@@ -1729,6 +1759,7 @@ struct CraneWireDecoder {
             case 4: action = .close(promptUnload: try readBool())
             case 5: action = .returnToEntry(key: try readString(), url: try readString(), left: try readStringList())
             case 6: action = .forgetEntry(key: try readString())
+            case 7: action = .stop
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))

@@ -130,7 +130,7 @@ struct EngineRequestTests {
         await host.shutdown()
     }
 
-    @Test("A tap counts for five seconds")
+    @Test("A tap counts for five seconds, and for one website")
     func activation() async throws {
         let host = LocalVMLMockHost()
         host.delegate = client
@@ -142,13 +142,14 @@ struct EngineRequestTests {
         let other = URL(string: "https://news.example/")!
         await host.navigate(tabID: tabID, url: other)
         await host.dispatchInput(tabID: tabID, event: .activate(nodeID: document.root.id))
-        await host.navigate(tabID: tabID, url: other)
         host.advanceClock(by: .seconds(4))
         await host.navigate(tabID: tabID, url: other)
-        host.advanceClock(by: .seconds(1.5))
+        await host.navigate(tabID: tabID, url: other)
+        await host.dispatchInput(tabID: tabID, event: .activate(nodeID: document.root.id))
+        host.advanceClock(by: .seconds(5.5))
         await host.navigate(tabID: tabID, url: other)
 
-        #expect(client.received.addresses.map(\.hasUserActivation) == [false, true, true, false])
+        #expect(client.received.addresses.map(\.hasUserActivation) == [false, true, false, false])
         await host.shutdown()
     }
 

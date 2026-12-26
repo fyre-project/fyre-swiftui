@@ -378,6 +378,49 @@ public struct FyreNavigationEvent: Sendable, Equatable {
     }
 }
 
+/// A tab begins to load a page. The one in front stays until it is there, and the user can still use it.
+public struct FyreNavigationStart: Sendable, Equatable {
+    public let tabID: FyreTabID
+    /// After a redirect, the page has another address than this one.
+    public let url: URL
+    /// The entry of a step through the history, or of a page that loads again. `nil` for a new page.
+    public let entryKey: String?
+    /// How the page opens, as in its ``FyreNavigationEvent``.
+    public let presentationHint: FyrePresentationHint?
+    /// The link that leads to the page, or the button that has sent the form.
+    public let sourceNodeID: FyreNodeID?
+
+    public init(
+        tabID: FyreTabID,
+        url: URL,
+        entryKey: String? = nil,
+        presentationHint: FyrePresentationHint? = nil,
+        sourceNodeID: FyreNodeID? = nil
+    ) {
+        self.tabID = tabID
+        self.url = url
+        self.entryKey = entryKey
+        self.presentationHint = presentationHint
+        self.sourceNodeID = sourceNodeID
+    }
+}
+
+/// Why a page does not come that a tab has begun to load.
+public enum FyreNavigationAbortReason: UInt8, Sendable, Equatable {
+    /// Something newer takes its place: another page, a step through the history or another website.
+    case superseded
+    /// The client or a script has stopped it.
+    case stopped
+    /// The server has nothing to show.
+    case noPage
+    /// The server has sent a file, see ``FyreFileOffer``.
+    case file
+    /// The page cannot load, see ``FyreNavigationFailure``.
+    case failure
+    /// The server leads to another website, see ``FyreOpenURLRequest``.
+    case otherWebsite
+}
+
 /// Kind of modal dialog requested by the engine.
 public enum FyreDialogKind: Sendable, Equatable {
     case alert(message: String)

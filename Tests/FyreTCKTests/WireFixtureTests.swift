@@ -6,6 +6,9 @@ import FyreBridge
 extension FyreTCKTests {
     // MARK: - Wire
 
+    /// The client does not load the files of a page through the engine yet (#372).
+    private static let notReadYet: Set<String> = ["ResourceEventBundle", "ResourceRequestBundle", "ResourceEvent", "ResourceRequest"]
+
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
         let folder = try Self.fixtures("wire")
@@ -13,8 +16,8 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 40)
-        for entry in entries {
+        #expect(entries.count == 44)
+        for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
             let json = try Fixture(contentsOf: folder.appending(path: entry.string("json")))
@@ -26,8 +29,8 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 19)
-        for entry in entries {
+        #expect(entries.count == 23)
+        for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
             let error = #expect(throws: CraneWireError.self, "\(name)") {
@@ -39,6 +42,7 @@ extension FyreTCKTests {
                 case "RequestCancelled": _ = try decode(bytes) { try $0.readCancelledRequest() }
                 case "CallResponse": _ = try decode(bytes) { try $0.readCallResponse() }
                 case "FileProgress": _ = try decode(bytes) { try $0.readFileProgress() }
+                case "NavigationAborted": _ = try decode(bytes) { try $0.readNavigationAbort() }
                 case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
@@ -179,7 +183,7 @@ extension FyreTCKTests {
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
-             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle":
+             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -218,6 +222,22 @@ extension FyreTCKTests {
                     let index = try record.int("entry_index")
                     #expect(try page.tabID == record.number("tab_id"))
                     #expect(page.entryIndex == (index < 0 ? nil : index))
+                case "NavigationStartedBundle":
+                    try check(
+                        record.navigationStart(),
+                        in: frame,
+                        read: { try $0.readNavigationStart() },
+                        write: { $0.writeNavigationStart($1) }
+                    )
+                case "NavigationAbortedBundle":
+                    let tabID = try record.number("tab_id")
+                    #expect(try decode(frame) { try $0.readNavigationAbort().tabID } == tabID)
+                    try check(
+                        record.abortReason(),
+                        in: frame,
+                        read: { try $0.readNavigationAbort().reason },
+                        write: { $0.writeNavigationAbort(tabID: tabID, reason: $1) }
+                    )
                 case "FileOfferBundle":
                     try check(
                         record.fileOffer(), in: frame, read: { try $0.readFileOffer() }, write: { $0.writeFileOffer($1) }

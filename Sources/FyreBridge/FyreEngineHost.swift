@@ -247,6 +247,11 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     /// The next commit of this tab could not be read. The tab needs a full copy of its page.
     func hostDidFailToReadCommit(tabID: FyreTabID)
     func hostDidEmitNavigation(_ event: FyreNavigationEvent)
+    /// A tab begins to load a page. If it comes, ``hostDidEmitNavigation(_:)`` says so, with ``FyreNavigationKind/committed``. If not,
+    /// ``hostDidAbortNavigation(tabID:reason:)`` says why.
+    func hostDidStartNavigation(_ start: FyreNavigationStart)
+    /// The page that a tab loads does not come, and the one in front stays.
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason)
     func hostDidRequestDialog(_ request: FyreDialogRequest)
     /// `tabID` is `0` if no page has caused the message.
     func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
@@ -283,6 +288,10 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
 
 public extension FyreHostDelegate {
     func hostDidFailToReadCommit(tabID: FyreTabID) {}
+
+    func hostDidStartNavigation(_ start: FyreNavigationStart) {}
+
+    func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason) {}
 
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
 
@@ -368,6 +377,8 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
     func retry(tabID: FyreTabID, isFromUser: Bool) async
+    /// The user does not want to wait for the page that the tab loads. The one in front stays.
+    func stop(tabID: FyreTabID) async
     /// Goes back or forward in the history, by one step or by several, or as far as it can. The user leaves every page that a step
     /// back goes over.
     func goHistory(tabID: FyreTabID, delta: Int) async

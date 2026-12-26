@@ -617,6 +617,7 @@ private final class WaitingHost: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
+    func stop(tabID: FyreTabID) async {}
     func goHistory(tabID: FyreTabID, delta: Int) async {
         state.withLock { $0.answersBeforeStep = $0.answers }
     }

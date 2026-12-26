@@ -274,6 +274,7 @@ FyreEngineHost: func setVisibility(tabID: FyreTabID, visible: Bool) async
 FyreEngineHost: func shutdown() async
 FyreEngineHost: func start() async throws
 FyreEngineHost: func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo?
+FyreEngineHost: func stop(tabID: FyreTabID) async
 FyreEngineHost: func stopDevTools() async
 FyreEngineHost: func unregisterCapability(id: String) async
 FyreEngineHost: protocol FyreEngineHost : AnyObject, Sendable
@@ -365,6 +366,7 @@ FyreGeolocationCoordinates: let speed: Double?
 FyreGeolocationCoordinates: struct FyreGeolocationCoordinates : Sendable, Equatable
 FyreHapticsCapability: func trigger(kind: String) async throws
 FyreHapticsCapability: protocol FyreHapticsCapability : FyreCapabilityProvider
+FyreHostDelegate: func hostDidAbortNavigation(tabID: FyreTabID, reason: FyreNavigationAbortReason)
 FyreHostDelegate: func hostDidCancelRequest(_ request: FyreCancelledRequest)
 FyreHostDelegate: func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
 FyreHostDelegate: func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState)
@@ -385,6 +387,7 @@ FyreHostDelegate: func hostDidRequestDismissal(_ dismissal: FyreDismissal)
 FyreHostDelegate: func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool)
 FyreHostDelegate: func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
 FyreHostDelegate: func hostDidRequestOpenURL(_ request: FyreOpenURLRequest)
+FyreHostDelegate: func hostDidStartNavigation(_ start: FyreNavigationStart)
 FyreHostDelegate: protocol FyreHostDelegate : AnyObject, Sendable
 FyreHourCycle: case h12
 FyreHourCycle: case h23
@@ -469,6 +472,13 @@ FyreMemoryPressureLevel: case warning
 FyreMemoryPressureLevel: enum FyreMemoryPressureLevel : Sendable, Equatable
 FyreMotionCapability: func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
 FyreMotionCapability: protocol FyreMotionCapability : FyreCapabilityProvider
+FyreNavigationAbortReason: case failure
+FyreNavigationAbortReason: case file
+FyreNavigationAbortReason: case noPage
+FyreNavigationAbortReason: case otherWebsite
+FyreNavigationAbortReason: case stopped
+FyreNavigationAbortReason: case superseded
+FyreNavigationAbortReason: enum FyreNavigationAbortReason : UInt8, Sendable, Equatable
 FyreNavigationEvent: init(tabID: FyreTabID, kind: FyreNavigationKind, url: URL, title: String? = nil, entryIndex: Int = 0, entryKey: String = "", presentationHint: FyrePresentationHint? = nil, isRestored: Bool = false, sourceNodeID: FyreNodeID? = nil)
 FyreNavigationEvent: let entryIndex: Int
 FyreNavigationEvent: let entryKey: String
@@ -491,6 +501,13 @@ FyreNavigationKind: case sameDocumentPush
 FyreNavigationKind: case sameDocumentReplace
 FyreNavigationKind: case sameDocumentTraverse
 FyreNavigationKind: enum FyreNavigationKind : String, Sendable, Equatable, Hashable
+FyreNavigationStart: init(tabID: FyreTabID, url: URL, entryKey: String? = nil, presentationHint: FyrePresentationHint? = nil, sourceNodeID: FyreNodeID? = nil)
+FyreNavigationStart: let entryKey: String?
+FyreNavigationStart: let presentationHint: FyrePresentationHint?
+FyreNavigationStart: let sourceNodeID: FyreNodeID?
+FyreNavigationStart: let tabID: FyreTabID
+FyreNavigationStart: let url: URL
+FyreNavigationStart: struct FyreNavigationStart : Sendable, Equatable
 FyreNodeGeometry: init(frame: FyreRect, isRendered: Bool, zOrder: Int = 0, renderedText: String? = nil)
 FyreNodeGeometry: struct FyreNodeGeometry : Sendable, Equatable
 FyreNodeGeometry: var frame: FyreRect

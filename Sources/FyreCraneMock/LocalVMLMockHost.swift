@@ -219,6 +219,14 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let nav = try? decoder.readNavigationEvent() {
                 delegate.hostDidEmitNavigation(nav)
             }
+        case UInt32(CRANE_EVENT_NAVIGATION_STARTED.rawValue):
+            if let start = try? decoder.readNavigationStart() {
+                delegate.hostDidStartNavigation(start)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue):
+            if let end = try? decoder.readNavigationAbort() {
+                delegate.hostDidAbortNavigation(tabID: end.tabID, reason: end.reason)
+            }
         case UInt32(CRANE_EVENT_DIALOG_REQUEST.rawValue):
             if let req = try? decoder.readDialogRequest() {
                 delegate.hostDidRequestDialog(req)
@@ -790,13 +798,21 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         withCraneBytes(payload) { crane_mock_host_emit_event(handle, kind, tabID, $0) }
     }
 
-    /// What has become of the bytes for ``sendBody(_:ending:to:)``.
+    /// What has become of the bytes for ``sendBody(_:ending:to:)`` or ``sendAnswer(_:to:)``.
     public enum SentBody: Sendable, Equatable {
         case sent
-        /// The client has not said yet where the file goes, so the engine takes nothing. Send it again.
+        /// The client has not said yet where the file goes, or the answer itself has not come yet. The engine takes nothing. Send it again.
         case later
         /// Nobody wants it any more.
         case closed
+
+        fileprivate init(_ result: crane_send_result) {
+            self = switch result {
+            case CRANE_SENT: .sent
+            case CRANE_SEND_LATER: .later
+            default: .closed
+            }
+        }
     }
 
     /// Sends the next bytes of an answer whose ``FyreRouteResponse/ending`` is ``FyreRouteResponse/Ending/moreFollows``.
@@ -804,11 +820,16 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     public func sendBody(
         _ bytes: Data, ending: FyreRouteResponse.Ending = .complete, to requestID: UInt64
     ) -> SentBody {
-        switch withCraneBytes(bytes, { crane_mock_host_send_body(handle, requestID, $0, ending.rawValue) }) {
-        case CRANE_SENT: .sent
-        case CRANE_SEND_LATER: .later
-        default: .closed
-        }
+        SentBody(withCraneBytes(bytes) { crane_mock_host_send_body(handle, requestID, $0, ending.rawValue) })
+    }
+
+    /// Sends the answer to a request for which a route has returned ``FyreRouteResponse/later``. It can come on any thread. Without an
+    /// answer, the server does not answer after all.
+    @discardableResult
+    public func sendAnswer(_ answer: FyreRouteResponse?, to requestID: UInt64) -> SentBody {
+        var encoder = CraneWireEncoder()
+        if let answer { encoder.writeRouteResponse(answer) }
+        return SentBody(withCraneBytes(encoder.bytes) { crane_mock_host_send_answer(handle, requestID, $0) })
     }
 
     /// From now on, the disk has only room for this many bytes.
@@ -817,13 +838,20 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     /// Runs a method of an element as a script of the page does, or one of the window such as `location.assign`. `crane_mock.h`
-    /// lists them.
-    public func runScript(_ method: String, _ arguments: [String] = [], on nodeID: FyreNodeID = 0, in tabID: FyreTabID) {
+    /// lists them. Returns what the script gets.
+    @discardableResult
+    public func runScript(
+        _ method: String, _ arguments: [String] = [], on nodeID: FyreNodeID = 0, in tabID: FyreTabID
+    ) -> FyreCallResponse? {
         var encoder = CraneWireEncoder()
         encoder.writeStringList(arguments)
+        var answer = crane_owned_bytes_t()
+        defer { crane_bytes_free(answer) }
         withCraneBytes(method) { name in
-            withCraneBytes(encoder.bytes) { _ = crane_mock_host_run_script(handle, tabID, nodeID, name, $0, nil) }
+            withCraneBytes(encoder.bytes) { _ = crane_mock_host_run_script(handle, tabID, nodeID, name, $0, &answer) }
         }
+        var decoder = CraneWireDecoder(owned: answer)
+        return try? decoder.readCallResponse()
     }
 
     /// Runs `handler` in the middle of each event that a page hears. So what ``runScript(_:_:on:in:)`` does there for `load`, a script
@@ -1033,6 +1061,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     public func retry(tabID: FyreTabID, isFromUser: Bool) async {
         crane_mock_host_retry(handle, tabID, isFromUser)
+    }
+
+    public func stop(tabID: FyreTabID) async {
+        crane_mock_host_stop(handle, tabID)
     }
 
     public func goHistory(tabID: FyreTabID, delta: Int) async {

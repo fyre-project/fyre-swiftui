@@ -13,7 +13,7 @@ extension FyreTCKTests {
     @MainActor
     func withinAPage() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/within_a_page.json")).objects("scenarios")
-        #expect(scenarios.count == 25)
+        #expect(scenarios.count == 30)
         for scenario in scenarios {
             let tab = try await PlaceTab(scenario)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -54,6 +54,7 @@ private final class PlaceTab {
     }
 
     func run(_ step: Fixture, place: Comment) async throws {
+        let (hadKeyboard, lastURL) = (hasKeyboard, url)
         if step.has("user") {
             try await user(step, place: place)
         } else if step.has("script") {
@@ -73,13 +74,16 @@ private final class PlaceTab {
             (index, url) = (try message.int("entry_index"), try message.url("url"))
         }
         #expect(await waitUntil { self.session.pageURL == self.url && self.session.navigation.currentEntryIndex == self.index }, place)
-        let goal = try step.double("scrolled_to")
-        #expect(await waitUntil { self.position == goal }, "\(place): \(position ?? -1)")
+        // Without a number, the field with the focus only has to be in sight.
+        let goal = try step.optional("scrolled_to", as: Double.self)
+        func isThere() -> Bool { goal == nil ? isFieldInSight : position == goal }
+        #expect(await waitUntil(condition: isThere), "\(place): \(position ?? -1)")
         await settle()
-        #expect(position == goal, place)
+        #expect(isThere(), place)
         let pages = [session.navigation.rootEntry].compactMap(\.self) + session.navigation.path
         #expect(try pages.map(\.url.absoluteString) == step.strings("stack"), place)
-        #expect(hasKeyboard == step.has("focus"), place)
+        // On a Mac, SwiftUI itself gives the keyboard to the first field of a page if the page before had it.
+        if step.has("focus") || !hadKeyboard || url.path() == lastURL.path() { #expect(hasKeyboard == step.has("focus"), place) }
         #expect(try targets == [step.optional("target", as: String.self)].compactMap(\.self), place)
     }
 
@@ -133,7 +137,13 @@ private final class PlaceTab {
         return found.count == 1 ? found[0] : nil
     }
 
-    private var hasKeyboard: Bool { all(NSTextField.self).contains { $0.currentEditor() != nil } }
+    private var hasKeyboard: Bool { fieldWithKeyboard != nil }
+    private var fieldWithKeyboard: NSTextField? { all(NSTextField.self).first { $0.currentEditor() != nil } }
+
+    private var isFieldInSight: Bool {
+        guard let scrollView, let field = fieldWithKeyboard else { return false }
+        return scrollView.documentVisibleRect.contains(field.convert(field.bounds, to: scrollView.documentView))
+    }
 
     /// What `:target { bold(); }` finds.
     private var targets: [String] {

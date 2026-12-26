@@ -34,6 +34,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case returnToEntry(key: String, url: URL, left: [String])
         case forgetEntry(key: String)
         case retry(isFromUser: Bool)
+        case stop
         case close(promptUnload: Bool)
 
         public static let goBack = goHistory(delta: -1)
@@ -168,6 +169,14 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_NAVIGATION.rawValue):
             if let nav = try? decoder.readNavigationEvent() {
                 delegate.hostDidEmitNavigation(nav)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_STARTED.rawValue):
+            if let start = try? decoder.readNavigationStart() {
+                delegate.hostDidStartNavigation(start)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue):
+            if let end = try? decoder.readNavigationAbort() {
+                delegate.hostDidAbortNavigation(tabID: end.tabID, reason: end.reason)
             }
         case UInt32(CRANE_EVENT_DIALOG_REQUEST.rawValue):
             if let req = try? decoder.readDialogRequest() {
@@ -465,6 +474,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
+    public func stop(tabID: FyreTabID) async {
+        crane_mock_host_stop(handle, tabID)
+    }
+
     public func goHistory(tabID: FyreTabID, delta: Int) async {
         crane_mock_host_go_history(handle, tabID, Int64(delta))
     }
@@ -697,6 +710,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 return RecordedNavigation(tabID: item.tabID, action: .forgetEntry(key: key))
             case let .retry(isFromUser):
                 return RecordedNavigation(tabID: item.tabID, action: .retry(isFromUser: isFromUser))
+            case .stop:
+                return RecordedNavigation(tabID: item.tabID, action: .stop)
             case let .close(promptUnload):
                 return RecordedNavigation(tabID: item.tabID, action: .close(promptUnload: promptUnload))
             }
@@ -921,6 +936,20 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     /// Says whether the page of `tabID` needs to know where the pointer is, as if a script had started or stopped to listen.
     public func emitHover(tabID: FyreTabID, isWanted: Bool) {
         crane_mock_host_emit_hover(handle, tabID, isWanted)
+    }
+
+    /// Says that a tab begins to load a page.
+    public func emitNavigationStart(_ start: FyreNavigationStart) {
+        var encoder = CraneWireEncoder()
+        encoder.writeNavigationStart(start)
+        emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_STARTED.rawValue), tabID: start.tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Says that the page does not come that a tab loads.
+    public func emitNavigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
+        var encoder = CraneWireEncoder()
+        encoder.writeNavigationAbort(tabID: tabID, reason: reason)
+        emitEvent(kind: UInt32(CRANE_EVENT_NAVIGATION_ABORTED.rawValue), tabID: tabID, payload: Data(encoder.bytes))
     }
 
     /// Says which controls of a form have a wrong value.

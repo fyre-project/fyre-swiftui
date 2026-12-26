@@ -32,6 +32,7 @@ extension HostInFront {
     }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
+    func stop(tabID: FyreTabID) async { await inner.stop(tabID: tabID) }
     func goHistory(tabID: FyreTabID, delta: Int) async { await inner.goHistory(tabID: tabID, delta: delta) }
     func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
         await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
