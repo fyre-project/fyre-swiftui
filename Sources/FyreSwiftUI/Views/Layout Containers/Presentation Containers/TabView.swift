@@ -199,28 +199,19 @@ struct TabView: View {
             .fyreModifiers(sectionNode.elementModifiers(session: activeSession), of: sectionNode, in: tabContext)
     }
 
+    /// Every section has a header, also an empty one, so that its tabs keep their views when it gets one.
     @TabContentBuilder<String>
     private func tabSection(for sectionNode: FyreNode) -> some TabContent<String> {
         let sectionTabs = Self.resolveSectionTabNodes(in: sectionNode)
-        if sectionNode.hasTemplate("header") {
-            SwiftUI.TabSection {
-                ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
-                    makeTab(for: item.node)
-                }
-            } header: {
+        SwiftUI.TabSection {
+            ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
+                makeTab(for: item.node)
+            }
+        } header: {
+            if sectionNode.hasTemplate("header") {
                 sectionNode.childrenViews(in: "header")
-            }
-        } else if let headerTitle = Self.tabSectionHeader(for: sectionNode) {
-            SwiftUI.TabSection(headerTitle) {
-                ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
-                    makeTab(for: item.node)
-                }
-            }
-        } else {
-            SwiftUI.TabSection {
-                ForEach(FyreNode.disambiguatedChildren(sectionTabs)) { item in
-                    makeTab(for: item.node)
-                }
+            } else if let headerTitle = Self.tabSectionHeader(for: sectionNode) {
+                SwiftUI.Text(headerTitle)
             }
         }
     }
@@ -246,61 +237,60 @@ struct TabView: View {
         #endif
     }
 
+    /// Every tab has a badge, also one that shows nothing, so that it keeps its view when the page adds or removes one.
     @TabContentBuilder<String>
     private func badgedTab(for tabNode: FyreNode) -> some TabContent<String> {
         #if !os(tvOS) && !os(watchOS)
-        if let rawBadge = tabNode.attributeValue(for: "badge"), !rawBadge.isEmpty {
-            if let intBadge = Int(rawBadge.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                baseTab(for: tabNode)
-                    .badge(intBadge)
-            } else {
-                baseTab(for: tabNode)
-                    .badge(SwiftUI.Text(rawBadge))
-            }
-        } else {
-            baseTab(for: tabNode)
-        }
+        baseTab(for: tabNode).badge(Self.badge(for: tabNode))
         #else
         baseTab(for: tabNode)
         #endif
     }
 
+    #if !os(tvOS) && !os(watchOS)
+    private static func badge(for tabNode: FyreNode) -> SwiftUI.Text? {
+        guard let raw = tabNode.attributeValue(for: "badge"), !raw.isEmpty else { return nil }
+        guard let count = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else { return SwiftUI.Text(raw) }
+        // As `badge(_:)` of a number, which shows no zero.
+        return count == 0 ? nil : SwiftUI.Text(count, format: .number)
+    }
+    #endif
+
+    /// A label of the page, an image or only a title make the same kind of tab, so that it keeps its view when the page
+    /// changes from one to another.
     @TabContentBuilder<String>
     private func baseTab(for tabNode: FyreNode) -> some TabContent<String> {
         let value = Self.tabValue(for: tabNode)
         let title = tabNode.attributeValue(for: "title") ?? ""
         let role = Self.tabRole(for: tabNode)
+        let image = tabNode.attributeValue(for: "image").flatMap { $0.isEmpty ? nil : $0 }
+        let systemImage = tabNode.attributeValue(for: "systemImage").flatMap { $0.isEmpty ? nil : $0 }
 
-        if tabNode.hasTemplate("label") {
+        // A tab with a role and nothing else has the label that SwiftUI gives to the role.
+        if role != nil, title.isEmpty, image == nil, systemImage == nil, !tabNode.hasTemplate("label") {
             SwiftUI.Tab(value: value, role: role) {
-                tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
-            } label: {
-                tabNode.childrenViews(in: "label")
-            }
-        } else if let image = tabNode.attributeValue(for: "image"), !image.isEmpty {
-            SwiftUI.Tab(title, image: image, value: value, role: role) {
-                tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
-            }
-        } else if let systemImage = tabNode.attributeValue(for: "systemImage"), !systemImage.isEmpty {
-            SwiftUI.Tab(title, systemImage: systemImage, value: value, role: role) {
-                tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
-            }
-        } else if role != nil && title.isEmpty {
-            SwiftUI.Tab(value: value, role: role) {
-                tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
+                content(of: tabNode)
             }
         } else {
             SwiftUI.Tab(value: value, role: role) {
-                tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
+                content(of: tabNode)
             } label: {
-                SwiftUI.Text(title)
+                if tabNode.hasTemplate("label") {
+                    tabNode.childrenViews(in: "label")
+                } else if let image {
+                    SwiftUI.Label(title, image: image)
+                } else if let systemImage {
+                    SwiftUI.Label(title, systemImage: systemImage)
+                } else {
+                    SwiftUI.Text(title)
+                }
             }
         }
+    }
+
+    private func content(of tabNode: FyreNode) -> some View {
+        tabNode.childrenViews(in: "content", default: true)
+            .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
     }
 
     private func diagnoseDuplicateTabValues(in items: [FyreNode]) {
