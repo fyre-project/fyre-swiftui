@@ -47,6 +47,10 @@ struct FyreCoveredPage {
 
     /// The tabs and columns that the user has chosen, by the places of their elements.
     var choices: [(place: [String], container: FyreNode)] { containers.map { ($0.place, $0) } + lastContainers }
+
+    var kind: FyrePageKind {
+        FyreShownPage(root: root, containers: containers.filter { !$0.isInHiddenElement }, isFrozen: true).kind
+    }
 }
 
 /// What the views of a history entry show.
@@ -58,6 +62,18 @@ struct FyreShownPage {
     let containers: [FyreNode]
     /// Whether nobody can use the page, because another one covers it or because the engine is not there yet.
     let isFrozen: Bool
+    /// Its ``kind`` when it still had elements.
+    var lastKind: FyrePageKind?
+}
+
+/// Whether a page has a stack, tabs or columns. That decides in which native stack it is, and whether it has a bar.
+enum FyrePageKind {
+    case plain
+    /// A `<NavigationStack>` that stands for the one of the client.
+    case stack
+    case tabs
+    /// Columns, or stacks further inside.
+    case ownStacks
 }
 
 extension FyreTabSession {
@@ -72,7 +88,7 @@ extension FyreTabSession {
         let isFrozen = entry != nil && entry != navigation.topEntry
         let committedKey = navigation.activeCommittedEntryKey
         guard entry == nil || committedKey == nil || committedKey == entry?.entryKey else {
-            return shown(nil, [], isFrozen: true)
+            return FyreShownPage(root: nil, containers: [], isFrozen: true, lastKind: entry.flatMap { navigation.lastKinds[$0.entryKey] })
         }
         return shown(store.root, store.navigationContainers, isFrozen: isFrozen)
     }
@@ -158,15 +174,22 @@ extension FyreShownPage {
         return stacks.filter { stack in !stack.ancestors.dropFirst().contains { other in stacks.contains { $0 === other } } }
     }
 
+    var kind: FyrePageKind {
+        if let lastKind { return lastKind }
+        let tags = containers.filter(\.isInPlace).map(\.tagName)
+        if !innerStacks().isEmpty || tags.contains("NavigationSplitView") { return .ownStacks }
+        if clientStack != nil { return .stack }
+        return tags.contains("TabView") ? .tabs : .plain
+    }
+
     /// Whether no other native stack can have the page, because it has stacks or columns of its own.
     ///
     /// Tabs count too if there is no page to go back to: then they look as in an app that starts with them.
     func standsAlone(isFirst: Bool) -> Bool {
-        if !innerStacks().isEmpty { return true }
-        return containers.contains { container in
-            let isAlone = container.tagName == "NavigationSplitView"
-                || container.tagName == "TabView" && isFirst && clientStack == nil
-            return isAlone && container.isInPlace
+        switch kind {
+        case .plain, .stack: false
+        case .tabs: isFirst
+        case .ownStacks: true
         }
     }
 
