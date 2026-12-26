@@ -15,16 +15,16 @@ struct InheritedModifierTests {
     /// They change the environment, but that is only a part of what they do.
     private static let exceptions: Set = [
         "accessibilityIgnoresInvertColors", "background", "confirmationDialog", "contentShape", "contentToolbar", "contextMenu",
-        "defaultFocus", "flipsForRightToLeftLayoutDirection", "focusable", "glassBackgroundEffect", "glassEffect", "hoverEffect",
-        "inspector", "layoutDirectionBehavior", "safeAreaBar", "search", "searchCompletion", "searchScopes", "searchable",
-        "swipeActions", "textInputCompletion", "toolbar",
+        "defaultFocus", "digitalCrownAccessory", "flipsForRightToLeftLayoutDirection", "focusable", "glassBackgroundEffect",
+        "glassEffect", "hoverEffect", "inspector", "layoutDirectionBehavior", "safeAreaBar", "search", "searchCompletion",
+        "searchScopes", "searchable", "swipeActions", "textInputCompletion", "toolbar",
     ]
 
     /// They are for the pointer and for the bar of the page, and not for the controls inside.
     private static let otherStyles: Set = ["pointerStyle", "toolbarForegroundStyle"]
 
     /// They change the environment on some systems only.
-    private static let idleOnSomeSystems: Set = ["allowsWindowActivationEvents", "tabViewSidebarBottomBar"]
+    private static let idleOnSomeSystems: Set = ["allowsWindowActivationEvents", "dialogSeverity", "tabViewSidebarBottomBar"]
 
     /// On some systems, they take no argument at all.
     private static let withoutArguments: Set = ["containerBackground", "contentToolbar", "scrollInputBehavior"]

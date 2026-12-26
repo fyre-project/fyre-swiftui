@@ -189,7 +189,7 @@ extension FyreElementRegistry {
         registerViewModifier(ScenePaddingModifier.self)
         registerInheritedModifier(ScrollDisabledModifier.self)
         registerInheritedModifier(ScrollIndicatorsFlashModifier.self)
-        registerViewModifier(ScrollInputBehaviorModifier.self)
+        registerInheritedModifier(ScrollInputBehaviorModifier.self)
         registerViewModifier(SearchCompletionModifier.self)
         registerViewModifier(SearchModifier.self)
         registerInheritedModifier(SearchPresentationToolbarBehaviorModifier.self)
