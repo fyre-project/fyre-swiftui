@@ -29,6 +29,8 @@ Font.Weight: extension Font.Weight : FyreStyleValue
 Font.Width: extension Font.Width : FyreStyleValue
 Font: extension Font : FyreStyleValue
 FyreArguments: @MainActor final class FyreArguments
+FyreArguments: @MainActor func callIfPresent(_ label: String, named name: String) -> FyreArguments?
+FyreArguments: @MainActor func callIfPresent(at position: Int, named name: String) -> FyreArguments?
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : RawRepresentable, Value.RawValue == String
 FyreArguments: @MainActor func value<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue

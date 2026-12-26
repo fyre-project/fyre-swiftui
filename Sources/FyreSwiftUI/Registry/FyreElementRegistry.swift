@@ -561,12 +561,7 @@ public final class FyreElementRegistry {
     private static func factory<Modifier>(
         _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
     ) -> @MainActor (ModifierCall) throws -> Modifier {
-        { call in
-            let arguments = FyreArguments(call)
-            let modifier = try make(arguments)
-            try arguments.checkAllRead()
-            return modifier
-        }
+        { call in try FyreArguments(call).read(by: make) }
     }
 
     // MARK: - Built-In Modifiers

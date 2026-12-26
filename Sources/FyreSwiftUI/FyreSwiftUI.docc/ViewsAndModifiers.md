@@ -110,6 +110,8 @@ With this package, a page writes:
 
 When an element changes, the view gets its content anew. If something is wrong with one mark, only this one is missing. A mark is not a view, so `:hover` and `aria-label` do nothing on it.
 
+An argument can also be a call, such as the one in `foregroundStyle(by: .value("City", "Berlin"))`. The modifier reads it with ``FyreArguments/callIfPresent(_:named:)``.
+
 ## Send an Event
 
 With ``FyreEventName`` the page chooses the name of an event, as in `closable(perform: noteClosed)`:

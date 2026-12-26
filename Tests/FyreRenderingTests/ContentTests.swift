@@ -45,6 +45,10 @@ struct ContentTests {
             AnyChartContent(Plot { ForEach(page.content(of: node, as: AnyChartContent.self)) { $0.content } })
         }
         registry.registerContentModifier("foregroundStyle") { arguments in
+            if let city = arguments.callIfPresent("by", named: "value") {
+                let value = PlottableValue.value(try city.value(at: 0, as: String.self), try city.value(at: 1, as: String.self))
+                return { (mark: AnyChartContent) in AnyChartContent(mark.foregroundStyle(by: value)) }
+            }
             let style: AnyShapeStyle = try arguments.value(at: 0)
             return { (mark: AnyChartContent) in AnyChartContent(mark.foregroundStyle(style)) }
         }
@@ -88,6 +92,21 @@ struct ContentTests {
                     RuleMark(y: .value("y", 3.0))
                 }
                 .foregroundStyle(.green)
+            }
+        }
+    }
+
+    @Test("A modifier reads a call in one of its arguments, so each city gets a color")
+    func calls() async throws {
+        try await expectMatch("""
+        <Chart>
+            <BarMark x="2025" y="4" city="Berlin" style='foregroundStyle(by: .value("City", attr(city)))'/>
+            <BarMark x="2025" y="2" city="Paris" style='foregroundStyle(by: .value("City", attr(city)))'/>
+        </Chart>
+        """, registry: registry) {
+            Chart {
+                BarMark(x: .value("x", "2025"), y: .value("y", 4.0)).foregroundStyle(by: .value("City", "Berlin"))
+                BarMark(x: .value("x", "2025"), y: .value("y", 2.0)).foregroundStyle(by: .value("City", "Paris"))
             }
         }
     }
@@ -174,6 +193,9 @@ struct ContentTests {
         ("glow(3)", "FYRE-MOD-001", "Unsupported or unknown modifier 'glow(3)'"),
         ("cornerRadius()", "FYRE-MOD-002", "missing required argument '1'"),
         ("cornerRadius(12, style: 5)", "FYRE-MOD-002", "unknown argument label 'style'"),
+        (#"foregroundStyle(by: "City")"#, "FYRE-MOD-002", #"could not parse '"City"' as .value(…)"#),
+        (#"foregroundStyle(by: .value("City"))"#, "FYRE-MOD-002", "value: missing required argument '2'"),
+        (#"foregroundStyle(by: .value("City", "Rome", 5))"#, "FYRE-MOD-002", "value: unexpected argument count 3"),
     ])
     func wrongModifier(style: String, code: String, message: String) async throws {
         let events = try await events(of: "<Chart><BarMark x='a' y='1' style='\(style)'/></Chart>")

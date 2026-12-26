@@ -114,10 +114,7 @@ final class FyreContentKind<Content>: AnyFyreContentKind {
         var error: (any Error)?
         for make in (modifiers[call.name] ?? []).reversed() {
             do {
-                let arguments = FyreArguments(call, of: node)
-                let modifier = try make(arguments)
-                try arguments.checkAllRead()
-                return modifier
+                return try FyreArguments(call, of: node).read(by: make)
             } catch let next {
                 error = error ?? next
             }
