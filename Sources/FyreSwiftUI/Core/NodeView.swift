@@ -28,7 +28,7 @@ extension View {
             // What opens above a stack, a column, a list or a toolbar is no longer in it.
             .environment(\.fyreNearestStack, nil)
             .environment(\.fyreIsInColumn, false)
-            .environment(\.fyreIsInList, false)
+            .environment(\.fyreSelectedRows, nil)
             .environment(\.fyreIsInToolbar, false)
             .environment(session)
             .environment(session.engine)

@@ -97,7 +97,7 @@ struct List: View {
                 SwiftUI.List { rows }
             }
         }
-        .environment(\.fyreIsInList, true)
+        .environment(\.fyreSelectedRows, usesSelection ? .values(node.selectedValues) : .link(choice?.link))
         .scrollContainer(for: node)
         .onEveryChange(of: node.id) { _, _ in
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)

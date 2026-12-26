@@ -37,6 +37,7 @@ struct FyreRowStyle: ViewModifier {
             .selectionDisabled(values.isSelectionDisabled)
             #if os(macOS)
             .tag(FyreLinkInList(container.followsLinks ? row.linkInRow : nil))
+            .environment(\.fyreRow, values.isSelectionDisabled || container.isSelectable && row.rowValue == nil ? nil : row)
             #endif
             .itemProvider(values.itemProvider)
             #if os(iOS) || os(macOS) || os(visionOS)

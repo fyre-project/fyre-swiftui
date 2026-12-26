@@ -32,7 +32,8 @@ struct NavigationLink: View {
     @Environment(\.fyreIsInMenu) private var isInMenu
     @Environment(\.navigationLinkIndicatorVisibility) private var arrow
     #if os(macOS)
-    @Environment(\.fyreIsInList) private var isInList
+    @Environment(\.fyreSelectedRows) private var selectedRows
+    @Environment(\.fyreRow) private var row
     #endif
 
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
@@ -66,11 +67,11 @@ struct NavigationLink: View {
     @ViewBuilder
     private var link: some View {
         #if os(macOS)
-        if isInList {
+        if selectedRows != nil {
             // There, a link that only asks opens its view all the same. If it has a value, the list selects the row, and nothing opens.
             SwiftUI.NavigationLink(value: FyreLinkInList(node)) { labelView }
-                // The list says nothing when the user clicks a row that is selected already, or uses VoiceOver.
-                .simultaneousGesture(TapGesture().onEnded(tap))
+                // The list does not say that VoiceOver presses the link. On macOS 26, it does not hear a click that a gesture takes, either.
+                .simultaneousGesture(TapGesture().onEnded(tap), including: listFollowsClick ? .subviews : .all)
                 .accessibilityAction { tap() }
         } else {
             LinkThatAsks(ask: tap) { labelView }
@@ -79,6 +80,15 @@ struct NavigationLink: View {
         LinkThatAsks(ask: tap) { labelView }
         #endif
     }
+
+    #if os(macOS)
+    /// Whether the list follows this link when the user clicks it. It says nothing if the row is selected already, and it only knows the
+    /// first link of a row. One to another website needs a click on the link itself.
+    private var listFollowsClick: Bool {
+        guard let row, row.linkInRow === node, activeSession?.opensPage(node) != false else { return false }
+        return selectedRows?.isOnly(row) == false
+    }
+    #endif
 
     private func tap() {
         node.followLink(in: session, stack: nearestStack, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
@@ -181,7 +191,10 @@ extension FyreTabSession {
 extension EnvironmentValues {
     /// Whether an element is in a column of a split view.
     @Entry var fyreIsInColumn = false
-    @Entry var fyreIsInList = false
+    /// `nil` outside of a `<List>`.
+    @Entry var fyreSelectedRows: FyreSelectedRows?
+    /// The row of a `<List>` around an element, if the user can select it.
+    @Entry var fyreRow: FyreNode?
 
     /// Without a stack around it, or a next column, SwiftUI turns its own link off.
     var fyreIsInStackOrColumn: Bool { fyreNearestStack?.isAround ?? fyreIsInColumn }
@@ -199,5 +212,20 @@ struct FyreLinkInList: Hashable {
     init(_ link: FyreNode?) {
         address = link?.linkAddress
         nodeID = address == nil ? link?.id : nil
+    }
+}
+
+/// Which rows of a `<List>` are selected.
+enum FyreSelectedRows: Equatable {
+    /// The one that the user has chosen last, in a list without a `selection`.
+    case link(FyreLinkInList?)
+    case values([String])
+
+    @MainActor
+    func isOnly(_ row: FyreNode) -> Bool {
+        switch self {
+        case .link(let link): link == FyreLinkInList(row.linkInRow)
+        case .values(let values): values.count == 1 && values.first == row.rowValue
+        }
     }
 }

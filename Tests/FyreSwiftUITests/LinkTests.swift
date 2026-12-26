@@ -119,24 +119,26 @@ struct LinkTests {
         "<NavigationSplitView><List template='sidebar'>§</List><Text template='detail'>Letter</Text></NavigationSplitView>",
     ])
     func linksInList(list: String) async throws {
-        let links = [("a", "Ada", ""), ("b", "Bob", ""), ("c", "Cem", "disabled='true'")].map {
+        let links = [("a", "Ada", ""), ("b", "Bob", ""), ("c", "Cem", "disabled='true'"), ("d", "Dan", ""), ("e", "Eva", "")].map {
             "<NavigationLink id='\($0.0)' destination='/\($0.0)' \($0.2)>\($0.1)</NavigationLink>"
         }
-        let tab = try await TestTab(.plain(list.replacing("§", with: links.joined())))
+        // The last two are in one row.
+        let rows = links[...2].joined() + "<HStack tag='both'>\(links[3...].joined())</HStack>"
+        let tab = try await TestTab(.plain(list.replacing("§", with: rows)))
         func heard() -> [String?] { tab.taps.map { id in tab.node { $0.id == id }?.explicitID } }
 
-        for (count, id) in ["a", "a", "b", "a"].enumerated() {
+        for (count, id) in ["e", "a", "a", "b", "a"].enumerated() {
             try await click(id, in: tab)
             #expect(await waitUntil { heard().count > count })
         }
         tab.window.press(.downArrow)
-        #expect(await waitUntil { heard().count > 4 })
+        #expect(await waitUntil { heard().count > 5 })
         try await click("c", in: tab)
         let ada = tab.window.accessibilityElements.flatMap(\.all).first { $0.label == "Ada" }
         #expect(ada?.press() == true)
-        #expect(await waitUntil { heard().count > 5 })
+        #expect(await waitUntil { heard().count > 6 })
         await tab.settle()
-        #expect(heard() == ["a", "a", "b", "a", "b", "a"])
+        #expect(heard() == ["e", "a", "a", "b", "a", "b", "a"])
         #expect(tab.session.navigation.path.isEmpty && tab.stackItems.isEmpty)
         await tab.close()
     }
