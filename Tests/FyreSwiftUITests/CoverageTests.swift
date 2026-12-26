@@ -234,14 +234,68 @@ struct CoverageTests {
         Self.check(Set(taken.map(\.name)), against: entries)
     }
 
+    /// Why the client does not take something.
+    private static let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
+
     @Test("Each note gives a reason")
     func reasons() throws {
-        let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
         let parts = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
         let sections = ["modifiers", "elements", "forms", "actions"] + parts
         let unclear = try sections.flatMap { try Self.list($0) }
-            .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
+            .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: Self.reason) == nil }
             .map { "\($0.name): \($0.note)" }
         #expect(unclear.isEmpty, "\(unclear)")
+    }
+
+    /// Attributes that an element reads without observing them.
+    private static let unobserved = ["Menu": ["primaryAction"]]
+
+    /// Whether the element `tag` or the client has what a note of `[initializers]` names.
+    static func has(_ part: Substring, in tag: String, _ registry: FyreElementRegistry) -> Bool {
+        if part == "children" || part == "empty element" { return true }
+        if part.hasSuffix("()") { return registry.registeredModifierNames.contains(String(part.dropLast(2))) }
+        if part.hasPrefix("<") {
+            let words = part.dropFirst().dropLast().split(separator: " ")
+            let child = String(words[0])
+            return registry.registeredElementNames.contains(child)
+                && words.dropFirst().allSatisfy { has($0, in: child, registry) }
+        }
+        guard let element = registry.elementDescriptor(for: tag) else { return false }
+        if part.hasPrefix(":") {
+            let words = part.dropFirst().split(separator: " ", maxSplits: 1)
+            return element.templateSlots.contains(String(words[0]))
+                && (words.count == 1 || has(words[1], in: tag, registry))
+        }
+        let selection = [element.selectionStartAttribute, element.selectionEndAttribute]
+        return (element.observedAttributes + selection + unobserved[tag, default: []]).contains(String(part))
+    }
+
+    @Test("Each initializer of a view says how a page writes it, or why it cannot")
+    func initializers() throws {
+        let registry = FyreElementRegistry.standard()
+        let all = try Self.list("initializers", of: "SwiftUIForms")
+        let listed = try Self.list("initializers")
+        #expect(all.count > 400)
+
+        let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
+        #expect(unknown.isEmpty, "Listed, but SwiftUI has no such initializer: \(unknown.sorted())")
+
+        let notes = Dictionary(listed.map { ($0.name, $0.note) }) { first, _ in first }
+        let silent = all.map(\.name).filter { notes[$0, default: ""].isEmpty }
+        #expect(silent.isEmpty, "The list does not say how a page writes these: \(silent)")
+
+        func explains(_ text: some StringProtocol) -> Bool {
+            text.hasPrefix("missing: ") || String(text).wholeMatch(of: Self.reason) != nil
+        }
+        let registered = registry.registeredElementNames
+        let wrong = all.filter { $0.isInRunningSystem() && registered.contains($0.modifier) }.filter { entry in
+            let note = notes[entry.name, default: ""]
+            guard !note.isEmpty, !explains(note) else { return false }
+            let halves = note.split(separator: "; ", maxSplits: 1)
+            if halves.count > 1, !explains(halves[1]) { return true }
+            return !halves[0].split(separator: ", ").allSatisfy { Self.has($0, in: entry.modifier, registry) }
+        }
+        let shown = wrong.map { "\($0.name): \(notes[$0.name, default: ""])" }
+        #expect(shown.isEmpty, "On \(Self.platform), the client does not have what these notes name: \(shown)")
     }
 }
