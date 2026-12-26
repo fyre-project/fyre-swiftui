@@ -821,7 +821,10 @@ private struct FyreRootDocumentView: View {
         } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
             SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
-            FailedPageView(message: error, retry: { session.retry() }, goBack: session.navigation.path.isEmpty ? nil : { session.goBack() })
+            FailedPageView(
+                message: error, appLocale: session.appLocale, retry: { session.retry() },
+                goBack: session.navigation.path.isEmpty ? nil : { session.goBack() }
+            )
         } else if session.connectionState == .connecting {
             SwiftUI.ProgressView()
         } else {

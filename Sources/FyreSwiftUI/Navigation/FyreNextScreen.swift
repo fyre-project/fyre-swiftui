@@ -175,7 +175,10 @@ struct NextScreenView: View {
             screen(template, FyreLifecycleRenderContext(errorMessage: failure.message, statusCode: failure.statusCode, url: failure.url))
         } else {
             // A stack has a back button of its own.
-            FailedPageView(message: failure.message, retry: { session.retry() }, goBack: hint == .push ? nil : { session.leaveNextScreen() })
+            FailedPageView(
+                message: failure.message, appLocale: session.appLocale, retry: { session.retry() },
+                goBack: hint == .push ? nil : { session.leaveNextScreen() }
+            )
         }
     }
 }
@@ -192,20 +195,21 @@ private struct LateSpinner: View {
     }
 }
 
-/// What the client shows itself if a page does not come.
+/// What the client shows itself if a page does not come. It can stand in a stack of another page, which can have a language of its own.
 struct FailedPageView: View {
     let message: String
+    let appLocale: Locale
     let retry: () -> Void
     let goBack: (() -> Void)?
 
     var body: some View {
         SwiftUI.ContentUnavailableView {
-            SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
+            SwiftUI.Label(String(.ofClient("Unable to Load Page"), in: appLocale), systemImage: "wifi.exclamationmark")
         } description: {
             SwiftUI.Text(message)
         } actions: {
-            SwiftUI.Button(.ofClient("Retry"), action: retry)
-            if let goBack { SwiftUI.Button(.ofClient("Go Back"), action: goBack) }
+            SwiftUI.Button(String(.ofClient("Retry"), in: appLocale), action: retry)
+            if let goBack { SwiftUI.Button(String(.ofClient("Go Back"), in: appLocale), action: goBack) }
         }
     }
 }
