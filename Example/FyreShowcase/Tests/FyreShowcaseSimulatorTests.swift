@@ -1544,6 +1544,45 @@ struct ReturnToTextTests {
         #expect(await waitUntil { textOfEngine() == "trsea" })
         await engine.shutdown()
     }
+
+    @Test("When an alert or a sheet has gone, the cursor is where it was, and the page has heard of no other place", arguments: [
+        "<TextField id='text' />", "<TextField id='text' axis='vertical' />",
+        "<TextEditor id='text' />", "<TextEditor id='text' format='markdown' />",
+    ], ["alert('Sure?', isPresented: attr(open), actions: :answers)", "sheet(isPresented: attr(open), content: :content)"])
+    func behindAnother(control: String, front: String) async throws {
+        let host = LocalVMLMockHost()
+        let templates = #"<Button template="answers">Yes</Button><Text template="content">Sheet</Text>"#
+        host.registerRoute("/", vml: #"<VStack id="page" style="\#(front)">\#(control)\#(templates)</VStack>"#)
+        let places = Mutex<[String]>([])
+        host.onInput { _, _, event in
+            if case .customEvent(_, "selectionchange", let detail?, _) = event { places.withLock { $0.append(detail) } }
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 390, height: 600))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.textInput != nil })
+        let page = try #require(session.store.root?.descendant(withID: "page"))
+        let text = try #require(session.store.root?.descendant(withID: "text"))
+        let input = try #require(window.textInput)
+        (input as? UIView)?.becomeFirstResponder()
+        #expect(await waitUntil { window.focusedInput === input && session.pendingFocusNodeID == text.id })
+        input.insertText("tea")
+        input.moveCursor(to: 1)
+        #expect(await waitUntil { text.selectedPositions == 1..<1 })
+
+        for isOpen in [true, false] {
+            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: page.id, name: "open", value: "\(isOpen)")])
+            #expect(await waitUntil { (window.hosting.presentedViewController?.isBeingPresented == false) == isOpen })
+        }
+        // By itself, iPadOS 26 puts the cursor behind the text of a field when an alert has gone.
+        #expect(await waitUntil { window.focusedInput === input && session.pendingFocusNodeID == text.id })
+        #expect(await waitUntil { input.cursor == 1 }, "\(String(describing: input.cursor))")
+        input.insertText("r")
+        #expect(await waitUntil { text.typedText == "trea" })
+        #expect(Set(places.withLock { $0 }) == [#"{"selectionStart":1,"selectionEnd":1}"#])
+        await engine.shutdown()
+    }
 }
 
 private extension HostedWindow {
