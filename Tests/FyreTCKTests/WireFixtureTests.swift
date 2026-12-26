@@ -7,7 +7,10 @@ extension FyreTCKTests {
     // MARK: - Wire
 
     /// The client does not load the files of a page through the engine yet (#372).
-    private static let notReadYet: Set<String> = ["ResourceEventBundle", "ResourceRequestBundle", "ResourceEvent", "ResourceRequest"]
+    private static let notReadYet: Set<String> = [
+        "ResourceEventBundle", "ResourceRequestBundle", "ResourceEvent", "ResourceRequest", "Activated", "DevToolsOptionsBundle",
+        "DevToolsInfoBundle",
+    ]
 
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
@@ -16,7 +19,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 44)
+        #expect(entries.count == 47)
         for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))

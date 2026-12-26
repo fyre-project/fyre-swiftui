@@ -313,8 +313,17 @@
       "json": "host_event_resource.json",
       "record_kind": "ResourceEventBundle",
       "event_kind": 21,
-      "byte_length": 335,
-      "sha256": "056d9ff3a6cecff66eacd79f33f8b6801fde554f50b23230883196a292302b8f"
+      "byte_length": 357,
+      "sha256": "811a3b8e90ef669591eb29dd2d48c8b236044809fb92e3b5cddcc3fae1601333"
+    },
+    {
+      "name": "host_event_activated",
+      "bin": "host_event_activated.bin",
+      "json": "host_event_activated.json",
+      "record_kind": "Activated",
+      "event_kind": 22,
+      "byte_length": 16,
+      "sha256": "18fe5daec3f6c0f781e385211ceaa41bb1de27ae0ca2fdb3bb45206781126997"
     },
     {
       "name": "client_profile",
@@ -371,6 +380,22 @@
       "record_kind": "FileResponseBundle",
       "byte_length": 48,
       "sha256": "e6eeee8fd905848a0a4f162c2bbf08ca12cfc3064190eeeb1596247000e2ffed"
+    },
+    {
+      "name": "devtools_options",
+      "bin": "devtools_options.bin",
+      "json": "devtools_options.json",
+      "record_kind": "DevToolsOptionsBundle",
+      "byte_length": 58,
+      "sha256": "c9c649659c4a29465abdd0a24cf73e3a5f0090504d731a21d47e228b4c0354cf"
+    },
+    {
+      "name": "devtools_infos",
+      "bin": "devtools_infos.bin",
+      "json": "devtools_infos.json",
+      "record_kind": "DevToolsInfoBundle",
+      "byte_length": 276,
+      "sha256": "6b0a4af409d8d4da0c267815cb11ebd15c0c5a93400b7de606b7f3e8e9eca3b2"
     },
     {
       "name": "resource_requests",
@@ -496,9 +521,9 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The reason 3 is unknown; only 0 (no answer) to 2 (too large) are valid.",
+      "reason": "The reason 4 is unknown; only 0 (no answer) to 3 (damaged) are valid.",
       "byte_length": 18,
-      "sha256": "1e560e522e4072e41f228f270685e93eab7d182a39ece29be132c47258d90302"
+      "sha256": "3c0d496b3c4ed6c2663ab9805aebd7236b69955e06be2d735ccdf1d72e29e428"
     },
     {
       "name": "invalid_element_state",
