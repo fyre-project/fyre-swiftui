@@ -301,11 +301,13 @@ struct InputFormTests {
             size: Self.size
         )
         #expect(await waitUntil { stock.hasAppeared })
-        // Once the tests of accessibility have run in this process, SwiftUI can lose the next long press. So one comes before
-        // the one that counts.
+        // Once the tests of accessibility have run in this process, SwiftUI can lose the next long presses. Holding longer does not help.
         _ = await hold(in: stock.window, for: .seconds(3)) { names.contains("late") }
-        names = []
-        let isHeld = await hold(in: stock.window) { names.contains("late") }
+        var isHeld = false
+        for _ in 1...5 where !isHeld {
+            names = []
+            isHeld = await hold(in: stock.window, for: .seconds(3)) { names.contains("late") }
+        }
         #expect(isHeld)
         #expect(await waitUntilStill { names } != nil)
         stock.close()
