@@ -1,5 +1,0 @@
-FyreLocationProvider: final class FyreLocationProvider : FyreGeolocationCapability, Sendable
-FyreLocationProvider: func requestCurrentPosition(highAccuracy: Bool = false, timeout: Duration? = nil) async throws -> FyreGeolocationCoordinates
-FyreLocationProvider: init(timeout: Duration = .seconds(15))
-FyreLocationProvider: let capabilityID: String
-FyreLocationProvider: let isAvailable: Bool
