@@ -153,6 +153,8 @@ struct NextScreenTests {
         abort(.superseded, in: tab)
         start(.push, in: tab)
         await tab.settle()
+        // Nothing says that the screen stays, so this only gives it time to go.
+        // swiftlint:disable:next fixed_wait
         try await Task.sleep(for: .milliseconds(100))
         #expect(tab.session.navigation.nextScreen?.entry == screen && tab.session.isLoading)
         await tab.close()

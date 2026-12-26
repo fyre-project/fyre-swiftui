@@ -143,7 +143,8 @@ struct PageInPlaceTests {
         }
         func arrive(at name: String) async {
             // This only happens if something lays the window out before SwiftUI does.
-            #expect(await react(to: { session.url == Self.url(name) }) { window.layout() })
+            let hasArrived: @MainActor () -> Bool = { session.url == Self.url(name) }
+            #expect(await react(to: hasArrived) { window.layout() })
             _ = await settledDrawing { window.draw() }
             #expect(heights.all.isEmpty, "At \(name). Before, it was \(height) points high")
             heights.all = []
