@@ -13,7 +13,7 @@ struct LinkInPlace: View {
 }
 
 extension FyreElementRegistry {
-    /// The elements of SwiftUI, and `<HyperlinkButton NavigateUri="…">` of WinUI 3.
+    /// The elements of SwiftUI, and `<HyperlinkButton NavigateUri="…">` of another toolkit.
     @MainActor
     static func withLinkInPlace() -> FyreElementRegistry {
         let registry = FyreElementRegistry.standard()
