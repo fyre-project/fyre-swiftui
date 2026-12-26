@@ -1093,12 +1093,12 @@ NavigationLink(_:destination:)                ios macos tvos watchos visionos   
 NavigationLink(_:value:)                      ios macos tvos watchos visionos                 | title, value
 NavigationLink(destination:label:)            ios macos tvos watchos visionos                 | :destination, destination, children
 NavigationLink(value:label:)                  ios macos tvos watchos visionos                 | value, children
-NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :content, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
-NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, preferredCompactColumn, :sidebar, :content, :detail
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, preferredCompactColumn, :sidebar, :detail
 NavigationSplitView(columnVisibility:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :content, :detail
 NavigationSplitView(columnVisibility:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :detail
-NavigationSplitView(preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | :sidebar, :content, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
-NavigationSplitView(preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | :sidebar, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
+NavigationSplitView(preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | preferredCompactColumn, :sidebar, :content, :detail
+NavigationSplitView(preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | preferredCompactColumn, :sidebar, :detail
 NavigationSplitView(sidebar:content:detail:)  ios macos tvos watchos visionos                 | :sidebar, :content, :detail
 NavigationSplitView(sidebar:detail:)          ios macos tvos watchos visionos                 | :sidebar, :detail
 NavigationStack(path:root:)                   ios macos tvos watchos visionos                 | children; takes code: the client keeps the path, as the history of the tab

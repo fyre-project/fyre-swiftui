@@ -309,7 +309,7 @@ extension FyreElementRegistry {
         registerView(
             "NavigationSplitView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["columnVisibility"],
+                observedAttributes: ["columnVisibility", "preferredCompactColumn"],
                 defaultAriaRole: "navigation",
                 templateSlots: ["sidebar", "content", "detail"],
                 dispatchedEvents: ["change"]
