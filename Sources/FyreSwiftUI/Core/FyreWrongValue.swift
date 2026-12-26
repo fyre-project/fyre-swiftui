@@ -155,7 +155,10 @@ final class FyreWrongValues {
         guard !Task.isCancelled else { return }
         node.wrongValue = FyreWrongValue(message: message)
         control = node
-        #if os(tvOS) || os(watchOS)
+        #if os(iOS) || os(visionOS)
+        // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
+        if !node.isTextField { session.window?.endEditing(true) }
+        #elseif os(tvOS) || os(watchOS)
         if !node.choosesWithFocus { await giveFocus(to: node, message) }
         guard !Task.isCancelled else { return }
         session.receiveDialog(FyreDialogRequest(id: Self.dialogID, tabID: session.id, kind: .alert(message: message)))
@@ -171,6 +174,7 @@ final class FyreWrongValues {
         #if os(watchOS)
         await session.sleep(.milliseconds(100))
         #else
+        session.tellFirstFocus(at: node.id)
         for step in 1..<20 where !Task.isCancelled && session.pendingFocusNodeID != node.id {
             await session.sleep(.milliseconds(50))
             guard !Task.isCancelled, step.isMultiple(of: 5), session.pendingFocusNodeID != node.id else { continue }

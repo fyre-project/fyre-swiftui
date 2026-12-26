@@ -52,51 +52,6 @@ struct FyreWrongValueMarker: View {
     }
 }
 
-/// Gives a control that takes no text the keyboard focus, if it can have one, and tells the page.
-///
-/// A text field takes it with the focus that it has for the page.
-struct FyreWrongValueFocus: ViewModifier {
-    private let node: FyreNode
-    private let wrongValue: FyreWrongValue?
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @FocusState private var isFocused: Bool
-    /// Whether the page has heard of the focus, so that it also hears when it goes.
-    @State private var isTold = false
-
-    /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
-    init(node: FyreNode) {
-        self.node = node
-        wrongValue = node.wrongValue
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .focused($isFocused)
-            .onEveryChange(of: wrongValue.map(ObjectIdentifier.init), initial: true) {
-                guard !node.choosesWithFocus, wrongValue?.takeFocus() == true else { return }
-                #if os(iOS) || os(visionOS)
-                // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
-                session?.window?.endEditing(true)
-                #endif
-                // Not right away: a list of a Mac may still be building the row.
-                Task {
-                    KeyboardFocus.move($isFocused, to: true, in: session)
-                    isTold = true
-                }
-            }
-            .onEveryChange(of: isFocused) {
-                guard isTold, let session else { return }
-                if isFocused {
-                    if session.pendingFocusNodeID != node.id { session.setFocus(node.id) }
-                } else if !session.wrongValues.isInAlert {
-                    isTold = false
-                    if session.pendingFocusNodeID == node.id { session.setFocus(nil) }
-                }
-            }
-    }
-}
-
 /// The message at a wrong control. However large the text is, all of it is there.
 private struct FyreWrongValueText: View {
     static let width: CGFloat = 300

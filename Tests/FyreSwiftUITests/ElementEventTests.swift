@@ -38,21 +38,51 @@ struct ElementEventTests {
     func events(element: String) async throws {
         let page = try await ControlPage(try #require(Self.pages[element]), element: element)
         try await use(element, on: page)
-        let named = FyreDialectManifest.standard.elements.first { $0.tagName == element }?.dispatchedEvents ?? []
+        var named = Set(FyreDialectManifest.standard.elements.first { $0.tagName == element }?.dispatchedEvents ?? [])
+        // Without "Keyboard navigation" in the settings of a Mac, most controls cannot have the focus.
+        if try await !takesFocus(element, on: page) { named.subtract(["focus", "blur"]) }
         #expect(await waitUntil { Self.events(in: page).isSuperset(of: named) })
         // What comes after these would also be here.
         page.session.dispatchCustomEvent(page.node.id, name: "last")
         #expect(await waitUntil { Self.events(in: page).contains("last") })
-        #expect(Self.events(in: page) == Set(named + ["last"]))
+        #expect(Self.events(in: page) == named.union(["last"]))
         await page.close()
+    }
+
+    /// Goes to a control that can have the focus on every Mac, and leaves it again. Says whether it is one, or a text field.
+    private func takesFocus(_ element: String, on page: ControlPage) async throws -> Bool {
+        let view: NSView? = switch element {
+        case "DatePicker": page.view(NSDatePicker.self)
+        case "List", "Table": page.view(NSTableView.self)
+        default: nil
+        }
+        guard let view else { return page.node.isTextField }
+        #expect(page.window.window.makeFirstResponder(view))
+        #expect(await waitUntil { page.session.pendingFocusNodeID == page.node.id })
+        page.window.window.makeFirstResponder(nil)
+        #expect(await waitUntil { page.session.pendingFocusNodeID == nil })
+        return true
+    }
+
+    @Test("Every control and every link can have the focus, and nothing else")
+    func elementsWithFocus() {
+        let elements = FyreDialectManifest.standard.elements.filter { !Set($0.dispatchedEvents).isDisjoint(with: ["focus", "blur"]) }
+        #expect(elements.map(\.tagName) == [
+            "Button", "ColorPicker", "DatePicker", "HelpLink", "Link", "List", "Menu", "NavigationLink", "PasteButton", "PhotosPicker",
+            "Picker", "RenameButton", "SecureField", "SettingsLink", "ShareLink", "SignInWithAppleButton", "Slider", "Stepper", "Table",
+            "TextEditor", "TextField", "Toggle",
+        ])
+        #expect(elements.allSatisfy { Set($0.dispatchedEvents).isSuperset(of: ["focus", "blur"]) })
     }
 
     @Test("Other elements have no events, or tests of their own")
     func otherElements() {
         let others = FyreDialectManifest.standard.elements.filter { !$0.dispatchedEvents.isEmpty && Self.pages[$0.tagName] == nil }
         #expect(others.map { "\($0.tagName): \($0.dispatchedEvents.joined(separator: ", "))" } == [
-            "Box: click", "Cone: click", "Cylinder: click", "FontFace: load, error", "NavigationSplitView: change",
-            "PasteButton: paste", "PhotosPicker: input, change", "SignInWithAppleButton: success, failure", "Sphere: click", "Text3D: click",
+            "Box: click", "Cone: click", "Cylinder: click", "FontFace: load, error", "Link: focus, blur", "Menu: focus, blur",
+            "NavigationSplitView: change", "PasteButton: paste, focus, blur", "PhotosPicker: input, change, focus, blur",
+            "RenameButton: focus, blur", "SettingsLink: focus, blur", "ShareLink: focus, blur",
+            "SignInWithAppleButton: success, failure, focus, blur", "Sphere: click", "Text3D: click",
         ])
     }
 

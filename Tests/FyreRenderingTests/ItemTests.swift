@@ -2,7 +2,7 @@
 import SwiftUI
 import Testing
 import FyreCraneMock
-import FyreSwiftUI
+@testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
@@ -116,6 +116,7 @@ private final class Page {
     private let session: FyreTabSession
 
     init(_ vml: String) async throws {
+        FyreScreenReader.isOnInTest = true
         host.registerRoute("/", vml: vml)
         engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
@@ -144,6 +145,7 @@ private final class Page {
 
     func close(_ window: HostedWindow<FyreView>) async {
         window.close()
+        FyreScreenReader.isOnInTest = nil
         await engine.shutdown()
     }
 }
