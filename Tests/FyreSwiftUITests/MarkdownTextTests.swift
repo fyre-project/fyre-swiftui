@@ -129,8 +129,20 @@ struct MarkdownTextTests {
         #expect(Self.markdown(of: "Here ![a map](/map.png) now", after: edits) == markdown)
     }
 
+    @Test("Equal pictures next to each other stay as many as they are", arguments: [
+        ("![star](/x)![star](/x)![star](/x)", [], "![star](/x)![star](/x)![star](/x)"), ("![](/x)![](/x)", [], "![](/x)![](/x)"),
+        ("![a](/x)![](/x)![b](/x)", [], "![a](/x)![](/x)![b](/x)"), ("[![a](/x)![a](/x)](/y)", [], "[![a](/x)![a](/x)](/y)"),
+        ("[![](/x)![](/x)](/y)", [], "[![](/x)![](/x)](/y)"), ("![a\nb](/x)![c](/x)", [], "![a\nb](/x)![c](/x)"),
+        ("![ab~](/x)", [], "![ab\\~](/x)"),
+        ("![a](/x)![b](/x)", [.types("x", in: 2..<2)], "![a](/x)![b](/x)x"), ("![a](/x)![b](/x)", [.types("x", in: 1..<1)], "![a](/x)x![b](/x)"),
+        ("![ab](/x)![cd](/x)", [.types("x", in: 3..<3)], "![ab](/x)![cxd](/x)"), ("![ab](/x)![cd](/x)", [.types("", in: 2..<4)], "![ab](/x)"),
+    ] as [(String, [UserEdit], String)])
+    func equalPictures(markdown: String, edits: [UserEdit], expected: String) {
+        #expect(Self.markdown(of: markdown, after: edits) == expected)
+    }
+
     private static func markdown(of markdown: String, after edits: [UserEdit]) -> String {
-        var text = TextEditor.attributedString(fromMarkdown: markdown), pictures = MarkdownPictures(in: text), clipboard = AttributedString()
+        var (text, pictures) = TextEditor.richText(of: markdown), clipboard = AttributedString()
         for edit in edits { edit.change(&text, with: &pictures, clipboard: &clipboard) }
         return MarkdownText(text, pictures: pictures).text
     }

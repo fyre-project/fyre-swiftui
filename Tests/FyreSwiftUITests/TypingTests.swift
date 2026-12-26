@@ -311,6 +311,18 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("Each of several equal pictures stays in a rich text", .enabled(if: TextControl.hasRichText))
+    func keepsEqualPictures() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("![star](/star.png)![star](/star.png) of 5", to: 0)
+        #expect(page.text == "starstar of 5")
+        await page.select(13..<13)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit("![star](/star.png)![star](/star.png) of 5x", revision: 1)])
+        await page.close()
+    }
+
     @Test("A picture goes with its words to another place, and a copy of some letters is only a text", .enabled(if: TextControl.hasRichText))
     func movesPicture() async throws {
         let clipboard = Clipboard()
