@@ -600,8 +600,8 @@ struct PageFontsTests {
         tab.show(page: 1, elements: [2, 3])
         tab.name("Brand", Self.regular, for: 2)
         tab.name("Brand", Self.bold, for: 3, weight: .bold)
-        // Core Text has each file alone and both together, before anybody has asked for the font.
-        #expect(await waitUntil { app.registry.registeredFontCount == 4 })
+        // Core Text has each file alone and both together, before anybody has asked for the font. The page hears of it a moment later.
+        #expect(await waitUntil { app.registry.registeredFontCount == 4 && tab.session.pageFiles.fonts?.unfinishedNames.isEmpty == true })
         #expect(tab.widthInBoldStack(of: "Brand") == 1000)
         #expect(!tab.hidesText("Brand", inBoldStack: true))
         await app.close()

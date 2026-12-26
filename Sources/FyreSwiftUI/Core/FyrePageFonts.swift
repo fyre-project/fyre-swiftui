@@ -91,7 +91,7 @@ final class FyrePageFonts {
     private var lastNumber = 0
     private var knownNames: [String: Known] = [:]
     /// The names whose files get a common mark at the moment.
-    private var unfinishedNames: Set<String> = []
+    private(set) var unfinishedNames: Set<String> = []
     private var willPrepareFamilies = false
 
     /// Without a `session`, there are only the fonts of the app.
