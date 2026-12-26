@@ -12,7 +12,16 @@ extension FyreTabSession {
     /// `nil` if the tab has no page yet, or if there is no room for it. `size` says how many bytes it needs together with everything that is
     /// saved with it.
     func savedTab(maxBytes: Int, size: (FyreSavedTab) -> Int?) -> FyreSavedTab? {
-        nil
+        guard var tab = navigation.saved.map({ FyreSavedTab(history: Data(), stacks: $0) }) else { return nil }
+        // Without its pages, the best history of the engine would be of no use, and the other way round.
+        while size(tab).map({ $0 > maxBytes / 2 }) != false {
+            guard tab.stacks.dropOldPages() else { return nil }
+        }
+        // A list that still moves has not said yet which row comes first.
+        for case let (list, _, row?) in scrolledContainers where list.firstRow == nil { geometry.updateFirstRow(of: list.id, to: row.id) }
+        // As a text, three bytes need four.
+        tab.history = engine.host.saveTab(tabID: id, maxBytes: (maxBytes - (size(tab) ?? maxBytes)) / 4 * 3 - 4)
+        return tab.history.isEmpty ? nil : tab
     }
 
     /// Shows the pages of a saved tab again. Only the one in front loads now, and every other one when the user goes there. If the engine
