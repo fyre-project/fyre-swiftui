@@ -9,14 +9,16 @@ struct FyreRowContainer: Equatable {
     var isList = false
     /// Whether this is a `<List>` with a selection. Each of its rows needs a tag.
     var isSelectable = false
+    /// Whether this is a `<List>` in which the user follows a link by selecting its row.
+    var followsLinks = false
     /// Whether this is a `<Form>`. It gives a control its place only if the control is not inside a stack.
     var isForm = false
     /// The `<Group>` and `<Section>` elements around the rows. What their style says about rows is for each row.
     var groups: [FyreNode] = []
 
     static func == (a: Self, b: Self) -> Bool {
-        a.axis == b.axis && a.isList == b.isList && a.isSelectable == b.isSelectable && a.isForm == b.isForm
-            && a.groups.elementsEqual(b.groups, by: ===)
+        a.axis == b.axis && a.isList == b.isList && a.isSelectable == b.isSelectable && a.followsLinks == b.followsLinks
+            && a.isForm == b.isForm && a.groups.elementsEqual(b.groups, by: ===)
     }
 }
 
@@ -96,7 +98,7 @@ struct FyreRows: View {
     /// A child that is one row.
     @ViewBuilder
     private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
-        let style = FyreRowStyle(row: child.node, groups: container.groups)
+        let style = FyreRowStyle(row: child.node, container: container)
         let row = tagged(child.node, FyreRow(node: child.node, container: container).modifier(style))
         // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
         if case .element(_, let explicitID, _) = child.id {
@@ -114,7 +116,7 @@ struct FyreRows: View {
     private func typedRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
         FyreTypedRow(
             row: FyreRow(node: child, container: container),
-            style: FyreRowStyle(row: child, groups: container.groups),
+            style: FyreRowStyle(row: child, container: container),
             hasStyleInSwift: hasStyleInSwift(child, in: container)
         )
     }

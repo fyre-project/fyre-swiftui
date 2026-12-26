@@ -1,6 +1,7 @@
 #if !os(watchOS)
 import SwiftUI
 import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 
 /// What the tests with pictures need from the inside of the client.
@@ -38,6 +39,16 @@ extension FyreTabSession {
 
     /// What the author of the page reads about it.
     var reports: [String] { debugDiagnostics.map { "\($0.code ?? "Without a code:") \($0.message)" } }
+}
+
+extension LocalVMLMockHost {
+    /// Lets a script of the page stop each click. `heard` runs then.
+    func stopClicks(_ heard: @escaping @Sendable () -> Void) {
+        onPageEvent { _, name in
+            if name == "click" { heard() }
+            return name == "click"
+        }
+    }
 }
 
 /// What is wrong with a `style`, as the author of the page reads it.

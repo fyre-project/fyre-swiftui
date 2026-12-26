@@ -218,10 +218,16 @@ extension HostedWindow {
         selection.delegate?.multiDateSelection(selection, didSelectDate: last)
     }
 
-    public func selectRow(_ index: Int) {
+    private var list: UICollectionView? {
         // A calendar shows its days in one, too.
-        func isList(_ view: UIView) -> Bool { !sequence(first: view, next: \.superview).contains { $0 is UICalendarView } }
-        guard let list = control(UICollectionView.self, where: isList) else { return }
+        control(UICollectionView.self) { view in !sequence(first: view as UIView, next: \.superview).contains { $0 is UICalendarView } }
+    }
+
+    /// Whether a row of a list looks pressed or selected.
+    public var hasSelectedRow: Bool { list?.indexPathsForSelectedItems?.isEmpty == false }
+
+    public func selectRow(_ index: Int) {
+        guard let list else { return }
         let path = IndexPath(item: index, section: 0)
         list.selectItem(at: path, animated: false, scrollPosition: [])
         list.delegate?.collectionView?(list, didSelectItemAt: path)

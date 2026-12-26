@@ -155,7 +155,7 @@ struct PageInPlaceTests {
         }
         func columns(_ name: String, _ column: NavigationSplitViewColumn) -> some View {
             NavigationSplitView(columnVisibility: .constant(.automatic), preferredCompactColumn: .constant(column)) {
-                List { Button("Ada") {} }.navigationTitle("Inbox")
+                List { NavigationLink("Ada", value: 1) }.navigationTitle("Inbox")
             } detail: {
                 NavigationStack { Text("This is \(name)").navigationTitle("Letter") }
             }

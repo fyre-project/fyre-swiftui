@@ -14,13 +14,20 @@ struct List: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreNearestStack) private var nearestStack
+    @Environment(\.fyreIsInStackOrColumn) private var isInStackOrColumn
 
     @State private var latchedMultiSelect: Bool
+    /// The link that the user has chosen last, and which entry of the history was open then. As in SwiftUI on a Mac, its row stays selected
+    /// until the user comes back.
+    @State private var choice: (link: FyreLinkInList, entryIndex: Int)?
 
     init(node: FyreNode) {
         self.node = node
         self._latchedMultiSelect = State(initialValue: Self.initialMultiSelectLatch(for: node))
     }
+
+    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
     private var usesSelection: Bool { Self.usesSelection(node) }
 
@@ -37,9 +44,39 @@ struct List: View {
     }
 
     private func select(_ values: [String]) {
+        let added = followsLinks ? Set(values).subtracting(node.selectedValues) : []
         FyreControlHelpers.select(
             values, in: node, session: session, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot
         )
+        if added.count == 1 { follow(added.first.flatMap(node.row)?.linkInRow) }
+    }
+
+    /// Whether the user also follows a link by selecting its row, for example with the arrow keys. SwiftUI does that on a Mac.
+    private var followsLinks: Bool {
+        #if os(macOS)
+        isInStackOrColumn
+        #else
+        false
+        #endif
+    }
+
+    private var linkSelection: Binding<FyreLinkInList?> {
+        Binding(get: { choice?.link }, set: { link in
+            let last = choice
+            choice = link.map { ($0, entryIndex) }
+            guard let activeSession, let link = link.flatMap(node.link) else { return }
+            follow(link)
+            // After a click on a link to another website, the user is still where they were.
+            if activeSession.hasJustActivated, !activeSession.opensPage(link) { Task { choice = last } }
+        })
+    }
+
+    private var entryIndex: Int { activeSession?.navigation.currentEntryIndex ?? 0 }
+
+    private func follow(_ link: FyreNode?) {
+        // Nobody wants to go to another website with the arrow keys. That needs a click.
+        guard let link, activeSession?.opensPage(link) != false else { return }
+        link.followLink(in: session, stack: nearestStack, fyreContext: fyreContext, isFrozenSnapshot: isFrozenSnapshot)
     }
 
     var body: some View {
@@ -54,15 +91,19 @@ struct List: View {
                 } else {
                     singleSelectList
                 }
+            } else if followsLinks {
+                SwiftUI.List(selection: linkSelection) { rows }
             } else {
-                SwiftUI.List {
-                    FyreRows(parent: node, container: FyreRowContainer(isList: true))
-                }
+                SwiftUI.List { rows }
             }
         }
+        .environment(\.fyreSelectedRows, usesSelection ? .values(node.selectedValues) : .link(choice?.link))
         .scrollContainer(for: node)
         .onEveryChange(of: node.id) { _, _ in
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
+        }
+        .onEveryChange(of: choice == nil ? 0 : entryIndex) { last, index in
+            if let choice, index < last, index <= choice.entryIndex { self.choice = nil }
         }
         .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
             if isSeveral { latchedMultiSelect = true }
@@ -83,6 +124,10 @@ struct List: View {
         SwiftUI.List(selection: singleSelection) {
             selectableListRows
         }
+    }
+
+    private var rows: some View {
+        FyreRows(parent: node, container: FyreRowContainer(isList: true, followsLinks: followsLinks))
     }
 
     private var selectableListRows: some View {
@@ -145,6 +190,31 @@ extension FyreNode {
     /// without both cannot be selected, because the page would have no name for it.
     var rowValue: String? {
         attributeValue(for: "tag") ?? explicitID.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The first link in this row, without those in a menu or in something else that opens.
+    var linkInRow: FyreNode? {
+        firstElement(where: { $0.tagName == "NavigationLink" }, in: { node in
+            node.tagName == "Menu" ? [] : node.shownChildren.filter { $0.templateName == nil }
+        })
+    }
+
+    fileprivate func link(_ link: FyreLinkInList) -> FyreNode? {
+        firstElement { $0.tagName == "NavigationLink" && FyreLinkInList($0) == link }
+    }
+
+    /// The row of this list with this value.
+    fileprivate func row(with value: String) -> FyreNode? {
+        firstElement { $0 !== self && $0.rowValue == value }
+    }
+
+    private func firstElement(where isRight: (FyreNode) -> Bool, in children: (FyreNode) -> [FyreNode] = \.children) -> FyreNode? {
+        var stack = [self]
+        while let next = stack.popLast() {
+            if isRight(next) { return next }
+            stack += children(next).reversed()
+        }
+        return nil
     }
 
     /// The values of the selected rows.
