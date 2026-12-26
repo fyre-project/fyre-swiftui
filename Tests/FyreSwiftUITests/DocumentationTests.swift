@@ -67,6 +67,19 @@ struct DocumentationTests {
         }
     }
 
+    /// It moves up once a year. Whoever changes it in one place finds the others here.
+    @Test("Every system has the same oldest version, and the README, the starter and the Xcode project name it, too")
+    func oldestVersion() throws {
+        func versions(in file: String, _ pattern: Regex<(Substring, Substring)>) throws -> Set<String> {
+            Set(try Self.lines(of: file).joined(separator: "\n").matches(of: pattern).map { String($0.1) })
+        }
+        let oldest = try versions(in: "Package.swift", /\.v(\d+)\)/)
+        #expect(oldest.count == 1)
+        #expect(try versions(in: "Example/FyreStarter/Package.swift", /\.v(\d+)\)/) == oldest)
+        #expect(try versions(in: "Example/FyreShowcase/project.yml", /(?:OS|deploymentTarget): "(\d+)\.0"/) == oldest)
+        #expect(try versions(in: "README.md", /Today, these are \d+ and (\d+)\./) == oldest)
+    }
+
     // MARK: - Reading
 
     private static func lines(of file: String) throws -> [String] {
