@@ -503,7 +503,7 @@ struct ControlsTextMediaViewsTests {
         await expectMatch(page, size: CGSize(width: 400, height: 600)) {
             SwiftUI.VStack {
                 SwiftUI.Button("Disabled Button") {}.disabled(true)
-                SwiftUI.Text("Broken Link")
+                SwiftUI.Link("Broken Link", destination: URL(string: "about:blank")!)
                 SwiftUI.Text(URLError(.badURL).localizedDescription)
                     .frame(width: 60, height: 40)
                     .clipShape(.rect(cornerRadius: 8))

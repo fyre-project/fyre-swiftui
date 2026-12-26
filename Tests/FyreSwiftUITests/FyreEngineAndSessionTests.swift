@@ -1261,7 +1261,7 @@ struct FyreEngineAndSessionTests {
         let urlB = try #require(URL(string: "https://fyre.local/b"))
 
         let session = try await engine.openTab(url: urlA)
-        _ = host.loadVML(#"<VStack navigationTitle="B"><Text>Screen B</Text></VStack>"#, into: session.id, url: urlB)
+        _ = host.loadVML(#"<VStack navigationTitle="B"><Text>Screen B</Text></VStack>"#, into: session.id, url: urlB, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
 
         let refs = WeakLifecycleRefs(

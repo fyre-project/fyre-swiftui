@@ -88,7 +88,8 @@ struct ImageSizeTests {
         #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= Int(288 * app.pixelsPerPoint) })
         weak let large = app.image("photo.jpg")?.cgImage
         #expect(large != nil)
-        app.replacePage(with: "<VStack><AsyncImage url='photo.jpg' style='\(Self.small)'/></VStack>")
+        // At the same place, the view would stay, and keep its image as one does that gets smaller.
+        app.replacePage(with: "<HStack><AsyncImage url='photo.jpg' style='\(Self.small)'/></HStack>")
         #expect(await app.waitWhileDrawing { app.image("photo.jpg").map { $0.pixelWidth < 512 } == true })
         #expect(large == nil)
         #expect(app.server.requests.count == 2)
