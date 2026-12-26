@@ -39,6 +39,63 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    @Test("A <Section> in a <Table> shows its header and its rows, as in SwiftUI")
+    func sectionsOfATable() async throws {
+        let stock = HostedWindow(StockSections(), size: CGSize(width: 320, height: 480))
+        defer { stock.close() }
+        let page = try await ListPage("""
+        <VStack>
+            <Stateful id="marker" />
+            <Table selectionMode="single">
+                <TableColumn title="Name" />
+                <TableRow id="Ada"><Text>Ada</Text></TableRow>
+                <Section>
+                    <Text id="navy" template="header">Navy</Text>
+                    <TableRow id="Grace"><Text>Grace</Text></TableRow>
+                    <Group><TableRow id="Jean"><Text>Jean</Text></TableRow></Group>
+                </Section>
+                <Section><TableRow id="Alan"><Text>Alan</Text></TableRow></Section>
+                <Section><Text template="header">Empty</Text></Section>
+                <Section id="closed" isExpanded="false">
+                    <Text template="header">Closed</Text>
+                    <TableRow id="Edith"><Text>Edith</Text></TableRow>
+                </Section>
+            </Table>
+        </VStack>
+        """)
+        defer { page.closeWindow() }
+        var rows = 0
+        let isShown = await waitUntil {
+            stock.layout()
+            var views = [stock.window.contentView].compactMap(\.self)
+            while let view = views.popLast() {
+                if let table = view as? NSTableView { rows = table.numberOfRows }
+                views += view.subviews
+            }
+            return rows >= 4
+        }
+        #expect(isShown, "SwiftUI shows \(rows) rows")
+        await page.expectRows(rows)
+        let header = try page.node("navy").id
+        let isHeaderShown = await waitUntil { page.session.geometry.layoutBox(for: header) != nil }
+        #expect(isHeaderShown)
+        try await page.selectEachRow()
+        #expect(page.selected == ["Ada", "Grace", "Jean", "Alan"])
+        // An engine reads the state from the attribute, and sends both.
+        let closed = try page.node("closed").id
+        await page.change([
+            .setAttribute(nodeID: closed, name: "isExpanded", value: "true"),
+            .setControlState(nodeID: closed, state: .checked(true)),
+        ])
+        await page.expectRows(rows + 1)
+        try await page.selectEachRow()
+        #expect(page.selected.suffix(5) == ["Ada", "Grace", "Jean", "Alan", "Edith"])
+        await page.change([.setAttribute(nodeID: closed, name: "disabled", value: "")])
+        try await page.selectEachRow()
+        #expect(page.selected.suffix(4) == ["Ada", "Grace", "Jean", "Alan"])
+        await page.engine.shutdown()
+    }
+
     @Test("A <Table> reports nothing when rows leave the screen, or when its window closes")
     func rowsThatLeave() async throws {
         let row = "<TableRow><Text>Ada</Text><HStack><Text>London</Text></HStack></TableRow>"
@@ -423,6 +480,30 @@ struct RowTests {
             #expect(isSelected, "row \(row)")
         }
         await page.engine.shutdown()
+    }
+}
+
+/// The table of `sectionsOfATable`, written in Swift.
+private struct StockSections: View {
+    private struct Person: Identifiable { let id: String }
+
+    var body: some View {
+        SwiftUI.Table(of: Person.self) {
+            SwiftUI.TableColumn("Name") { (person: Person) in SwiftUI.Text(person.id) }
+        } rows: {
+            SwiftUI.TableRow(Person(id: "Ada"))
+            SwiftUI.Section("Navy") {
+                SwiftUI.TableRow(Person(id: "Grace"))
+                SwiftUI.TableRow(Person(id: "Jean"))
+            }
+            SwiftUI.Section { SwiftUI.TableRow(Person(id: "Alan")) }
+            SwiftUI.Section("Empty") { SwiftUI.ForEach([Person]()) { SwiftUI.TableRow($0) } }
+            SwiftUI.Section(isExpanded: .constant(false)) {
+                SwiftUI.TableRow(Person(id: "Edith"))
+            } header: {
+                SwiftUI.Text("Closed")
+            }
+        }
     }
 }
 
