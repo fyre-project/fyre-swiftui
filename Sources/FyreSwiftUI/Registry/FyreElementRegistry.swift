@@ -775,8 +775,7 @@ public final class FyreElementRegistry {
     func supportsModifierSignature(_ query: String) -> Bool {
         Self.supportsModifierSignature(
             query,
-            validatorsByName: syntaxValidators.mapValues { $0.map(\.factory) },
-            nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable
+            validatorsByName: syntaxValidators.mapValues { $0.map(\.factory) }
         )
     }
 
@@ -784,22 +783,8 @@ public final class FyreElementRegistry {
     /// registered elements, modifiers, and a deadlock-free signature probe closure for
     /// VSS `@supports (...)` evaluation (§9.3).
     func makeDialectCapabilities() -> FyreDialectCapabilities {
-        makeDialectCapabilities(nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable)
-    }
-
-    internal func makeDialectCapabilities(
-        nativeLiquidGlassAvailable: Bool
-    ) -> FyreDialectCapabilities {
         let elements = registeredElementNames
-        var modifiers = registeredModifierNames
-        if !nativeLiquidGlassAvailable {
-            modifiers.subtract([
-                "glassEffect",
-                "glassEffectID",
-                "glassEffectTransition",
-                "glassEffectUnion",
-            ])
-        }
+        let modifiers = registeredModifierNames
         let validatorsSnapshot: [String: [OffMainSyntaxValidator]] = syntaxValidators.mapValues { entries in
             entries.map(\.factory)
         }
@@ -808,11 +793,7 @@ public final class FyreElementRegistry {
             supportedElements: elements,
             supportedModifiers: modifiers,
             supportsModifierSignature: { query in
-                Self.supportsModifierSignature(
-                    query,
-                    validatorsByName: validatorsSnapshot,
-                    nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
-                )
+                Self.supportsModifierSignature(query, validatorsByName: validatorsSnapshot)
             }
         )
     }
@@ -894,22 +875,9 @@ public final class FyreElementRegistry {
         return secrets
     }
 
-    /// Whether native SwiftUI Liquid Glass (`glassEffect`, `glassEffectID`, `glassEffectUnion`,
-    /// `glassEffectTransition`) is available on the running OS/platform (excluding pre-26 fallbacks
-    /// and visionOS).
-    nonisolated static var isNativeLiquidGlassAvailable: Bool {
-        #if !os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            return true
-        }
-        #endif
-        return false
-    }
-
     private nonisolated static func supportsModifierSignature(
         _ query: String,
-        validatorsByName: [String: [OffMainSyntaxValidator]],
-        nativeLiquidGlassAvailable: Bool
+        validatorsByName: [String: [OffMainSyntaxValidator]]
     ) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -921,25 +889,8 @@ public final class FyreElementRegistry {
         guard let validators = validatorsByName[call.name], !validators.isEmpty else {
             return false
         }
-        let didResolve = validators.reversed().contains { validator in
+        return validators.reversed().contains { validator in
             validator(call)
-        }
-        guard didResolve else { return false }
-        return isModifierSignatureAvailableOnCurrentPlatform(
-            call,
-            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
-        )
-    }
-
-    private nonisolated static func isModifierSignatureAvailableOnCurrentPlatform(
-        _ call: ModifierCall,
-        nativeLiquidGlassAvailable: Bool = isNativeLiquidGlassAvailable
-    ) -> Bool {
-        switch call.name {
-        case "glassEffect", "glassEffectID", "glassEffectTransition", "glassEffectUnion":
-            return nativeLiquidGlassAvailable
-        default:
-            return true
         }
     }
 

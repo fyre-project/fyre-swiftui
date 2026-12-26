@@ -24,11 +24,6 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
     private let kind: Kind
 
     nonisolated init?(syntax: ModifierExpr) {
-        self.init(syntax: syntax, hasGlass: FyreElementRegistry.isNativeLiquidGlassAvailable)
-    }
-
-    /// `hasGlass` says whether the system has Liquid Glass, which starts with OS 26.
-    nonisolated init?(syntax: ModifierExpr, hasGlass: Bool) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 
@@ -54,9 +49,9 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
             self.kind = .card
         #endif
         #if !os(visionOS)
-        case "glass" where hasGlass:
+        case "glass":
             self.kind = .glass
-        case "glassProminent" where hasGlass:
+        case "glassProminent":
             self.kind = .glassProminent
         #endif
         case "plain":
@@ -93,17 +88,9 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
         #endif
         #if !os(visionOS)
         case .glass:
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                button.buttonStyle(.glass)
-            } else {
-                button
-            }
+            button.buttonStyle(.glass)
         case .glassProminent:
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                button.buttonStyle(.glassProminent)
-            } else {
-                button
-            }
+            button.buttonStyle(.glassProminent)
         #endif
         case .plain:
             button.buttonStyle(.plain)

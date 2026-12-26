@@ -116,13 +116,6 @@ struct ModernSwiftUI26Tests {
 
     }
 
-    @Test("Before OS 26 there is no glass button style, so the button keeps its style", arguments: ["glass", "glassProminent"])
-    func glassButtonStyleNeedsLiquidGlass(name: String) {
-        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: false) == nil)
-        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: true) != nil)
-        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: "bordered"), hasGlass: false) != nil)
-    }
-
     @Test("GlassEffectModifier rejects unknown variants, unrelated base types, and invalid shapes")
     func glassEffectModifierRejectsInvalidSyntax() {
         #expect(parseSingleViewModifier("glassEffect(.bogus)") == nil)
