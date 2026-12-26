@@ -529,6 +529,34 @@ struct ScrollReportTests {
         await tab.close()
     }
 
+    /// The animation of a key ends with steps of half a point, and each one takes longer than the one before. So the list is already at rest
+    /// when the last one comes, and it can get longer in the same moment, because it learns how high its last rows are.
+    @Test("The last half point of a scroll counts for whoever has scrolled", arguments: [Container.list, .table], [true, false])
+    func lastHalfPoint(container: Container, isUser: Bool) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<200))
+        let scrollView = try #require(tab.scrollView)
+        let (clip, content) = (scrollView.contentView, try #require(scrollView.documentView))
+        if isUser {
+            await tab.scroll(by: 300)
+        } else {
+            tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
+            #expect(await waitUntil { clip.bounds.minY > 0 })
+        }
+        await tab.rest()
+
+        let reports = ScrollReports(to: tab.session.geometry)
+        let end = NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + 0.5)
+        content.postsFrameChangedNotifications = true
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: content, queue: nil
+        ) { _ in MainActor.assumeIsolated { clip.scroll(to: end) } }
+        try await tab.add(container.unevenPage(200..<203), to: container)
+        #expect(await waitUntil { !steps(in: reports).isEmpty })
+        NotificationCenter.default.removeObserver(observer)
+        #expect(Set(steps(in: reports)) == [isUser], "\(reports.all)")
+        await tab.close()
+    }
+
     /// For each step, whether it was the user. A report can also only say that the content has got longer.
     private func steps(in reports: ScrollReports) -> [Bool] {
         var steps: [Bool] = []
