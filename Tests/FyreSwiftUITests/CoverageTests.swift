@@ -270,12 +270,19 @@ struct CoverageTests {
         return (element.observedAttributes + selection + unobserved[tag, default: []]).contains(String(part))
     }
 
-    @Test("Each initializer of a view says how a page writes it, or why it cannot")
+    @Test("Each initializer of an element says how a page writes it, or why it cannot")
     func initializers() throws {
         let registry = FyreElementRegistry.standard()
         let all = try Self.list("initializers", of: "SwiftUIForms")
         let listed = try Self.list("initializers")
         #expect(all.count > 400)
+        // SwiftUI has no view for these elements, and they have initializers all the same.
+        let elements = [
+            "Tab", "TabSection", "TableColumn", "TableRow", "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer",
+            "ToolbarTitleMenu",
+        ]
+        let unlisted = elements.filter { element in !all.contains { $0.modifier == element } }
+        #expect(unlisted.isEmpty, "SwiftUIForms.txt has no initializers of these: \(unlisted)")
 
         let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
         #expect(unknown.isEmpty, "Listed, but SwiftUI has no such initializer: \(unknown.sorted())")

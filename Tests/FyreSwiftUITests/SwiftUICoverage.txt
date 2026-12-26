@@ -18,7 +18,7 @@
 # [actions] names the closures of modifiers and views whose calls no event tells a page. SwiftUIForms.txt has all
 # of them too, and CoverageTests fails for one that is neither heard nor listed here.
 #
-# [initializers] says for each initializer of a view how a page writes it, or why it cannot. SwiftUIForms.txt has all
+# [initializers] says for each initializer of an element how a page writes it, or why it cannot. SwiftUIForms.txt has all
 # of them, and CoverageTests fails for one without a note here. A note names what the page writes: an attribute,
 # `children`, `:name` for a child with `template="name"`, `<Name attribute>` for a child element, `:name <Name>` for
 # both, `name()` for a modifier in a style, or `empty element`. The element and the child have to have them. After a
@@ -1192,6 +1192,10 @@ ShareLink(item:subject:message:preview:)      ios macos watchos visionos        
 ShareLink(item:subject:message:preview:label:)  ios macos watchos visionos                      | item, subject, message, <SharePreview>, children; missing: a file or an image as the item, not only a text or an address
 ShareLink(items:subject:message:)             ios macos watchos visionos                      | items, subject, message, <SharePreview>; missing: a file or an image as the item, not only a text or an address
 ShareLink(items:subject:message:label:)       ios macos watchos visionos                      | items, subject, message, <SharePreview>, children; missing: a file or an image as the item, not only a text or an address
+SharePreview(_:)                              ios macos watchos visionos                      | title
+SharePreview(_:icon:)                         ios macos watchos visionos                      | title, :icon <Image>
+SharePreview(_:image:)                        ios macos watchos visionos                      | title, :image <Image>
+SharePreview(_:image:icon:)                   ios macos watchos visionos                      | title, :image <Image>, :icon <Image>
 SignInWithAppleButton(_:)                     ios macos tvos watchos visionos                 | type, requestedScopes, nonce, state
 Slider(value:in:)                             ios macos watchos visionos                      | value, in
 Slider(value:in:label:)                       ios macos watchos visionos                      | value, in, children
@@ -1216,6 +1220,22 @@ Stepper(value:step:label:)                    ios macos watchos visionos        
 StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 SubscriptionView(content:publisher:)          ios macos tvos watchos visionos                 | takes code
+Tab(_:image:content:)                         ios macos tvos watchos visionos                 | title, image, children
+Tab(_:image:role:content:)                    ios macos tvos watchos visionos                 | title, image, role, children; missing: the role prominent
+Tab(_:image:value:content:)                   ios macos tvos watchos visionos                 | title, image, value, children
+Tab(_:image:value:role:content:)              ios macos tvos watchos visionos                 | title, image, value, role, children; missing: the role prominent
+Tab(_:systemImage:content:)                   ios macos tvos watchos visionos                 | title, systemImage, children
+Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos                 | title, systemImage, role, children; missing: the role prominent
+Tab(_:systemImage:value:content:)             ios macos tvos watchos visionos                 | title, systemImage, value, children
+Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos                 | title, systemImage, value, role, children; missing: the role prominent
+Tab(content:)                                 ios macos tvos watchos visionos                 | children
+Tab(content:label:)                           ios macos tvos watchos visionos                 | children, :label
+Tab(role:content:)                            ios macos tvos watchos visionos                 | role, children; missing: the role prominent
+Tab(role:content:label:)                      ios macos tvos watchos visionos                 | role, children, :label; missing: the role prominent
+Tab(value:content:)                           ios macos tvos watchos visionos                 | value, children
+Tab(value:content:label:)                     ios macos tvos watchos visionos                 | value, children, :label
+Tab(value:role:content:)                      ios macos tvos watchos visionos                 | value, role, children; missing: the role prominent
+Tab(value:role:content:label:)                ios macos tvos watchos visionos                 | value, role, children, :label; missing: the role prominent
 Table(_:children:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
@@ -1238,6 +1258,16 @@ Table(of:sortOrder:columnCustomization:columns:rows:)  ios macos visionos       
 Table(of:sortOrder:columns:rows:)             ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(selection:sortOrder:columns:rows:)      ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(sortOrder:columns:rows:)                ios macos visionos                              | missing: sortOrder, sorting by the headers
+TableColumn(_:content:)                       ios macos visionos                              | title, <TableRow>
+TableColumn(_:sortUsing:content:)             ios macos visionos                              | title, <TableRow>; missing: sortUsing, sorting by the header
+TableColumn(_:value:)                         ios macos visionos                              | title, <TableRow>; missing: sorting by the header
+TableColumn(_:value:comparator:)              ios macos visionos                              | title, <TableRow>; missing: comparator, sorting by the header
+TableColumn(_:value:comparator:content:)      ios macos visionos                              | title, <TableRow>; missing: comparator, sorting by the header
+TableColumn(_:value:content:)                 ios macos visionos                              | title, <TableRow>; missing: sorting by the header
+TableRow(_:)                                  ios macos visionos                              | id, children
+TabSection(_:content:)                        ios macos tvos watchos visionos                 | header, children
+TabSection(content:)                          ios macos tvos watchos visionos                 | children
+TabSection(content:header:)                   ios macos tvos watchos visionos                 | children, :header
 TabView(content:)                             ios macos tvos watchos visionos                 | children
 TabView(selection:content:)                   ios macos tvos watchos visionos                 | selection, children
 Text(_:)                                      ios macos tvos watchos visionos                 | children, content, markdown, date:start, date:end, <Image>
@@ -1274,6 +1304,14 @@ Toggle(_:systemImage:isOn:)                   ios macos tvos watchos visionos   
 Toggle(_:systemImage:sources:isOn:)           ios macos tvos watchos visionos                 | missing: sources, one control for several values
 Toggle(isOn:label:)                           ios macos tvos watchos visionos                 | isOn, children
 Toggle(sources:isOn:label:)                   ios macos tvos watchos visionos                 | missing: sources, one control for several values
+ToolbarItem(id:placement:content:)            ios macos tvos watchos visionos                 | id, placement, children
+ToolbarItem(id:placement:showsByDefault:content:)  visionos                                        | id, placement, defaultVisibility, children
+ToolbarItem(placement:content:)               ios macos tvos watchos visionos                 | placement, children
+ToolbarItemGroup(placement:content:)          ios macos tvos watchos visionos                 | placement, children
+ToolbarItemGroup(placement:content:label:)    ios macos tvos watchos visionos                 | placement, children, :label
+ToolbarSpacer(_:placement:)                   ios:26 macos:26                                 | sizing, placement
+ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | missing: the actions that SwiftUI takes from the commands of the app for a menu without content
+ToolbarTitleMenu(content:)                    ios macos tvos watchos visionos                 | children
 TransformedShape(shape:transform:)            ios macos tvos watchos visionos                 | SwiftUI makes it
 TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
 TupleView(_:)                                 ios macos tvos watchos visionos                 | SwiftUI makes it

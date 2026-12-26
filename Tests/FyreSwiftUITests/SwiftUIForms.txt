@@ -1179,6 +1179,10 @@ ShareLink(item:subject:message:preview:)      ios macos watchos visionos
 ShareLink(item:subject:message:preview:label:)  ios macos watchos visionos
 ShareLink(items:subject:message:)             ios macos watchos visionos
 ShareLink(items:subject:message:label:)       ios macos watchos visionos
+SharePreview(_:)                              ios macos watchos visionos
+SharePreview(_:icon:)                         ios macos watchos visionos
+SharePreview(_:image:)                        ios macos watchos visionos
+SharePreview(_:image:icon:)                   ios macos watchos visionos
 SignInWithAppleButton(_:)                     ios macos tvos watchos visionos
 Slider(value:in:)                             ios macos watchos visionos
 Slider(value:in:label:)                       ios macos watchos visionos
@@ -1203,6 +1207,22 @@ Stepper(value:step:label:)                    ios macos watchos visionos
 StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos
 StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos
 SubscriptionView(content:publisher:)          ios macos tvos watchos visionos
+Tab(_:image:content:)                         ios macos tvos watchos visionos
+Tab(_:image:role:content:)                    ios macos tvos watchos visionos
+Tab(_:image:value:content:)                   ios macos tvos watchos visionos
+Tab(_:image:value:role:content:)              ios macos tvos watchos visionos
+Tab(_:systemImage:content:)                   ios macos tvos watchos visionos
+Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos
+Tab(_:systemImage:value:content:)             ios macos tvos watchos visionos
+Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos
+Tab(content:)                                 ios macos tvos watchos visionos
+Tab(content:label:)                           ios macos tvos watchos visionos
+Tab(role:content:)                            ios macos tvos watchos visionos
+Tab(role:content:label:)                      ios macos tvos watchos visionos
+Tab(value:content:)                           ios macos tvos watchos visionos
+Tab(value:content:label:)                     ios macos tvos watchos visionos
+Tab(value:role:content:)                      ios macos tvos watchos visionos
+Tab(value:role:content:label:)                ios macos tvos watchos visionos
 Table(_:children:columnCustomization:columns:)  ios macos visionos
 Table(_:children:selection:columnCustomization:columns:)  ios macos visionos
 Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos
@@ -1225,6 +1245,16 @@ Table(of:sortOrder:columnCustomization:columns:rows:)  ios macos visionos
 Table(of:sortOrder:columns:rows:)             ios macos visionos
 Table(selection:sortOrder:columns:rows:)      ios macos visionos
 Table(sortOrder:columns:rows:)                ios macos visionos
+TableColumn(_:content:)                       ios macos visionos
+TableColumn(_:sortUsing:content:)             ios macos visionos
+TableColumn(_:value:)                         ios macos visionos
+TableColumn(_:value:comparator:)              ios macos visionos
+TableColumn(_:value:comparator:content:)      ios macos visionos
+TableColumn(_:value:content:)                 ios macos visionos
+TableRow(_:)                                  ios macos visionos
+TabSection(_:content:)                        ios macos tvos watchos visionos
+TabSection(content:)                          ios macos tvos watchos visionos
+TabSection(content:header:)                   ios macos tvos watchos visionos
 TabView(content:)                             ios macos tvos watchos visionos
 TabView(selection:content:)                   ios macos tvos watchos visionos
 Text(_:)                                      ios macos tvos watchos visionos
@@ -1261,6 +1291,14 @@ Toggle(_:systemImage:isOn:)                   ios macos tvos watchos visionos
 Toggle(_:systemImage:sources:isOn:)           ios macos tvos watchos visionos
 Toggle(isOn:label:)                           ios macos tvos watchos visionos
 Toggle(sources:isOn:label:)                   ios macos tvos watchos visionos
+ToolbarItem(id:placement:content:)            ios macos tvos watchos visionos
+ToolbarItem(id:placement:showsByDefault:content:)  visionos
+ToolbarItem(placement:content:)               ios macos tvos watchos visionos
+ToolbarItemGroup(placement:content:)          ios macos tvos watchos visionos
+ToolbarItemGroup(placement:content:label:)    ios macos tvos watchos visionos
+ToolbarSpacer(_:placement:)                   ios:26 macos:26
+ToolbarTitleMenu()                            ios macos tvos watchos visionos
+ToolbarTitleMenu(content:)                    ios macos tvos watchos visionos
 TransformedShape(shape:transform:)            ios macos tvos watchos visionos
 TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26
 TupleView(_:)                                 ios macos tvos watchos visionos

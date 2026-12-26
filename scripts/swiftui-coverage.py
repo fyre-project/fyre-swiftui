@@ -16,8 +16,9 @@ An action is a closure of a modifier or view that tells what the user or the sys
 `digitalCrownRotation(onIdle:)`. SwiftUIForms.txt has all of them too. The list names those that no event of the client
 tells a page.
 
-An initializer of a view is a form too. SwiftUIForms.txt has all of them, and the list has a line for each one, which
-says how a page writes it, or why it cannot. CoverageTests fails until each new one has such a line.
+An initializer of an element is a form too, also of one that has no view in SwiftUI, such as `<Tab>`. SwiftUIForms.txt
+has all of them, and the list has a line for each one, which says how a page writes it, or why it cannot. CoverageTests
+fails until each new one has such a line.
 """
 
 import pathlib
@@ -244,7 +245,7 @@ def add(table, name, platform, introduced, deprecated):
 
 def read_sdks():
     """Returns the modifiers, the public structs, the forms of the modifiers, the actions, the modifiers of each type
-    in CONTENT and the initializers of the views, each as {name: {platform: (version, deprecated)}}, and the names of
+    in CONTENT and the initializers of all types, each as {name: {platform: (version, deprecated)}}, and the names of
     the structs that are views."""
     modifiers, structs, rows, forms, actions, conforms, initializers = {}, {}, {}, {}, {}, {}, {}
     contents = {type_name: {} for type_name in CONTENT}
@@ -283,7 +284,6 @@ def read_sdks():
     views &= structs.keys()
     # An initializer is named after its type, and only those of views count.
     actions = {name: found for name, found in actions.items() if name[0].islower() or name.split("(")[0] in views}
-    initializers = {name: found for name, found in initializers.items() if name.split("(")[0] in views}
     return rows | modifiers, structs, views, forms, actions, contents, initializers
 
 
@@ -341,6 +341,7 @@ def main():
     # these by hand, then run this.
     lines += ["", "[elements]"]
     elements = sorted(views | old["elements"].keys(), key=str.lower)
+    initializers = {name: found for name, found in initializers.items() if name.split("(")[0] in elements}
     for name in elements:
         previous, note = old["elements"].get(name, ("", ""))
         platforms = platform_words(structs[name]) if name in structs and not note.startswith("own") else previous
