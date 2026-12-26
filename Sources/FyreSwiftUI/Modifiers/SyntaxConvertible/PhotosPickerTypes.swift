@@ -177,9 +177,9 @@ extension PHPickerMetadataOptions: SyntaxConvertible {
     }
 }
 
-extension OptionSet {
+extension SetAlgebra {
     /// Reads one option or a list of them, such as `.search` or `[.search, .stagingArea]`.
-    fileprivate init?(syntax: ModifierExpr, base: String, option: (String) -> Self?) {
+    init?(syntax: ModifierExpr, base: String, option: (String) -> Self?) {
         let expressions = if case .array(let elements) = syntax { elements } else { [syntax] }
         var options = Self()
         for expression in expressions {

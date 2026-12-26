@@ -131,6 +131,7 @@ coordinateSpace                               ios macos tvos watchos visionos
 copyable                                      ios:27 macos
 cornerRadius                                  ios macos tvos watchos visionos                 | old name
 customAttribute                               ios macos tvos watchos visionos                 | takes code
+customizationID                               ios macos tvos watchos visionos                 | tvos watchos: not done yet (#323)
 cuttable                                      ios:27 macos
 datePickerStyle                               ios macos watchos visionos
 defaultAdaptableTabBarPlacement               ios
@@ -140,6 +141,7 @@ defaultHoverEffect                            ios tvos visionos
 defaultScrollAnchor                           ios macos tvos watchos visionos
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultTabBarPlacement                        ios:27 macos:27 tvos:27 watchos:27 visionos:27
+defaultVisibility                             ios macos visionos
 defaultWheelPickerItemHeight                  watchos
 defersSystemGestures                          ios
 deleteDisabled                                ios macos tvos watchos visionos
@@ -152,6 +154,7 @@ digitalCrownRotation                          watchos
 directTouchSystemGesturesDisabled             macos:27.3
 disableAutocorrection                         ios macos tvos watchos visionos                 | old name
 disabled                                      ios macos tvos watchos visionos
+disabledCustomizationBehavior                 ios macos visionos
 disclosureGroupStyle                          ios macos visionos
 dismissalConfirmationDialog                   ios:27 macos
 distortionEffect                              ios macos tvos visionos
@@ -806,10 +809,10 @@ onHover                                       macos                             
 selectionDisabled                             ios macos visionos                              | an attribute
 
 [TableColumnContent]
-alignment                                     ios macos visionos                              | not done yet (#357)
-customizationID                               ios macos visionos                              | not done yet (#357)
-defaultVisibility                             ios macos visionos                              | not done yet (#357)
-disabledCustomizationBehavior                 ios macos visionos                              | not done yet (#357)
+alignment                                     ios macos visionos
+customizationID                               ios macos visionos
+defaultVisibility                             ios macos visionos
+disabledCustomizationBehavior                 ios macos visionos
 
 [forms]
 accessibilityRotor(_:entries:entryID:entryLabel:)  ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
@@ -829,6 +832,7 @@ confirmationDialog(_:isPresented:titleVisibility:presenting:actions:message:)  i
 confirmationDialog(_:item:titleVisibility:actions:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 confirmationDialog(_:item:titleVisibility:actions:message:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 cuttable(for:)                                ios:27 macos                                    | takes code: a type
+defaultVisibility(_:for:)                     ios macos visionos                              | not done yet (#323)
 dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
 dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
 dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
@@ -1241,17 +1245,17 @@ Table(_:children:columnCustomization:columns:)  ios macos visionos              
 Table(_:children:selection:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
-Table(_:columnCustomization:columns:)         ios macos visionos                              | <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(_:columnCustomization:columns:)         ios macos visionos                              | columnCustomization, <TableColumn>, <TableRow>
 Table(_:columns:)                             ios macos visionos                              | <TableColumn>, <TableRow>
-Table(_:selection:columnCustomization:columns:)  ios macos visionos                              | selection, <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(_:selection:columnCustomization:columns:)  ios macos visionos                              | selection, columnCustomization, <TableColumn>, <TableRow>
 Table(_:selection:columns:)                   ios macos visionos                              | selection, <TableColumn>, <TableRow>
 Table(_:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:selection:sortOrder:columns:)         ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:sortOrder:columns:)                   ios macos visionos                              | missing: sortOrder, sorting by the headers
-Table(of:columnCustomization:columns:rows:)   ios macos visionos                              | <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(of:columnCustomization:columns:rows:)   ios macos visionos                              | columnCustomization, <TableColumn>, <TableRow>
 Table(of:columns:rows:)                       ios macos visionos                              | <TableColumn>, <TableRow>
-Table(of:selection:columnCustomization:columns:rows:)  ios macos visionos                              | selection, <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(of:selection:columnCustomization:columns:rows:)  ios macos visionos                              | selection, columnCustomization, <TableColumn>, <TableRow>
 Table(of:selection:columns:rows:)             ios macos visionos                              | selection, <TableColumn>, <TableRow>
 Table(of:selection:sortOrder:columnCustomization:columns:rows:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(of:selection:sortOrder:columns:rows:)   ios macos visionos                              | missing: sortOrder, sorting by the headers

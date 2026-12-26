@@ -114,7 +114,9 @@ extension FyreElementRegistry {
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                observedAttributes: [
+                    "selection", "selectionMode", "allowsMultipleSelection", "disabled", "columnCustomization",
+                ],
                 formRole: .control,
                 formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,

@@ -627,6 +627,9 @@ extension FyreElementRegistry {
 
         #if os(iOS) || os(macOS) || os(visionOS)
         registerViewModifier(AlignmentModifier.self)
+        registerViewModifier(CustomizationIDModifier.self)
+        registerViewModifier(DefaultVisibilityModifier.self)
+        registerViewModifier(DisabledCustomizationBehaviorModifier.self)
         registerViewModifier(BadgeModifier.self)
         registerInheritedModifier(BadgeProminenceModifier.self)
         registerInheritedModifier(FileDialogConfirmationLabelModifier.self)

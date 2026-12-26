@@ -42,12 +42,54 @@ private struct FyreTableColumnItem {
 }
 
 extension TableColumnContent<FyreTableRowItem, Never> {
+    fileprivate func fyreModifiers(
+        _ modifiers: [any FyreElementModifier]
+    ) -> some TableColumnContent<FyreTableRowItem, Never> {
+        fyreAlignment(modifiers).fyreDefaultVisibility(modifiers).fyreDisabledBehavior(modifiers)
+            .fyreCustomizationID(modifiers)
+    }
+
     @TableColumnBuilder<FyreTableRowItem, Never>
-    fileprivate func fyreAlignment(
+    private func fyreAlignment(
         _ modifiers: [any FyreElementModifier]
     ) -> some TableColumnContent<FyreTableRowItem, Never> {
         if case .alignment(let alignment)? = modifiers.last(AlignmentModifier.self) {
             self.alignment(alignment)
+        } else {
+            self
+        }
+    }
+
+    @TableColumnBuilder<FyreTableRowItem, Never>
+    private func fyreDefaultVisibility(
+        _ modifiers: [any FyreElementModifier]
+    ) -> some TableColumnContent<FyreTableRowItem, Never> {
+        if case .defaultVisibility(let visibility)? = modifiers.last(DefaultVisibilityModifier.self) {
+            defaultVisibility(visibility)
+        } else {
+            self
+        }
+    }
+
+    @TableColumnBuilder<FyreTableRowItem, Never>
+    private func fyreDisabledBehavior(
+        _ modifiers: [any FyreElementModifier]
+    ) -> some TableColumnContent<FyreTableRowItem, Never> {
+        if case .disabledCustomizationBehavior(let behavior)? =
+            modifiers.last(DisabledCustomizationBehaviorModifier.self)
+        {
+            disabledCustomizationBehavior(behavior)
+        } else {
+            self
+        }
+    }
+
+    @TableColumnBuilder<FyreTableRowItem, Never>
+    private func fyreCustomizationID(
+        _ modifiers: [any FyreElementModifier]
+    ) -> some TableColumnContent<FyreTableRowItem, Never> {
+        if case .customizationID(let id)? = modifiers.last(CustomizationIDModifier.self) {
+            customizationID(id)
         } else {
             self
         }
@@ -76,6 +118,8 @@ private struct SelectableTable: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     @State private var latchedMultiSelect: Bool
+    /// How the user has arranged the columns, until the page asks for something else.
+    @State private var arrangedColumns: TableColumnCustomization<FyreTableRowItem>?
 
     init(node: FyreNode, rows: [FyreTableRowItem], columns: [FyreTableColumnItem]) {
         self.node = node
@@ -96,6 +140,30 @@ private struct SelectableTable: View {
 
     private var multiSelection: Binding<Set<String>> {
         Binding(get: { Set(node.selectedValues) }, set: { select($0) })
+    }
+
+    private var requestedColumns: TableColumnCustomization<FyreTableRowItem>? {
+        node.attributeValue(for: "columnCustomization").flatMap(TableColumnCustomization<FyreTableRowItem>.init(json:))
+    }
+
+    /// Only a `<Table>` with `columnCustomization` lets the user arrange its columns.
+    private var columnCustomization: Binding<TableColumnCustomization<FyreTableRowItem>>? {
+        guard node.attributes["columnCustomization"] != nil else { return nil }
+        return Binding(
+            get: { arrangedColumns ?? requestedColumns ?? TableColumnCustomization() }, set: { arrangedColumns = $0 }
+        )
+    }
+
+    /// Tells the page how the columns are arranged, so that it can bring this back the next time. SwiftUI also writes the
+    /// widths by itself, as to the binding of an app.
+    private func report(_ arranged: TableColumnCustomization<FyreTableRowItem>) {
+        guard let session = session ?? fyreContext.session,
+              !session.drops("change", of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot) else { return }
+        let json = arranged.json
+        // Two texts of one arrangement can differ, so this compares the values.
+        NodeAttributeReference<String>(attributeName: "columnCustomization").report(
+            json, insteadOf: arranged == requestedColumns ? json : nil, to: node, in: session, isFromUser: false
+        )
     }
 
     private func select(_ ids: Set<String>) {
@@ -126,6 +194,14 @@ private struct SelectableTable: View {
         .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
             if isSeveral { latchedMultiSelect = true }
         }
+        .onEveryChange(of: node.instanceID) {
+            // What the user has arranged stays if the page does not say what it wants.
+            if requestedColumns != nil { arrangedColumns = nil }
+        }
+        .onEveryChange(of: node.attributeValue(for: "columnCustomization")) { arrangedColumns = nil }
+        .onEveryChange(of: arrangedColumns) { _, arranged in
+            if let arranged { report(arranged) }
+        }
     }
 
     private var tableRows: some TableRowContent<FyreTableRowItem> {
@@ -136,19 +212,40 @@ private struct SelectableTable: View {
 
     /// Takes any number of columns, which columns that are named one by one do not.
     private var tableColumns: some TableColumnContent<FyreTableRowItem, Never> {
-        TableColumnForEach(columns.indices, id: \.self) { columns[$0].column.fyreAlignment(columns[$0].modifiers) }
+        TableColumnForEach(columns.indices, id: \.self) { columns[$0].column.fyreModifiers(columns[$0].modifiers) }
     }
 
+    @ViewBuilder
     private var plainTable: some View {
-        SwiftUI.Table(of: FyreTableRowItem.self) { tableColumns } rows: { tableRows }
+        if let columnCustomization {
+            SwiftUI.Table(of: FyreTableRowItem.self, columnCustomization: columnCustomization) { tableColumns } rows: {
+                tableRows
+            }
+        } else {
+            SwiftUI.Table(of: FyreTableRowItem.self) { tableColumns } rows: { tableRows }
+        }
     }
 
+    @ViewBuilder
     private var singleSelectTable: some View {
-        SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelection) { tableColumns } rows: { tableRows }
+        if let columnCustomization {
+            SwiftUI.Table(
+                of: FyreTableRowItem.self, selection: singleSelection, columnCustomization: columnCustomization
+            ) { tableColumns } rows: { tableRows }
+        } else {
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelection) { tableColumns } rows: { tableRows }
+        }
     }
 
+    @ViewBuilder
     private var multiSelectTable: some View {
-        SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelection) { tableColumns } rows: { tableRows }
+        if let columnCustomization {
+            SwiftUI.Table(
+                of: FyreTableRowItem.self, selection: multiSelection, columnCustomization: columnCustomization
+            ) { tableColumns } rows: { tableRows }
+        } else {
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelection) { tableColumns } rows: { tableRows }
+        }
     }
 }
 
@@ -302,6 +399,20 @@ struct FyreTableRowItem: Identifiable {
     let id: String
     let node: FyreNode
     let cells: [FyreNode]
+}
+
+extension TableColumnCustomization<FyreTableRowItem> {
+    /// The text of `columnCustomization`: the JSON that SwiftUI writes for a customization.
+    init?(json: String) {
+        guard let value = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)) else { return nil }
+        self = value
+    }
+
+    var json: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
 }
 
 private struct FyreTableCellView: View {

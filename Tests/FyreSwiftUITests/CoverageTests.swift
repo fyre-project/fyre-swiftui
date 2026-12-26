@@ -212,8 +212,11 @@ struct CoverageTests {
     /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
     /// `name(x)`.
     private static let elementStyles = [
+        "alignment": "alignment(.trailing)",
         "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
-        "defaultSectionExpansion": "defaultSectionExpansion(.automatic)", "help": #"help("x")"#,
+        "customizationID": "customizationID('x')", "defaultSectionExpansion": "defaultSectionExpansion(.automatic)",
+        "defaultVisibility": "defaultVisibility(.hidden)",
+        "disabledCustomizationBehavior": "disabledCustomizationBehavior(.resize)", "help": #"help("x")"#,
         "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
         "visibilityPriority": "visibilityPriority(.automatic)",
