@@ -336,6 +336,26 @@ struct InputFormTests {
         second.close()
     }
 
+    @Test("A click on a row of a list, which takes the release of the mouse itself, does not end one either")
+    func longPressAfterList() async throws {
+        var isHeld = false
+        let list = HostedWindow(List(0..<2, id: \.self) { Text("Row \($0)") }, size: Self.size)
+        #expect(await waitUntil { list.hasAppeared })
+        var views = [list.hosting as NSView]
+        while let view = views.last, !(view is NSTableView) { views = views.dropLast() + view.subviews }
+        let table = try #require(views.last as? NSTableView)
+        mouseEvent(.leftMouseUp, in: list.window).map { NSApplication.shared.postEvent($0, atStart: false) }
+        mouseEvent(.leftMouseDown, in: list.window).map(table.mouseDown)
+        list.close()
+
+        let window = HostedWindow(
+            Color.blue.onLongPressGesture(minimumDuration: 3) { isHeld = true }.allowsWindowActivationEvents(), size: Self.size
+        )
+        #expect(await waitUntil { window.hasAppeared })
+        #expect(await hold(in: window.window) { isHeld })
+        window.close()
+    }
+
     enum GestureInputKindsName {
         case pointer, pencil
 
@@ -345,18 +365,18 @@ struct InputFormTests {
 
     /// Holds the mouse button down in the middle of the window until `isDone`, and says whether it came to that.
     private func hold(in window: NSWindow, until isDone: @MainActor () -> Bool) async -> Bool {
-        func send(_ type: NSEvent.EventType) {
-            let event = NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: 100, y: 100), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
-            )
-            if let event { window.sendEvent(event) }
-        }
-        send(.leftMouseDown)
+        mouseEvent(.leftMouseDown, in: window).map(window.sendEvent)
         let isThere = await waitUntil { isDone() }
-        send(.leftMouseUp)
+        mouseEvent(.leftMouseUp, in: window).map(window.sendEvent)
         return isThere
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, in window: NSWindow) -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: type, location: NSPoint(x: 100, y: 100), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+        )
     }
 
     // MARK: - Shortcuts
