@@ -324,6 +324,24 @@ struct InputFormTests {
         await page.close()
     }
 
+    @Test("A click of a test does not end a long press that comes after it in another window")
+    func longPressAfterClick() async {
+        var isClicked = false
+        var isHeld = false
+        let first = HostedWindow(Color.blue.onTapGesture { isClicked = true }.allowsWindowActivationEvents(), size: Self.size)
+        #expect(await waitUntil { first.hasAppeared })
+        first.click(content: Self.point)
+        #expect(await waitUntil { isClicked })
+        first.close()
+
+        let second = HostedWindow(
+            Color.blue.onLongPressGesture(minimumDuration: 3) { isHeld = true }.allowsWindowActivationEvents(), size: Self.size
+        )
+        #expect(await waitUntil { second.hasAppeared })
+        #expect(await hold(in: second.window) { isHeld })
+        second.close()
+    }
+
     enum GestureInputKindsName {
         case pointer, pencil
 
