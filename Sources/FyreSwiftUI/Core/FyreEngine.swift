@@ -772,8 +772,16 @@ public final class FyreEngine {
 
     // MARK: - Host Event Delivery (Strict FIFO on MainActor)
 
-    fileprivate func drainHostEvents() {
+    /// UIKit ends the app if a page goes while its search opens (#417). So the events wait until it is open, but not for more than a second.
+    fileprivate func drainHostEvents(triesLeft: Int = 60) {
         guard !isDrainingEvents, let bridge = delegateBridge else { return }
+        if triesLeft > 0, sessions.values.contains(where: { $0.value?.isSearchOpening == true }) {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(16))
+                self?.drainHostEvents(triesLeft: triesLeft - 1)
+            }
+            return
+        }
         isDrainingEvents = true
         defer { isDrainingEvents = false }
 
