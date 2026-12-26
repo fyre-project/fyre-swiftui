@@ -926,6 +926,7 @@ public final class FyreTabSession: Identifiable {
         let previousPathEntries = navigation.path
         let previousPages = navigation.places.map { ($0, shownPage(at: $0)) }
         let previousPage = previousPages.first?.1 ?? page(for: nil)
+        let previousKey = navigation.activeCommittedEntryKey
         var event = event
         if let source = event.sourceNodeID.flatMap({ previousPage.root?.nodesOfPage[$0] }) {
             // The router of a page can take its time, and the user can have used something else since.
@@ -957,6 +958,7 @@ public final class FyreTabSession: Identifiable {
         case .inFront: nil as FyreShownPage?
         }
         if isNewPageWaiting, arrival == .inPlace { tellVoiceOverOfPage(event.title) }
+        let isReloaded = isNewPageWaiting && !event.isRestored && previousKey == navigation.activeCommittedEntryKey
         let hasViews = navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage)?.root != nil
         if isNewPageWaiting, let pageBefore, arrival == .inPlace || arrival == .whereItWas && !hasViews {
             isNewPageWaiting = false
@@ -978,6 +980,7 @@ public final class FyreTabSession: Identifiable {
         }
         // A new page can come late, when the user is already in another tab.
         if arrival != .inSharedStack { showTabOfPage() }
+        if isReloaded, let main = lastPage?.mainScrollView { scrollReloadedPageToStart(main) }
         lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
@@ -1034,6 +1037,14 @@ public final class FyreTabSession: Identifiable {
         for index in scrollCommands.indices where scrollContainers(for: scrollCommands[index]).contains(where: { $0 === main }) {
             scrollCommands[index].isForNewViews = false
         }
+    }
+
+    /// The engine says where a page was that it has loaded again. If it says nothing, because a script wants to do that itself, the page
+    /// begins at its start. `main` is the scroll view of the copy before.
+    private func scrollReloadedPageToStart(_ main: FyreNode) {
+        guard let main = store.root?.nodesOfPage.values.first(where: { $0.viewID == main.viewID }),
+              !scrollCommands.contains(where: { scrollContainers(for: $0).contains { $0 === main } }) else { return }
+        scrollTo(containerNodeID: main.id, x: 0, y: 0)
     }
 
     /// SwiftUI tells VoiceOver of a page that slides in, but not of one that comes in place.
