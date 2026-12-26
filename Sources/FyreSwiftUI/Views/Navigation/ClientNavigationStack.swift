@@ -36,6 +36,8 @@ struct ClientNavigationStack: View {
             // SwiftUI leaves the keyboard open for a field that is behind another layer.
             (KeyboardFocus.textInput(in: session) as? UIResponder)?.resignFirstResponder()
         }
+        #elseif os(tvOS)
+        LayerAfterSlide(session: session) { view(of: $0, with: pages) }
         #else
         // Only iOS can keep a page that is behind another layer. macOS has one toolbar for all of them, and on the others the
         // page would shine through.
@@ -68,6 +70,48 @@ struct ClientNavigationStack: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Shows the layer in front. If something still slides in the last one, that comes to its end first, which takes some milliseconds.
+///
+/// UIKit locks the focus of a stack during a slide. If the stack goes away in the middle of that, the lock stays, and nothing has the focus until
+/// the user presses a button.
+private struct LayerAfterSlide<Content: View>: View {
+    let session: FyreTabSession
+    @ViewBuilder let content: (FyreLayer) -> Content
+
+    /// The one that has been in front until now.
+    @State private var last: FyreLayer?
+
+    var body: some View {
+        let layer = session.layerInFront
+        let isLate = last.map { $0 != layer && session.layers.contains($0) } == true && slidingStack != nil
+        SwiftUI.ZStack {
+            if let shown = isLate ? last : layer { content(shown).id(shown) }
+        }
+        .task(every: layer) {
+            if isLate, let stack = slidingStack {
+                // The stack goes anyway, so nobody misses the rest of the slide.
+                stack.view.layer.speed = 1_000
+                let end = ContinuousClock.now + .seconds(1)
+                while stack.transitionCoordinator != nil, ContinuousClock.now < end, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(1))
+                }
+            }
+            if !Task.isCancelled { last = layer }
+        }
+    }
+
+    private var slidingStack: UINavigationController? {
+        func find(in controller: UIViewController) -> UINavigationController? {
+            if let stack = controller as? UINavigationController, stack.transitionCoordinator != nil { return stack }
+            return controller.children.lazy.compactMap(find).first
+        }
+        let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window?.rootViewController.flatMap(find)
+    }
+}
+#endif
 
 /// Pages in a native stack.
 private struct PagesInStackView: View {
