@@ -51,7 +51,7 @@ final class FyreLeaving {
                 Place(
                     pageID: $0, entryKey: navigation.activeCommittedEntryKey,
                     focusedNodeID: session.pendingFocusNodeID ?? focusBeforeSwipe,
-                    scrolled: FyreRestorableSessionState.scrolledContainers(in: session)
+                    scrolled: session.scrolledContainers
                 )
             }
         }
@@ -170,4 +170,20 @@ extension FyreDialogRequest {
 
     /// What the client says when nobody sees the tab any more. The user has left its pages already.
     var answerWithoutUser: FyreDialogResponse { kind == .leavePage ? .accepted(text: nil) : .dismissed }
+}
+
+extension FyreTabSession {
+    /// What the user has scrolled on the page of the engine. A container with rows also says which one is the first.
+    var scrolledContainers: [(node: FyreNode, metrics: FyreScrollMetrics, row: FyreNode?)] {
+        var containers: [(FyreNode, FyreScrollMetrics, FyreNode?)] = []
+        var stack = [store.root].compactMap(\.self)
+        while let node = stack.popLast(), containers.count < 64 {
+            if node.isScrollContainer, let metrics = geometry.scrollPosition(for: node.id), metrics.offsetX > 0 || metrics.offsetY > 0 {
+                // The user can leave while a list still moves.
+                containers.append((node, metrics, node.hasRows ? node.firstRow ?? node.firstRowOnScreen : nil))
+            }
+            stack.append(contentsOf: node.children.reversed())
+        }
+        return containers
+    }
 }

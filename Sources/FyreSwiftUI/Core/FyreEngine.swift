@@ -886,6 +886,10 @@ public final class FyreEngine {
     }
 
     private func deliver(_ event: FyreHostQueuedEvent, to session: FyreTabSession) {
+        if let key = session.restoredKey {
+            guard case .navigationStart(let start) = event, start.entryKey == key else { return }
+            session.restoredKey = nil
+        }
         switch event {
         case .commit(let commit):
             session.receiveCommit(commit)

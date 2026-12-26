@@ -13,7 +13,7 @@ extension FyreTCKTests {
     @MainActor
     func severalStacks() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/stacks.json")).objects("scenarios")
-        #expect(scenarios.count == 20)
+        #expect(scenarios.count == 21)
         for scenario in scenarios {
             let tab = try await StacksTab()
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -47,9 +47,11 @@ private final class StacksTab {
         """
     }
 
-    private let host = LocalVMLMockHost()
-    private let engine: FyreEngine
-    private let session: FyreTabSession
+    private static let home = URL(string: "https://app.example/")!
+
+    private var host = LocalVMLMockHost()
+    private var engine: FyreEngine
+    private var session: FyreTabSession
     private let router = Router()
     private var chosenTab = "inbox"
     /// What the client has called since the last step.
@@ -78,14 +80,22 @@ private final class StacksTab {
     }
 
     init() async throws {
+        engine = FyreEngine(host: host, registry: .withLinkInPlace())
+        session = try await Self.open(engine, host, router)
+        await watch()
+    }
+
+    private static func open(_ engine: FyreEngine, _ host: LocalVMLMockHost, _ router: Router) async throws -> FyreTabSession {
         for path in ["/", "/mail", "/other", "/profile", "/password", "/reply", "/answer", "/about", "/question", "/order", "/start"] {
-            host.registerRoute(path, vml: Self.page)
+            host.registerRoute(path, vml: page)
         }
-        host.registerRoute("/login", vml: Self.pageWithoutTabs)
+        host.registerRoute("/login", vml: pageWithoutTabs)
         host.setTime(Date(timeIntervalSince1970: 0))
         host.onPageEvent { [router] _, name in name == "click" && router.isOn.withLock(\.self) }
-        engine = FyreEngine(host: host, registry: .withLinkInPlace())
-        session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        return try await engine.openTab(url: home)
+    }
+
+    private func watch() async {
         // The client never loses its patience, because the time of the engine does not pass by itself. Shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(2) || Task.isCancelled } }
         #expect(await waitUntil { self.session.navigation.topEntry != nil && self.session.pageURL != nil })
@@ -104,6 +114,18 @@ private final class StacksTab {
 
     func close() async { await engine.shutdown() }
 
+    /// The system ends the app and starts it again. The new one opens its first page before it finds what the old one has saved.
+    private func restart() async throws {
+        let saved = FyreSessionStateRestorer().captureEncodedData(from: session)
+        await engine.shutdown()
+        host = LocalVMLMockHost()
+        engine = FyreEngine(host: host, registry: .withLinkInPlace())
+        session = try await Self.open(engine, host, router)
+        await watch()
+        FyreSessionStateRestorer().restoreIfNeeded(into: session, from: saved, defaultURL: Self.home)
+        if let key = session.restoredKey { noteCall("restoreTab", key) }
+    }
+
     private func noteCall(_ name: String, _ key: String, left: [String] = []) {
         calls.append(Call(name: name, url: addresses[key] ?? key, left: left.map { addresses[$0] ?? $0 }))
     }
@@ -119,6 +141,8 @@ private final class StacksTab {
             try await user(step, place: place)
         } else if step.has("script") {
             script(try step.string("script"), try step.optional("url") ?? step.optional("by", as: Int.self).map(String.init))
+        } else if step.has("system") {
+            try await restart()
         } else if try step.optional("app") == "opens" {
             session.navigate(to: try step.url("url"), presentationHint: try step.choice("presentation_hint", of: Self.hints))
         } else if step.has("app") {
@@ -165,9 +189,9 @@ private final class StacksTab {
         let expectedCalls = try step.objects("client_calls").map { call in
             Call(name: try call.string("call"), url: try call.string("url"), left: try call.optional("left") ?? [])
         }
-        #expect(calls.filter { $0.name == "returnToEntry" } == expectedCalls.filter { $0.name == "returnToEntry" }, place)
+        #expect(calls.filter { $0.name != "forgetEntry" } == expectedCalls.filter { $0.name != "forgetEntry" }, place)
         let forgotten = calls.filter { $0.name == "forgetEntry" }
-        #expect(expectedCalls.allSatisfy { $0.name == "returnToEntry" || forgotten.contains($0) }, place)
+        #expect(expectedCalls.allSatisfy { $0.name != "forgetEntry" || forgotten.contains($0) }, place)
         // The client can also name an entry that the user has left, but none to which somebody can still come back.
         let known = try Set(history.strings("urls") + expectedStacks.values.joined())
         #expect(known.isDisjoint(with: forgotten.map(\.url)), place)

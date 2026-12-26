@@ -36,6 +36,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case retry(isFromUser: Bool)
         case stop
         case close(promptUnload: Bool)
+        case restoreTab(saved: Data, key: String)
 
         public static let goBack = goHistory(delta: -1)
         public static let goForward = goHistory(delta: 1)
@@ -486,6 +487,19 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    public func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data {
+        var saved = crane_owned_bytes_t()
+        defer { crane_bytes_free(saved) }
+        _ = crane_mock_host_save_tab(handle, tabID, max(0, maxBytes), &saved)
+        return saved.ptr.map { Data(bytes: $0, count: saved.len) } ?? Data()
+    }
+
+    public func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool {
+        withCraneBytes(saved) { bytes in
+            withCraneBytes(entryKey) { crane_mock_host_restore_tab(handle, tabID, bytes, $0) == CRANE_MOCK_OK }
+        }
+    }
+
     public func forgetEntry(tabID: FyreTabID, entryKey: String) async {
         withCraneBytes(entryKey) { crane_mock_host_forget_entry(handle, tabID, $0) }
     }
@@ -725,6 +739,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 return RecordedNavigation(tabID: item.tabID, action: .stop)
             case let .close(promptUnload):
                 return RecordedNavigation(tabID: item.tabID, action: .close(promptUnload: promptUnload))
+            case let .restoreTab(saved, key):
+                return RecordedNavigation(tabID: item.tabID, action: .restoreTab(saved: saved, key: key))
             }
         }
     }

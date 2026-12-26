@@ -97,9 +97,11 @@ LocalVMLMockHost: func requestResync(tabID: FyreTabID) async
 LocalVMLMockHost: func respondToCall(id: UInt64, response: FyreCallResponse) async
 LocalVMLMockHost: func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
 LocalVMLMockHost: func respondToFile(id: UInt64, destination: URL?) async
+LocalVMLMockHost: func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool
 LocalVMLMockHost: func retry(tabID: FyreTabID, isFromUser: Bool) async
 LocalVMLMockHost: func retryFile(id: UInt64) async
 LocalVMLMockHost: func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+LocalVMLMockHost: func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data
 LocalVMLMockHost: func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
 LocalVMLMockHost: func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
 LocalVMLMockHost: func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
@@ -142,6 +144,7 @@ ProgrammaticMockHost.NavigationAction: case forgetEntry(key: String)
 ProgrammaticMockHost.NavigationAction: case goHistory(delta: Int)
 ProgrammaticMockHost.NavigationAction: case navigate(url: URL, presentationHint: FyrePresentationHint? = nil)
 ProgrammaticMockHost.NavigationAction: case reload
+ProgrammaticMockHost.NavigationAction: case restoreTab(saved: Data, key: String)
 ProgrammaticMockHost.NavigationAction: case retry(isFromUser: Bool)
 ProgrammaticMockHost.NavigationAction: case returnToEntry(key: String, url: URL, left: [String])
 ProgrammaticMockHost.NavigationAction: case stop
@@ -226,9 +229,11 @@ ProgrammaticMockHost: func resetRecordings()
 ProgrammaticMockHost: func respondToCall(id: UInt64, response: FyreCallResponse) async
 ProgrammaticMockHost: func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
 ProgrammaticMockHost: func respondToFile(id: UInt64, destination: URL?) async
+ProgrammaticMockHost: func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool
 ProgrammaticMockHost: func retry(tabID: FyreTabID, isFromUser: Bool) async
 ProgrammaticMockHost: func retryFile(id: UInt64) async
 ProgrammaticMockHost: func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+ProgrammaticMockHost: func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data
 ProgrammaticMockHost: func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
 ProgrammaticMockHost: func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
 ProgrammaticMockHost: func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async

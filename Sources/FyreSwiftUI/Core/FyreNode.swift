@@ -116,7 +116,7 @@ public final class FyreNode: Identifiable {
     private static var nextChildIdentityVersion: UInt64 = 0
     private static var nextServerControlSyncRevision: UInt64 = 0
 
-    private static func allocateInstanceID() -> UInt64 {
+    static func allocateInstanceID() -> UInt64 {
         nextInstanceID &+= 1
         if nextInstanceID == 0 {
             nextInstanceID = 1

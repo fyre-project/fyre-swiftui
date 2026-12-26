@@ -275,7 +275,7 @@ private final class HeldPage {
 
     /// The client hears of the cursor and the scroll position a moment later.
     private var knowsWhatUserHasDone: Bool {
-        knownField?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
+        knownField?.selectedPositions == 1..<1 && !session.scrolledContainers.isEmpty
     }
 
     struct Look: Equatable {

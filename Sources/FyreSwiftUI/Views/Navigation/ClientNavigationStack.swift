@@ -83,7 +83,7 @@ private struct PagesInStackView: View {
                 let entry = session.navigation.rootEntry
                 // Without a `<NavigationStack>`, the first page has no bar, as in SwiftUI.
                 ClientPageView(session: session, entry: entry)
-                    .withoutNavigationBar(session.shownPage(at: entry).clientStack == nil)
+                    .withoutNavigationBar(session.shownPage(at: entry).kind != .stack)
             } else {
                 // Here the page below is visible.
                 SwiftUI.Color.clear.withClearBackground().withoutNavigationBar(true)

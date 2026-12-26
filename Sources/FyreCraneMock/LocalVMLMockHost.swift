@@ -1105,6 +1105,19 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    public func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data {
+        var saved = crane_owned_bytes_t()
+        defer { crane_bytes_free(saved) }
+        _ = crane_mock_host_save_tab(handle, tabID, max(0, maxBytes), &saved)
+        return saved.ptr.map { Data(bytes: $0, count: saved.len) } ?? Data()
+    }
+
+    public func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool {
+        withCraneBytes(saved) { bytes in
+            withCraneBytes(entryKey) { crane_mock_host_restore_tab(handle, tabID, bytes, $0) == CRANE_MOCK_OK }
+        }
+    }
+
     public func forgetEntry(tabID: FyreTabID, entryKey: String) async {
         withCraneBytes(entryKey) { crane_mock_host_forget_entry(handle, tabID, $0) }
     }

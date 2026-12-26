@@ -113,7 +113,7 @@ extension FyreTabSession {
 }
 
 /// What a native page shows without a page: what the link has for that, or else the `connecting` screen of the site. If the page does not
-/// come, it is the `error` screen.
+/// come, it is the `error` screen. A page of the history that only loads now, for example after a restart, has the `connecting` screen, too.
 struct NextScreenView: View {
     let session: FyreTabSession
     let entry: NavigationCoordinator.StackEntry?
@@ -140,15 +140,30 @@ struct NextScreenView: View {
                         id: .init(of: link, template: "destination"), stackID: next.stackID.map(FyreStackID.element) ?? .client(from: 0),
                         node: link, isPresented: nil, destination: ViewReference(reference: "destination")
                     ), session: session, isFrozen: true)
-                } else if let template = template(.connecting, for: next.entry.url) {
-                    screen(template, FyreLifecycleRenderContext(url: next.entry.url))
                 } else {
-                    LateSpinner()
+                    waiting(for: next.entry.url)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            SwiftUI.Color.clear
+            SwiftUI.ZStack {
+                if let title = entry?.title {
+                    // The back button of the page in front names it.
+                    SwiftUI.Color.clear.navigationTitle(title)
+                } else {
+                    SwiftUI.Color.clear
+                }
+                if session.isLoading, let entry, entry == session.navigation.topEntry { waiting(for: entry.url) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func waiting(for url: URL) -> some View {
+        if let template = template(.connecting, for: url) {
+            screen(template, FyreLifecycleRenderContext(url: url))
+        } else {
+            LateSpinner()
         }
     }
 

@@ -332,6 +332,13 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// With `promptUnload`, the pages of the tab can ask the user first. If the user wants to stay, nothing happens.
     func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
 
+    /// The history of a tab for the time after a restart, as only this engine can read it: each entry with its state, what the user has typed
+    /// there, and the places of its scroll views. It never has more than `maxBytes`, and it is empty if there is nothing to save.
+    func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data
+    /// Puts this history in place of the one that the tab has, and loads the page of `entryKey`. Every other page loads when somebody goes
+    /// there. Returns `false` if the engine cannot read `saved`. Then nothing has changed.
+    func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool
+
     /// Opens an address for the app, such as a deep link. A page that has a hint of its own counts more than `presentationHint`.
     func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
     func reload(tabID: FyreTabID) async
@@ -404,6 +411,10 @@ public extension FyreEngineHost {
     func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? { nil }
 
     func stopDevTools() async {}
+
+    /// Without this, only the page in front comes back after a restart.
+    func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data { Data() }
+    func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool { false }
 
     /// Opens a tab that only the user can close, with the default profile unless there is another one.
     func createTab(

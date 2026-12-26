@@ -1,9 +1,9 @@
 import FyreBridge
 
 /// A `<NavigationStack>` further inside of a page, for example in a tab, and where it is there.
-struct FyreStackOnPage: Equatable {
+struct FyreStackOnPage: Codable, Equatable {
     /// The ``FyreNode/viewID`` of the element.
-    let id: FyreNodeID
+    var id: FyreNodeID
     /// Its attribute `id`.
     var explicitID: String?
     /// The tags around it, and the values of the tabs.
@@ -19,8 +19,8 @@ struct FyreStackOnPage: Equatable {
 }
 
 /// Such a stack, in which the user has opened other pages.
-struct FyreInnerStack: Equatable {
-    let stack: FyreStackOnPage
+struct FyreInnerStack: Codable, Equatable {
+    var stack: FyreStackOnPage
     /// The native page that covers everything below it and has this stack.
     let placeID: NavigationCoordinator.StackEntry.ID
     /// The page that was there when the user has opened the first other one.

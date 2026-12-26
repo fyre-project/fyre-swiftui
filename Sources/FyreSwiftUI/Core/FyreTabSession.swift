@@ -428,6 +428,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var hasLeftNextScreen = false
 
+    /// The entry with which a restored tab begins. Until the engine loads its page, everything is about the one that the tab has opened before.
+    @ObservationIgnored
+    var restoredKey: String?
+
     /// Lets time pass. A test has a clock of its own.
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -780,6 +784,8 @@ public final class FyreTabSession: Identifiable {
                 // The events with its fonts come before the one that says whether the user has come back.
                 pageFiles = store.root.flatMap { navigation.coveredPage(withDocument: $0.id) }?.files
                     ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
+                // After a restart, there can be pages in its stacks before it has come.
+                if previousRoot == nil { takeStacks() }
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
@@ -1042,6 +1048,17 @@ public final class FyreTabSession: Identifiable {
         lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
+        if event.kind == .committed { navigation.openRestoredModals() }
+    }
+
+    /// The tab gets another history, so nobody sees its page any more. The next one has this address.
+    func forgetPage(for url: URL) {
+        store.reset()
+        pageFiles.close()
+        hasRenderedBody = false
+        (isNewPageWaiting, lastPage, lastUsedNode) = (false, nil, nil)
+        pageURL = url
+        setInitialOrigin(for: url)
     }
 
     // MARK: - Going Back to a Page
@@ -1085,7 +1102,10 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         let covered = uncover()
         changesInPlace += 1
-        guard let previous = pageBefore.root else { return takeChoices(of: covered, after: pageBefore) }
+        guard let previous = pageBefore.root else {
+            takeChoices(of: covered, after: pageBefore)
+            return takeStacks()
+        }
         #if !os(tvOS) && !os(watchOS)
         if last?.isTyping == true {
             KeyboardFocus.endWord(in: self)
@@ -1136,7 +1156,8 @@ public final class FyreTabSession: Identifiable {
         if !isWhereItWas { store.root?.forgetViews() }
         let page = isWhereItWas ? covered : nil
         guard let root = store.root, let previous = pageBefore?.root ?? page?.root else {
-            return takeChoices(of: covered, after: pageBefore)
+            takeChoices(of: covered, after: pageBefore)
+            return takeStacks()
         }
         root.takeViews(from: previous) { stack in
             guard let inner = navigation.innerStack(stack.viewID) else { return stack === sharedStack ? nil : stack }
@@ -2678,7 +2699,7 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Private Serialized Outbound FIFO Pump
 
-    private func enqueueOutbound(
+    func enqueueOutbound(
         from nodeID: FyreNodeID? = nil,
         _ operation: @escaping @Sendable () async -> Void
     ) {
