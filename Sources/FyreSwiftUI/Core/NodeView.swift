@@ -342,24 +342,29 @@ struct NodeContent: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            // An element that applies its style itself has the effects there, too.
-            let style = registry.isContextSpecificModifierView(node.tagName)
-                ? modifierCollection.keeping(node.stateToKeep)
-                : modifierCollection.on(node)
             let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
                 rendered
                     .modifier(FyreControlAttributes(node: node))
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(style)
+                    .modifier(modifierCollection.on(node))
+                    .environment(node)
+                    .environment(\.fyreContext, boundContext)
+                    .environment(\.fyreZOrder, zOrderBase)
+            } else if registry.isContextSpecificModifierView(node.tagName) {
+                // A text, an image or a shape applies its style itself. With a second, empty layer around each text, a long page would need a
+                // tenth more time to open.
+                rendered
+                    .environment(\.fyreGroupZIndex, groupZIndex)
+                    .zIndex(groupZIndex)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(style)
+                    .modifier(modifierCollection.on(node))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)

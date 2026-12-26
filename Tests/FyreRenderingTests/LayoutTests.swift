@@ -253,6 +253,7 @@ struct LayoutTests {
                 <Text style="background(.red)">In front of blue</Text>
                 <Color name="green" style="zIndex(1).frame(width: 60, height: 60)" />
                 <HStack><Color name="orange" style="frame(width: 100, height: 8)" /></HStack>
+                <Image systemName="star.fill" />
             </Group>
             <Color name="blue" style="zIndex(3).frame(width: 40)" />
         </ZStack>
@@ -262,6 +263,7 @@ struct LayoutTests {
                     Text("In front of blue").background(.red)
                     Color.green.zIndex(1).frame(width: 60, height: 60)
                     HStack { Color.orange.frame(width: 100, height: 8) }
+                    Image(systemName: "star.fill")
                 }
                 .zIndex(5)
                 Color.blue.zIndex(3).frame(width: 40)
