@@ -79,17 +79,21 @@ struct PageTextSelection: DynamicProperty {
     }
 
     /// Gives the control its selection when it updates. When SwiftUI has written another one, `report` gets called.
-    func binding<Selection>(_ type: Selection.Type, report: @escaping @MainActor () -> Void) -> Binding<Selection?> {
+    ///
+    /// With a new font or color, SwiftUI selects again what the control was built with, also if the user has moved the cursor since.
+    /// So the control only gets what the page has selected, and is built once more without it as soon as the user selects something
+    /// else. A rich text editor `needsSelection`, because SwiftUI has no empty one for it. It keeps the cursor by itself.
+    func binding<Selection>(
+        _ type: Selection.Type, needsSelection: Bool = false, report: @escaping @MainActor () -> Void
+    ) -> Binding<Selection?> {
         box.isWaiting = false
         return Binding(
             get: {
-                // Before version 26, SwiftUI crashes when a selection ends behind the text, and one that it has written itself can
-                // belong to another text. The control has that one already, so it does not need it back.
-                if #unavailable(iOS 26.0, macOS 26.0, visionOS 26.0), !box.isFromPage { return nil }
-                return box.selection as? Selection
+                box.isFromPage || needsSelection ? box.selection as? Selection : nil
             },
             set: { newValue in
                 guard !box.isWaiting else { return }
+                if box.isFromPage, !needsSelection { Task { revision += 1 } }
                 box.selection = newValue
                 box.isFromPage = false
                 reportSoon(report)
