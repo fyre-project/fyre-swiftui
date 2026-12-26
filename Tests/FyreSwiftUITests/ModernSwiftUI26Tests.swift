@@ -277,6 +277,10 @@ struct ModernSwiftUI26Tests {
         #expect(TabView.tabSectionHeader(for: librarySection) == "Library")
         #expect(TabView.tabRole(for: searchTab) == .search)
         #expect(TabView.tabRole(for: homeTab) == nil)
+        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            let writeTab = FyreNode(id: 3, kind: .element, tagName: "Tab", attributes: ["role": "prominent"])
+            #expect(TabView.tabRole(for: writeTab) == .prominent)
+        }
         #expect(TabView.authoritativeSelection(for: tabViewNode) == "albums")
 
         // Selection round-trip through FyreEngine / LocalVMLMockHost

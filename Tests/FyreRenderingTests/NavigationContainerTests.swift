@@ -100,6 +100,23 @@ struct NavigationContainerTests {
     }
     #endif
 
+    @Test("A prominent tab looks like one in SwiftUI")
+    func prominentTab() async throws {
+        // SwiftUI has this role from version 27 on.
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        try await expectMatch("""
+        <TabView selection="mail">
+            <Tab title="Mail" systemImage="envelope" value="mail"><Text>Letters</Text></Tab>
+            <Tab title="Write" systemImage="square.and.pencil" value="write" role="prominent"><Text>New</Text></Tab>
+        </TabView>
+        """, size: size, patience: patience) {
+            TabView(selection: .constant("mail")) {
+                Tab("Mail", systemImage: "envelope", value: "mail") { Text("Letters") }
+                Tab("Write", systemImage: "square.and.pencil", value: "write", role: .prominent) { Text("New") }
+            }
+        }
+    }
+
     /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
     @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
     func formAroundStack() async throws {
