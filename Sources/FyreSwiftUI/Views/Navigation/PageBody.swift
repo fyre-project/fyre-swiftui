@@ -12,14 +12,24 @@ import SwiftUI
 struct PageBody: View {
     let node: FyreNode
 
+    var body: some View {
+        SwiftUI.VStack { node.childrenViews() }.modifier(PageLanguage(page: node))
+    }
+}
+
+/// Gives a view the language and the writing direction of its page.
+struct PageLanguage: ViewModifier {
+    /// The `<body>`.
+    let page: FyreNode?
+
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
 
-    var body: some View {
-        let locale = node.attributeValue(for: "lang").flatMap { $0.isEmpty ? nil : Locale(identifier: $0) }
-        let direction: LayoutDirection? = node.attributeValue(
+    func body(content: Content) -> some View {
+        let locale = page?.attributeValue(for: "lang").flatMap { $0.isEmpty ? nil : Locale(identifier: $0) }
+        let direction: LayoutDirection? = page?.attributeValue(
             for: "dir", expected: "\"ltr\" or \"rtl\"", session: session
         ) { ["ltr": .leftToRight, "rtl": .rightToLeft][$0] }
-        SwiftUI.VStack { node.childrenViews() }
+        content
             .transformEnvironment(\.locale) { if let locale { $0 = locale } }
             .transformEnvironment(\.layoutDirection) { if let direction { $0 = direction } }
     }

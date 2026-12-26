@@ -280,7 +280,7 @@ An app does not see these protocols. It registers any `ViewModifier` with a clos
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
-5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms. If all that it does is change the environment, or the look of controls, use `registerInheritedModifier`. A view that opens in a stack then gets it from around the stack, as in SwiftUI (`InheritedModifierTests`).
 6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
 
 ### Modifiers That Come and Go

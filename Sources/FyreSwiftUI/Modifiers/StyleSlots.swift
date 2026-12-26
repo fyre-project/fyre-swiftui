@@ -6,16 +6,19 @@ import SwiftUI
 /// keyboard, its cursor and its scroll position. Here the common modifiers go into slots. A slot stays when its
 /// modifier goes, with a value that changes nothing. So the types stay the same.
 struct SlottedModifiers: ViewModifier {
+    /// What a later style can add without a new view.
+    enum Room { case none, environment, all }
+
     let modifiers: ArraySlice<AnyRuntimeViewModifier>
     let viewState: FyreViewState
-    let hasSpareSlots: Bool
+    let room: Room
 
     @State private var slots = StyleSlots()
 
     func body(content: Content) -> some View {
         // Each `AnyView` limits how deep the types nest.
         let slotsPerView = 16
-        var rest = slots.filled(with: modifiers, viewState: viewState, hasSpareSlots: hasSpareSlots)[...]
+        var rest = slots.filled(with: modifiers, viewState: viewState, room: room)[...]
         var view = AnyView(content)
         while !rest.isEmpty {
             view = Self.apply(rest.prefix(slotsPerView), to: view)
@@ -43,14 +46,18 @@ private final class StyleSlots {
     /// Returns the slots with `modifiers` in them. If they do not fit, there are new slots, and SwiftUI builds the
     /// view again.
     func filled(
-        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, hasSpareSlots: Bool
+        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, room: SlottedModifiers.Room
     ) -> [any StyleSlot] {
         if !slots.isEmpty, let filled = Self.fill(slots, with: modifiers) { return filled }
         let spareSlots = Self.spareSlots(for: viewState)
         // A rule for another state can put a scale between any two modifiers. What a script adds mostly comes at the end.
-        let room: [any StyleSlot] = viewState.contains(.motion) ? [StyleEffect()] : []
-        slots = modifiers.flatMap { room + [Self.emptySlot(for: $0.modifier, from: spareSlots)] }
-            + [StyleEffect()] + (hasSpareSlots ? spareSlots : [])
+        let between: [any StyleSlot] = viewState.contains(.motion) ? [StyleEffect()] : []
+        let atEnd: [any StyleSlot] = switch room {
+        case .none: [StyleEffect()]
+        case .environment: spareSlots.filter { $0.kind == .environment }
+        case .all: [StyleEffect()] + spareSlots
+        }
+        slots = modifiers.flatMap { between + [Self.emptySlot(for: $0.modifier, from: spareSlots)] } + atEnd
         return Self.fill(slots, with: modifiers) ?? slots
     }
 

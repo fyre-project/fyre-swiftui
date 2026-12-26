@@ -207,12 +207,15 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    /// What never shows anything is no row.
     @Test("Deleting a row says which child of the list it is, also in a long list", arguments: [0, 500])
     func deleting(rowsBehind: Int) async throws {
         let page = try await ListPage("""
         <List id="list" style="onDelete(perform: remove)">
+            <style>Text { bold(); }</style>
             <Text>0</Text>
             <Group><Text>1</Text><Text>1</Text></Group>
+            <script>1</script>
             <Text>2</Text>
             <Text>3</Text>
             \(String(repeating: "<Text>More</Text>", count: rowsBehind))
