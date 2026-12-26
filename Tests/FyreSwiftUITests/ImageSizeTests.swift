@@ -132,6 +132,27 @@ struct ImageSizeTests {
         await app.close()
     }
 
+    @Test("A photo with more pixels than the client decodes looks as in SwiftUI", arguments: [(8064, 6048), (16_000, 3800)])
+    func hugePhoto(width: Int, height: Int) async throws {
+        let file = try photoFile(width: width, height: height)
+        let source = try #require(CGImageSourceCreateWithData(file as CFData, nil))
+        let photo = SwiftUI.Image(decorative: try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), scale: 1)
+        for style in ["resizable().scaledToFit()", "resizable().scaledToFill().frame(width: 200, height: 100).clipped()", "frame(width: 100, height: 100).clipped()"] {
+            let app = try await PhotoApp("<AsyncImage url='photo.jpg' style='\(style)'/>", photos: ["photo.jpg": file])
+            #expect(await waitUntil { app.image("photo.jpg") != nil })
+            let pixels = (app.image("photo.jpg")?.pixelWidth ?? 0) * (app.image("photo.jpg")?.pixelHeight ?? 0)
+            #expect(pixels <= 4096 * 4096)
+            await expectMatch(FyreView(session: app.session)) {
+                switch style {
+                case "resizable().scaledToFit()": photo.resizable().scaledToFit()
+                case "frame(width: 100, height: 100).clipped()": photo.frame(width: 100, height: 100).clipped()
+                default: photo.resizable().scaledToFill().frame(width: 200, height: 100).clipped()
+                }
+            }
+            await app.close()
+        }
+    }
+
     /// The photo has an odd size, so no smaller image can have exactly its shape.
     @Test("A page with fewer pixels of a photo looks like SwiftUI with all of them", arguments: [
         "resizable().scaledToFit().border(.red)", "resizable().scaledToFill().frame(width: 200, height: 40).clipped()",
