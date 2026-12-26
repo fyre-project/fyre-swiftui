@@ -317,6 +317,8 @@ extension FyreElementRegistry {
             "NavigationLink",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "value", "title", "disabled"],
+                linkAttributes: ["destination"],
+                linkOpens: .push,
                 defaultAriaRole: "link",
                 templateSlots: ["label", "destination"],
                 dispatchedEvents: ["click"]

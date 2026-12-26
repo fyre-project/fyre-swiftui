@@ -94,22 +94,12 @@ extension FyreNode {
         return nil
     }
 
-    /// Where a `<Link>` leads.
-    func linkURL(relativeTo page: URL?, session: FyreTabSession?) -> URL? {
-        let name = attributeValue(for: "destination")?.contains { !$0.isWhitespace } == true ? "destination" : "href"
-        guard attributeValue(for: name)?.contains(where: { !$0.isWhitespace }) == true else {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "A <Link> without an address does nothing.",
-                hint: "Say where it leads with 'destination'.",
-                node: self,
-                session: session,
-                dedupeKey: "link-url:\(id)",
-                deferSessionRecord: true
-            )
-            return nil
-        }
-        return safeURL(for: name, relativeTo: page, context: .link, session: session)
+    /// What SwiftUI gets as the address of a `<Link>`. Without one that is allowed, it leads nowhere. The engine follows the link after a
+    /// tap, so it also says what is wrong with an address.
+    func linkURL(relativeTo page: URL?) -> URL {
+        let addresses = ["destination", "href"].compactMap { attributeValue(for: $0) }
+        let address = addresses.first { $0.contains { !$0.isWhitespace } } ?? ""
+        return Self.sanitizedURL(from: address, relativeTo: page, context: .link) ?? URL(string: "about:blank")!
     }
 
     /// The site of an address, such as `https://app.example`, or `nil` if no app can have pages there.

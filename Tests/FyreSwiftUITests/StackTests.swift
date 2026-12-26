@@ -275,7 +275,7 @@ struct StackTests {
         let session = try await engine.openTab(url: Site.url("/"))
         #expect(await waitUntil { session.navigation.activeURL == Site.url("/") && session.store.root != nil })
         let view = try #require(session.store.root?.children.first?.viewID)
-        session.navigate(to: Site.url("/2"))
+        session.navigate(to: Site.url("/2"), presentationHint: .push)
         #expect(await waitUntil { session.navigation.activeURL == Site.url("/2") && session.pageURL == Site.url("/2") })
         #expect((session.store.root?.children.first?.viewID == view) == keepsViews)
         await engine.shutdown()
@@ -599,7 +599,7 @@ struct StackTests {
         try site.tap("/2")
         #expect(await waitUntil { site.path == "/2" && site.isEnabled("Website") == true })
         try site.press("Website")
-        #expect(app.websites == [URL(string: "https://other.example/")])
+        #expect(await waitUntil { app.websites == [URL(string: "https://other.example/")] })
         await site.close()
     }
 
@@ -613,7 +613,7 @@ struct StackTests {
         session.presentationWatchdogDelay = .milliseconds(40)
         session.placeInApp = .stack
         session.noteFyreViewMounted(true)
-        session.navigate(to: Site.url("/2"))
+        session.navigate(to: Site.url("/2"), presentationHint: .push)
         #expect(await waitUntil { session.debugDiagnostics.map(\.code) == ["FYRE-NAV-001"] })
         session.noteFyreViewMounted(false)
         await engine.shutdown()
@@ -781,7 +781,7 @@ private final class Site {
 
     static func url(_ path: String) -> URL { URL(string: "https://fyre.local\(path)")! }
 
-    func open(_ path: String) { session.navigate(to: Self.url(path)) }
+    func open(_ path: String) { session.navigate(to: Self.url(path), presentationHint: .push) }
 
     func show(_ page: String, at path: String, as hint: FyrePresentationHint) {
         _ = host.loadVML(page, into: session.id, url: Self.url(path), presentationHint: hint)
@@ -850,9 +850,7 @@ private final class Site {
     func tap(_ path: String) throws {
         let link = try #require(node(path))
         #expect(!isFrozen(path))
-        FyreControlHelpers.navigate(
-            link, to: Self.url(path), session: session, fyreContext: FyreRenderContext(session: session), isFrozenSnapshot: false
-        )
+        FyreControlHelpers.activate(link, session: session, isFrozenSnapshot: false)
     }
 
     /// Presses the button or the link with this text.

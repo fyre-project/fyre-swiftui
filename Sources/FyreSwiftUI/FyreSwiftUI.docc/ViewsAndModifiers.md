@@ -48,6 +48,8 @@ struct StarRating: View {
 
 Its other attributes come from ``FyreNode``, for example with `attributeValue(for:)`, and `childrenViews()` shows its children. An address in an attribute can lead anywhere, so read it with ``FyreRenderContext/url(for:of:as:)``, which only returns one that the page may use.
 
+A view that leads to another page is a link. Name the attribute with the address in `linkAttributes`, say with `linkOpens` how the page comes, and call ``FyreRenderContext/activate(_:)`` when the user taps. The engine then opens the address, unless a script of the page stops the tap.
+
 If the closure throws an error, the children of the element take its place, and the rest of the page stays as it is.
 
 ## Add a Modifier

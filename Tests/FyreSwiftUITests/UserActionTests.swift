@@ -250,14 +250,15 @@ struct UserActionTests {
         await page.type("a")
         if tag == "Text" {
             let text = try #require(page.session.store.node(for: 20))
-            TextView.linkAction(for: text, session: page.session, openURL: openURL)(try #require(URL(string: address)))
+            _ = TextView.openMarkdownLink(try #require(URL(string: address)), in: text, session: page.session, openURL: openURL)
         } else {
             let button = page.window.accessibilityElements.flatMap(\.all).first { ["AXButton", "AXLink"].contains($0.role) }
             #expect(button?.press() == true)
         }
-        let expected = ["focus 10", "a", "a final"]
+        // Only the engine follows a link. One in Markdown has no element.
+        let expected = ["focus 10", "a", "a final"] + (tag == "Text" ? [] : ["activate"])
         #expect(await page.messages(until: expected) == expected)
-        #expect(log.entries == [address])
+        #expect(log.entries == (tag == "Text" ? [address] : []))
         await page.close()
     }
 

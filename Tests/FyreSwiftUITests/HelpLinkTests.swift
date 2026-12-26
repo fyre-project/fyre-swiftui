@@ -61,21 +61,10 @@ struct HelpLinkTests {
         await close(session, window)
     }
 
-    @Test("Without an address that a link may have, the button does nothing, and the page hears why", arguments: [
-        #"destination="javascript:alert(1)""#, #"destination="https://ada@other.example""#, #"destination="""#,
+    @Test("The page hears a press as from a `<Button>`, also if it is the one that fills the button", arguments: [
+        #"<HelpLink destination="https://other.example/help" />"#, #"<HelpLink destination="javascript:alert(1)" />"#,
+        #"<HelpLink destination="" />"#, "<HelpLink />", #"<HelpLink book="Manual" />"#,
     ])
-    func refused(attributes: String) async throws {
-        let (session, window) = try await show("<HelpLink \(attributes) />")
-        let help = try await button(window)
-        #expect(!help.isEnabled)
-        press(help)
-        #expect(await waitUntil { session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } })
-        #expect(browser.opened.isEmpty)
-        await close(session, window)
-    }
-
-    @Test("Without `destination` and `anchor`, the page fills the button itself, and hears `click` as from a `<Button>`",
-          arguments: ["<HelpLink />", #"<HelpLink book="Manual" />"#])
     func action(element: String) async throws {
         let page = try await ControlPage(element, element: "HelpLink")
         let help = try await button(page.window)

@@ -90,14 +90,18 @@ extension FyreElementRegistry {
             "Link",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "href", "disabled"],
+                linkAttributes: ["destination", "href"],
+                linkOpens: .inBrowser,
                 defaultAriaRole: "link"
             )
-        ) { Link(node: $0, session: $1.context.session) }
+        ) { Link(node: $0, session: $1.context.session, isFrozen: $1.context.isFrozenSnapshot) }
         #if os(macOS)
         registerView(
             "HelpLink",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "anchor", "book", "disabled"],
+                linkAttributes: ["destination"],
+                linkOpens: .inBrowser,
                 defaultAriaRole: "button",
                 dispatchedEvents: ["click"]
             )
@@ -475,24 +479,6 @@ enum FyreControlHelpers {
             activeSession.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
         } else if !isFrozen {
             fyreContext.withNode(node).dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
-        }
-    }
-
-    @MainActor
-    static func navigate(
-        _ node: FyreNode,
-        to url: URL,
-        session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
-        isFrozenSnapshot: Bool
-    ) {
-        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-        if let activeSession = session ?? fyreContext.session {
-            guard !activeSession.drops("navigate", of: node, if: isFrozen) else { return }
-            activeSession.lastUsedNode = node
-            activeSession.navigate(to: url)
-        } else if !isFrozen {
-            fyreContext.withNode(node).navigate(to: url)
         }
     }
 

@@ -23,7 +23,7 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 68)
+        #expect(cases.count == 77)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
@@ -50,6 +50,7 @@ private final class LinkPage {
     private static let size = CGSize(width: 300, height: 200)
 
     private let testCase: Fixture
+    private let isLink: Bool
     private let address: URL
     private let system = System()
     private let host = ProgrammaticMockHost()
@@ -61,6 +62,7 @@ private final class LinkPage {
 
     init(_ testCase: Fixture) async throws {
         self.testCase = testCase
+        isLink = try ["link", "navigation_link"].contains(testCase.string("via"))
         address = try testCase.url("address")
         let sites = try testCase.strings("sites")
         let home = try #require(sites.first.flatMap(URL.init(string:)))
@@ -127,17 +129,23 @@ private final class LinkPage {
 
     func follow() async throws {
         let expected = try testCase.object("expected")
+        if isLink {
+            // The page hears the tap, and the engine follows the link.
+            window.click(content: CGRect(origin: .zero, size: Self.size))
+            let hasHeard = await waitUntil { [host] in host.recordedInputs.contains { $0.event == .activate(nodeID: 1) } }
+            #expect(hasHeard)
+        }
         if expected.has("engine_sends") {
             host.emitOpenURL(try expected.object("engine_sends").openURLRequest(tabID: session.id))
         } else if try testCase.string("via") == "app" {
             session.navigate(to: address)
-        } else {
-            window.click(content: CGRect(origin: .zero, size: Self.size))
         }
     }
 
     func check(_ expected: Fixture, id: String) async throws {
-        let result = try expected.string("result")
+        var result = try expected.string("result")
+        // The engine says why it does not follow a link, and it opens the next page by itself.
+        if isLink, !expected.has("engine_sends") { result = "nothing" }
         #expect(try await hasHappened(result, diagnostic: expected.optional("diagnostic")), "\(id): \(result)")
         if result == "nothing" {
             // If something opened by mistake, it would do so before this.
@@ -175,7 +183,7 @@ private final class LinkPage {
             case "open_window": !system.windows.isEmpty
             case "navigate_tab", "show_in_the_window": !host.recordedNavigations.isEmpty
             case "show_address": session.activeDialog?.kind.message.contains(address.absoluteString) == true
-            case "nothing": session.debugDiagnostics.contains { $0.code == diagnostic }
+            case "nothing": diagnostic == nil || session.debugDiagnostics.contains { $0.code == diagnostic }
             default: false
             }
         }

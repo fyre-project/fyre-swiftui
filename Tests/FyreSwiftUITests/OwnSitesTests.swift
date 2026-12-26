@@ -133,7 +133,7 @@ struct OwnSitesTests {
         await engine.shutdown()
     }
 
-    @Test("A link in a text opens in the browser, also from Markdown", arguments: [
+    @Test("A link in Markdown opens in the browser", arguments: [
         ("https://news.example/today", "https://news.example/today"),
         ("https://app.example/help", "https://app.example/help"),
         ("help", "https://app.example/help"),
@@ -148,7 +148,7 @@ struct OwnSitesTests {
         let system = System()
         let text = FyreNode(id: 1, kind: .element, tagName: "Text")
 
-        TextView.linkAction(for: text, session: session, openURL: system.action)(try #require(URL(string: address)))
+        _ = TextView.openMarkdownLink(try #require(URL(string: address)), in: text, session: session, openURL: system.action)
         #expect(system.opened == [expected].compactMap(\.self))
         #expect(session.debugDiagnostics.map(\.code) == (expected == nil ? ["FYRE-ATTR-001"] : []))
         await engine.shutdown()
