@@ -494,14 +494,46 @@ struct ScrollReportTests {
             try await tab.add(container.unevenPage(100..<200), to: container)
             #expect(await waitUntil { scrollView.documentView?.frame.height != height })
         }
+        let steps = steps(in: reports)
+        #expect(steps.count >= 2 && !steps.contains(false), "\(reports.all)")
+        await tab.close()
+    }
+
+    /// The client takes a list for at rest a moment after its last step, and forgets who that was.
+    @Test("When the user goes on just as a list comes to rest, it is still the user", arguments: [Container.list, .table])
+    func stepAtRest(container: Container) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<200))
+        let scrollView = try #require(tab.scrollView)
+        // The scroll bar of a trackpad is only there while somebody scrolls.
+        scrollView.scrollerStyle = .legacy
+        await tab.rest()
+        let reports = ScrollReports(to: tab.session.geometry)
+        let time = StoppedTime()
+        tab.session.sleep = time.wait
+        var observer: (any NSObjectProtocol)?
+        try await tab.dragScrollBar(of: scrollView) {
+            #expect(await waitUntil { !reports.all.isEmpty })
+            // AppKit says this right after a step, and SwiftUI sees the step only after that.
+            observer = NotificationCenter.default.addObserver(
+                forName: NSScrollView.didLiveScrollNotification, object: scrollView, queue: nil
+            ) { _ in MainActor.assumeIsolated { time.goOn() } }
+        }
+        #expect(await waitUntil { steps(in: reports).count >= 2 })
+        #expect(!steps(in: reports).contains(false), "\(reports.all)")
+        observer.map(NotificationCenter.default.removeObserver)
+        time.goOn()
+        await tab.close()
+    }
+
+    /// For each step, whether it was the user. A report can also only say that the content has got longer.
+    private func steps(in reports: ScrollReports) -> [Bool] {
         var steps: [Bool] = []
         var last = 0.0
         for case .position(_, let y, let isFromUser) in reports.all where y != last {
             steps.append(isFromUser)
             last = y
         }
-        #expect(steps.count >= 2 && !steps.contains(false), "\(reports.all)")
-        await tab.close()
+        return steps
     }
 
     /// The view moves after `change`, and nothing says that it was the user.
@@ -655,16 +687,22 @@ struct ScrollReportTests {
     }
 }
 
-/// Time that stands still until ``goOn()``.
+/// Time that stands still until ``goOn()``. What has waited for it goes on in the next turn.
 @MainActor
 final class StoppedTime {
     private var isStopped = true
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     func wait(for duration: Duration) async {
-        _ = await waitUntil(timeout: .seconds(3600)) { !self.isStopped }
+        guard isStopped else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 
-    func goOn() { isStopped = false }
+    func goOn() {
+        isStopped = false
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
 }
 
 /// Lets the user do something as soon as a scroll view has moved.

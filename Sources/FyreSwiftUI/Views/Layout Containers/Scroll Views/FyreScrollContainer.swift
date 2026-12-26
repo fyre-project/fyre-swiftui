@@ -204,11 +204,11 @@ struct FyreScrollContainer: ViewModifier {
         #endif
     }
 
-    /// Who moves the view from now on. What the user has done before does not count any more.
-    private func setMover(_ mover: Movement.Mover?) {
+    /// Who moves the view from now on. What the user has done before `time` does not count any more.
+    private func setMover(_ mover: Movement.Mover?, since time: ContinuousClock.Instant = .now) {
         movement.mover = mover
         #if os(macOS)
-        liveSession?.keyboard.lastScroll = nil
+        if let keyboard = liveSession?.keyboard, let last = keyboard.lastScroll, last < time { keyboard.lastScroll = nil }
         #endif
     }
 
@@ -231,10 +231,12 @@ struct FyreScrollContainer: ViewModifier {
     private func waitForRest(_ duration: Duration) {
         movement.rest?.cancel()
         guard let session = liveSession else { return }
+        let start = ContinuousClock.now
         movement.rest = Task {
             await session.sleep(duration)
             guard !Task.isCancelled else { return }
-            setMover(nil)
+            // The user can have gone on by now, and the view has not said yet that it has moved.
+            setMover(nil, since: start)
             guard node.hasRows, node.firstRow == nil, movement.position?.isAtStart == false,
                   session.store.node(for: node.id) === node else { return }
             await session.measure()
