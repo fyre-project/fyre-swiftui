@@ -26,7 +26,8 @@ struct FyreScrollContainer: ViewModifier {
         var position: Position?
         var phase = ScrollPhase.idle
         /// Who moves the view, until it comes to rest.
-        var mover: Mover?
+        var mover: Mover? { didSet { lastMover = mover ?? lastMover } }
+        private(set) var lastMover: Mover?
         /// The ``FyreNode/viewID`` of the element that the user can scroll here, and the last command before that. If the
         /// user comes back to the element later, it is where the user has left it.
         var viewID: FyreNodeID?
@@ -172,6 +173,9 @@ struct FyreScrollContainer: ViewModifier {
             // SwiftUI names no phase for a list and for a tap on the status bar. There, the first step says who it is.
             if hasUserJustScrolled {
                 movement.mover = .user
+            } else if movement.mover == nil, let last = movement.lastMover, old.isNear(position.metrics) {
+                // AppKit ends the animation of a key with steps of half a point, and the last one only comes when the view is at rest.
+                return last == .user
             } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY) {
                 // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content.
                 old.offsetX = position.metrics.offsetX
@@ -543,6 +547,11 @@ private extension FyreScrollMetrics {
     func isScrolled(toX x: Double, y: Double) -> Bool {
         abs(offsetX - max(min(x, contentWidth - viewportWidth), 0)) < 1
             && abs(offsetY - max(min(y, contentHeight - viewportHeight), 0)) < 1
+    }
+
+    /// Whether both places are at most one point apart.
+    func isNear(_ other: FyreScrollMetrics) -> Bool {
+        abs(offsetX - other.offsetX) <= 1 && abs(offsetY - other.offsetY) <= 1
     }
 
     init(_ geometry: ScrollGeometry) {
