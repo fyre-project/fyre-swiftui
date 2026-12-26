@@ -129,6 +129,24 @@ struct TestSupportTests {
         let hasWindow = NSApplication.shared.windows.contains { $0.isVisible }
         #expect(!hasWindow)
     }
+
+    @Test("Events that a test leaves behind do not stay for the next one")
+    func eventsAreLeftBehind() async throws {
+        let test = try #require(Test.current)
+        let trait: OneAtATimeTrait = .oneAtATime
+        func waitingEvent() -> NSEvent? {
+            NSApplication.shared.nextEvent(matching: .applicationDefined, until: nil, inMode: .default, dequeue: false)
+        }
+        try await trait.provideScope(for: test, testCase: Test.Case.current) { @MainActor in
+            let event = NSEvent.otherEvent(
+                with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0
+            )
+            NSApplication.shared.postEvent(try #require(event), atStart: false)
+            #expect(waitingEvent() != nil)
+        }
+        #expect(waitingEvent() == nil)
+    }
     #endif
 }
 
