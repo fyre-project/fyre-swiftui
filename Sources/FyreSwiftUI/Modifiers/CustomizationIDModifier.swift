@@ -1,15 +1,14 @@
 import SwiftUI
 
-#if os(iOS) || os(macOS) || os(visionOS)
-/// The name under which what the user has done to a table column is kept, and without which the user cannot move or hide
-/// it: `<TableColumn style="customizationID('amount')">`.
+/// The name under which what the user has done to a table column, a tab or a section of tabs is kept, and without which
+/// the user cannot move or hide it: `<Tab style="customizationID('mail')">`.
 enum CustomizationIDModifier: Sendable {
     case customizationID(String)
 }
 
 extension CustomizationIDModifier: RuntimeViewModifier, FyreElementModifier {
     static var baseName: String { "customizationID" }
-    static var tagNames: [String] { ["TableColumn"] }
+    static var tagNames: [String] { ["TableColumn", "Tab", "TabSection"] }
 
     init(syntax: ModifierCall) throws {
         let modifier = "CustomizationIDModifier"
@@ -24,4 +23,3 @@ extension CustomizationIDModifier: RuntimeViewModifier, FyreElementModifier {
         content.modifier(FyreMisplacedModifier(name: Self.baseName, tagNames: Self.tagNames))
     }
 }
-#endif

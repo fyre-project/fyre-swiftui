@@ -65,8 +65,73 @@ extension TabContent<String> {
             .fyrePopover(modifiers, of: node, in: tabs).erased
             .fyreDraggable(modifiers).erased
             .fyreDropDestination(modifiers, of: node, in: tabs).erased
+            .fyreCustomization(modifiers)
             .fyreModifiersSinceOS27(modifiers).erased
     }
+
+    /// Where the tab is, and what the user can do to it.
+    private func fyreCustomization(_ modifiers: [any FyreElementModifier]) -> AnyTabContent<String> {
+        var tab = fyreCustomizationID(modifiers).erased.fyrePlacement(modifiers).erased
+        #if os(iOS) || os(macOS) || os(visionOS)
+        // A style can say these once for each of the three places, and SwiftUI puts them together.
+        let visibility = modifiers.compactMap { $0 as? DefaultVisibilityModifier }.suffix(3)
+        let behavior = modifiers.compactMap { $0 as? TabCustomizationBehaviorModifier }.suffix(3)
+        // Always three of each, so that the tab keeps its identity when the style says one more.
+        for place in 0..<3 {
+            tab = tab.fyreDefaultVisibility(visibility.dropFirst(place).first).erased
+                .fyreCustomizationBehavior(behavior.dropFirst(place).first).erased
+        }
+        #endif
+        return tab
+    }
+
+    @TabContentBuilder<String>
+    private func fyreCustomizationID(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if case .customizationID(let id)? = modifiers.last(CustomizationIDModifier.self) {
+            customizationID(id)
+        } else {
+            self
+        }
+    }
+
+    @TabContentBuilder<String>
+    private func fyrePlacement(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if case .tabPlacement(let placement)? = modifiers.last(TabPlacementModifier.self) {
+            tabPlacement(placement)
+        } else {
+            self
+        }
+    }
+
+    #if os(iOS) || os(macOS) || os(visionOS)
+    @TabContentBuilder<String>
+    private func fyreDefaultVisibility(_ call: DefaultVisibilityModifier?) -> some TabContent<String> {
+        if case .defaultVisibility(let visibility, let places)? = call {
+            switch places.count {
+            case 0: defaultVisibility(visibility)
+            case 1: defaultVisibility(visibility, for: places[0])
+            case 2: defaultVisibility(visibility, for: places[0], places[1])
+            default: defaultVisibility(visibility, for: places[0], places[1], places[2])
+            }
+        } else {
+            self
+        }
+    }
+
+    @TabContentBuilder<String>
+    private func fyreCustomizationBehavior(_ call: TabCustomizationBehaviorModifier?) -> some TabContent<String> {
+        if case .customizationBehavior(let behavior, let places)? = call {
+            switch places.count {
+            case 0: customizationBehavior(behavior)
+            case 1: customizationBehavior(behavior, for: places[0])
+            case 2: customizationBehavior(behavior, for: places[0], places[1])
+            default: customizationBehavior(behavior, for: places[0], places[1], places[2])
+            }
+        } else {
+            self
+        }
+    }
+    #endif
 
     /// Unlike the other modifiers, these two can be there and do nothing, so they need no branches.
     private func fyreAccessibility(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {

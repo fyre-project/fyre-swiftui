@@ -64,7 +64,7 @@ extension TableColumnContent<FyreTableRowItem, Never> {
     private func fyreDefaultVisibility(
         _ modifiers: [any FyreElementModifier]
     ) -> some TableColumnContent<FyreTableRowItem, Never> {
-        if case .defaultVisibility(let visibility)? = modifiers.last(DefaultVisibilityModifier.self) {
+        if case .defaultVisibility(let visibility, _)? = modifiers.last(DefaultVisibilityModifier.self) {
             defaultVisibility(visibility)
         } else {
             self
@@ -143,28 +143,17 @@ private struct SelectableTable: View {
         Binding(get: { Set(node.selectedValues) }, set: { select($0) })
     }
 
-    private var requestedColumns: TableColumnCustomization<FyreTableRowItem>? {
-        node.attributeValue(for: "columnCustomization").flatMap(TableColumnCustomization<FyreTableRowItem>.init(json:))
+    private var requestedColumns: TableColumnCustomization<FyreTableRowItem>? { node.arrangement("columnCustomization") }
+
+    private var shownColumns: TableColumnCustomization<FyreTableRowItem> {
+        arrangedColumns ?? requestedColumns ?? TableColumnCustomization()
     }
 
     /// Only a `<Table>` with `columnCustomization` lets the user arrange its columns.
     private var columnCustomization: Binding<TableColumnCustomization<FyreTableRowItem>>? {
         guard node.attributes["columnCustomization"] != nil else { return nil }
-        return Binding(
-            get: { arrangedColumns ?? requestedColumns ?? TableColumnCustomization() }, set: { arrangedColumns = $0 }
-        )
-    }
-
-    /// Tells the page how the columns are arranged, so that it can bring this back the next time. SwiftUI also writes the
-    /// widths by itself, as to the binding of an app.
-    private func report(_ arranged: TableColumnCustomization<FyreTableRowItem>) {
-        guard let session = session ?? fyreContext.session,
-              !session.drops("change", of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot) else { return }
-        let json = arranged.json
-        // Two texts of one arrangement can differ, so this compares the values.
-        NodeAttributeReference<String>(attributeName: "columnCustomization").report(
-            json, insteadOf: arranged == requestedColumns ? json : nil, to: node, in: session, isFromUser: false
-        )
+        // SwiftUI can write what it has read, which the user has not done.
+        return Binding(get: { shownColumns }, set: { if $0 != shownColumns { arrangedColumns = $0 } })
     }
 
     private func select(_ ids: Set<String>) {
@@ -195,14 +184,7 @@ private struct SelectableTable: View {
         .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
             if isSeveral { latchedMultiSelect = true }
         }
-        .onEveryChange(of: node.instanceID) {
-            // What the user has arranged stays if the page does not say what it wants.
-            if requestedColumns != nil { arrangedColumns = nil }
-        }
-        .onEveryChange(of: node.attributeValue(for: "columnCustomization")) { arrangedColumns = nil }
-        .onEveryChange(of: arrangedColumns) { _, arranged in
-            if let arranged { report(arranged) }
-        }
+        .modifier(FyreArrangementSync(node: node, attribute: "columnCustomization", arranged: $arrangedColumns))
     }
 
     private var tableRows: some TableRowContent<FyreTableRowItem> {
@@ -411,20 +393,6 @@ struct FyreTableRowItem: Identifiable {
     let cells: [FyreNode]
     /// What the style of the row says about it.
     let modifiers: [any FyreElementModifier]
-}
-
-extension TableColumnCustomization<FyreTableRowItem> {
-    /// The text of `columnCustomization`: the JSON that SwiftUI writes for a customization.
-    init?(json: String) {
-        guard let value = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)) else { return nil }
-        self = value
-    }
-
-    var json: String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-    }
 }
 
 private struct FyreTableCellView: View {

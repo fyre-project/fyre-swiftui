@@ -210,6 +210,7 @@ extension FyreElementRegistry {
         registerInheritedModifier(SymbolRenderingModeModifier.self)
         registerInheritedModifier(SymbolVariantModifier.self)
         registerViewModifier(TabItemModifier.self)
+        registerViewModifier(TabPlacementModifier.self)
         registerInheritedModifier(TabViewStyleModifier.self)
         registerViewModifier(TaskModifier.self)
         registerInheritedModifier(TextCaseModifier.self)
@@ -308,6 +309,7 @@ extension FyreElementRegistry {
         registerInheritedModifier(BackgroundStyleModifier.self)
         registerViewModifier(ContainerBackgroundModifier.self)
         registerViewModifier(CoordinateSpaceModifier.self)
+        registerViewModifier(CustomizationIDModifier.self)
         registerViewModifier(DefaultFocusModifier.self)
         registerInheritedModifier(DefaultScrollAnchorModifier.self)
         registerInheritedModifier(FocusEffectDisabledModifier.self)
@@ -628,7 +630,6 @@ extension FyreElementRegistry {
 
         #if os(iOS) || os(macOS) || os(visionOS)
         registerViewModifier(AlignmentModifier.self)
-        registerViewModifier(CustomizationIDModifier.self)
         registerViewModifier(DefaultVisibilityModifier.self)
         registerViewModifier(DisabledCustomizationBehaviorModifier.self)
         registerViewModifier(BadgeModifier.self)
@@ -656,6 +657,7 @@ extension FyreElementRegistry {
         if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
             registerInheritedModifier(SearchFocusedModifier.self)
             registerInheritedModifier(TabViewCustomizationModifier.self)
+            registerViewModifier(TabCustomizationBehaviorModifier.self)
         }
         if #available(iOS 18.0, macOS 15.0, visionOS 2.4, *) {
             registerInheritedModifier(WritingToolsBehaviorModifier.self)
