@@ -45,6 +45,28 @@ struct ColumnTests {
         #expect(await waitUntil { page.isSidebarHidden == (wanted == nil) })
         await page.close()
     }
+
+    @Test("A small screen shows the column that the page prefers, and the page hears when the user goes to another one")
+    func preferredCompactColumn() async throws {
+        let page = try await Page(#"preferredCompactColumn="detail""#)
+        let columns = try #require(page.columns)
+        #expect(columns.shownColumn == .detail)
+        // As the back button of an iPhone. A Mac has room for all columns.
+        columns.shownColumn = .sidebar
+        let change = #"{"attribute":"preferredCompactColumn","value":"sidebar"}"#
+        #expect(await waitUntil { page.changes == [change] }, "\(page.changes)")
+
+        page.set("title", to: "New")
+        await page.settle()
+        #expect(columns.shownColumn == .sidebar)
+        page.set("preferredCompactColumn", to: "detail")
+        await page.settle()
+        #expect(columns.shownColumn == .sidebar)
+        page.set("preferredCompactColumn", to: "content")
+        #expect(await waitUntil { columns.shownColumn == .content })
+        #expect(page.changes == [change])
+        await page.close()
+    }
 }
 
 /// A page in a window, and the engine that has sent it.
@@ -92,6 +114,9 @@ private final class Page {
     func set(_ name: String, to value: String) {
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: element("it")?.id ?? 0, name: name, value: value)])
     }
+
+    /// The `<NavigationSplitView>` of the page.
+    var columns: FyreNode? { session.store.navigationContainers.first }
 
     var isSidebarHidden: Bool? { splitView?.arrangedSubviews.first?.isHidden }
 

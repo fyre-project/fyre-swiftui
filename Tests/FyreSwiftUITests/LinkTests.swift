@@ -308,6 +308,25 @@ struct LinkTests {
         await tab.close()
     }
 
+    @Test("After a link, a small screen shows the column that the next page asks for, if it is another one than before", arguments: [
+        (nil, NavigationSplitViewColumn.detail), ("sidebar", .detail), ("content", .content),
+    ] as [(String?, NavigationSplitViewColumn)])
+    func preferredColumn(next: String?, shown: NavigationSplitViewColumn) async throws {
+        func page(_ column: String?) -> TestTab.Markup {
+            .plain("""
+            <NavigationSplitView \(column.map { "preferredCompactColumn='\($0)'" } ?? "")>
+                <NavigationLink id="link" template="sidebar" destination="/letter">Ada</NavigationLink>
+                <Text template="detail">Letter</Text>
+            </NavigationSplitView>
+            """)
+        }
+        let tab = try await TestTab(page("sidebar"))
+        try tab.show(page(next), key: "letter", index: 1, source: tab.node { $0.explicitID == "link" }?.id)
+        #expect(await waitUntil { tab.session.navigation.activeCommittedEntryKey == "letter" })
+        #expect(tab.node { $0.tagName == "NavigationSplitView" }?.shownColumn == shown)
+        await tab.close()
+    }
+
     @Test("A page slides in after a tap on a navigation link, and a link opens the browser once")
     func wholeWay() async throws {
         let host = LocalVMLMockHost()

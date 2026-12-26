@@ -134,6 +134,19 @@ struct NavigationContainerTests {
         }
     }
 
+    @Test("A small screen shows the column that the page prefers", arguments: ["sidebar", "content", "detail"])
+    func preferredCompactColumn(name: String) async throws {
+        let columns: [String: NavigationSplitViewColumn] = ["sidebar": .sidebar, "content": .content, "detail": .detail]
+        let column = try #require(columns[name])
+        try await expectMatch("""
+        <NavigationSplitView preferredCompactColumn="\(name)">
+            <Text template="sidebar">Boxes</Text><Text template="content">Letters</Text><Text template="detail">Letter</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
+            StockColumns(column: column)
+        }
+    }
+
     @Test("What shows nothing is neither a column nor a tab")
     func invisibleElementsInContainers() async throws {
         try await expectMatch("""
@@ -596,6 +609,22 @@ private final class Count {
 @Observable
 private final class Push {
     var isPushed = false
+}
+
+/// With a constant for its columns, a Mac hides the sidebar.
+private struct StockColumns: View {
+    @State var column: NavigationSplitViewColumn
+    @State private var visibility = NavigationSplitViewVisibility.automatic
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
+            Text("Boxes")
+        } content: {
+            Text("Letters")
+        } detail: {
+            Text("Letter")
+        }
+    }
 }
 
 private struct PushView<Content: View>: View {
