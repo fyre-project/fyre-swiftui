@@ -23,14 +23,16 @@ struct VideoPlayerTests {
     }
 
     /// The server of the page allows everything that is not against the `policy`.
-    private func show(_ vml: String, at page: URL, policy: String = "") async throws -> (FyreTabSession, HostedWindow<FyreView>) {
+    private func show(
+        _ vml: String, at page: URL, policy: String = "", colorScheme: ColorScheme = .light
+    ) async throws -> (FyreTabSession, HostedWindow<FyreView>) {
         let host = LocalVMLMockHost()
         host.registerNetwork()
         host.registerDynamicRoute("/page") { _ in
             FyreRouteResponse(headers: ["Content-Security-Policy": policy], body: Data(vml.utf8))
         }
         let session = try await FyreEngine(host: host).openTab(url: page)
-        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        let window = HostedWindow(FyreView(session: session), size: Self.size, colorScheme: colorScheme)
         #expect(await waitUntil { window.hasAppeared && session.store.root != nil })
         return (session, window)
     }
@@ -331,11 +333,37 @@ struct VideoPlayerTests {
         await close(session, window)
     }
 
-    @Test("The children lie over the video as in SwiftUI")
-    func overlay() async throws {
-        try await expectMatch("<VideoPlayer><Text>Live</Text></VideoPlayer>", size: Self.size) {
-            AVKit.VideoPlayer(player: nil) { Text("Live") }
+    /// AppKit shows the controls of a player some time after its window and fades them out later, and a part of them can stay for a while. They
+    /// lie over the children, so this only compares the view of the player in which the children are.
+    @Test("The children lie over the video as in SwiftUI", arguments: [ColorScheme.light, .dark])
+    func overlay(colorScheme: ColorScheme) async throws {
+        let vml = "<VideoPlayer><Text style='foregroundStyle(.red)'>Live</Text></VideoPlayer>"
+        let page = try #require(URL(string: "https://app.example/page"))
+        let (session, window) = try await show(vml, at: page, colorScheme: colorScheme)
+        let stock = HostedWindow(
+            AVKit.VideoPlayer(player: nil) { Text("Live").foregroundStyle(.red) }, size: Self.size, colorScheme: colorScheme
+        )
+        /// The children, and where they are in the window.
+        func children(in window: HostedWindow<some View>, expected: Drawing? = nil) async -> (drawing: Drawing?, place: NSRect?) {
+            window.ignoreSafeArea()
+            var place: NSRect?
+            let drawing = await settledDrawing(expected: expected) {
+                guard let player = playerView(in: window.hosting), let children = player.contentOverlayView else { return nil }
+                player.controlsStyle = .none
+                window.layout()
+                guard let bitmap = children.bitmapImageRepForCachingDisplay(in: children.bounds) else { return nil }
+                children.cacheDisplay(in: children.bounds, to: bitmap)
+                place = children.convert(children.bounds, to: nil)
+                return bitmap.cgImage.flatMap { Drawing($0, scale: window.window.backingScaleFactor) }
+            }
+            return (drawing, place)
         }
+        let expected = await children(in: stock), text = try #require(expected.drawing)
+        #expect(!text.isBlank)
+        let actual = await children(in: window, expected: text)
+        #expect(actual.drawing?.looksLike(text) == true && actual.place == expected.place)
+        stock.close()
+        await close(session, window)
     }
 
     @Test("VoiceOver reads a video and what lies over it as in SwiftUI", arguments: [false, true])
