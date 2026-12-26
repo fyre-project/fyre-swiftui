@@ -224,6 +224,10 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
     /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
     func hostDidRequestDismissal(_ dismissal: FyreDismissal)
+    /// The page has heard the `click` of a ``FyreInputEvent/activate(nodeID:)``, and what comes of it has begun. There is exactly one for each
+    /// of them, whatever has come of it, unless the tab closes. If the click leads to another page, ``hostDidStartNavigation(_:)`` or
+    /// ``hostDidEmitNavigation(_:)`` comes before this.
+    func hostDidFinishClick(tabID: FyreTabID, nodeID: FyreNodeID)
     /// The page is done with a `refresh`, which the client has sent as ``FyreInputEvent/customEvent(nodeID:name:detailJSON:isFromUser:)`` when
     /// the user has pulled an element down. There is exactly one for each of them, unless the tab closes. With `hasWaited`, a script has said
     /// with `event.waitUntil(promise)` how long it needs, and that is over now. Without it, no script has said that. Then this comes at once,
@@ -265,6 +269,8 @@ public extension FyreHostDelegate {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {}
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
+
+    func hostDidFinishClick(tabID: FyreTabID, nodeID: FyreNodeID) {}
 
     func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {}
 

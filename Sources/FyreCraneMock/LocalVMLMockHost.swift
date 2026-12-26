@@ -280,6 +280,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let page = try? decoder.readBeforeUnload() {
                 delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
             }
+        case UInt32(CRANE_EVENT_ACTIVATED.rawValue):
+            if let end = try? decoder.readClickEnd() {
+                delegate.hostDidFinishClick(tabID: end.tabID, nodeID: end.nodeID)
+            }
         case UInt32(CRANE_EVENT_REFRESHED.rawValue):
             if let end = try? decoder.readRefreshEnd() {
                 delegate.hostDidFinishRefresh(tabID: end.tabID, nodeID: end.nodeID, hasWaited: end.hasWaited)

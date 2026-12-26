@@ -23,6 +23,12 @@ extension FyreTabSession {
         openLink(.init(of: link, template: "destination"), in: .client(from: 0))
     }
 
+    /// Whether a script waits for the answer to its dialog.
+    var hasDialog: Bool { activeDialog != nil }
+
+    /// The user presses the first button of the dialog.
+    func acceptDialog() { respondToDialog(.accepted(text: nil)) }
+
     /// Forgets the pages behind the one in front, as when memory is short.
     func loseCoveredPages() { navigation.dropCoveredPages() }
 
@@ -42,11 +48,11 @@ extension FyreTabSession {
 }
 
 extension LocalVMLMockHost {
-    /// Lets a script of the page stop each click. `heard` runs then.
-    func stopClicks(_ heard: @escaping @Sendable () -> Void) {
-        onPageEvent { _, name in
-            if name == "click" { heard() }
-            return name == "click"
+    /// `heard` runs in the middle of each click. If `areStopped`, a script of the page stops them.
+    func onClicks(areStopped: Bool, _ heard: @escaping @Sendable (FyreTabID) -> Void) {
+        onPageEvent { tabID, name in
+            if name == "click" { heard(tabID) }
+            return areStopped && name == "click"
         }
     }
 }
