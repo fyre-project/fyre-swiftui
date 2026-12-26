@@ -147,6 +147,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) lazy var leaving = FyreLeaving(session: self)
 
+    /// Says when the spinners go of the elements that the user has pulled down.
+    @ObservationIgnored
+    let refreshes = FyreRefreshes()
+
     /// Whether a script can close the tab, as in a window that a script has opened.
     @ObservationIgnored
     var isScriptClosable = false
@@ -552,6 +556,7 @@ public final class FyreTabSession: Identifiable {
         stopWaitingForCopy()
         wrongValues.end()
         leaving.tabIsGone()
+        refreshes.endAll()
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -715,6 +720,7 @@ public final class FyreTabSession: Identifiable {
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
+        let refreshed = refreshes.elements(changedBy: commit, in: store)
         let result = store.apply(commit) { changes in
             animated(as: commit) {
                 changes()
@@ -725,6 +731,7 @@ public final class FyreTabSession: Identifiable {
         switch result {
         case .applied:
             wrongValues.pageChanged()
+            refreshes.noteChange(in: refreshed)
             for node in shrunkElements where store.node(for: node.id) === node {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
@@ -1848,6 +1855,16 @@ public final class FyreTabSession: Identifiable {
                 session: self
             )
         }
+    }
+
+    /// The user has pulled an element down. What comes back ends when the spinner has to go. It is `nil` if the page does not hear of it.
+    func refresh(_ node: FyreNode?, event: String, isFrozen: Bool) -> AsyncStream<Never>? {
+        guard let node, !drops(event, of: node, if: isFrozen) else { return nil }
+        dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true, isPress: false)
+        // The page of a closed tab, or an offline screen, never answers.
+        guard !isInvalidated else { return nil }
+        // Only this event has `waitUntil`. The engine says nothing about any other one.
+        return refreshes.begin(on: node.id, isUpToClient: event != "refresh", sleep: sleep)
     }
 
     // MARK: - Navigation & Dialog Actions
