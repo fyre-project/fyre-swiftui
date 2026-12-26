@@ -707,6 +707,8 @@ private struct FyreStartupLifecycleContentView: View {
                         }
                     }
                 )
+            } else if engine.lifecycleTemplates.isUnread(startupOrigin) {
+                SwiftUI.Color.clear
             } else {
                 startupFallbackView
             }
@@ -820,6 +822,8 @@ private struct FyreRootDocumentView: View {
                 context: lifecycleContext,
                 onAction: handleLifecycleAction
             )
+        } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
+            SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
             SwiftUI.ContentUnavailableView {
                 SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
@@ -1017,7 +1021,7 @@ struct FyreDialogPresenter: ViewModifier {
     private var presentedDialog: FyreDialogRequest? { isInFront ? session.activeDialog : nil }
 
     func body(content: Content) -> some View {
-        withInput(content)
+        withAlerts(withInput(content))
             #if os(iOS) || os(visionOS)
             .modifier(FyreWrongValueLayer(session: session))
             #endif
@@ -1042,15 +1046,6 @@ struct FyreDialogPresenter: ViewModifier {
                     promptInputText = ""
                 }
             }
-            .alert(
-                dialogTitle(for: presentedDialog),
-                isPresented: dialogPresentedBinding,
-                presenting: presentedDialog
-            ) { request in
-                dialogActions(for: request)
-            } message: { request in
-                dialogMessage(for: request)
-            }
             .background {
                 SwiftUI.Color.clear.modifier(FyreFilePickerPresenter(
                     coordinator: session.engine.filePickerCoordinator, tabID: isInFront ? session.id : nil
@@ -1071,10 +1066,37 @@ struct FyreDialogPresenter: ViewModifier {
         }
     }
 
-    /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
-    /// appears in what is left.
-    private var dialogPresentedBinding: Binding<Bool> {
-        Binding(get: { presentedDialog != nil }, set: { _ in })
+    /// The alert with the dialog. On a Mac, SwiftUI has a checkbox to block further ones. It cannot add it to an alert that
+    /// is there, so the alert with it is a second one.
+    @ViewBuilder
+    private func withAlerts(_ content: some View) -> some View {
+        #if os(macOS)
+        let offers = { presentedDialog.map { session.offersToBlockDialogs(with: $0) } == true }
+        alert(content, with: { offers() ? nil : presentedDialog })
+            .background {
+                alert(SwiftUI.Color.clear, with: { offers() ? presentedDialog : nil })
+                    .dialogSuppressionToggle(
+                        SwiftUI.Text(verbatim: word(.ofClient("Block Dialogs"))),
+                        isSuppressed: Binding(get: { session.blocksScriptDialogs }, set: { session.blocksScriptDialogs = $0 })
+                    )
+            }
+        #else
+        alert(content, with: { presentedDialog })
+        #endif
+    }
+
+    /// Only the buttons answer. SwiftUI also sets `isPresented` when the sheet around the dialog closes, and then the
+    /// dialog appears in what is left.
+    private func alert(_ content: some View, with dialog: @escaping () -> FyreDialogRequest?) -> some View {
+        content.alert(
+            dialogTitle(for: dialog()),
+            isPresented: Binding(get: { dialog() != nil }, set: { _ in }),
+            presenting: dialog()
+        ) { request in
+            dialogActions(for: request)
+        } message: { request in
+            dialogMessage(for: request)
+        }
     }
 
     /// With several own sites, the user has to know which one asks.
@@ -1161,6 +1183,15 @@ struct FyreDialogPresenter: ViewModifier {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
         }
+        // A Mac has a checkbox for this.
+        #if !os(macOS)
+        if session.offersToBlockDialogs(with: request) {
+            SwiftUI.Button(word(.ofClient("Block Dialogs"))) {
+                session.blocksScriptDialogs = true
+                session.respondToDialog(requestID: request.id, response: .dismissed)
+            }
+        }
+        #endif
     }
 }
 

@@ -274,11 +274,12 @@ final class FyreLifecycleTemplateStore {
     @ObservationIgnored
     private var diskOriginLRUOrder: [String] = []
 
+    /// The sites whose saved screens have been read once, or cleared.
     @ObservationIgnored
-    private var diskLoadedOrigins: Set<String> = []
+    private var readOrigins: Set<String> = []
 
     @ObservationIgnored
-    private var pendingClearAllCount: Int = 0
+    private var originsBeingRead: Set<String> = []
 
     @ObservationIgnored
     private var persistenceTask: Task<Void, Never>?
@@ -363,18 +364,31 @@ final class FyreLifecycleTemplateStore {
         }
     }
 
-    /// Preloads on-disk cached `<head>` templates for `origin` into memory if not already loaded.
+    /// Reads the saved `<head>` templates of `origin` into memory, if they are not there. It does so off the main thread,
+    /// and ``revision`` goes up when they are there.
     ///
     /// Validates file size (`<= 128 KB`), `schemaVersion == 1`, origin match, and well-formed VML,
     /// cleanly logging and ignoring corrupt or oversized files without crashing.
     func preloadOrigin(_ origin: String) {
-        let normalizedOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedOrigin.isEmpty else { return }
-        guard !diskLoadedOrigins.contains(normalizedOrigin) else { return }
-        let loaded = loadDiskCachedIfNeeded(forOrigin: normalizedOrigin)
-        if !loaded.isEmpty {
-            revision &+= 1
+        let origin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let cacheDirectory, !origin.isEmpty, diskCachedByOrigin[origin] == nil,
+              originsBeingRead.insert(origin).inserted
+        else { return }
+        // In line with what is written and deleted, so it reads what is there by then. The user waits for it.
+        enqueuePersistence(priority: .userInitiated) { [weak self] in
+            let templates = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory)
+            // Otherwise the next start would find a damaged file again.
+            if templates == nil { Self.deleteOriginCacheFile(origin: origin, in: cacheDirectory) }
+            await self?.keepRead(templates ?? [:], of: origin)
         }
+    }
+
+    /// Whether the saved screens of `origin` are still to be read. Until then, it has no screen but those of its pages,
+    /// and the client shows nothing instead of another one.
+    func isUnread(_ origin: String?) -> Bool {
+        _ = revision
+        let origin = origin?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return cacheDirectory != nil && !origin.isEmpty && !readOrigins.contains(origin)
     }
 
     /// Awaits completion of all queued off-main-actor disk persistence operations.
@@ -389,7 +403,7 @@ final class FyreLifecycleTemplateStore {
 
     /// Resolves the highest-priority lifecycle template for `kind` and `origin`:
     /// 1. Live remote `<head>` for `origin` (`.liveRemoteHead`)
-    /// 2. Disk-cached remote `<head>` for `origin` (`.cachedRemoteHead`)
+    /// 2. Disk-cached remote `<head>` for `origin` (`.cachedRemoteHead`), once it is read
     /// 3. Bundled templates (`.bundled`)
     /// 4. `nil` (built-in minimal SwiftUI fallback)
     func template(
@@ -406,7 +420,8 @@ final class FyreLifecycleTemplateStore {
             if let live = liveByOrigin[rawOrigin]?[kind], live.counts(at: now) {
                 return live.template
             }
-            if let cached = loadDiskCachedIfNeeded(forOrigin: rawOrigin)[kind], cached.counts(at: now) {
+            if isUnread(rawOrigin) { return nil }
+            if let cached = diskCachedByOrigin[rawOrigin]?[kind], cached.counts(at: now) {
                 return cached.template
             }
         }
@@ -423,8 +438,9 @@ final class FyreLifecycleTemplateStore {
         liveOriginLRUOrder.removeAll { $0 == normalizedOrigin }
         diskCachedByOrigin.removeValue(forKey: normalizedOrigin)
         diskOriginLRUOrder.removeAll { $0 == normalizedOrigin }
-        // Keep marked as loaded so lookups before async file removal finishes never resurrect stale data.
-        diskLoadedOrigins.insert(normalizedOrigin)
+        // What is being read now is gone.
+        originsBeingRead.remove(normalizedOrigin)
+        readOrigins.insert(normalizedOrigin)
         revision &+= 1
 
         guard let cacheDirectory else { return }
@@ -439,52 +455,27 @@ final class FyreLifecycleTemplateStore {
         liveOriginLRUOrder.removeAll()
         diskCachedByOrigin.removeAll()
         diskOriginLRUOrder.removeAll()
-        diskLoadedOrigins.removeAll()
+        readOrigins.formUnion(originsBeingRead)
+        originsBeingRead.removeAll()
         revision &+= 1
 
         guard let cacheDirectory else { return }
-        pendingClearAllCount += 1
-        enqueuePersistence { [weak self] in
+        enqueuePersistence {
             Self.deleteAllCacheFiles(in: cacheDirectory)
-            await MainActor.run {
-                guard let self else { return }
-                self.pendingClearAllCount = max(0, self.pendingClearAllCount - 1)
-            }
         }
     }
 
     // MARK: - Internal Disk Load & Serialized Off-Main-Actor Persistence
 
-    private func loadDiskCachedIfNeeded(forOrigin origin: String) -> SentTemplates {
-        if let cached = diskCachedByOrigin[origin] {
-            return cached
+    private func keepRead(_ templates: SentTemplates, of origin: String) {
+        // The screens can have been cleared while they were read.
+        guard originsBeingRead.remove(origin) != nil else { return }
+        readOrigins.insert(origin)
+        diskCachedByOrigin[origin] = templates
+        touchLRU(&diskOriginLRUOrder, origin: origin) { evictedOrigin in
+            diskCachedByOrigin.removeValue(forKey: evictedOrigin)
         }
-        if diskLoadedOrigins.contains(origin) || pendingClearAllCount > 0 {
-            return [:]
-        }
-
-        diskLoadedOrigins.insert(origin)
-        guard let cacheDirectory else {
-            return [:]
-        }
-
-        guard let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) else {
-            // Otherwise the next start would find it again. Until this runs, a page can have brought new templates.
-            enqueuePersistence {
-                if Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) == nil {
-                    Self.deleteOriginCacheFile(origin: origin, in: cacheDirectory)
-                }
-            }
-            return [:]
-        }
-        if !loaded.isEmpty {
-            diskCachedByOrigin[origin] = loaded
-            touchLRU(&diskOriginLRUOrder, origin: origin) { evictedOrigin in
-                diskCachedByOrigin.removeValue(forKey: evictedOrigin)
-                diskLoadedOrigins.remove(evictedOrigin)
-            }
-        }
-        return loaded
+        revision &+= 1
     }
 
     private func touchLRU(
@@ -501,9 +492,9 @@ final class FyreLifecycleTemplateStore {
         }
     }
 
-    private func enqueuePersistence(_ work: @escaping @Sendable () async -> Void) {
+    private func enqueuePersistence(priority: TaskPriority = .utility, _ work: @escaping @Sendable () async -> Void) {
         let previous = persistenceTask
-        let next = Task.detached(priority: .utility) {
+        let next = Task.detached(priority: priority) {
             await previous?.value
             await work()
         }

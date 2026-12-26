@@ -119,6 +119,9 @@ public struct ShowcaseRootView: View {
             regularSplitShell
             #endif
         }
+        #if os(macOS)
+        .focusedSceneValue(controller)
+        #endif
         .task {
             if teardownToken == nil {
                 let activeController = controller

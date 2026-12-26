@@ -102,6 +102,10 @@ extension FyreTCKTests {
                 let expected = try step.get("expected", as: [String: [String: String]].self)
                 let nextStart = FyreLifecycleTemplateStore(cacheDirectory: folder)
                 nextStart.now = store.now
+                for store in [store, nextStart] {
+                    for site in sites { store.preloadOrigin(site) }
+                    await store.flushPersistence()
+                }
                 for site in sites {
                     for kind in FyreLifecycleTemplateKind.allCases {
                         for store in [store, nextStart] {

@@ -23,6 +23,14 @@ struct OfflineScreenTests {
         return store
     }
 
+    /// The store of a later start, which has read the screens of `sites`.
+    private func laterStart(day: Double = 0, reading sites: String...) async -> FyreLifecycleTemplateStore {
+        let store = makeStore(day: day)
+        for site in sites { store.preloadOrigin(site) }
+        await store.flushPersistence()
+        return store
+    }
+
     private func screen(_ kind: FyreLifecycleTemplateKind, _ text: String) -> FyreDocument.LifecycleTemplate {
         .init(kind: kind, root: FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", textValue: text))
     }
@@ -61,7 +69,8 @@ struct OfflineScreenTests {
         #expect(store.template(for: .disconnected, origin: "https://bank.example") == nil)
         #expect(store.template(for: .disconnected, origin: "https://evil.example") != nil)
         await store.flushPersistence()
-        #expect(makeStore().template(for: .disconnected, origin: "https://bank.example") == nil)
+        let later = await laterStart(reading: "https://bank.example")
+        #expect(later.template(for: .disconnected, origin: "https://bank.example") == nil)
         await engine.shutdown()
     }
 
@@ -87,7 +96,32 @@ struct OfflineScreenTests {
             #expect(event.message.contains(site))
             #expect(!event.formattedConsoleLine.contains(/secret|fyre-screens/))
         }
-        #expect(makeStore().template(for: .disconnected, origin: Self.app) == nil)
+        #expect(await laterStart(reading: Self.app).template(for: .disconnected, origin: Self.app) == nil)
+    }
+
+    @Test("The screens of a site are read in the background, and until then the client shows none")
+    func readsInTheBackground() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let other = "https://other.example"
+        let written = makeStore()
+        written.keepTemplates(of: page(of: Self.app, screens: screen(.launch, "Saved")))
+        await written.flushPersistence()
+
+        let own = FyreLifecycleTemplateSet([screen(.launch, "Own")], source: .bundled)
+        let store = FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)
+        store.now = { Self.start }
+        func launch(of site: String) -> String? { store.template(for: .launch, origin: site)?.subtree.textValue }
+
+        store.preloadOrigin(Self.app)
+        // Nothing can have been read yet, so no call so far has waited for the file.
+        #expect(launch(of: Self.app) == nil)
+        // The screen of the app does not flash before a saved one.
+        #expect(launch(of: other) == nil)
+
+        store.preloadOrigin(other)
+        await store.flushPersistence()
+        #expect(launch(of: Self.app) == "Saved")
+        #expect(launch(of: other) == "Own")
     }
 
     @Test("A page can clear the screens of its site, and only those")
@@ -123,9 +157,9 @@ struct OfflineScreenTests {
         #expect(await waitUntil { session.store.lastSequence == 4 })
         #expect(store.template(for: .disconnected, origin: "https://app.example") == nil)
         await store.flushPersistence()
-        let nextStart = makeStore()
-        #expect(nextStart.template(for: .disconnected, origin: "https://app.example") == nil)
-        #expect(nextStart.template(for: .disconnected, origin: "https://other.example") != nil)
+        let later = await laterStart(reading: "https://app.example", "https://other.example")
+        #expect(later.template(for: .disconnected, origin: "https://app.example") == nil)
+        #expect(later.template(for: .disconnected, origin: "https://other.example") != nil)
         await engine.shutdown()
     }
 
@@ -142,8 +176,9 @@ struct OfflineScreenTests {
 
         #expect(store.template(for: .error, origin: site) == nil)
         await store.flushPersistence()
-        #expect(makeStore().template(for: .error, origin: Self.app) != nil)
-        #expect(makeStore().template(for: .error, origin: site) == nil)
+        let later = await laterStart(reading: Self.app, site)
+        #expect(later.template(for: .error, origin: Self.app) != nil)
+        #expect(later.template(for: .error, origin: site) == nil)
         await engine.shutdown()
     }
 
@@ -151,28 +186,29 @@ struct OfflineScreenTests {
     func expiry() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = makeStore()
-        func isKept(_ kind: FyreLifecycleTemplateKind, onDay day: Double) -> [Bool] {
+        func isKept(_ kind: FyreLifecycleTemplateKind, onDay day: Double) async -> [Bool] {
             store.now = { Self.start + day * Self.day }
-            return [store, makeStore(day: day)].map { $0.template(for: kind, origin: Self.app) != nil }
+            let later = await laterStart(day: day, reading: Self.app)
+            return [store, later].map { $0.template(for: kind, origin: Self.app) != nil }
         }
         store.keepTemplates(of: page(of: Self.app, screens: screen(.disconnected, "Planted"), screen(.error, "Failed")))
         await store.flushPersistence()
-        #expect(isKept(.disconnected, onDay: 29.9) == [true, true])
-        #expect(isKept(.disconnected, onDay: 30.1) == [false, false])
+        #expect(await isKept(.disconnected, onDay: 29.9) == [true, true])
+        #expect(await isKept(.disconnected, onDay: 30.1) == [false, false])
 
         // The site sends only one of them again, and this one has not changed.
         store.now = { Self.start + 20 * Self.day }
         store.keepTemplates(of: page(of: Self.app, screens: screen(.error, "Failed")))
         await store.flushPersistence()
-        #expect(isKept(.disconnected, onDay: 30.1) == [false, false])
-        #expect(isKept(.error, onDay: 49.9) == [true, true])
-        #expect(isKept(.error, onDay: 50.1) == [false, false])
+        #expect(await isKept(.disconnected, onDay: 30.1) == [false, false])
+        #expect(await isKept(.error, onDay: 49.9) == [true, true])
+        #expect(await isKept(.error, onDay: 50.1) == [false, false])
 
         // The clock was wrong when the site sent the screen.
         store.now = { Self.start + 1_000 * Self.day }
         store.keepTemplates(of: page(of: Self.app, screens: screen(.error, "Failed")))
         await store.flushPersistence()
-        #expect(isKept(.error, onDay: 51) == [false, false])
+        #expect(await isKept(.error, onDay: 51) == [false, false])
     }
 
     @Test("A screen that has expired comes back when the site sends it again")
@@ -231,12 +267,12 @@ struct OfflineScreenTests {
         #expect(await waitUntil { store.template(for: .error, origin: others.last) != nil })
         await store.flushPersistence()
 
-        let nextStart = makeStore()
-        for store in [store, nextStart] {
+        let later = await laterStart(reading: Self.app, others.last!, others.first!)
+        for store in [store, later] {
             #expect(store.template(for: .error, origin: Self.app) != nil)
             #expect(store.template(for: .error, origin: others.last) != nil)
         }
-        #expect(nextStart.template(for: .error, origin: others.first) == nil)
+        #expect(later.template(for: .error, origin: others.first) == nil)
         await engine.shutdown()
     }
 
