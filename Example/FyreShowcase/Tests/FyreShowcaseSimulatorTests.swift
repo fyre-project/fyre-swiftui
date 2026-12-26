@@ -1541,6 +1541,12 @@ struct ReturnToTextTests {
         if isComposing { input.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0)) }
 
         session.navigate(to: URL(string: "https://app.example/next")!)
+        if control.hasPrefix("<SecureField") {
+            // It gets a new view, and the user has to go there again.
+            #expect(await waitUntil { session.url?.path() == "/next" && (window.textInput as? UITextField)?.text == "new" })
+            #expect(window.focusedInput == nil && (window.textInput as? UIResponder)?.undoManager?.canUndo != true)
+            return await engine.shutdown()
+        }
         #expect(await waitUntil { session.url?.path() == "/next" && window.focusedInput?.content == "new" })
         _ = await waitUntilStill { window.focusedInput?.content }
         let manager = (window.focusedInput as? UIResponder)?.undoManager
