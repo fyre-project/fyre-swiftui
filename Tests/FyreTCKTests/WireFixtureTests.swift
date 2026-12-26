@@ -7,7 +7,7 @@ extension FyreTCKTests {
     // MARK: - Wire
 
     /// The client does not read these yet.
-    private static let notReadYet: Set<String> = ["Activated"]
+    private static let notReadYet: Set<String> = ["Activated", "RefreshedBundle"]
 
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
@@ -16,7 +16,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 47)
+        #expect(entries.count == 48)
         for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))

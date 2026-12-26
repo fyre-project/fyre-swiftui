@@ -326,6 +326,15 @@
       "sha256": "18fe5daec3f6c0f781e385211ceaa41bb1de27ae0ca2fdb3bb45206781126997"
     },
     {
+      "name": "host_event_refreshed",
+      "bin": "host_event_refreshed.bin",
+      "json": "host_event_refreshed.json",
+      "record_kind": "RefreshedBundle",
+      "event_kind": 23,
+      "byte_length": 46,
+      "sha256": "3e958edfc99f97eff64f10afd93034483bb48c917ecd0d0130d2c1f8a8437734"
+    },
+    {
       "name": "client_profile",
       "bin": "client_profile.bin",
       "json": "client_profile.json",
@@ -402,8 +411,8 @@
       "bin": "resource_requests.bin",
       "json": "resource_requests.json",
       "record_kind": "ResourceRequestBundle",
-      "byte_length": 339,
-      "sha256": "f2825c9f68cb39fce0b3360a810dd1bfe7efa1a30597208eb12324ba06b58a70"
+      "byte_length": 440,
+      "sha256": "3e8f070acfe666e9b8b78624d767bc18d7a2cff24c533bae1b86ab82eb217e5b"
     },
     {
       "name": "dialect_manifest_basic",
@@ -499,9 +508,9 @@
       "expected_errors": [
         "InvalidTag"
       ],
-      "reason": "The kind 4 of a file is unknown; only 0 (image) to 3 (video) are valid.",
+      "reason": "The kind 5 of a file is unknown; only 0 (image) to 4 (part) are valid.",
       "byte_length": 38,
-      "sha256": "ad2ad652dd8f349a6706af29a02de601bc8264999f0c96d744165b9bf543fc32"
+      "sha256": "475e766e1803ca8ebada2d7cfce4c190a1228cbdbd4c66229e3a414c6ec6223c"
     },
     {
       "name": "invalid_resource_part",
