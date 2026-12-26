@@ -1215,7 +1215,7 @@ final class FyreStyleContentState {
     @ObservationIgnored let opening = FyreAlerts.Opening()
     @ObservationIgnored fileprivate(set) var isAlert = false
     /// Whether its view has not appeared yet. The page can then bring an alert in the same step.
-    @ObservationIgnored fileprivate var isNew = true
+    @ObservationIgnored var isNew = true
     /// What the style shows, for the forms in it.
     @ObservationIgnored var content: FyreStyleContent?
 
@@ -1251,10 +1251,23 @@ final class FyreStyleContentState {
         Task { whenReopened(isPresented) { self.isClosedByUser = false } }
     }
 
-    /// The binding that SwiftUI gets for what a style opens. It has to wait while `isShown` says no.
-    func binding(to isPresented: Binding<Bool>, isShown: @escaping @MainActor () -> Bool = { true }) -> Binding<Bool> {
-        Binding(
-            get: { isPresented.wrappedValue && !self.isClosedByUser && isShown() },
+    /// What SwiftUI hears of what a style opens. Something in front of the page waits while something else opens, see
+    /// ``FyreAlerts``. A part of the page waits for nothing, so it has no `kind`.
+    private func isShown(_ isPresented: Binding<Bool>, as kind: FyreAlerts.Kind?, in alerts: FyreAlerts?) -> Bool {
+        guard isPresented.wrappedValue, !isClosedByUser else {
+            opening.end()
+            return false
+        }
+        guard let kind, let alerts else { return true }
+        return alerts.allows(opening, as: kind, isSecond: kind == .modal && (isNew || alerts.isOneWanted))
+    }
+
+    /// The binding that SwiftUI gets for what a style opens. Call it in a `body`, which then hears when that changes.
+    func binding(to isPresented: Binding<Bool>, as kind: FyreAlerts.Kind?, in alerts: FyreAlerts?) -> Binding<Bool> {
+        // SwiftUI follows only what a `body` reads itself.
+        _ = isShown(isPresented, as: kind, in: alerts)
+        return Binding(
+            get: { self.isShown(isPresented, as: kind, in: alerts) },
             set: { newValue in
                 // A find bar says twice that it has closed.
                 guard newValue != (isPresented.wrappedValue && !self.isClosedByUser) else { return }
@@ -1285,25 +1298,17 @@ struct FyreStylePresentation<Content: View>: View {
     @State private var state = FyreStyleContentState()
 
     private var isOpen: Bool { isPresented.wrappedValue && !state.isClosedByUser }
-    /// What SwiftUI hears.
-    private var isShown: Bool {
-        guard isOpen else {
-            state.opening.end()
-            return false
-        }
-        guard let alerts = session?.alerts else { return true }
-        return switch kind {
-        case .alert: alerts.allows(state.opening, as: .alert, isSecond: false)
-        case .modal: alerts.allows(state.opening, as: .modal, isSecond: state.isNew || alerts.isOneWanted)
-        case .partOfPage: true
+    private var alertKind: FyreAlerts.Kind? {
+        switch kind {
+        case .alert: .alert
+        case .modal: .modal
+        case .partOfPage: nil
         }
     }
 
     var body: some View {
         let _ = state.isAlert = kind == .alert
-        // SwiftUI follows only what this reads itself.
-        let _ = isShown
-        let binding = state.binding(to: isPresented) { isShown }
+        let binding = state.binding(to: isPresented, as: alertKind, in: session?.alerts)
         let _ = state.content = formsInside
         content(binding, state)
             .onAppear {

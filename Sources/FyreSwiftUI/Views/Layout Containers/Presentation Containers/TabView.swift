@@ -116,6 +116,9 @@ struct TabView: View {
 
     var body: some View {
         tabContent
+            #if os(iOS) || os(macOS) || os(visionOS)
+            .onAppear { popovers.appear() }
+            #endif
             .onEveryChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { _, shown in
                 node.shownTab = shown.value
             }

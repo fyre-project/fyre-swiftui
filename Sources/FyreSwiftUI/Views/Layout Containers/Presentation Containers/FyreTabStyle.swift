@@ -20,14 +20,22 @@ struct FyreTabContext {
 @MainActor
 final class FyreTabPopovers {
     private var states: [ObjectIdentifier: FyreStyleContentState] = [:]
+    private var hasAppeared = false
 
     func state(of tab: FyreNode, in session: FyreTabSession) -> FyreStyleContentState {
         if let state = states[ObjectIdentifier(tab)] { return state }
         let state = FyreStyleContentState()
+        state.isNew = !hasAppeared
         states[ObjectIdentifier(tab)] = state
         // A form in the popover can close it.
         session.contentsOfStyles.add(state)
         return state
+    }
+
+    /// The tab view is there, as a view is with its popover. See ``FyreStyleContentState/isNew``.
+    func appear() {
+        hasAppeared = true
+        states.values.forEach { $0.isNew = false }
     }
 }
 
@@ -43,7 +51,7 @@ extension FyreTabContext {
             opener: tab, session: session, isPresented: isPresented, slots: [content], isSheet: isCompact
         )
         let presented = element.isFrozen ? .constant(false) : isPresented.presentationBinding(node: tab, session: session)
-        return (state.binding(to: presented), state)
+        return (state.binding(to: presented, as: .modal, in: session.alerts), state)
     }
 }
 #endif
