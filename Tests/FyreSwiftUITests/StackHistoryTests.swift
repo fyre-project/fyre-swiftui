@@ -643,10 +643,12 @@ private final class User {
         tabView(of: page).flatMap(TabView.shownTab(of:)).flatMap(Int.init)
     }
 
-    /// Whether the engine and the client have the page that the user should see.
+    /// Whether the engine and the client have the page that the user should see, and the engine has answered the choice of the tab.
+    /// Otherwise the answer comes when the page is there again, and brings the tab along.
     var isAtRest: Bool {
         session.pageURL == url(of: model.front) && session.navigation.activeURL == session.pageURL
             && session.store.root.map(session.isFrozen(pageWith:)) == false
+            && tabView.map { $0.acknowledgedEditRevision >= $0.outboundEditRevision } != false
     }
 
     /// Whether the page in front has the same files as the last time, and no other page has them.
