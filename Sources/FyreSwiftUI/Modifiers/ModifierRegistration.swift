@@ -265,15 +265,7 @@ extension FyreElementRegistry {
             registerInheritedModifier(SymbolEffectModifier.self)
         }
 
-        #if os(visionOS)
-        if #available(visionOS 26.0, *) {
-            registerViewModifier(SensoryFeedbackModifier.self)
-        }
-        #else
-        if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *) {
-            registerViewModifier(SensoryFeedbackModifier.self)
-        }
-        #endif
+        registerViewModifier(SensoryFeedbackModifier.self)
 
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *) {
             registerViewModifier(MatchedTransitionSourceModifier.self)

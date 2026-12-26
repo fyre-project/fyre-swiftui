@@ -294,7 +294,7 @@ Image: extension Image : FyreStyleValue
 Int: extension Int : FyreStyleValue
 LayoutDirection: extension LayoutDirection : FyreStyleValue
 RoundedCornerStyle: extension RoundedCornerStyle : FyreStyleValue
-SensoryFeedback: @available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 26.0, *) extension SensoryFeedback : FyreStyleValue
+SensoryFeedback: extension SensoryFeedback : FyreStyleValue
 String: extension String : FyreStyleValue
 StrokeStyle: extension StrokeStyle : FyreStyleValue
 SymbolRenderingMode: extension SymbolRenderingMode : FyreStyleValue
