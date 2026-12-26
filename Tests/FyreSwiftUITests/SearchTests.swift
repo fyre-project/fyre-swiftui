@@ -244,7 +244,7 @@ struct SearchTests {
         let tab = try await TestTab(.stack("""
         <List query="" tokens='[{"id":"ann","label":"From Ann"},{"id":"file","label":"Has a file"},{"id":"bob","label":"From Bob"}]'
               style="searchable(text: attr(query), tokens: attr(tokens), token: :token)">
-            <Label template="token" tag="ann" systemImage="person" title="Ann"/>
+            <Label template="token" tag="ann" systemImage="person">Ann</Label>
             <Text template="token" tag="file">Attachment</Text>
             <Text>0</Text>
         </List>

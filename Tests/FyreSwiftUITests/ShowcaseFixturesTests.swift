@@ -904,6 +904,7 @@ struct ShowcaseFixturesTests {
         #expect(initialCardStyles.contains("padding(16)"))
         #expect(initialCardStyles.contains { $0.contains("cornerRadius: 16") })
         #expect(initialCardStyles.contains { $0.contains("#4f46e5") })
+        #expect(initialCardStyles.contains { $0.hasPrefix("background(.background,") })
 
         let headingNode = try #require(Self.findNode(elementID: "vss-live-heading", in: initialRoot))
         let headingStyles = try #require(headingNode.resolvedStyleStatements)
@@ -1007,11 +1008,13 @@ struct ShowcaseFixturesTests {
     }
 
     @Test("The stylesheets of the showcase adapt to each device, without a warning", arguments: [
-        (FyreTargetPlatform.macos, ShowcaseFixtures.vssStylesheetsVML, 22),
-        (.tvos, ShowcaseFixtures.tvVSSStylesheetsVML, 34),
-        (.watchos, ShowcaseFixtures.watchVSSStylesheetsVML, 17),
+        (FyreTargetPlatform.macos, ShowcaseFixtures.vssStylesheetsVML, 22, ".regularMaterial"),
+        (.tvos, ShowcaseFixtures.tvVSSStylesheetsVML, 34, ".ultraThinMaterial"),
+        (.watchos, ShowcaseFixtures.watchVSSStylesheetsVML, 17, ".quaternary.opacity(0.65)"),
     ])
-    func vssStylesheetsOnEachDevice(target: FyreTargetPlatform, vml: String, headingSize: Int) async throws {
+    func vssStylesheetsOnEachDevice(
+        target: FyreTargetPlatform, vml: String, headingSize: Int, surface: String
+    ) async throws {
         let received = HostMessages()
         let host = LocalVMLMockHost()
         host.delegate = received
@@ -1027,8 +1030,23 @@ struct ShowcaseFixturesTests {
             #"font(.custom("VSSEditorial", size: \#(headingSize)))"#,
             "foregroundStyle(#818cf8)",
         ])
+        let card = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-card", in: root))
+        #expect(card.resolvedStyleStatements?.contains { $0.hasPrefix("background(\(surface),") } == true)
         #expect(received.fonts.withLock { $0 } == ["VSSEditorial"])
         #expect(received.console.withLock { $0 } == [])
+    }
+
+    @Test("The token sheet that all clients share only has colors as numbers and plain numbers")
+    func sharedTokensWorkEverywhere() {
+        let values = ShowcaseFixtures.vssTokensStylesheet.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("--") }
+            .map { $0.drop { $0 != ":" }.trimmingCharacters(in: CharacterSet(charactersIn: ": ;")) }
+        #expect(values.count > 10)
+        let onlyInSwiftUI = values.filter {
+            !($0.hasPrefix("#") && $0.dropFirst().allSatisfy(\.isHexDigit)) && Double($0) == nil
+        }
+        #expect(onlyInSwiftUI == [])
     }
 
     // MARK: - Helpers

@@ -42,9 +42,8 @@ struct DialogTests {
         page.ask(.confirm(message: "Sure?"), id: 2)
         page.ask(.alert(message: "Still there?"), id: 3)
         #expect(await waitUntil { page.dialog != nil && page.hasButton("Block Dialogs") })
-        // On a Mac it is a checkbox, so the user still says what this dialog gets.
+        #expect(page.key(of: "OK") == "\r")
         page.press("Block Dialogs")
-        page.press("Cancel")
         page.ask(.prompt(message: "Name?", defaultText: "Ada"), id: 4)
         let blocked = await page.answers(4).sorted { $0.requestID < $1.requestID }.dropFirst()
         #expect(Array(blocked) == (2...4).map { .init(requestID: $0, response: .dismissed) })
@@ -63,6 +62,14 @@ struct DialogTests {
         #expect(!page.hasButton("Block Dialogs"))
         page.press("OK")
         #expect(await page.answers(6).last == .init(requestID: 6, response: .accepted(text: nil)))
+        #expect(await waitUntil { page.dialog == nil })
+
+        // Also next to "Block Dialogs", Return is for OK, not only in a confirm.
+        page.ask(.alert(message: "Still there?"), id: 7)
+        #expect(await waitUntil { page.hasButton("Block Dialogs") })
+        #expect(page.key(of: "OK") == "\r")
+        page.press("OK")
+        #expect(await page.answers(7).last == .init(requestID: 7, response: .accepted(text: nil)))
         await page.close()
     }
 
@@ -514,9 +521,16 @@ private final class Page {
     }
 
     func press(_ title: String) {
-        let button = NSApp.windows.lazy.filter(\.isVisible).compactMap { self.button(title, in: $0) }.first
+        let button = shownButton(title)
         #expect(button != nil)
         button?.performClick(nil)
+    }
+
+    /// The key that presses a button.
+    func key(of title: String) -> String? { shownButton(title)?.keyEquivalent }
+
+    private func shownButton(_ title: String) -> NSButton? {
+        NSApp.windows.lazy.filter(\.isVisible).compactMap { self.button(title, in: $0) }.first
     }
 
     private func button(_ title: String, in window: NSWindow) -> NSButton? {

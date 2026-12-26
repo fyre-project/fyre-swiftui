@@ -16,6 +16,8 @@ import FyreBridge
 /// * `date` (`2026-12-24` or `2026-12-24T18:30`, in the time zone of the user or in one that it names, such as `Z`)
 /// * `dateStyle` (`time`, `date`, `relative`, `offset`, `timer`)
 /// * `date:start` / `dateStart` and `date:end` / `dateEnd`
+/// * `timerInterval:start` / `timerIntervalStart` and `timerInterval:end` / `timerIntervalEnd`, with `pauseTime`,
+///   `countsDown` and `showsHours`, as `Text(timerInterval:)`
 /// * `value`
 /// * `format` (`dateTime`, `url`, `iso8601`, `number`, `percent`, `currency`, `name`)
 /// * `currencyCode`
@@ -255,6 +257,15 @@ struct TextView: View {
             }
             let plain = "\(lower.formatted(.iso8601))…\(upper.formatted(.iso8601))"
             return ResolvedTextResult(text: SwiftUI.Text(lower...upper), plainText: plain)
+        } else if let interval = node.timerInterval(in: surroundings.timeZone, session: session) {
+            let text = SwiftUI.Text(
+                timerInterval: interval,
+                pauseTime: readDate("pauseTime"),
+                countsDown: node.explicitBool(for: "countsDown", session: session) ?? true,
+                showsHours: node.explicitBool(for: "showsHours", session: session) ?? true
+            )
+            let plain = "\(interval.lowerBound.formatted(.iso8601))…\(interval.upperBound.formatted(.iso8601))"
+            return ResolvedTextResult(text: text, plainText: plain)
         } else if let markdown {
             let options = AttributedString.MarkdownParsingOptions(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace

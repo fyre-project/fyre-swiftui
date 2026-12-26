@@ -330,7 +330,7 @@ extension FyreElementRegistry {
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "value", "format", "currencyCode", "nameStyle"],
+                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
         ) { TextView(node: $0, in: $1) }

@@ -2133,10 +2133,20 @@ public final class FyreTabSession: Identifiable {
         let queued = pendingGeometryUpdates
         pendingGeometryUpdates.removeAll(keepingCapacity: true)
 
-        let shiftedRenderedNodes = store.recomputePaintOrderIfNeeded()
+        var shown: [FyreNode] = []
+        var hidden: Set<FyreNodeID> = []
+        for update in queued.values {
+            guard let node = store.node(for: update.nodeID), node.instanceID == update.instanceID else { continue }
+            if update.isRendered {
+                shown.append(node)
+            } else {
+                hidden.insert(node.id)
+            }
+        }
+        let renumbered = store.placeInPaintOrder(shown, hidden: hidden)
 
         var batch: [(nodeID: FyreNodeID, frame: FyreRect, isRendered: Bool, zOrder: Int, renderedText: String?)] = []
-        batch.reserveCapacity(queued.count + shiftedRenderedNodes.count)
+        batch.reserveCapacity(queued.count + renumbered.count)
 
         for (_, update) in queued {
             guard let liveNode = store.node(for: update.nodeID),
@@ -2157,7 +2167,7 @@ public final class FyreTabSession: Identifiable {
             ))
         }
 
-        for shifted in shiftedRenderedNodes where queued[shifted.id] == nil {
+        for shifted in renumbered where queued[shifted.id] == nil {
             guard store.node(for: shifted.id) === shifted,
                   shifted.lastReportedIsRendered,
                   let frame = shifted.lastReportedFrame

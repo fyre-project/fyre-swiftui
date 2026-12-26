@@ -30,6 +30,29 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("The window has the title of the page in front, unless something on the page has a navigationTitle")
+    func windowTitle() async throws {
+        func page(_ title: String, _ element: String) -> String {
+            "<vml><head><title>\(title)</title></head><body>\(element)</body></vml>"
+        }
+        let site = try await Site([
+            "/": page("Orders", "<Text>List</Text>"),
+            "/42": page("Order 42", "<NavigationStack><Text>Order</Text></NavigationStack>"),
+            "/help": page("Help", "<VStack><Text style=\"navigationTitle('Assistance')\">Help</Text></VStack>"),
+            "/two": page("Two", "<Text>First</Text><Text style=\"navigationTitle('Second')\">Second</Text>"),
+        ])
+        #expect(await waitUntil { site.title == "Orders" })
+        site.open("/42")
+        #expect(await waitUntil { site.title == "Order 42" })
+        site.open("/help")
+        #expect(await waitUntil { site.title == "Assistance" })
+        site.session.goBack()
+        #expect(await waitUntil { site.title == "Order 42" })
+        site.open("/two")
+        #expect(await waitUntil { site.title == "Second" })
+        await site.close()
+    }
+
     @Test("The page behind a sheet stays, whether or not the pages have a stack", arguments: [false, true], [false, true])
     func sheet(firstHasStack: Bool, sheetHasStack: Bool) async throws {
         func page(_ text: String, hasStack: Bool) -> String {

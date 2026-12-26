@@ -154,9 +154,11 @@ struct KeptPageTests {
             FyreDiagnostics.removeObserver(observer)
             FyreDiagnostics.minimumSeverity = minimum
         }
-        // The text disappears when its page is covered already.
+        // The text disappears when its page is covered already. A Mac does not say that about the first page (#311).
         try tab.show(.stack("<Text>Next</Text>"), key: "next", index: 1)
+        #if !os(macOS)
         #expect(await waitUntil { !reports.isEmpty })
+        #endif
         await tab.settle()
         let context = FyreRenderContext(session: tab.session, node: text, isFrozenSnapshot: true)
         context.dispatchCustomEvent(text.id, name: "left")

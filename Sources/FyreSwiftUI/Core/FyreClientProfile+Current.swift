@@ -9,7 +9,8 @@ import UIKit
 #endif
 
 extension FyreClientProfile {
-    /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell.
+    /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell. The color scheme is
+    /// the system's, because a window can show what its page asks for.
     @MainActor
     static func current() -> FyreClientProfile {
         var profile = currentSystemDefault()
@@ -17,7 +18,7 @@ extension FyreClientProfile {
         #if os(macOS)
         let app: NSApplication? = NSApp
         let window = frontWindow
-        if let appearance = window?.effectiveAppearance ?? app?.effectiveAppearance {
+        if let appearance = app?.effectiveAppearance {
             profile.colorScheme = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         }
         if let app {
@@ -47,7 +48,7 @@ extension FyreClientProfile {
         #else
         let window = frontWindow
         let traits = frontTraits
-        profile.colorScheme = traits.userInterfaceStyle == .dark ? .dark : .light
+        profile.colorScheme = (frontScene?.traitCollection ?? traits).userInterfaceStyle == .dark ? .dark : .light
         profile.contrast = traits.accessibilityContrast == .high ? .increased : .standard
         profile.boldText = traits.legibilityWeight == .bold
         profile.layoutDirection = traits.layoutDirection == .rightToLeft ? .rtl : .ltr
