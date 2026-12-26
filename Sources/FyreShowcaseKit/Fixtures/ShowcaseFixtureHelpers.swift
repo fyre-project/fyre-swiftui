@@ -17,6 +17,8 @@ enum ShowcaseFixtures {
     static let ordersPath = "/navigation/orders"
     static let orderPath = "/navigation/order"
     static let draftPath = "/navigation/draft"
+    static let transitionsPath = "/navigation/transitions"
+    static let nextPagePath = "/navigation/next"
     static let invoicePath = "/invoices/42.pdf"
     static let missingRoutePath = "/missing-404"
     static let lifecycleCachedPath = "/lifecycle/cached"
@@ -294,6 +296,8 @@ enum ShowcaseFixtures {
         host.registerRoute(ordersPath, vml: ordersVML)
         host.registerRoute(orderPath, vml: orderVML)
         host.registerRoute(draftPath, vml: draftVML)
+        host.registerRoute(transitionsPath, vml: transitionsVML)
+        host.registerRoute(nextPagePath, vml: nextPageVML)
         host.registerDynamicRoute(invoicePath) { _ in
             FyreRouteResponse(
                 contentType: "application/pdf",
@@ -356,6 +360,10 @@ enum ShowcaseFixtures {
             return orderVML
         case draftPath:
             return draftVML
+        case transitionsPath:
+            return transitionsVML
+        case nextPagePath:
+            return nextPageVML
         case ShowcaseRoute.lifecycleAndPWA.rawValue:
             return activeLifecycleAndPWAVML
         case lifecycleCachedPath:
@@ -392,6 +400,8 @@ enum ShowcaseFixtures {
             ("orders", ordersVML),
             ("order", orderVML),
             ("draft", draftVML),
+            ("transitions", transitionsVML),
+            ("nextPage", nextPageVML),
             ("resiliencyLabClean", resiliencyLabCleanVML),
             ("benchmark", benchmarkVML),
             ("lifecycleAndPWA", lifecycleAndPWAVML),

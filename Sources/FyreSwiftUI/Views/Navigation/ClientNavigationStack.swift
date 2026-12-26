@@ -39,9 +39,24 @@ struct ClientNavigationStack: View {
         #else
         // Only iOS can keep a page that is behind another layer. macOS has one toolbar for all of them, and on the others the
         // page would shine through.
-        if let layer = session.layerInFront { view(of: layer, with: pages).id(layer) }
+        SwiftUI.Group {
+            if let layer = session.layerInFront { view(of: layer, with: pages).id(layer) }
+        }
+        #if os(macOS)
+        // A new stack brings its back button a moment later. If the toolbar was empty until then, SwiftUI would replace it, and the
+        // window would change its size. Nobody sees a spacer.
+        .toolbar { if hasBackButton, #available(macOS 26, *) { SwiftUI.ToolbarSpacer(.fixed) } }
+        #endif
         #endif
     }
+
+    #if os(macOS)
+    /// Whether the layer in front leads back to another page.
+    private var hasBackButton: Bool {
+        guard let layer = session.layerInFront else { return false }
+        return layer.position > 0 || !session.stackItems(in: .client(from: 0)).isEmpty
+    }
+    #endif
 
     @ViewBuilder
     private func view(of layer: FyreLayer, with pages: [NavigationCoordinator.StackEntry?]) -> some View {

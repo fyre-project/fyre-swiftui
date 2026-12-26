@@ -19,8 +19,8 @@ import SwiftUI
 /// * `destination` - Where the link leads. The address can be relative to the page. Another website opens in the browser.
 /// * `title` - The label, if the element has no children.
 ///
-/// An element with `template="destination"` in it is a view that the page has already. The client opens it by itself, and the page hears
-/// nothing.
+/// An element with `template="destination"` in it is a view that the page has already. Without an address, the client opens it by itself, and
+/// the page hears nothing. With one, the next screen shows it until the page is there.
 struct NavigationLink: View {
     let node: FyreNode
 

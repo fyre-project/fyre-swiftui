@@ -18,6 +18,41 @@ The page hears the tap first, as a `click`. So the router of a framework can sto
 
 In every other way, the next page comes in place of the last one, without an animation, as if the app only showed something else. That goes for a form, a redirect, and a script with `location.href` or `pushState`. What both pages have stays on the screen, such as the tabs, a sidebar and the keyboard, and the page begins at its start.
 
+A script can say something else for its next page, with a function of the web:
+
+```js
+document.startViewTransition({
+  types: ["sheet"],
+  update: () => { location.href = "/cart"; }
+});
+```
+
+- `push` lets the page slide in, as after a `<NavigationLink>`.
+- `sheet` and `fullScreenCover` open it in front of the page. Closing it goes back in the history.
+- `popToRoot` makes it the first page. All others go, for example after a login.
+
+## While a Page Loads
+
+After a push, and with a sheet or a cover, the next screen is there at once, and the page comes into it. Until then, it shows the `connecting` screen of the site, or what the link has for that. A title there does not change when the page comes:
+
+```xml
+<NavigationLink destination="/orders/42">
+    Order 42
+    <ProgressView template="destination" style='navigationTitle("Order 42")' />
+</NavigationLink>
+```
+
+If the page cannot load, the screen says why, and has a button to try it again. Going back stops the page.
+
+For a page in place, the last one stays until the next is there, and the user can still use it. The client shows nothing then, because every app does that in its own way. ``FyreTabSession/isLoading`` says when it is time for it, and ``FyreTabSession/stopLoading()`` ends the wait:
+
+```swift
+FyreView(session: session)
+    .overlay(alignment: .top) {
+        if session.isLoading { ProgressView().progressViewStyle(.linear) }
+    }
+```
+
 [Section 7 of the VML specification](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#7-navigation-history-modals--multi-window) has all rules.
 
 ## The App's Own Sites
@@ -109,4 +144,4 @@ If your own code closes a ``FyreView``, for example with a "Done" button on a sh
 guard await engine.closeTab(session, promptUnload: true) else { return }
 ```
 
-> Note: `crane-mock` runs no scripts, so `window.open`, `window.close()` and `beforeunload` wait for the real engine.
+> Note: `crane-mock` runs no scripts, so `document.startViewTransition()`, `window.open`, `window.close()` and `beforeunload` wait for the real engine.

@@ -251,6 +251,8 @@ FyreTabSession: @MainActor func reload()
 FyreTabSession: @MainActor func retry(isFromUser: Bool = true)
 FyreTabSession: @MainActor func setClientProfile(_ profile: FyreClientProfile)
 FyreTabSession: @MainActor func setFocus(_ nodeID: FyreNodeID?)
+FyreTabSession: @MainActor func stopLoading()
+FyreTabSession: @MainActor internal(set) var isLoading: Bool
 FyreTabSession: @MainActor let engine: FyreEngine
 FyreTabSession: @MainActor let id: FyreTabID
 FyreTabSession: @MainActor let store: FyreNodeStore

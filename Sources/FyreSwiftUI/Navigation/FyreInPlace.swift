@@ -137,10 +137,15 @@ extension FyreNode {
 
 extension FyreNavigationEvent {
     /// The same page, but in place.
-    var inPlace: FyreNavigationEvent {
+    var inPlace: FyreNavigationEvent { with(kind, hint: nil) }
+
+    /// The entry is there already, but opens as a new one.
+    var asNewEntry: FyreNavigationEvent { with(.sameDocumentPush, hint: presentationHint) }
+
+    private func with(_ kind: FyreNavigationKind, hint: FyrePresentationHint?) -> FyreNavigationEvent {
         FyreNavigationEvent(
-            tabID: tabID, kind: kind, url: url, title: title, entryIndex: entryIndex, entryKey: entryKey, isRestored: isRestored,
-            sourceNodeID: sourceNodeID
+            tabID: tabID, kind: kind, url: url, title: title, entryIndex: entryIndex, entryKey: entryKey, presentationHint: hint,
+            isRestored: isRestored, sourceNodeID: sourceNodeID
         )
     }
 }

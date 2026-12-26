@@ -149,6 +149,17 @@ extension ShowcaseFixtures {
                         <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
                     </HStack>
                 </Button>
+                <NavigationLink id="nav-link-transitions" destination="/navigation/transitions" style="buttonStyle(.plain)">
+                    <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
+                        <Image systemName="rectangle.stack.fill" style="font(.title2).foregroundStyle(.mint)" />
+                        <VStack alignment="leading" spacing="2">
+                            <Text style="font(.body)">How Pages Open</Text>
+                            <Text style="font(.caption).foregroundStyle(.secondary)">A script opens the next page as a push, on a sheet, as a cover or at the start</Text>
+                        </VStack>
+                        <Spacer />
+                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
+                    </HStack>
+                </NavigationLink>
             </Section>
 
             <Section>
@@ -294,6 +305,33 @@ extension ShowcaseFixtures {
                 <TextField id="nav-draft-text" prompt="Type a message" />
                 <Toggle id="nav-draft-copy">Send Me a Copy</Toggle>
                 <Text template="footer">Change something and go back. The page asks first, because the message is not sent yet. As on the web, it cancels the event beforeunload.</Text>
+            </Section>
+        </Form>
+    </NavigationStack>
+    """
+
+    /// Each button runs `document.startViewTransition({ types, update })`, and `update` opens the next page.
+    static let transitionsVML: String = """
+    <NavigationStack id="preview-nav" navigationTitle="How Pages Open">
+        <Form id="nav-transitions" style='navigationTitle("How Pages Open")'>
+            <Section>
+                <Button id="btn-nav-open-push">Slide In</Button>
+                <Button id="btn-nav-open-sheet">On a Sheet</Button>
+                <Button id="btn-nav-open-fullScreenCover">Over Everything</Button>
+                <Button id="btn-nav-open-popToRoot">Back to the Start</Button>
+                <Button id="btn-nav-open-in-place">In Place</Button>
+                <Text template="footer">Here, a script opens each page. It says how with document.startViewTransition() and one of the types push, sheet, fullScreenCover and popToRoot. Without one of them, the page comes in place.</Text>
+            </Section>
+        </Form>
+    </NavigationStack>
+    """
+
+    static let nextPageVML: String = """
+    <NavigationStack id="preview-nav" navigationTitle="Next Page">
+        <Form id="nav-next-page" style='navigationTitle("Next Page")'>
+            <Section>
+                <Button id="btn-nav-back">Go Back</Button>
+                <Text template="footer">However this page has opened, the way back is a step in the history. The button calls history.back(), and a swipe does the same.</Text>
             </Section>
         </Form>
     </NavigationStack>

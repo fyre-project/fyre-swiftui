@@ -103,7 +103,7 @@ final class NavigationCoordinator {
     }
 
     /// The page whose elements a place shows around its inner stacks: its own page, or one that has been opened inside.
-    func frontEntry(of place: StackEntry) -> StackEntry { frontEntries[place.id] ?? place }
+    func frontEntry(of place: StackEntry) -> StackEntry { frontEntries[place.id] ?? leavingStacks.frontEntries[place.id] ?? place }
 
     /// The address of the page on top.
     var activeURL: URL? { topEntry?.url }
@@ -133,6 +133,14 @@ final class NavigationCoordinator {
     /// The pages that the user can come back to. The one that was covered last is at the end.
     private var coveredPages: [FyreCoveredPage] = []
 
+    /// Pages to which nobody can come back, but which are still on the screen, for example on a sheet that closes.
+    @ObservationIgnored
+    private(set) var leavingPages: [FyreCoveredPage] = []
+
+    /// The stacks around such pages, and what is in front of each place.
+    @ObservationIgnored
+    private(set) var leavingStacks: (stacks: [FyreInnerStack], frontEntries: [StackEntry.ID: StackEntry]) = ([], [:])
+
     /// What each covered page has, by the key of its entry. The client still knows it when it has given the page up, so that those in
     /// front of it stay in their native stacks.
     @ObservationIgnored
@@ -151,6 +159,9 @@ final class NavigationCoordinator {
     var maxCoveredPages: Int = 16 {
         didSet { dropOldestPages() }
     }
+
+    /// The native page, the sheet or the cover of a page that is on its way.
+    var nextScreen: FyreNextScreen?
 
     /// Callback invoked when an external URL should be opened outside the engine.
     @ObservationIgnored
@@ -320,6 +331,10 @@ final class NavigationCoordinator {
         let stacks: [FyreInnerStack]
     }
 
+    /// If the last event has shown a new entry of the same document in place, what the native page has shown before that.
+    @ObservationIgnored
+    private var entryBefore: StackEntry?
+
     /// Whether the last event has brought such stacks back. Then everything there is as the user has left it.
     @ObservationIgnored
     private(set) var hasBroughtBackStacks = false
@@ -348,7 +363,7 @@ final class NavigationCoordinator {
         handleNavigationEvent(event) { currentRoot.map { ($0, activeURL, FyrePageFiles()) } }
     }
 
-    /// Processes a navigation event of the engine.
+    /// Processes a navigation event of the engine. A new page takes over the `nextScreen`, if there is one.
     ///
     /// `leavePage` returns the page that the user leaves, if that has not been ``cover(_:)``ed yet. Nothing calls it if
     /// the native page stays, or if the user cannot come back to it. `sharedStack` returns the stack that the user is in, if the page
@@ -356,12 +371,14 @@ final class NavigationCoordinator {
     @discardableResult
     func handleNavigationEvent(
         _ event: FyreNavigationEvent,
+        nextScreen: FyreNextScreen? = nil,
         sharedStack: () -> FyreStackOnPage? = { nil },
         losesStack: (FyreInnerStack) -> Bool = { _ in false },
         leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
     ) -> Arrival {
         isApplyingEngineNavigation = true
         hasBroughtBackStacks = false
+        if event.kind != .sameDocumentReplace { entryBefore = nil }
         defer {
             for entry in stack.pages.reversed() { shownEntries[entry.id] = entry }
             shownEntriesRevision &+= 1
@@ -388,16 +405,17 @@ final class NavigationCoordinator {
         // What the engine has had in front. The user can already be elsewhere.
         let before = stackBeforeSteps ?? stack
         let lastKey = activeCommittedEntryKey
+        let newPageID = nextScreen?.entry.id ?? key
         let page = nativePages[key] ?? nativePage(
-            for: key, hint: isReplacement && !isPopToRoot ? .replace : event.presentationHint, in: before, losesStack: losesStack
+            withID: newPageID, hint: isReplacement && !isPopToRoot ? .replace : event.presentationHint, in: before, losesStack: losesStack
         )
-        let isInPlace = !isKnown && page.id != key
+        let isInPlace = !isKnown && page.id != newPageID
         let entry = StackEntry(
             id: page.id, entryKey: key, entryIndex: event.entryIndex, url: event.url, title: event.title, presentationHint: page.hint
         )
-        if !isReplacement, !isPopToRoot, maxCoveredPages > 0, activeCommittedEntryKey ?? activeEntryKey != nil,
-           page.id != lastKey.flatMap({ nativePages[$0]?.id }), let page = leavePage()
-        {
+        let lastPageID = lastKey.flatMap { nativePages[$0]?.id }
+        let staysOnPage = page.id == lastPageID || isPopToRoot && rootEntry?.id == lastPageID
+        if !isReplacement, !staysOnPage, maxCoveredPages > 0, activeCommittedEntryKey ?? activeEntryKey != nil, let page = leavePage() {
             cover(page.root, url: page.url, files: page.files)
         }
         nativePages[key] = page
@@ -453,8 +471,11 @@ final class NavigationCoordinator {
         var arrival = Arrival.whereItWas
         let left = isReplacement ? [] : leaveLaterPages(than: entry, step: step)
         if isPopToRoot {
-            let sharedStack = sharedStack()
-            arrival = sharedStack != nil ? .inSharedStack : places.count > 1 ? .inFront : .inPlace
+            // All others go off the screen, and look as before until then.
+            leavingStacks = (
+                before.innerStacks.filter { $0.placeID != before.root?.id }, before.frontEntries.filter { $0.key != before.root?.id }
+            )
+            arrival = sharedStack() != nil ? .inSharedStack : before.places.count > 1 ? .inFront : .inPlace
             popToRoot(entry)
         } else if !isKnown, !isInPlace {
             arrival = push(entry, onto: sharedStack()) ? .inSharedStack : .inFront
@@ -472,6 +493,7 @@ final class NavigationCoordinator {
             // A page that is not new appears where it was. If that is gone, or if it covered everything there, it does so now.
             let hasCoveredAll = lastStacks[entry.id] == nil
             if isInPlace {
+                if event.kind == .sameDocumentPush { entryBefore = before.top }
                 if let topPlace { frontEntries[topPlace.id] = entry }
             } else if !comeBack(to: entry, isFromUser: answer != nil), topPlace != entry {
                 showInFront(entry)
@@ -502,6 +524,19 @@ final class NavigationCoordinator {
             "Navigation \(event.kind.rawValue, privacy: .public) -> index \(event.entryIndex) (\(event.url.schemeAndHost, privacy: .public))"
         )
         return arrival
+    }
+
+    /// A script says only now that the entry with this key opens on a native page of its own. So the one in front shows again what it has
+    /// shown before, and the entry is a new one. Returns the entry before it, or `nil` if the user is not at this entry any more.
+    func takeBackEntry(_ key: String) -> StackEntry? {
+        guard let before = entryBefore, key == activeCommittedEntryKey, stackBeforeSteps == nil else { return nil }
+        entryBefore = nil
+        (history[key], nativePages[key]) = (nil, nil)
+        update(before)
+        shownEntries[before.id] = before
+        activeCommittedEntryKey = before.entryKey
+        committedEntryIndex = before.entryIndex
+        return before
     }
 
     /// A new entry drops those after it. The user has not left a page that a stack still shows, nor what it has shown before.
@@ -664,9 +699,33 @@ final class NavigationCoordinator {
         if !steps.isEmpty { steps[0].isHeld = true }
     }
 
+    /// Opens the screen of a page that is on its way. If there is one at this place already, that stays.
+    func openNextScreen(for url: URL, hint: FyrePresentationHint, stackID: FyreNodeID?, link: FyreNode?) {
+        let last = nextScreen.flatMap { $0.hint == hint && $0.stackID == stackID ? $0.entry : nil }
+        if last == nil { syntheticKeyCounter &+= 1 }
+        let id = last?.id ?? "fyre-next-\(syntheticKeyCounter)"
+        let entry = StackEntry(id: id, entryIndex: currentEntryIndex + 1, url: url, presentationHint: hint)
+        nextScreen = FyreNextScreen(entry: entry, stackID: stackID, link: link)
+    }
+
+    /// The user has gone back from the page in front, before it was there.
+    func goBackFromNewPage() {
+        if let stack = innerStacks.first(where: { !$0.path.isEmpty && $0.path.last == topEntry }) {
+            goBack(inInnerStack: stack.id, to: stack.path.count - 1)
+        } else if activeFullScreenCover != nil {
+            activeFullScreenCover = nil
+        } else if activeSheet != nil {
+            activeSheet = nil
+        } else {
+            _ = path.popLast()
+        }
+    }
+
     // MARK: - Stacks Inside of a Page
 
-    func innerStack(_ id: FyreNodeID) -> FyreInnerStack? { innerStacks.first { $0.id == id } }
+    func innerStack(_ id: FyreNodeID) -> FyreInnerStack? {
+        innerStacks.first { $0.id == id } ?? leavingStacks.stacks.first { $0.id == id }
+    }
 
     /// Opens a new page in an inner stack. Returns `false` if it covers everything.
     private func push(_ entry: StackEntry, onto target: FyreStackOnPage?) -> Bool {
@@ -866,6 +925,15 @@ final class NavigationCoordinator {
         openedViews.contains { $0.isOpen && $0.node.root === page.root }
     }
 
+    /// The new start has these stacks, too, and they are empty there.
+    func emptyLeavingStacks(_ ids: Set<FyreNodeID>) { leavingStacks.stacks.removeAll { ids.contains($0.id) } }
+
+    /// Forgets the pages that nobody can come back to, apart from those that are still on the screen.
+    func forgetLeavingPages(except isOnScreen: (FyreNode) -> Bool) {
+        leavingPages.removeAll { $0.root.map(isOnScreen) != true }
+        if leavingPages.isEmpty { leavingStacks = ([], [:]) }
+    }
+
     /// Lets go of the files of all covered pages.
     func closeFiles() {
         for page in coveredPages { page.files.close() }
@@ -875,6 +943,8 @@ final class NavigationCoordinator {
     func dropElements() {
         coveredRoots.forEach { $0.unlinkSubtreeIteratively() }
         coveredPages.removeAll()
+        leavingPages.removeAll()
+        leavingStacks = ([], [:])
         openedViews.removeAll()
     }
 
@@ -890,15 +960,19 @@ final class NavigationCoordinator {
         currentEntryIndex = 0
         activeCommittedEntryKey = nil
         committedEntryIndex = 0
+        entryBefore = nil
         steps.removeAll()
         stackBeforeSteps = nil
         entryThatCanAsk = nil
         coveredPages.removeAll()
+        leavingPages.removeAll()
+        leavingStacks = ([], [:])
         lastKinds.removeAll()
         openedViews.removeAll()
         innerStacks.removeAll()
         frontEntries.removeAll()
         nextEntry = nil
+        nextScreen = nil
         history.removeAll()
         nativePages.removeAll()
         entriesOutside.removeAll()
@@ -923,12 +997,12 @@ final class NavigationCoordinator {
         return "fyre-entry-\(event.entryIndex)-\(syntheticKeyCounter)"
     }
 
-    /// The native page for a new entry: the one that the engine had in front, unless the developer has asked for another one.
+    /// The native page for a new entry: the one that the engine had in front, unless the developer has asked for one of its own.
     private func nativePage(
-        for key: String, hint: FyrePresentationHint?, in stack: Stack, losesStack: (FyreInnerStack) -> Bool
+        withID id: StackEntry.ID, hint: FyrePresentationHint?, in stack: Stack, losesStack: (FyreInnerStack) -> Bool
     ) -> NativePage {
         guard [nil, .replace].contains(hint), let last = activeCommittedEntryKey.flatMap({ nativePages[$0] }) else {
-            return NativePage(id: key, hint: hint)
+            return NativePage(id: id, hint: hint)
         }
         // It can only stay in a stack that the next page has, too. Otherwise, everything around that goes with it.
         let lost = stack.innerStacks.first { $0.path.contains { $0.id == last.id } && losesStack($0) }
@@ -953,13 +1027,16 @@ final class NavigationCoordinator {
         hiddenStacks = hiddenStacks.filter { history[$0.key] != nil }
         let gone = before.subtracting(knownEntries)
         guard !gone.isEmpty else { return }
+        leavingPages += coveredPages.filter { gone.contains($0.entryKey) && $0.root != nil }
         coveredPages.removeAll { gone.contains($0.entryKey) }
         for key in gone { (nativePages[key], lastKinds[key]) = (nil, nil) }
         let known = Set(knownPages.map(\.id))
         entriesOutside = entriesOutside.filter { known.contains($0.key) }
         let pages = Set(nativePages.values.map(\.id))
         lastStacks = lastStacks.filter { pages.contains($0.key) }
-        shownEntries = shownEntries.filter { pages.contains($0.key) }
+        shownEntries = shownEntries.filter { page in
+            pages.contains(page.key) || leavingPages.contains { $0.entryKey == page.value.entryKey }
+        }
         gone.sorted().forEach { onForget?($0) }
     }
 

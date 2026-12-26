@@ -1519,6 +1519,12 @@ extension ShowcaseFixtures {
                             </Label>
                         </Button>
 
+                        <NavigationLink id="nav-link-transitions" destination="/navigation/transitions" style="buttonStyle(.bordered)">
+                            <Label systemImage="rectangle.stack.fill">
+                                <Text>How Pages Open</Text>
+                            </Label>
+                        </NavigationLink>
+
                         <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.bordered)">
                             <Label systemImage="doc.circle.fill">
                                 <Text>Invoice (PDF)</Text>

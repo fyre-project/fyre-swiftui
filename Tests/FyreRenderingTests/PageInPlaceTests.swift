@@ -1,6 +1,7 @@
 #if !os(watchOS)
 import FyreCraneMock
 import FyreSwiftUI
+import Synchronization
 import SwiftUI
 import Testing
 #if SWIFT_PACKAGE
@@ -103,13 +104,67 @@ struct PageInPlaceTests {
         other.close()
         await otherSession.engine.shutdown()
         let (window, session, before) = try await open("one", contents, at: place)
-        #expect(!before.looksLike(expected))
 
         // SwiftUI shows and hides the bar of a window on a Mac with the tabs one moment after the page.
         var isBarLate = false
         #if os(macOS)
         isBarLate = place == .firstPage && [[.plain, .tabs], [.tabs, .plain]].contains(contents)
         #endif
+        let name = "\(contents.map { "\($0)" }.joined(separator: "-"))-\(place)"
+        await expectOneStep(from: before, to: expected, in: window, named: name, isBarLate: isBarLate) {
+            session.navigate(to: Self.url("two"))
+        } isDone: {
+            session.url == Self.url("two")
+        } knownIssue: {
+            knownIssue(contents, place: place, difference: $0)
+        }
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    #if os(macOS)
+    /// Two pages that both have a bar. A first page only has one if it has tabs.
+    enum Step: CaseIterable { case tabsToPlain, plainToTabs, inFrontOfTabs }
+
+    @MainActor
+    private final class Heights {
+        var all: [CGFloat] = []
+    }
+
+    /// If no page has a bar for a moment, SwiftUI takes it away and brings a new one. Then the window gets smaller and larger again, or
+    /// only larger, and stays like that.
+    @Test("On a Mac, the window keeps its size between two pages that both have a bar, also on the way back", arguments: Step.allCases)
+    func heightOfWindow(step: Step) async throws {
+        let contents: [Content] = step == .plainToTabs ? [.plain, .tabs] : [.tabs, .plain]
+        let (window, session, _) = try await open("one", contents, at: step == .inFrontOfTabs ? .firstPage : .pushedPage)
+        let height = window.window.frame.height, heights = Heights()
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window.window, queue: nil) { _ in
+            MainActor.assumeIsolated { heights.all.append(window.window.frame.height) }
+        }
+        func arrive(at name: String) async {
+            // This only happens if something lays the window out before SwiftUI does.
+            #expect(await react(to: { session.url == Self.url(name) }) { window.layout() })
+            _ = await settledDrawing { window.draw() }
+            #expect(heights.all.isEmpty, "At \(name). Before, it was \(height) points high")
+            heights.all = []
+        }
+        session.navigate(to: Self.url("two"), presentationHint: step == .inFrontOfTabs ? .push : nil)
+        await arrive(at: "two")
+        session.goBack()
+        await arrive(at: "one")
+        NotificationCenter.default.removeObserver(observer)
+        window.close()
+        await session.engine.shutdown()
+    }
+    #endif
+
+    /// Lets something happen after which the window shows `expected`, and nothing in between.
+    private func expectOneStep(
+        from before: Drawing, to expected: Drawing, in window: HostedWindow<FyreView>, named name: String, isBarLate: Bool = false,
+        _ change: () -> Void, isDone: @MainActor () -> Bool, knownIssue: (_ difference: Int) -> Comment? = { _ in nil }
+    ) async {
+        #expect(!before.looksLike(expected))
+        var isBarLate = isBarLate
         var last: Drawing?
         var wrong: Drawing?
         /// Stops at the first picture that shows neither page. An animation could have hundreds of them, and to compare one can take seconds.
@@ -120,25 +175,99 @@ struct PageInPlaceTests {
             if isBarLate { isBarLate = false } else { wrong = drawing }
             return drawing
         }
-        session.navigate(to: Self.url("two"))
-        #expect(await waitUntil { _ = draw(); return session.url == Self.url("two") })
+        change()
+        let hasCome = await waitUntil { _ = draw(); return isDone() }
+        #expect(hasCome)
         _ = await settledDrawing(expected: expected, draw: draw)
         if wrong == nil, last?.looksLike(expected) != true { wrong = last }
         if let wrong {
             let difference = wrong.difference(from: expected)
-            let known = knownIssue(contents, place: place, difference: difference)
+            let known = knownIssue(difference)
             withKnownIssue(known, isIntermittent: true) {
                 Issue.record("A picture shows neither page. It differs from the second one by \(difference)")
             } when: {
                 known != nil
             }
-            let name = "\(contents.map { "\($0)" }.joined(separator: "-"))-\(place)"
             for (drawing, part) in [(before, "before"), (wrong, "wrong"), (expected, "expected")] {
                 if let png = drawing.png { Attachment.record(png, named: "\(name)-\(part).png") }
             }
         }
+    }
+
+    /// The numbers of the requests that wait for an answer.
+    private final class Requests: Sendable {
+        let numbers = Mutex<[UInt64]>([])
+    }
+
+    @Test("After a tap on a link, the next screen is there before its page, which then comes in one step")
+    func slowPage() async throws {
+        let size = CGSize(width: 400, height: 600)
+        let host = LocalVMLMockHost(), requests = Requests()
+        func page(_ text: String) -> String { "<NavigationStack><VStack style='navigationTitle(\"Two\")'><Text>\(text)</Text></VStack></NavigationStack>" }
+        host.registerRoute("/start", vml: """
+        <NavigationStack><NavigationLink destination="/two">Open
+            <VStack template="destination" style='navigationTitle("Two")'><Text>Almost there</Text></VStack>
+        </NavigationLink></NavigationStack>
+        """)
+        host.registerRoute("/almost", vml: page("Almost there"))
+        host.registerRoute("/fast", vml: page("It is here"))
+        host.registerDynamicRoute("/two") { request in
+            requests.numbers.withLock { $0.append(request.id) }
+            return .later
+        }
+        let engine = FyreEngine(host: host)
+        /// What a push looks like if the page is there right away.
+        func pushed(_ name: String) async throws -> Drawing {
+            let session = try await engine.openTab(url: Self.url("start"))
+            let window = await openWindow(with: session, size: size)
+            session.navigate(to: Self.url(name), presentationHint: .push)
+            #expect(await waitUntil { session.url == Self.url(name) })
+            defer { window.close() }
+            return try #require(await settledDrawing(patience: .seconds(1)) { shown(in: window) })
+        }
+        let (almost, fast) = (try await pushed("almost"), try await pushed("fast"))
+        let session = try await engine.openTab(url: Self.url("start"))
+        let window = await openWindow(with: session, size: size)
+        let start = try #require(await settledDrawing { shown(in: window) })
+        let link = try #require(session.store.root?.first("NavigationLink"))
+
+        for isLeft in [true, false] {
+            session.activate(link.id)
+            #expect(await waitUntil { session.isLoading && session.url == Self.url("start") })
+            let screen = try #require(await settledDrawing(expected: almost, patience: .seconds(1)) { shown(in: window) })
+            compare(screen, with: almost, named: "waiting")
+            guard isLeft else { continue }
+            session.goBack()
+            #expect(await waitUntil { !session.isLoading })
+            let back = try #require(await settledDrawing(expected: start, patience: .seconds(1)) { shown(in: window) })
+            compare(back, with: start, named: "back")
+        }
+        let waiting = requests.numbers.withLock(\.self), request = try #require(waiting.last)
+        await expectOneStep(from: almost, to: fast, in: window, named: "page") {
+            host.sendAnswer(.vml(page("It is here")), to: request)
+        } isDone: {
+            session.url == Self.url("two")
+        }
         window.close()
-        await session.engine.shutdown()
+        await engine.shutdown()
+    }
+
+    private func openWindow(with session: FyreTabSession, size: CGSize) async -> HostedWindow<FyreView> {
+        let window = HostedWindow(FyreView(session: session), size: size)
+        #if os(tvOS)
+        window.window.isUserInteractionEnabled = false
+        #endif
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        _ = await settledDrawing { shown(in: window) }
+        return window
+    }
+
+    private func compare(_ drawing: Drawing, with expected: Drawing, named name: String) {
+        guard !drawing.looksLike(expected) else { return }
+        Issue.record("The picture '\(name)' differs by \(drawing.difference(from: expected))")
+        for (drawing, part) in [(drawing, "actual"), (expected, "expected")] {
+            if let png = drawing.png { Attachment.record(png, named: "\(name)-\(part).png") }
+        }
     }
 
     @Test("After a tap on a link in a sidebar, an iPhone shows the next column, as in SwiftUI. It only has room for one")

@@ -8,7 +8,7 @@ extension FyreTabSession {
     /// Whether a page can ask before the user goes back from an item of a native stack. What a page has opened itself is no
     /// step in the history.
     func isHeld(_ item: FyreStackItem, in stackID: FyreStackID) -> Bool {
-        guard navigation.entryThatCanAsk != nil, case .page(let entry) = item else { return false }
+        guard navigation.entryThatCanAsk != nil, case .page(let entry) = item, entry != navigation.nextScreen?.entry else { return false }
         guard case .element(let id) = stackID else { return navigation.canAsk(beforeLeaving: entry) }
         return navigation.canAsk(beforeLeaving: entry, inInnerStack: id)
     }
@@ -28,7 +28,7 @@ extension FyreTabSession {
 
     /// Whether "back" leads out of the tab.
     var isOnFirstPage: Bool {
-        navigation.places.count < 2 && navigation.innerStacks.allSatisfy(\.path.isEmpty) && navigation.openedViews.isEmpty
+        navigation.nextScreen == nil && navigation.places.count < 2 && navigation.innerStacks.allSatisfy(\.path.isEmpty) && navigation.openedViews.isEmpty
     }
 
     /// The user wants to go back from an item.

@@ -73,7 +73,8 @@ extension FyreTabSession {
     /// The pages in a native stack, each with the views that it has opened there.
     func stackItems(in stackID: FyreStackID) -> [FyreStackItem] {
         let (first, path) = pages(in: stackID)
-        return openedItems(of: first, in: stackID) + path.flatMap { [.page($0.entry)] + openedItems(of: $0.page, in: stackID) }
+        let next = nextScreen(in: stackID).map { [FyreStackItem.page($0.entry)] } ?? []
+        return openedItems(of: first, in: stackID) + path.flatMap { [.page($0.entry)] + openedItems(of: $0.page, in: stackID) } + next
     }
 
     /// The first page in a native stack, and those in front of it.
@@ -121,6 +122,7 @@ extension FyreTabSession {
         for case .view(let id) in items where !shown.contains(.view(id)) { openLink(id, in: stackID) }
         let removed = shown.subtracting(items)
         guard !removed.isEmpty else { return }
+        if let next = navigation.nextScreen, removed.contains(.page(next.entry)) { leaveNextScreen() }
         let (first, path) = pages(in: stackID)
         let left = path.filter { items.contains(.page($0.entry)) }
         let roots = [first?.root] + left.map(\.page.root)
@@ -272,18 +274,29 @@ struct FyreOpenedViewContent: View {
 
     var body: some View {
         if let view = session.navigation.openedViews.first(where: { $0.id == id }) {
-            elementsAroundStack(of: view).reduce(AnyView(content(of: view))) { AnyView($0.modifier(InheritedStyle(node: $1))) }
-                .modifier(FrozenPage(isFrozen: session.isFrozen(pageWith: view.node)))
+            ViewOfElement(view: view, session: session, isFrozen: session.isFrozen(pageWith: view.node))
         }
     }
+}
 
-    private func content(of view: FyreOpenedView) -> some View {
+/// What an element of a page shows outside of it, in a native stack.
+struct ViewOfElement: View {
+    let view: FyreOpenedView
+    let session: FyreTabSession
+    let isFrozen: Bool
+
+    var body: some View {
+        elementsAroundStack.reduce(AnyView(content)) { AnyView($0.modifier(InheritedStyle(node: $1))) }
+            .modifier(FrozenPage(isFrozen: isFrozen))
+    }
+
+    private var content: some View {
         SwiftUI.VStack { view.destination }.environment(view.node).opened(by: view.node)
     }
 
     /// The elements around the stack of the client, from the inside to the outside: the `<NavigationStack>` that stands for it and all that
     /// is around that, or else the `<body>`. What is around any other stack, SwiftUI knows itself.
-    private func elementsAroundStack(of view: FyreOpenedView) -> [FyreNode] {
+    private var elementsAroundStack: [FyreNode] {
         if case .element = view.stackID { return [] }
         return view.node.ancestors
             .drop { $0.isClientStack != true && $0.tagName != "body" }
