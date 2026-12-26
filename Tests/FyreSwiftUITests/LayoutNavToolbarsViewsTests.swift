@@ -261,6 +261,11 @@ struct LayoutNavToolbarsViewsTests {
         let resolved = FyreToolbarContent.resolveToolbarItems(reference: "actions", node: hostNode, session: nil)
         #expect(resolved.map(\.tagName) == ["ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu"])
 
+        // SwiftUI fills a menu without content with commands of the app. A test has none, so this looks for the kind of the menu.
+        let emptyMenu = FyreNode(id: 213, kind: .element, tagName: "ToolbarTitleMenu")
+        #expect("\(ToolbarTitleMenu(node: emptyMenu).body)".contains(".trueContent("))
+        #expect("\(ToolbarTitleMenu(node: titleMenu).body)".contains(".falseContent("))
+
         // CustomizableToolbarItem missing explicit id emits FYRE-ATTR-001 diagnostic.
         let missingIDItem = FyreNode(id: 220, kind: .element, tagName: "ToolbarItem")
         var fallbackID = ""
