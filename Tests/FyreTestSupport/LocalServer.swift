@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Synchronization
 
-/// Answers every request on this computer with `body` or a redirect, and remembers what was asked.
+/// Answers every request on this computer with a file, `body` or a redirect, and remembers what was asked.
 public final class LocalServer: Sendable {
     /// Names what is in the file, for a client that asks whether it is still the same.
     public static let tag = "\"1\""
@@ -11,6 +11,8 @@ public final class LocalServer: Sendable {
     public struct Site: Sendable {
         public var headers: [String]
         public var redirects: [String: String]
+        /// What is at these paths. If there are any, nothing is anywhere else.
+        public var files: [String: Data] = [:]
         public var body: Data
         /// Whether it sends only the part of `body` that a request asks for.
         public var ranges: Bool
@@ -31,14 +33,17 @@ public final class LocalServer: Sendable {
                 return head("302 Found", ["Location: \(target)", "Content-Length: 0"])
             }
             if isAboutSameFile(request) { return head("304 Not Modified") }
-            if site.ranges, let range = LocalServer.range(in: request, of: site.body.count) {
-                let part = site.body.subdata(in: range.lowerBound..<range.upperBound + 1)
+            guard let body = site.files.isEmpty ? site.body : site.files[LocalServer.path(in: request)] else {
+                return head("404 Not Found", ["Content-Length: 0"])
+            }
+            if site.ranges, let range = LocalServer.range(in: request, of: body.count) {
+                let part = body.subdata(in: range.lowerBound..<range.upperBound + 1)
                 sentBytes += part.count
-                let range = "bytes \(range.lowerBound)-\(range.upperBound)/\(site.body.count)"
+                let range = "bytes \(range.lowerBound)-\(range.upperBound)/\(body.count)"
                 return head("206 Partial Content", ["Content-Range: \(range)", "Content-Length: \(part.count)"]) + part
             }
-            sentBytes += site.body.count
-            return head("200 OK", ["Content-Length: \(site.body.count)"]) + site.body
+            sentBytes += body.count
+            return head("200 OK", ["Content-Length: \(body.count)"]) + body
         }
 
         private func head(_ status: String, _ headers: [String] = []) -> Data {

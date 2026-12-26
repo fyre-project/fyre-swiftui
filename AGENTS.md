@@ -372,6 +372,8 @@ A page must not find out what pages of another origin have loaded. Say for which
 
 Only the fetcher knows how long a file is good for. So each page asks for its images, fonts and models again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun, and `FyreFileVersion` which file is still there, so that the server does not send the same one again.
 
+All files of a video come through `FyreVideoFiles`. Only the parts of a stream (HLS) are loaded by the player itself, once the client has checked their addresses, because then it can choose the quality. On a Mac, it would send the cookies of the app, so the client loads the parts there, too (`FyreVideoLoader.loadsParts`).
+
 An image only gets the pixels that its view needs on the screen. `FyreImageFile` decodes it and keeps the file, so that the client can decode it again when the view gets larger, and the server does not hear of that.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
