@@ -141,6 +141,7 @@ public protocol FyreMotionCapability: FyreCapabilityProvider {
 /// Configuration for starting an embedded DevTools / MCP server in development builds.
 public struct FyreDevToolsOptions: Sendable, Equatable {
     public var enabled: Bool
+    /// `127.0.0.1`, `::1` or `localhost`. Other computers could reach the server at any other address, so an engine refuses that.
     public var host: String
     public var port: UInt16
     public var enableMCP: Bool
@@ -168,18 +169,24 @@ public struct FyreDevToolsOptions: Sendable, Equatable {
 public struct FyreDevToolsInfo: Sendable, Equatable {
     public let inspectorURL: URL?
     public let frontendURL: URL?
+    /// Where an agent finds the app.
     public let mcpURL: URL?
+    /// What an agent sends with every request to ``mcpURL``, as `Authorization: Bearer <token>`. Each start makes a new one, and it is
+    /// empty without MCP. Whoever has it can use the app, so do not write it to a log.
+    public let bearerToken: String
     public let port: UInt16
 
     public init(
         inspectorURL: URL? = nil,
         frontendURL: URL? = nil,
         mcpURL: URL? = nil,
+        bearerToken: String = "",
         port: UInt16 = 0
     ) {
         self.inspectorURL = inspectorURL
         self.frontendURL = frontendURL
         self.mcpURL = mcpURL
+        self.bearerToken = bearerToken
         self.port = port
     }
 }

@@ -129,7 +129,8 @@ FyreControlStateSchema: case numeric
 FyreControlStateSchema: case selection
 FyreControlStateSchema: case text
 FyreControlStateSchema: enum FyreControlStateSchema : UInt8, Sendable, Equatable, Hashable, CaseIterable
-FyreDevToolsInfo: init(inspectorURL: URL? = nil, frontendURL: URL? = nil, mcpURL: URL? = nil, port: UInt16 = 0)
+FyreDevToolsInfo: init(inspectorURL: URL? = nil, frontendURL: URL? = nil, mcpURL: URL? = nil, bearerToken: String = "", port: UInt16 = 0)
+FyreDevToolsInfo: let bearerToken: String
 FyreDevToolsInfo: let frontendURL: URL?
 FyreDevToolsInfo: let inspectorURL: URL?
 FyreDevToolsInfo: let mcpURL: URL?

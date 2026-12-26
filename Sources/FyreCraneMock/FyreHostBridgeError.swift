@@ -1,7 +1,8 @@
+import Foundation
 import FyreBridge
 
 /// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration and DevTools lifecycle).
-enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
+enum FyreHostBridgeError: LocalizedError, Equatable, CustomStringConvertible {
     case unsupported
     case hostShutDown
     case invalidArgument(String)
@@ -9,6 +10,8 @@ enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
     case parseFailed(String)
     case outOfMemory
     case internalError(String)
+
+    var errorDescription: String? { description }
 
     var description: String {
         switch self {

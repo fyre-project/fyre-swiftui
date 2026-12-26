@@ -57,6 +57,22 @@ struct SystemLogTests {
         await engine.shutdown()
     }
 
+    #if DEBUG
+    @Test("The log does not show with which token an agent can use the app")
+    func tokenForAgents() async throws {
+        let host = ProgrammaticMockHost()
+        host.setStubDevToolsInfo(FyreDevToolsInfo(
+            mcpURL: URL(string: "http://127.0.0.1:9223/mcp"), bearerToken: "secret", port: 9222
+        ))
+        let engine = FyreEngine(host: host)
+        let info = try #require(try await engine.startDevTools(FyreDevToolsOptions(enableMCP: true)))
+        #expect(info.bearerToken == "secret")
+        expectNoSecrets(in: try await systemLog.entries(with: "MCP"))
+
+        await engine.shutdown()
+    }
+    #endif
+
     @Test("The log shows no text of a page")
     func pages() async throws {
         let host = LocalVMLMockHost()

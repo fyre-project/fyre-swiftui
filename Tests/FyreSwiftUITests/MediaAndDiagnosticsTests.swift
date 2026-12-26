@@ -880,7 +880,49 @@ struct Phase2DeveloperExperienceTests {
         #expect(host.devToolsStopCount == 0)
     }
 
+    @Test("A server that other computers could reach does not start, and the developer hears why", arguments: [
+        "0.0.0.0", "::", "app.example",
+    ])
+    @MainActor
+    func reachableDevTools(address: String) async throws {
+        var reports: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { reports.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let options = FyreDevToolsOptions(host: address, enableMCP: true)
+        let engine = FyreEngine(host: LocalVMLMockHost())
+        engine.devToolsOptions = options
+
+        try await engine.start()
+        #expect(engine.isStarted)
+        #expect(engine.activeDevToolsInfo == nil)
+        await #expect(throws: (any Error).self) { try await engine.startDevTools(options) }
+        #expect(engine.activeDevToolsInfo == nil)
+
+        #expect(reports.map(\.code) == ["FYRE-DEVTOOLS-001", "FYRE-DEVTOOLS-001"])
+        #expect(reports.allSatisfy { $0.message.contains(address) && $0.hint?.contains("127.0.0.1") == true }, "\(reports)")
+        await engine.shutdown()
+    }
+
     #if os(macOS)
+    @Test("The developer sees where an agent finds the app, and its token")
+    @MainActor
+    func addressAndTokenForAgents() async throws {
+        let info = FyreDevToolsInfo(
+            inspectorURL: URL(string: "ws://127.0.0.1:9222/devtools/page/1"),
+            mcpURL: URL(string: "http://127.0.0.1:9223/mcp"),
+            bearerToken: String(repeating: "0123456789abcdef", count: 4),
+            port: 9222
+        )
+        let window = HostedWindow(FyreDevToolsStatusRow(info: info), size: CGSize(width: 400, height: 100))
+        defer { window.close() }
+        var texts: [String] { window.accessibilityElements.flatMap(\.all).compactMap { $0.value ?? $0.label } }
+        #expect(await waitUntil {
+            texts == [
+                "ws://127.0.0.1:9222/devtools/page/1", "http://127.0.0.1:9223/mcp", "Authorization: Bearer \(info.bearerToken)",
+            ]
+        }, "\(texts)")
+    }
+
     @Test("DEBUG Overlay.highlightNode & filterable FyreDiagnosticsOverlay mount and update cleanly")
     @MainActor
     func debugHighlightAndDiagnosticsOverlayLiveMount() async throws {

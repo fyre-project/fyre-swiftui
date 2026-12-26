@@ -121,6 +121,7 @@ struct DialectManifestTests {
             inspectorURL: URL(string: "ws://127.0.0.1:9229/devtools/page/1"),
             frontendURL: URL(string: "http://127.0.0.1:9229/"),
             mcpURL: URL(string: "http://127.0.0.1:9230/mcp"),
+            bearerToken: "0123456789abcdef",
             port: 9229
         )
         infoEncoder.writeDevToolsInfo(expectedInfo, active: true)
@@ -289,6 +290,7 @@ struct DialectManifestTests {
         #expect(started.inspectorURL?.absoluteString == "ws://127.0.0.1:9440/devtools/page/1")
         #expect(started.frontendURL?.absoluteString == "http://127.0.0.1:9440/")
         #expect(started.mcpURL?.absoluteString == "http://127.0.0.1:9441/mcp")
+        #expect(started.bearerToken.count == 64)
         #expect(localHost.queryDevToolsInfo() == started)
 
         await localHost.stopDevTools()
@@ -297,6 +299,7 @@ struct DialectManifestTests {
         // Restart DevTools and verify shutdown auto-stops it.
         _ = try await localHost.startDevTools(FyreDevToolsOptions(enabled: true, host: "127.0.0.1", port: 9442))
         #expect(localHost.queryDevToolsInfo()?.port == 9442)
+        #expect(localHost.queryDevToolsInfo()?.bearerToken == "")
         await localHost.shutdown()
         #expect(localHost.queryDevToolsInfo() == nil)
 
@@ -304,8 +307,10 @@ struct DialectManifestTests {
         let progHost = ProgrammaticMockHost()
         try await progHost.start()
         let progInfo = try #require(try await progHost.startDevTools(opts))
-        #expect(progInfo == started)
-        #expect(progHost.queryDevToolsInfo() == started)
+        #expect(progInfo.mcpURL == started.mcpURL)
+        // Each start makes a new token.
+        #expect(progInfo.bearerToken != started.bearerToken)
+        #expect(progHost.queryDevToolsInfo() == progInfo)
         await progHost.stopDevTools()
         #expect(progHost.queryDevToolsInfo() == nil)
         await progHost.shutdown()

@@ -7,7 +7,7 @@ extension FyreTCKTests {
     // MARK: - Wire
 
     /// The client does not read these yet.
-    private static let notReadYet: Set<String> = ["Activated", "DevToolsOptionsBundle", "DevToolsInfoBundle"]
+    private static let notReadYet: Set<String> = ["Activated"]
 
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
@@ -186,7 +186,7 @@ extension FyreTCKTests {
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
              "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle",
-             "ResourceRequestBundle", "ResourceEventBundle":
+             "ResourceRequestBundle", "ResourceEventBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -272,6 +272,22 @@ extension FyreTCKTests {
                         in: frame,
                         read: { try $0.readResourceEvent() },
                         write: { $0.writeResourceEvent($1) }
+                    )
+                case "DevToolsOptionsBundle":
+                    try check(
+                        record.devToolsOptions(),
+                        in: frame,
+                        read: { try $0.readDevToolsOptions() },
+                        write: { $0.writeDevToolsOptions($1) }
+                    )
+                case "DevToolsInfoBundle":
+                    let isActive = try record.bool("active")
+                    #expect(try decode(frame) { try $0.readDevToolsInfo() }.active == isActive)
+                    try check(
+                        record.devToolsInfo(),
+                        in: frame,
+                        read: { try $0.readDevToolsInfo().info },
+                        write: { $0.writeDevToolsInfo($1, active: isActive) }
                     )
                 case "ConnectionStateBundle":
                     try check(

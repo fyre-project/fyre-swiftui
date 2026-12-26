@@ -292,11 +292,7 @@ public final class FyreEngine {
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
-                    FyreDiagnostics.emit(
-                        code: .devtools001,
-                        message: "Failed to start DevTools server on \(options.host):\(options.port): \(error.localizedDescription)",
-                        hint: "Choose a different port or set port: 0 for an ephemeral DevTools port."
-                    )
+                    Self.reportDevToolsFailure(error, options: options)
                 }
             }
             #endif
@@ -578,7 +574,7 @@ public final class FyreEngine {
 
     #if DEBUG
     /// Starts the host's DevTools / MCP server on demand and logs its connection endpoints
-    /// through Apple's unified logger (`dev.fyre.crane` / `devtools`).
+    /// through Apple's unified logger (`dev.fyre.crane` / `devtools`). Only Xcode shows the addresses and the token there.
     @discardableResult
     public func startDevTools(_ options: FyreDevToolsOptions = .standard) async throws -> FyreDevToolsInfo? {
         guard options.enabled else {
@@ -588,7 +584,13 @@ public final class FyreEngine {
         if !isStarted {
             try await start()
         }
-        let info = try await host.startDevTools(options)
+        let info: FyreDevToolsInfo?
+        do {
+            info = try await host.startDevTools(options)
+        } catch {
+            Self.reportDevToolsFailure(error, options: options)
+            throw error
+        }
         if let info {
             devToolsActiveOnHost = true
             activeDevToolsInfo = info
@@ -611,6 +613,17 @@ public final class FyreEngine {
         consoleDiagnostics.removeAll()
     }
 
+    private static func reportDevToolsFailure(_ error: any Error, options: FyreDevToolsOptions) {
+        FyreDiagnostics.emit(
+            code: .devtools001,
+            message: "Failed to start DevTools server on \(options.host):\(options.port): \(error.localizedDescription)",
+            hint: """
+            Use 127.0.0.1, ::1 or localhost as the host, because no other computer may reach the server. If the port is in use, choose \
+            another one, or 0 for any port that is free.
+            """
+        )
+    }
+
     private static func logDevToolsEndpoints(_ info: FyreDevToolsInfo) {
         if let inspectorURL = info.inspectorURL {
             FyreLoggers.devtools.info("Fyre DevTools inspector listening on port \(info.port, privacy: .public): \(inspectorURL.absoluteString, privacy: .private)")
@@ -621,7 +634,10 @@ public final class FyreEngine {
             FyreLoggers.devtools.info("Fyre DevTools targets endpoint: \(frontendURL.absoluteString, privacy: .private)")
         }
         if let mcpURL = info.mcpURL {
-            FyreLoggers.devtools.info("Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .private)")
+            FyreLoggers.devtools.info("""
+            Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .private), \
+            Authorization: Bearer \(info.bearerToken, privacy: .private)
+            """)
         }
     }
     #endif

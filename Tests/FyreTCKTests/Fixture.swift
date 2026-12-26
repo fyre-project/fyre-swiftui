@@ -421,6 +421,26 @@ extension Fixture {
         return name
     }
 
+    func devToolsOptions() throws -> FyreDevToolsOptions {
+        FyreDevToolsOptions(
+            enabled: try bool("enabled"),
+            host: try string("host"),
+            port: try get("port"),
+            enableMCP: try bool("enable_mcp"),
+            mcpPort: try get("mcp_port")
+        )
+    }
+
+    func devToolsInfo() throws -> FyreDevToolsInfo {
+        FyreDevToolsInfo(
+            inspectorURL: URL(string: try string("inspector_url")),
+            frontendURL: URL(string: try string("frontend_url")),
+            mcpURL: URL(string: try string("mcp_url")),
+            bearerToken: try string("bearer_token"),
+            port: try get("port")
+        )
+    }
+
     func dialectManifest() throws -> FyreDialectManifest {
         FyreDialectManifest(
             dialect: try string("dialect"),

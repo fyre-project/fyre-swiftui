@@ -833,6 +833,7 @@ struct CraneWireEncoder {
         writeString(info.inspectorURL?.absoluteString ?? "")
         writeString(info.frontendURL?.absoluteString ?? "")
         writeString(info.mcpURL?.absoluteString ?? "")
+        writeString(info.bearerToken)
         writeU16(info.port)
     }
 }
@@ -2006,11 +2007,13 @@ struct CraneWireDecoder {
         let inspectorStr = try readString()
         let frontendStr = try readString()
         let mcpStr = try readString()
+        let bearerToken = try readString()
         let port = try readU16()
         let info = FyreDevToolsInfo(
             inspectorURL: inspectorStr.isEmpty ? nil : URL(string: inspectorStr),
             frontendURL: frontendStr.isEmpty ? nil : URL(string: frontendStr),
             mcpURL: mcpStr.isEmpty ? nil : URL(string: mcpStr),
+            bearerToken: bearerToken,
             port: port
         )
         return (active: active, info: info)
