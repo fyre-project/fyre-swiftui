@@ -3,8 +3,7 @@ import SwiftUI
 /// Modifier for glass effect IDs.
 ///
 /// Associates an identity value to Liquid Glass effects defined within a view,
-/// enabling fluid morphing transitions between glass elements on OS 26+.
-/// On pre-26 OS versions and visionOS, renders content transparently without the effect.
+/// enabling fluid morphing transitions between glass elements. visionOS has none.
 ///
 /// Usage:
 /// ```xml

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The space around the content of a row: `listRowInsets(EdgeInsets(…))`, or some edges from OS 26, as
-/// `listRowInsets(.leading, 20)`.
+/// The space around the content of a row: `listRowInsets(EdgeInsets(…))`, or some edges, as `listRowInsets(.leading, 20)`.
 enum ListRowInsetsModifier: @unchecked Sendable {
     case listRowInsets(EdgeInsets?)
     case edges(Edge.Set, CGFloat?)

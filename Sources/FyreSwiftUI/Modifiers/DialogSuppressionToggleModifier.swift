@@ -1,7 +1,7 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for dialog suppression toggle (macOS 14+), using unidirectional `attr(name)` reads
+/// Modifier for dialog suppression toggle (macOS), using unidirectional `attr(name)` reads
 /// and standard upward `"change"` DOM events.
 @MainActor
 enum DialogSuppressionToggleModifier: @unchecked Sendable {

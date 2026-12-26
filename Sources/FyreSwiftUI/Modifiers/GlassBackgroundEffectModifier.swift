@@ -8,7 +8,7 @@ import SwiftUI
 /// * `glassBackgroundEffect(displayMode: .always)`
 /// * `glassBackgroundEffect(in: .rect(cornerRadius: 20))`
 /// * `glassBackgroundEffect(in: .capsule, displayMode: .implicit)`
-/// * `glassBackgroundEffect(.plate)`, from visionOS 2.4, with `.automatic`, `.feathered` or `.feathered(padding: 20)`
+/// * `glassBackgroundEffect(.plate)`, with `.automatic`, `.feathered` or `.feathered(padding: 20)`
 enum GlassBackgroundEffectModifier: @unchecked Sendable {
     /// SwiftUI's effects. The features of `feathered` are all that a page can change.
     enum Effect: Sendable {

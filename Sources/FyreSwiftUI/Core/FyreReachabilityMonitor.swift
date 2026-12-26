@@ -70,8 +70,7 @@ protocol FyreReachabilityProviding: AnyObject, Sendable {
 
 /// Default Apple `Network.NWPathMonitor`-backed reachability provider.
 ///
-/// Works across macOS 15+, iOS 18+, tvOS 18+, watchOS 11+, and visionOS 2+ with zero
-/// third-party dependencies. Each ``start(onUpdate:)`` creates a fresh `NWPathMonitor`
+/// Works on every platform with zero third-party dependencies. Each ``start(onUpdate:)`` creates a fresh `NWPathMonitor`
 /// instance so stop/restart cycles behave deterministically.
 final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Sendable {
     private struct Storage: @unchecked Sendable {

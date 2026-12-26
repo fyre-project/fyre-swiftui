@@ -16,23 +16,17 @@ extension ToolbarTitleMenuModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "ToolbarTitleMenuModifier"
         )
-        #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            guard let contentArg = syntax.argument(named: "content") else {
-                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarTitleMenuModifier", argument: "content")
-            }
-            guard let content = ViewReference(syntax: contentArg.expression) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "ToolbarTitleMenuModifier",
-                    argument: "content",
-                    reason: "expected a template slot identifier"
-                )
-            }
-            self = .toolbarTitleMenu(content: content)
-            return
+        guard let contentArg = syntax.argument(named: "content") else {
+            throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarTitleMenuModifier", argument: "content")
         }
-        #endif
-        throw ModifierParseError.noMatchingVariant(modifier: "ToolbarTitleMenuModifier", errors: [])
+        guard let content = ViewReference(syntax: contentArg.expression) else {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: "ToolbarTitleMenuModifier",
+                argument: "content",
+                reason: "expected a template slot identifier"
+            )
+        }
+        self = .toolbarTitleMenu(content: content)
     }
 
     @ViewBuilder

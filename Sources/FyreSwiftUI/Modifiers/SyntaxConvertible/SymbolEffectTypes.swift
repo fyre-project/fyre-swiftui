@@ -186,7 +186,7 @@ enum AnySymbolEffect: Sendable, Equatable {
     case variableColorHideInactiveLayers
     case variableColorDimInactiveLayers
 
-    // Indefinite / iOS 18+ discrete+indefinite effects
+    // Indefinite / discrete+indefinite effects
     case scale
     case scaleUp
     case scaleDown
@@ -261,7 +261,7 @@ enum AnySymbolEffect: Sendable, Equatable {
         // Scale is indefinite-only (`ScaleSymbolEffect` does not conform to `DiscreteSymbolEffect`).
         case .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer:
             view
-        // iOS 18+ / macOS 15+ / tvOS 18+ / watchOS 11+ / visionOS 2+ discrete effects
+        // Discrete and indefinite effects
         case .breathe:
             if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
                 view.symbolEffect(.breathe, options: options, value: value)

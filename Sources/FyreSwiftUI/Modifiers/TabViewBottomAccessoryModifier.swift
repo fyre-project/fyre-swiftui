@@ -1,5 +1,5 @@
 import SwiftUI
-/// Modifier for `tabViewBottomAccessory` (iOS 26.0+, with `isEnabled` 26.1+).
+/// Modifier for `tabViewBottomAccessory` (iOS, with `isEnabled` from 26.1 on).
 #if os(iOS)
 enum TabViewBottomAccessoryModifier: @unchecked Sendable {
     case tabViewBottomAccessory(isEnabled: Bool?, content: ViewReference)

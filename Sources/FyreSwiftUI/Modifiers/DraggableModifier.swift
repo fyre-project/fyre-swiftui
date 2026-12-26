@@ -43,7 +43,7 @@ extension DraggableModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ["containerItemID", "containerNamespace"], modifier: modifier)
         guard #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) else {
             throw ModifierParseError.invalidArgumentValue(
-                modifier: modifier, argument: "containerItemID", reason: "needs iOS 27, macOS 26 or visionOS 27"
+                modifier: modifier, argument: "containerItemID", reason: "needs iOS 27 or visionOS 27"
             )
         }
         guard let id: String = try syntax.parseOptionalArgument(named: "containerItemID", modifier: modifier) else {

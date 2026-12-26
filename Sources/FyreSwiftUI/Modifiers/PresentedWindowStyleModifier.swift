@@ -1,6 +1,6 @@
 import SwiftUI
 /// Modifier for presentedWindowStyle(_:) - sets the window style for presented windows.
-/// Available on macOS 13+.
+/// Available on macOS.
 #if os(macOS)
 @available(macOS 13.0, *)
 enum PresentedWindowStyleModifier: @unchecked Sendable {

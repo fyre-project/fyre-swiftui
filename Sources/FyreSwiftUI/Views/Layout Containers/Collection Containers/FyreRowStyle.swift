@@ -72,16 +72,12 @@ struct FyreRowStyle: ViewModifier {
 }
 
 extension View {
-    /// Since iOS 26, single edges can have insets of their own.
     fileprivate func listRowInsets(_ insets: EdgeInsets?, edges: [Edge: CGFloat]) -> some View {
-        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
-            return listRowInsets(insets)
-                .listRowInsets(.top, edges[.top])
-                .listRowInsets(.leading, edges[.leading])
-                .listRowInsets(.bottom, edges[.bottom])
-                .listRowInsets(.trailing, edges[.trailing])
-        }
-        return listRowInsets(insets)
+        listRowInsets(insets)
+            .listRowInsets(.top, edges[.top])
+            .listRowInsets(.leading, edges[.leading])
+            .listRowInsets(.bottom, edges[.bottom])
+            .listRowInsets(.trailing, edges[.trailing])
     }
 }
 
@@ -187,7 +183,7 @@ private struct Values {
             edgeInsets[.bottom] = edges.descendant("bottom") as? CGFloat
             edgeInsets[.trailing] = edges.descendant("trailing") as? CGFloat
         }
-        // tvOS and watchOS have no separators. Asking for them there crashes on tvOS 18 and watchOS 11.
+        // tvOS and watchOS have no separators.
         #if os(iOS) || os(macOS) || os(visionOS)
         if let separators = view.trait("ListSeparatorConfiguration", "RowKey").map(Mirror.init(reflecting:)) {
             topSeparator = separators.descendant("top", "visibility") as? Visibility ?? topSeparator

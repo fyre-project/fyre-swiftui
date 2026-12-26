@@ -8,12 +8,12 @@ import FyreBridge
 
 #if os(iOS) || os(macOS) || os(visionOS)
 
-/// A multi-line, long-form text editor with optional rich Markdown editing on OS 26+.
+/// A multi-line, long-form text editor with optional rich Markdown editing.
 ///
 /// ## Attributes
 /// * `value` / `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
-/// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
-/// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
+/// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing
+/// * `format` — set `format="markdown"` to opt in to rich Markdown editing
 ///
 /// A rich text has the formats of Markdown: bold, italics, strikethrough, code and links. What the user types never turns into one.
 /// Of a picture, the editor only shows the words that describe it. The picture stays in the text for as long as they do.

@@ -3,8 +3,7 @@ import SwiftUI
 /// Modifier for glass effect unions.
 ///
 /// Associates any Liquid Glass effects defined within this view to a union with the
-/// provided identifier on OS 26+. On pre-26 OS versions and visionOS, renders content
-/// transparently without the effect.
+/// provided identifier. visionOS has none.
 ///
 /// Usage:
 /// ```xml

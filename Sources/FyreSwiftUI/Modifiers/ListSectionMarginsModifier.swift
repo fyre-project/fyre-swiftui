@@ -1,7 +1,7 @@
 #if os(iOS) || os(visionOS)
 import SwiftUI
 
-/// Modifier for `listSectionMargins` (iOS 26.0+, visionOS 26.0+).
+/// Modifier for `listSectionMargins` (iOS, visionOS).
 enum ListSectionMarginsModifier: @unchecked Sendable {
     case listSectionMargins(SwiftUICore.Edge.Set, CoreFoundation.CGFloat?)
 }

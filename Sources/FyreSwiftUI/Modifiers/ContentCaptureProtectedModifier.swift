@@ -13,7 +13,7 @@ import SwiftUI
 /// </vstack>
 /// ```
 ///
-/// Note: This modifier is only available on visionOS 26.0+.
+/// Note: This modifier is only available on visionOS.
 #if os(visionOS)
 @available(visionOS 26.0, *)
 enum ContentCaptureProtectedModifier: @unchecked Sendable {

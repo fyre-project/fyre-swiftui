@@ -8,7 +8,7 @@ import SwiftUI
 #if os(iOS) || os(macOS)
 
 /// `<ToolbarSpacer sizing="fixed" placement="primaryAction">`, space between toolbar items. Without `sizing` it
-/// takes all the room there is. Only on OS 26.
+/// takes all the room there is.
 @available(iOS 26.0, macOS 26.0, *)
 struct ToolbarSpacer: CustomizableToolbarContent {
     let node: FyreNode

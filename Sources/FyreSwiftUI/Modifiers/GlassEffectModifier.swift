@@ -2,7 +2,7 @@ import SwiftUI
 
 #if !os(visionOS)
 
-/// Applies a Liquid Glass effect. Only on iOS/macOS/tvOS/watchOS 26+.
+/// Applies a Liquid Glass effect. visionOS has none.
 enum GlassEffectModifier: @unchecked Sendable {
     enum BaseStyle: String, Sendable, Equatable {
         case regular
