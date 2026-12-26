@@ -64,7 +64,7 @@ private enum SimulatorTestSupport {
     ) async throws {
         #if os(watchOS)
         // An alert of the last test can still be closing. A sheet that opens in this moment never comes, and no later one either.
-        #expect(await waitUntil { !isCovered })
+        #expect(await waitUntil { viewInFront == nil })
         let root = HostedRoot(content: view)
         FyreWatchTestHostSlot.shared.mount(root)
         defer { FyreWatchTestHostSlot.shared.unmount() }
@@ -83,11 +83,12 @@ private enum SimulatorTestSupport {
     }
 
     #if os(watchOS)
-    /// Whether an alert or a sheet is in front of the app. The SDK for a watch has nothing that says so.
-    private static var isCovered: Bool {
+    /// The class of the alert or the sheet in front of the app. The SDK for a watch has nothing that says so.
+    static var viewInFront: String? {
         let app = (NSClassFromString("UIApplication") as? NSObject.Type)?
             .perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject
-        return app?.value(forKeyPath: "keyWindow.rootViewController.presentedViewController") != nil
+        let controller = app?.value(forKeyPath: "keyWindow.rootViewController.presentedViewController") as? NSObject
+        return controller.map { NSStringFromClass(type(of: $0)) }
     }
     #endif
 
@@ -906,6 +907,38 @@ struct FyreShowcaseSimulatorTests {
             session.editControl(mail.id, state: .text(value: "ada@example.com"), isFinal: true)
             #expect(await waitUntil { mail.wrongValue == nil && session.activeDialog == nil })
             // No check of the focus: on a watch, a `TextField` takes none from `@FocusState`.
+        }
+        await engine.shutdown()
+    }
+
+    /// SwiftUI loses such a sheet, and every later one. `AfterAlertTests` says more about it, but does not run on a watch.
+    @Test("A sheet that a page opens together with an alert comes after it, and the next one comes, too")
+    func sheetAndAlertOnAWatch() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack id="page" asks="false" open="false"
+            style="alert('Question', isPresented: attr(asks), actions: :answers).sheet(isPresented: attr(open), content: :content)">
+            <Text>Page</Text><Button template="answers">OK</Button><Text template="content">Sheet</Text>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
+            #expect(await waitUntil { session.hasRenderedBody })
+            let page = try #require(SimulatorTestSupport.findNode(id: "page", in: session.store.root))
+            for asks in [true, false] {
+                host.emitOps(tabID: session.id, ops: [
+                    .setAttribute(nodeID: page.id, name: "asks", value: "\(asks)"),
+                    .setAttribute(nodeID: page.id, name: "open", value: "true"),
+                ])
+                // SwiftUI closes the open alert to show the sheet.
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront?.contains("Presentation") == true })
+                host.emitOps(tabID: session.id, ops: [
+                    .setAttribute(nodeID: page.id, name: "asks", value: "false"),
+                    .setAttribute(nodeID: page.id, name: "open", value: "false"),
+                ])
+                #expect(await waitUntil { SimulatorTestSupport.viewInFront == nil })
+            }
         }
         await engine.shutdown()
     }
