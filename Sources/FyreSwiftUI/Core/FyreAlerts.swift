@@ -27,10 +27,18 @@ final class FyreAlerts {
         func end() { (isKnown, turn) = (false, nil) }
     }
 
+    /// Something that SwiftUI has heard of.
+    private struct News {
+        /// Since when it could begin to open.
+        var time = ContinuousClock.now
+        /// What was in front of the page before.
+        let before = NSHashTable<AnyObject>.weakObjects()
+    }
+
     @ObservationIgnored private weak var session: FyreTabSession?
-    /// When SwiftUI has heard of the last one of each kind.
-    @ObservationIgnored private var lastOpenings: [Kind: ContinuousClock.Instant] = [:]
-    @ObservationIgnored private var isAnybodyWaiting = false
+    /// What is on its way to UIKit, which does not have it yet.
+    @ObservationIgnored private var news: [Kind: News] = [:]
+    @ObservationIgnored private var isLooking = false
     /// Changes when those who wait can try again.
     private var changes = 0
 
@@ -44,15 +52,19 @@ final class FyreAlerts {
         return true
         #else
         if opening.isKnown { return true }
-        _ = changes
         let turn = MainThreadTurn.current
         opening.turn = opening.turn ?? turn
+        lookUntilNothingOpens()
         guard !isOpening(kind == .alert ? .modal : .alert), opening.turn != turn || !isSecond() else {
-            tryAgainLater()
+            _ = changes
             return false
         }
         opening.isKnown = true
-        lastOpenings[kind] = .now
+        let one = News()
+        #if canImport(UIKit) && !os(watchOS)
+        session?.controllersInFront.forEach(one.before.add)
+        #endif
+        news[kind] = one
         return true
         #endif
     }
@@ -62,29 +74,30 @@ final class FyreAlerts {
         session?.contentsOfStyles.allObjects.contains { $0.isAlert && $0.isOpen && !$0.opening.isKnown } == true
     }
 
-    private func tryAgainLater() {
-        guard !isAnybodyWaiting else { return }
-        isAnybodyWaiting = true
+    /// Those who wait can try again after that.
+    private func lookUntilNothingOpens() {
+        guard !isLooking else { return }
+        isLooking = true
         Task {
             await Task.yield()
             while isOpening(.alert) || isOpening(.modal) { try? await Task.sleep(for: .milliseconds(16)) }
-            isAnybodyWaiting = false
+            (isLooking, news) = (false, [:])
             changes += 1
         }
     }
 
     private func isOpening(_ kind: Kind) -> Bool {
-        let time = lastOpenings[kind].map { $0.duration(to: .now) }
         #if canImport(UIKit) && !os(watchOS)
-        let shown = session?.controllersInFront.filter { ($0 is UIAlertController) == (kind == .alert) } ?? []
+        let controllers = session?.controllersInFront ?? []
+        let shown = controllers.filter { ($0 is UIAlertController) == (kind == .alert) && !$0.isBeingDismissed }
+        if let one = news[kind], !shown.allSatisfy(one.before.contains) { news[kind] = nil }
         if shown.contains(where: \.isBeingPresented) { return true }
-        if kind == .alert, !shown.isEmpty { return false }
-        // UIKit begins a moment after SwiftUI has heard of it. If it cannot, nobody waits for long.
-        return time.map { $0 < .milliseconds(500) } == true
-        #else
-        // A watch says nothing about it. In a simulator, an alert needs 0.6 seconds, and a watch can be slower.
-        return time.map { $0 < .seconds(1) } == true
+        // SwiftUI often has to close something else first. On an Apple TV, that takes longer than on an iPhone.
+        if controllers.contains(where: \.isBeingDismissed) { news[kind]?.time = .now }
         #endif
+        // If it still does not come, it never will, for example in a hidden tab. A watch does not say what it shows. In a simulator, it needs
+        // 0.6 seconds for an alert, and a real one can be slower.
+        return news[kind].map { $0.time.duration(to: .now) < .seconds(1) } == true
     }
 }
 

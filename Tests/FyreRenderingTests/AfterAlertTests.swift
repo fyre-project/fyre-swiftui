@@ -164,7 +164,16 @@ struct AfterAlertTests {
         if script.isFirst { ask() } else { page.change(open: true) }
         await page.wait(for: script.moment)
         if script.isFirst { page.change(open: true) } else { ask() }
-        #expect(await waitUntil { page.hasAlert && page.isOpen && page.isAtRest })
+        let start = ContinuousClock.now
+        var seen: [String] = [], looksAtNothing = 0
+        let isRight = await waitUntil {
+            let now = page.hasAlert ? page.isOpen ? "both" : "the dialog" : page.isOpen ? "only the \(kind)" : "nothing"
+            if seen.last?.hasSuffix(now) != true { seen.append("after \(Int(start.duration(to: .now) / .milliseconds(1))) ms \(now)") }
+            if now == "nothing", seen.count > 1 { looksAtNothing += 1 }
+            return page.hasAlert && page.isOpen && page.isAtRest
+        }
+        // There are at least 5 ms between two looks.
+        #expect(isRight && looksAtNothing < 100, "The user has seen \(seen.joined(separator: ", "))")
         #expect(page.session.activeDialog?.kind == script.dialog)
         page.session.respondToDialog(.accepted(text: nil))
         #expect(await waitUntil { !page.hasAlert && page.isAtRest })
