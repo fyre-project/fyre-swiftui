@@ -566,6 +566,7 @@ public final class FyreTabSession: Identifiable {
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
         hoveredElements = HoveredElements()
+        engine.files.close(id)
         pageFiles.close()
         navigation.closeFiles()
         closeFiles()

@@ -90,7 +90,7 @@ extension ShowcaseFixtures {
                     <Text id="font-remote-badge" style="font(.caption2).monospaced().bold().foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 4).background(.quinary, in: .capsule)">fallback</Text>
                 </HStack>
 
-                <Text style="font(.caption).foregroundStyle(.secondary)">Fetches raw SFNT (.ttf/.otf/.ttc) bytes via FyreFontResourceFetcher, persists them in Library/Caches, registers with CoreText, maps CSS family + weight/italic aliases, and swaps live with zero manual redraw.</Text>
+                <Text style="font(.caption).foregroundStyle(.secondary)">Gets raw SFNT (.ttf/.otf/.ttc) bytes from the engine, registers them with CoreText, maps CSS family + weight/italic aliases, and swaps live with zero manual redraw.</Text>
 
                 <Group id="font-faces"></Group>
 

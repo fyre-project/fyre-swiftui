@@ -186,8 +186,7 @@ struct AsyncImage: View {
 
             asyncImageContent(
                 resolvedURL: resolvedURL,
-                page: page,
-                pageStart: FyreControlHelpers.files(of: node, in: activeSession)?.start,
+                user: FyreControlHelpers.fileUser(node, in: activeSession),
                 scale: resolveScale(),
                 imageModifiers: split.imageModifiers,
                 templates: templates
@@ -224,13 +223,9 @@ struct AsyncImage: View {
 
     /// What the user reads where an image does not load. The system has its own words for its own errors.
     private func failureText(_ error: any Error) -> SwiftUI.Text {
-        let words = switch error {
-        case FyreImageLoadError.transportFailed(let message): message
-        case is FyreImageLoadError:
-            String(.ofClient("The image could not be loaded."), in: activeSession?.appLocale ?? .current)
-        default: error.localizedDescription
-        }
-        return SwiftUI.Text(verbatim: words)
+        SwiftUI.Text(verbatim: error is FyreFileError
+            ? String(.ofClient("The image could not be loaded."), in: activeSession?.appLocale ?? .current)
+            : error.localizedDescription)
     }
 
     private func reportUnusableURL(_ address: String, reason: String) {
@@ -245,18 +240,17 @@ struct AsyncImage: View {
         )
     }
 
-    /// A `data:` address holds the image itself, so a failure is a mistake in the page and not in the network. The same
-    /// goes for an address that is not allowed.
+    /// A `data:` address holds the image itself, so a failure is a mistake in the page and not in the network. The engine itself says why
+    /// a page may not load something.
     private func reportUnusableURL(_ url: URL?, error: any Error) {
-        guard let url, url.isDataURL || error as? FyreImageLoadError == .refusedAddress else { return }
+        guard let url, url.isDataURL, error as? FyreFileError != .notAllowed else { return }
         reportUnusableURL(url.absoluteString, reason: error.localizedDescription)
     }
 
     @ViewBuilder
     private func asyncImageContent(
         resolvedURL: ResolvedURL,
-        page: URL?,
-        pageStart: ContinuousClock.Instant?,
+        user: FyreFileUser?,
         scale: CGFloat,
         imageModifiers: [AnyRuntimeImageModifier],
         templates: (empty: [FyreNode], success: [FyreNode], failure: [FyreNode])
@@ -286,8 +280,7 @@ struct AsyncImage: View {
 
             FyreManagedAsyncImage(
                 url: targetURL,
-                page: page,
-                pageStart: pageStart,
+                user: user,
                 scale: scale,
                 loader: activeImageLoader,
                 needsAllPixels: templates.success.isEmpty ? imageModifiers.needAllPixels : needAllPixels(templates.success)
@@ -477,15 +470,8 @@ private struct ImageLayout: Layout {
 /// pixels is decoded.
 @MainActor
 private struct FyreManagedAsyncImage<Content: View>: View {
-    private struct Request: Equatable {
-        let download: FyreDownload
-        /// The next page asks for the same image again, unless that is in the address itself.
-        let pageStart: ContinuousClock.Instant?
-    }
-
     let url: URL?
-    let page: URL?
-    let pageStart: ContinuousClock.Instant?
+    let user: FyreFileUser?
     let scale: CGFloat
     let loader: FyreImageLoader
     let needsAllPixels: Bool
@@ -493,18 +479,19 @@ private struct FyreManagedAsyncImage<Content: View>: View {
 
     @Environment(\.displayScale) private var displayScale
     /// What the server has said, and why there is no image if there is none.
-    @State private var answer: (request: Request, error: (any Error)?)?
+    @State private var answer: (request: FyreFileWait, error: (any Error)?)?
     @State private var shown = ShownImage()
 
-    private var request: Request? {
-        url.map { Request(download: FyreDownload($0, for: page), pageStart: $0.isDataURL ? nil : pageStart) }
-    }
+    /// The next page asks for the same image again.
+    private var request: FyreFileWait? { url.map { FyreFileWait($0, for: user) } }
 
     /// The image from this address. The loader knows whether it can also be one that is older than the page.
     private var image: FyreDecodedImage? {
         guard let url, let request else { return nil }
         if let answer, answer.request == request { return shown.image }
-        let cached = loader.cachedImage(from: url, for: page, since: pageStart)
+        // The loader can have no room for it, but it is always the same one.
+        if url.isDataURL, let answer, answer.request.download == request.download { return shown.image }
+        let cached = loader.cachedImage(from: url, for: user?.page, since: user?.pageStart)
         return cached?.file === shown.image?.file ? shown.image : cached
     }
 
@@ -525,7 +512,7 @@ private struct FyreManagedAsyncImage<Content: View>: View {
         if let answer, answer.request == request, answer.error == nil { return }
         do {
             let pixels = needsAllPixels ? nil : shown.room.size.pixels(displayScale: displayScale)
-            let image = try await loader.loadImage(from: url, for: page, since: pageStart, pixels: pixels)
+            let image = try await loader.loadImage(from: url, for: user, pixels: pixels)
             guard !Task.isCancelled else { return }
             // If the server still has the same image, that already has the right size.
             if shown.image?.file !== image.file { shown.show(image, from: loader) }

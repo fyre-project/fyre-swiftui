@@ -82,6 +82,26 @@ A page with a `<head>` names it there:
 
 The [VSS specification](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) has all rules.
 
+## Show Images and Videos
+
+An image comes through the engine, too, and so do a web font, a 3D model and a video. A route can answer with any file:
+
+```swift
+host.registerDynamicRoute("/logo.png") { _ in FyreRouteResponse(contentType: "image/png", body: logo) }
+```
+
+```xml
+<AsyncImage src="/logo.png" />
+```
+
+Nothing comes from the web until the app wants that:
+
+```swift
+host.registerNetwork()
+```
+
+This is only for such files, and not for pages. As on the web, the server of a page can forbid them with `Content-Security-Policy`. The parts of a stream (HLS) are the only exception: except on a Mac, the player of the system loads them itself, so nobody checks where their server redirects them to.
+
 ## Find a Mistake
 
 If an element, an attribute or a modifier is wrong, Fyre leaves it out and shows the rest of the page. The console of Xcode says what is wrong, with a code such as `FYRE-TAG-002` for a wrong spelling. Your app can hear it, too:

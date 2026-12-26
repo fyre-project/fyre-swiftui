@@ -39,8 +39,8 @@ private final class FontTab {
     private var checks: UInt16 = 0
 
     init() async throws {
-        let registry = FyreFontRegistry(fetcher: server)
-        engine = FyreEngine(host: host, fontRegistry: registry)
+        server.serve(host)
+        engine = FyreEngine(host: host)
         session = try await engine.openTab()
     }
 

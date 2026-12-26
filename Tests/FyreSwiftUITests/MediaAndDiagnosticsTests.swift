@@ -13,7 +13,7 @@ import FyreBridge
 @testable import FyreShowcaseKit
 import FyreTestSupport
 
-// MARK: - Synthetic PNG & Mock Fetcher Helpers
+// MARK: - Synthetic PNG Helpers
 
 private enum MediaTestFixtures {
     static func makePNGData(width: Int, height: Int, r: UInt8 = 64, g: UInt8 = 128, b: UInt8 = 255) throws -> Data {
@@ -28,12 +28,12 @@ private enum MediaTestFixtures {
             space: colorSpace,
             bitmapInfo: bitmapInfo.rawValue
         ) else {
-            throw FyreImageLoadError.decodeFailed
+            throw FyreFileError.unreadable
         }
         context.setFillColor(red: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         guard let cgImage = context.makeImage() else {
-            throw FyreImageLoadError.decodeFailed
+            throw FyreFileError.unreadable
         }
 
         let mutableData = NSMutableData()
@@ -43,84 +43,13 @@ private enum MediaTestFixtures {
             1,
             nil
         ) else {
-            throw FyreImageLoadError.decodeFailed
+            throw FyreFileError.unreadable
         }
         CGImageDestinationAddImage(destination, cgImage, nil)
         guard CGImageDestinationFinalize(destination) else {
-            throw FyreImageLoadError.decodeFailed
+            throw FyreFileError.unreadable
         }
         return mutableData as Data
-    }
-}
-
-private final class StubImageFetcher: FyreImageResourceFetcher, Sendable {
-    private struct State: Sendable {
-        var responses: [URL: Result<FyreImageFetchResponse, any Error>] = [:]
-        var fetchCounts: [URL: Int] = [:]
-        var totalFetchCount: Int = 0
-        var cancelledCount: Int = 0
-        var isHeld: Bool = false
-    }
-
-    private let state = Mutex(State())
-
-    /// With `isHeld`, no fetch finishes before ``release()``, so a test can act while one is in flight.
-    init(
-        responses: [URL: Result<FyreImageFetchResponse, any Error>] = [:],
-        isHeld: Bool = false
-    ) {
-        state.withLock {
-            $0.responses = responses
-            $0.isHeld = isHeld
-        }
-    }
-
-    func hold() {
-        state.withLock { $0.isHeld = true }
-    }
-
-    func release() {
-        state.withLock { $0.isHeld = false }
-    }
-
-    var totalFetchCount: Int {
-        state.withLock { $0.totalFetchCount }
-    }
-
-    var cancelledCount: Int {
-        state.withLock { $0.cancelledCount }
-    }
-
-    func fetchCount(for url: URL) -> Int {
-        state.withLock { $0.fetchCounts[url] ?? 0 }
-    }
-
-    func setResponse(_ result: Result<FyreImageFetchResponse, any Error>, for url: URL) {
-        state.withLock { $0.responses[url] = result }
-    }
-
-    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        let result: Result<FyreImageFetchResponse, any Error>? = state.withLock { state in
-            state.totalFetchCount += 1
-            state.fetchCounts[url, default: 0] += 1
-            return state.responses[url]
-        }
-
-        _ = await waitUntil { !state.withLock { $0.isHeld } }
-
-        if Task.isCancelled {
-            state.withLock { $0.cancelledCount += 1 }
-            throw CancellationError()
-        }
-
-        guard let result else {
-            throw FyreImageLoadError.invalidHTTPStatus(404)
-        }
-        let response = try result.get()
-        if response.data.count > maxBytes {
-            throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes)
-        }
-        return response
     }
 }
 
@@ -141,107 +70,39 @@ struct Phase2ImageLoaderTests {
         #expect(downsampled.pixelWidth == 32)
         #expect(downsampled.pixelHeight == 16)
 
-        #expect(throws: FyreImageLoadError.emptyResponse) {
+        #expect(throws: FyreFileError.empty) {
             _ = try FyreImageFile.decode(Data())
         }
-        #expect(throws: FyreImageLoadError.decodeFailed) {
+        #expect(throws: FyreFileError.unreadable) {
             _ = try FyreImageFile.decode(Data("not-a-valid-image".utf8))
         }
     }
 
-    @Test("FyreDefaultImageFetcher rejects non-HTTP(S) schemes before touching the network")
-    func defaultFetcherRejectsUnsafeSchemes() async {
-        let fetcher = FyreDefaultImageFetcher()
-        let fileURL = URL(fileURLWithPath: "/etc/hosts")
-        await #expect(throws: FyreImageLoadError.unsupportedScheme("file")) {
-            _ = try await fetcher.fetchImageData(from: fileURL, for: nil, maxBytes: 1024)
-        }
-
-        let jsURL = URL(string: "javascript:alert(1)")!
-        await #expect(throws: FyreImageLoadError.unsupportedScheme("javascript")) {
-            _ = try await fetcher.fetchImageData(from: jsURL, for: nil, maxBytes: 1024)
-        }
-    }
-
-    @Test("FyreImageLoader coalesces concurrent requests and hits cache synchronously afterwards")
+    @Test("An image goes on loading for as long as one element waits for it")
     @MainActor
-    func requestCoalescingAndSyncCacheHit() async throws {
-        let url = URL(string: "https://cdn.fyre.local/avatar.png")!
-        let png = try MediaTestFixtures.makePNGData(width: 16, height: 16)
-        let fetcher = StubImageFetcher(
-            responses: [url: .success(FyreImageFetchResponse(data: png, statusCode: 200))],
-            isHeld: true
-        )
-        let loader = FyreImageLoader(fetcher: fetcher)
+    func imageForOtherElement() async throws {
+        let address = "https://cdn.fyre.local/shared.png"
+        let url = try #require(URL(string: address))
+        let host = ProgrammaticMockHost()
+        let server = FileServer()
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let loader = engine.imageLoader
+        let page = FyreFileUser.page(of: engine)
 
-        #expect(loader.cachedImage(from: url, for: nil) == nil)
-
-        let results = try await withThrowingTaskGroup(of: FyreDecodedImage.self) { group in
-            for _ in 0..<6 {
-                group.addTask {
-                    try await loader.loadImage(from: url)
-                }
-            }
-            let allWait = await waitUntil { loader.waiterCount(from: url, for: nil) == 6 }
-            #expect(allWait)
-            fetcher.release()
-
-            var images: [FyreDecodedImage] = []
-            for try await img in group {
-                images.append(img)
-            }
-            return images
-        }
-
-        #expect(results.count == 6)
-        #expect(fetcher.fetchCount(for: url) == 1)
-        #expect(loader.inFlightRequestCount == 0)
-        #expect(loader.cachedEntryCount == 1)
-        #expect(loader.cachedImage(from: url, for: nil)?.pixelWidth == 16)
-
-        // Subsequent load uses cache without fetching again.
-        let cachedReload = try await loader.loadImage(from: url)
-        #expect(cachedReload.pixelWidth == 16)
-        #expect(fetcher.fetchCount(for: url) == 1)
-    }
-
-    @Test("Cancelling one coalesced waiter preserves shared fetch; cancelling last waiter cancels fetch")
-    @MainActor
-    func coalescedCancellationSemantics() async throws {
-        let sharedURL = URL(string: "https://cdn.fyre.local/shared.png")!
-        let soloURL = URL(string: "https://cdn.fyre.local/solo.png")!
-        let png = try MediaTestFixtures.makePNGData(width: 10, height: 10)
-        let fetcher = StubImageFetcher(
-            responses: [
-                sharedURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
-                soloURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
-            ],
-            isHeld: true
-        )
-        let loader = FyreImageLoader(fetcher: fetcher)
-
-        let cancelledWaiter = Task { try await loader.loadImage(from: sharedURL) }
-        let survivingWaiter = Task { try await loader.loadImage(from: sharedURL) }
-        #expect(await waitUntil { loader.waiterCount(from: sharedURL, for: nil) == 2 })
+        let cancelledWaiter = Task { try await loader.loadImage(from: url, for: page) }
+        let survivingWaiter = Task { try await loader.loadImage(from: url, for: page) }
+        #expect(await waitUntil { loader.waiterCount(from: url, for: page) == 2 })
         cancelledWaiter.cancel()
         await #expect(throws: CancellationError.self) { try await cancelledWaiter.value }
         // It did not wait for the download, which goes on for the other one.
-        #expect(loader.waiterCount(from: sharedURL, for: nil) == 1)
+        #expect(loader.waiterCount(from: url, for: page) == 1)
 
-        fetcher.release()
-        let survivingImage = try await survivingWaiter.value
-        #expect(survivingImage.pixelWidth == 10)
-        #expect(fetcher.fetchCount(for: sharedURL) == 1)
-        #expect(fetcher.cancelledCount == 0)
-
-        // Solo waiter cancellation must cancel the underlying fetch.
-        fetcher.hold()
-        let soloTask = Task { try await loader.loadImage(from: soloURL) }
-        #expect(await waitUntil { fetcher.fetchCount(for: soloURL) == 1 })
-        soloTask.cancel()
-        await #expect(throws: CancellationError.self) { try await soloTask.value }
-        #expect(await waitUntil { fetcher.cancelledCount == 1 })
+        server.deliver(try MediaTestFixtures.makePNGData(width: 10, height: 10), at: address)
+        #expect(try await survivingWaiter.value.pixelWidth == 10)
+        #expect(host.recordedResources.count == 1)
         #expect(loader.inFlightRequestCount == 0)
+        await engine.shutdown()
     }
 
     @Test("LRU eviction enforces maxEntries and maxMemoryBytes and clears on engine memory pressure")
@@ -251,11 +112,11 @@ struct Phase2ImageLoaderTests {
         let urlB = URL(string: "https://cdn.fyre.local/b.png")!
         let urlC = URL(string: "https://cdn.fyre.local/c.png")!
         let png = try MediaTestFixtures.makePNGData(width: 8, height: 8)
-        let fetcher = StubImageFetcher(responses: [
-            urlA: .success(FyreImageFetchResponse(data: png)),
-            urlB: .success(FyreImageFetchResponse(data: png)),
-            urlC: .success(FyreImageFetchResponse(data: png)),
-        ])
+        let host = ProgrammaticMockHost()
+        let server = FileServer(files: Dictionary(uniqueKeysWithValues: [urlA, urlB, urlC].map { ($0.absoluteString, png) }))
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let page = FyreFileUser.page(of: engine)
 
         let config = FyreImageLoaderConfiguration(
             maxEntries: 2,
@@ -263,47 +124,38 @@ struct Phase2ImageLoaderTests {
             maxDownloadBytes: 1024 * 1024,
             maxPixels: 1024 * 1024
         )
-        let loader = FyreImageLoader(fetcher: fetcher, configuration: config)
+        let loader = FyreImageLoader(configuration: config)
 
-        _ = try await loader.loadImage(from: urlA)
-        _ = try await loader.loadImage(from: urlB)
+        _ = try await loader.loadImage(from: urlA, for: page)
+        _ = try await loader.loadImage(from: urlB, for: page)
         // Touch A so B becomes least-recently-used.
-        #expect(loader.cachedImage(from: urlA, for: nil) != nil)
-        _ = try await loader.loadImage(from: urlC)
+        #expect(loader.cachedImage(from: urlA, for: page.page) != nil)
+        _ = try await loader.loadImage(from: urlC, for: page)
 
         #expect(loader.cachedEntryCount == 2)
-        #expect(loader.cachedImage(from: urlA, for: nil) != nil)
-        #expect(loader.cachedImage(from: urlC, for: nil) != nil)
+        #expect(loader.cachedImage(from: urlA, for: page.page) != nil)
+        #expect(loader.cachedImage(from: urlC, for: page.page) != nil)
         // The last task that has the image can end a moment later.
-        #expect(await waitUntil { loader.cachedImage(from: urlB, for: nil) == nil })
+        #expect(await waitUntil { loader.cachedImage(from: urlB, for: page.page) == nil })
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
         let decodedSample = try FyreImageFile.decode(bigPNG)
-        let byteFetcher = StubImageFetcher(responses: [
-            urlA: .success(FyreImageFetchResponse(data: bigPNG)),
-            urlB: .success(FyreImageFetchResponse(data: bigPNG)),
-        ])
-        let byteLoader = FyreImageLoader(
-            fetcher: byteFetcher,
-            configuration: FyreImageLoaderConfiguration(
-                maxEntries: 10,
-                maxMemoryBytes: decodedSample.byteCost + 16,
-                maxDownloadBytes: 1024 * 1024,
-                maxPixels: 1024 * 1024
-            )
-        )
-        _ = try await byteLoader.loadImage(from: urlA)
-        _ = try await byteLoader.loadImage(from: urlB)
+        for url in [urlA, urlB] { server.deliver(bigPNG, at: url.absoluteString) }
+        let byteLoader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
+            maxEntries: 10,
+            maxMemoryBytes: decodedSample.byteCost + 16,
+            maxDownloadBytes: 1024 * 1024,
+            maxPixels: 1024 * 1024
+        ))
+        _ = try await byteLoader.loadImage(from: urlA, for: page)
+        _ = try await byteLoader.loadImage(from: urlB, for: page)
         #expect(byteLoader.cachedEntryCount == 1)
         #expect(byteLoader.cachedByteCount <= decodedSample.byteCost + 16)
-        #expect(byteLoader.cachedImage(from: urlB, for: nil) != nil)
+        #expect(byteLoader.cachedImage(from: urlB, for: page.page) != nil)
 
-        // Engine adopts host.imageResourceFetcher and clears cache on memory pressure.
-        let host = ProgrammaticMockHost()
-        host.imageResourceFetcher = fetcher
-        let engine = FyreEngine(host: host)
-        _ = try await engine.imageLoader.loadImage(from: urlA)
+        // The engine clears its cache on memory pressure.
+        _ = try await engine.imageLoader.loadImage(from: urlA, for: page)
         #expect(engine.imageLoader.cachedEntryCount == 1)
 
         engine.handleMemoryPressure(.critical)
@@ -313,103 +165,56 @@ struct Phase2ImageLoaderTests {
         await engine.shutdown()
     }
 
-    @Test("FyreImageLoader enforces maxDownloadBytes ceiling on fetched payloads")
-    func enforcesMaxDownloadBytes() async throws {
-        let url = URL(string: "https://cdn.fyre.local/oversized.png")!
-        let png = try MediaTestFixtures.makePNGData(width: 32, height: 32)
-        let fetcher = StubImageFetcher(responses: [
-            url: .success(FyreImageFetchResponse(data: png))
-        ])
-        let loader = FyreImageLoader(
-            fetcher: fetcher,
-            configuration: FyreImageLoaderConfiguration(
-                maxEntries: 8,
-                maxMemoryBytes: 1024 * 1024,
-                maxDownloadBytes: max(1, png.count - 1),
-                maxPixels: 1024 * 1024
-            )
-        )
-        await #expect(throws: FyreImageLoadError.responseTooLarge(limitBytes: max(1, png.count - 1))) {
-            _ = try await loader.loadImage(from: url)
-        }
-        #expect(loader.cachedEntryCount == 0)
-    }
-
-    @Test("An image in a data address needs no fetcher and has the limits of any other image")
-    func imageInDataAddress() async throws {
-        func address(of png: Data) throws -> URL {
-            try #require(URL(string: "data:image/png;base64,\(png.base64EncodedString())"))
-        }
+    /// Only the engine knows how large a file is before all of it is there. A `data:` address holds the image itself.
+    @Test("An image has a limit for its bytes and one for its pixels, also in a `data:` address", arguments: [false, true])
+    @MainActor
+    func limitsOfImage(isInAddress: Bool) async throws {
         let png = try MediaTestFixtures.makePNGData(width: 32, height: 16)
-        let fetcher = StubImageFetcher()
-        let loader = FyreImageLoader(
-            fetcher: fetcher,
-            configuration: FyreImageLoaderConfiguration(
-                maxEntries: 8,
-                maxMemoryBytes: 1024 * 1024,
-                maxDownloadBytes: png.count,
-                maxPixels: 128
-            )
-        )
+        // The start of a PNG file with 40,000 x 30,000 pixels.
+        let tooManyPixels = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAnEAAAHUwCAIAAABDdHdX"))
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Page</Text>")
+        let server = FileServer()
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let page = FyreFileUser.page(in: session.id, of: engine)
+        func url(of file: Data) throws -> URL {
+            let address = "https://app.example/\(file.count).png"
+            server.deliver(file, at: address)
+            return try #require(URL(string: isInAddress ? "data:image/png;base64,\(file.base64EncodedString())" : address))
+        }
+        let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
+            maxEntries: 8, maxMemoryBytes: 1024 * 1024, maxDownloadBytes: png.count, maxPixels: 128
+        ))
 
-        let url = try address(of: png)
-        let image = try await loader.loadImage(from: url)
+        let image = try await loader.loadImage(from: url(of: png), for: page)
         #expect(image.pixelWidth == 16)
         #expect(image.pixelHeight == 8)
-        #expect(fetcher.totalFetchCount == 0)
-        #expect(loader.cachedImage(from: url, for: nil) != nil)
-        #expect(loader.cachedByteCount == image.byteCost + url.absoluteString.utf8.count)
+        let addressSize = try isInAddress ? url(of: png).absoluteString.utf8.count : 0
+        #expect(loader.cachedByteCount == image.byteCost + image.file.byteCount + addressSize)
 
-        let tooManyBytes = try address(of: png + [0])
-        await #expect(throws: FyreImageLoadError.responseTooLarge(limitBytes: png.count)) {
-            _ = try await loader.loadImage(from: tooManyBytes)
+        await #expect(throws: FyreFileError.tooLarge(limitBytes: png.count)) {
+            try await loader.loadImage(from: url(of: png + [0]), for: page)
         }
-        // The start of a PNG file with 40,000 x 30,000 pixels.
-        let tooManyPixels = try #require(URL(string: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAnEAAAHUwCAIAAABDdHdX"))
-        await #expect(throws: FyreImageLoadError.decodeFailed) {
-            _ = try await FyreImageLoader(fetcher: fetcher).loadImage(from: tooManyPixels)
-        }
-        let page = try #require(URL(string: "data:text/html;base64,PGI+"))
-        await #expect(throws: FyreImageLoadError.unsupportedScheme("data")) {
-            _ = try await loader.loadImage(from: page)
+        await #expect(throws: FyreFileError.unreadable) {
+            try await FyreImageLoader().loadImage(from: url(of: tooManyPixels), for: page)
         }
         #expect(loader.cachedEntryCount == 1)
+        await engine.shutdown()
     }
 
-    @Test("Custom-configured FyreDefaultImageFetcher and FyreDefaultFontFetcher deallocate cleanly with zero URLSession delegate retain cycle")
-    @MainActor
-    func customFetchersDeallocateWithoutRetainCycle() async {
-        weak var weakImageFetcher: FyreDefaultImageFetcher?
-        weak var weakImageClient: AnyObject?
-        weak var weakFontFetcher: FyreDefaultFontFetcher?
-        weak var weakFontClient: AnyObject?
-
-        do {
-            let imageConfig = URLSessionConfiguration.ephemeral
-            let imageFetcher = FyreDefaultImageFetcher(configuration: imageConfig)
-            weakImageFetcher = imageFetcher
-            weakImageClient = imageFetcher.files
-
-            let fontConfig = URLSessionConfiguration.ephemeral
-            let fontFetcher = FyreDefaultFontFetcher(configuration: fontConfig)
-            weakFontFetcher = fontFetcher
-            weakFontClient = fontFetcher.files
-
-            #expect(weakImageFetcher != nil)
-            #expect(weakImageClient != nil)
-            #expect(weakFontFetcher != nil)
-            #expect(weakFontClient != nil)
+    /// Such as one from the `<head>`, for the time without a network.
+    @Test("A screen of the app shows an image that is in the address itself, and loads no other one")
+    func imageOfScreen() async throws {
+        let png = try MediaTestFixtures.makePNGData(width: 32, height: 16)
+        let loader = FyreImageLoader()
+        let url = try #require(URL(string: "data:image/png;base64,\(png.base64EncodedString())"))
+        #expect(try await loader.loadImage(from: url, for: nil).pixelWidth == 32)
+        for address in ["https://app.example/logo.png", "data:text/html;base64,PGI+", "data:image/png,hello"] {
+            let url = try #require(URL(string: address))
+            await #expect(throws: FyreFileError.unreadable) { try await loader.loadImage(from: url, for: nil) }
         }
-
-        // URLSession lets go of its delegate on its own queue.
-        _ = await waitUntil {
-            weakImageFetcher == nil && weakImageClient == nil && weakFontFetcher == nil && weakFontClient == nil
-        }
-
-        #expect(weakImageFetcher == nil)
-        #expect(weakImageClient == nil)
-        #expect(weakFontFetcher == nil)
-        #expect(weakFontClient == nil)
     }
 
     #if os(macOS)
@@ -419,13 +224,11 @@ struct Phase2ImageLoaderTests {
         let successURL = URL(string: "https://cdn.fyre.local/banner.png")!
         let failureURL = URL(string: "https://cdn.fyre.local/broken.png")!
         let png = try MediaTestFixtures.makePNGData(width: 24, height: 24)
-        let fetcher = StubImageFetcher(responses: [
-            successURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
-            failureURL: .failure(FyreImageLoadError.invalidHTTPStatus(503)),
-        ])
+        let server = FileServer(files: [successURL.absoluteString: png])
+        server.answer(nil, at: failureURL.absoluteString)
 
         let host = ProgrammaticMockHost()
-        host.imageResourceFetcher = fetcher
+        server.serve(host)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://cdn.fyre.local/")!)
 
@@ -480,9 +283,7 @@ struct Phase2ImageLoaderTests {
         defer { window.close() }
 
         let loaded = await waitUntil {
-            fetcher.fetchCount(for: successURL) == 1
-                && fetcher.fetchCount(for: failureURL) == 1
-                && engine.imageLoader.cachedImage(from: successURL, for: session.pageURL) != nil
+            server.requests.count == 2 && engine.imageLoader.cachedImage(from: successURL, for: session.pageURL) != nil
         }
         #expect(loaded == true)
         #expect(session.debugDiagnostics.isEmpty)
@@ -613,69 +414,6 @@ struct Phase2FontRegistryTests {
         #expect(!FileManager.default.fileExists(atPath: first.fileURL.path))
     }
 
-    private final class MockFontFetcher: FyreFontResourceFetcher, Sendable {
-        private struct State: Sendable {
-            var responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:]
-            var fetchCounts: [URL: Int] = [:]
-            var gate: CheckedContinuation<Void, Never>?
-            var gated: Bool = false
-        }
-
-        private let state = Mutex(State())
-
-        init(
-            responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:],
-            gated: Bool = false
-        ) {
-            state.withLock {
-                $0.responses = responses
-                $0.gated = gated
-            }
-        }
-
-        func fetchCount(for url: URL) -> Int {
-            state.withLock { $0.fetchCounts[url] ?? 0 }
-        }
-
-        func releaseGate() {
-            let cont: CheckedContinuation<Void, Never>? = state.withLock { state in
-                state.gated = false
-                let pending = state.gate
-                state.gate = nil
-                return pending
-            }
-            cont?.resume()
-        }
-
-        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-            let (isGated, result): (Bool, Result<FyreFontFetchResponse, any Error>?) = state.withLock { state in
-                state.fetchCounts[url, default: 0] += 1
-                return (state.gated, state.responses[url])
-            }
-            if isGated {
-                await withCheckedContinuation { continuation in
-                    let shouldResumeNow = state.withLock { state -> Bool in
-                        if !state.gated { return true }
-                        state.gate = continuation
-                        return false
-                    }
-                    if shouldResumeNow {
-                        continuation.resume()
-                    }
-                }
-            }
-            try Task.checkCancellation()
-            guard let result else {
-                throw FyreFontRegistrationError.invalidHTTPStatus(404)
-            }
-            let response = try result.get()
-            if response.data.count > maxBytes {
-                throw FyreFontRegistrationError.dataTooLarge(limitBytes: maxBytes)
-            }
-            return response
-        }
-    }
-
     private static func loadSystemFontSample(candidates: [String]) -> Data? {
         for name in candidates {
             let ctFont = CTFontCreateWithName(name as CFString, 16, nil)
@@ -697,12 +435,17 @@ struct Phase2FontRegistryTests {
         if isPercentEncoded {
             base64 = base64.replacing("+", with: "%2B").replacing("/", with: "%2F").replacing("=", with: "%3D")
         }
-        let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
-        let loaded = try await registry.loadFont(FyreFontFaceDescriptor(
-            family: "Embedded", sourceURL: URL(string: "data:font/ttf;base64,\(base64)")
-        ))
-        #expect(try Data(contentsOf: loaded.fileURL) == font)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Page</Text>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let descriptor = FyreFontFaceDescriptor(family: "Embedded", sourceURL: URL(string: "data:font/ttf;base64,\(base64)"))
+        let page = FyreFileUser.page(in: session.id, of: engine)
+        let registry = engine.fontRegistry
+        let loaded = try await registry.loadFile(for: FyreFontFacePayload(tabID: session.id, descriptor: descriptor), on: page)
+        // The engine can have written the file anew.
+        #expect(try loaded.font.postScriptNames == registry.registerFont(data: font).postScriptNames)
+        await engine.shutdown()
     }
 
     @Test("Rejects WOFF and WOFF2 container bytes with explicit FYRE-FONT-002 diagnostic")
@@ -729,139 +472,16 @@ struct Phase2FontRegistryTests {
         #expect(gotDiagnostics == true)
     }
 
-    @Test("A cancelled font load ends at once, and the download goes on for the other one")
+    @Test("CSS @font-face family/weight/italic alias matching, and surgical per-family @Observable invalidation")
     @MainActor
-    func cancelledFontLoadEndsAtOnce() async throws {
-        let url = URL(string: "https://cdn.fyre.local/shared.ttf")!
-        let font = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial"]))
-        let fetcher = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
-            gated: true
-        )
-        let registry = FyreFontRegistry(fetcher: fetcher)
-        defer { registry.unregisterAll() }
-        func load(_ family: String) async -> Task<FyreRegisteredFont, any Error> {
-            let task = Task { try await registry.loadFont(FyreFontFaceDescriptor(family: family, sourceURL: url)) }
-            #expect(await waitUntil { registry.loadState(for: family) == .loading(display: .swap) })
-            return task
-        }
-        let staying = await load("Staying")
-        // Otherwise the other one could begin the download, and take it along when it is cancelled.
-        #expect(await waitUntil { fetcher.fetchCount(for: url) == 1 })
-        let cancelled = await load("Cancelled")
-
-        cancelled.cancel()
-        let hasEnded = Mutex(false)
-        Task {
-            _ = await cancelled.result
-            hasEnded.withLock { $0 = true }
-        }
-        #expect(await waitUntil { hasEnded.withLock(\.self) })
-
-        fetcher.releaseGate()
-        #expect(try await staying.value.fileURL.pathExtension == "ttf")
-        #expect(fetcher.fetchCount(for: url) == 1)
-    }
-
-    /// A thread of its own asks about many families all the time, while they wait for the same download.
-    @Test("A font counts as loaded only when its name can be used")
-    func loadedFontHasItsName() async throws {
-        let url = try #require(URL(string: "https://example.com/font.ttc"))
-        // With many faces, it takes a moment to find the one for a family.
-        let font = try #require(Self.loadSystemFontSample(candidates: ["HelveticaNeue"]))
-        let families = (1...50).map { "Family \($0)" }
-        for _ in 1...10 {
-            let fetcher = MockFontFetcher(
-                responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
-                gated: true
-            )
-            let registry = FyreFontRegistry(fetcher: fetcher)
-            defer { registry.unregisterAll() }
-
-            let withoutName = Mutex<Set<String>>([])
-            let isDone = Mutex(false)
-            defer { isDone.withLock { $0 = true } }
-            Thread.detachNewThread {
-                while !isDone.withLock(\.self) {
-                    for family in families
-                        where registry.loadState(for: family) == .loaded && !registry.isRegistered(familyName: family) {
-                        withoutName.withLock { _ = $0.insert(family) }
-                    }
-                }
-            }
-            try await withThrowingTaskGroup { group in
-                for family in families {
-                    group.addTask {
-                        _ = try await registry.loadFont(FyreFontFaceDescriptor(family: family, sourceURL: url))
-                    }
-                }
-                let allWait = await waitUntil {
-                    families.allSatisfy { registry.loadState(for: $0) == .loading(display: .swap) }
-                }
-                #expect(allWait)
-                fetcher.releaseGate()
-                try await group.waitForAll()
-            }
-            #expect(withoutName.withLock(\.self) == [])
-        }
-    }
-
-    @Test("Remote font downloads coalesce concurrent loads")
-    @MainActor
-    func remoteFontCoalescing() async throws {
-        guard let ttfData = Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT", "Didot"]) else {
-            return
-        }
-
-        let url = try #require(URL(string: "https://cdn.fyre.local/editorial-regular.ttf"))
-        let fetcher = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: ttfData, statusCode: 200))],
-            gated: true
-        )
-        let registry = FyreFontRegistry(fetcher: fetcher)
-        defer { registry.unregisterAll() }
-
-        let descriptor = FyreFontFaceDescriptor(
-            family: "FyreBrandDisplay",
-            sourceURL: url,
-            weight: .regular,
-            style: .normal,
-            display: .swap
-        )
-
-        // 3 concurrent loads coalesce into a single HTTP request.
-        async let r1 = registry.loadFont(descriptor)
-        async let r2 = registry.loadFont(descriptor)
-        async let r3 = registry.loadFont(descriptor)
-        #expect(await waitUntil { fetcher.fetchCount(for: url) == 1 } == true)
-        fetcher.releaseGate()
-        let (f1, f2, f3) = try await (r1, r2, r3)
-
-        #expect(fetcher.fetchCount(for: url) == 1)
-        #expect(f1.fileURL == f2.fileURL)
-        #expect(f2.fileURL == f3.fileURL)
-        #expect(FileManager.default.fileExists(atPath: f1.fileURL.path))
-        #expect(registry.isRegistered(familyName: "FyreBrandDisplay"))
-    }
-
-    @Test("CSS @font-face family/weight/italic alias matching, surgical per-family @Observable invalidation, and font-display: block")
-    @MainActor
-    func cssAliasMatchingReactiveObservationAndBlockDisplay() async throws {
+    func cssAliasMatchingAndReactiveObservation() throws {
         guard let regularData = Self.loadSystemFontSample(candidates: ["Georgia", "Baskerville", "TimesNewRomanPSMT"]),
               let boldData = Self.loadSystemFontSample(candidates: ["Georgia-Bold", "Arial-BoldMT", "CourierNewPS-BoldMT"]),
               let italicData = Self.loadSystemFontSample(candidates: ["Georgia-Italic", "Arial-ItalicMT", "CourierNewPS-ItalicMT"]) else {
             return
         }
 
-        let blockURL = try #require(URL(string: "https://cdn.fyre.local/block-display.ttf"))
-        let gatedFetcher = MockFontFetcher(
-            responses: [blockURL: .success(FyreFontFetchResponse(data: regularData, statusCode: 200))],
-            gated: true
-        )
-        let registry = FyreFontRegistry(
-            fetcher: gatedFetcher,
-            configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
-        )
+        let registry = FyreFontRegistry()
         defer { registry.unregisterAll() }
 
         // 1. Surgical per-family observation: bumping "AlphaFamily" does NOT bump "BetaFamily".
@@ -916,28 +536,6 @@ struct Phase2FontRegistryTests {
         #expect(resItalic.matchedAlias == true)
         #expect(resItalic.matchedItalic == true)
         #expect(resItalic.coreTextName == italicRegistered.postScriptNames.first)
-
-        // 3. font-display: block hides fallback text while download is in-flight, then reveals on load.
-        let blockDescriptor = FyreFontFaceDescriptor(
-            family: "BlockedWebFont",
-            sourceURL: blockURL,
-            weight: .regular,
-            style: .normal,
-            display: .block
-        )
-        let loadTask = Task {
-            try await registry.loadFont(blockDescriptor)
-        }
-        let enteredBlock = await waitUntil {
-            registry.resolveCustomFont(family: "BlockedWebFont").coreTextName != "BlockedWebFont"
-        }
-        #expect(enteredBlock == true)
-
-        gatedFetcher.releaseGate()
-        _ = try await loadTask.value
-
-        let afterLoad = registry.resolveCustomFont(family: "BlockedWebFont")
-        #expect(afterLoad.matchedAlias == true)
     }
 
     @Test("Host emitFontFace, declarative <FontFace> VML element, and Typography showcase remote font buttons work end-to-end")
@@ -947,15 +545,10 @@ struct Phase2FontRegistryTests {
             return
         }
 
-        let remoteURL = try #require(URL(string: "https://cdn.fyre.local/vml-element.ttf"))
-        let fetcher = MockFontFetcher(
-            responses: [remoteURL: .success(FyreFontFetchResponse(data: sampleData, statusCode: 200))]
-        )
-
+        let server = FileServer(files: ["https://cdn.fyre.local/vml-element.ttf": sampleData])
         let host = LocalVMLMockHost()
-        host.fontResourceFetcher = fetcher
-        let customRegistry = FyreFontRegistry(fetcher: fetcher)
-        let engine = FyreEngine(host: host, registry: .standard(), fontRegistry: customRegistry)
+        server.serve(host)
+        let engine = FyreEngine(host: host)
 
         // 1. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
         let vml = """
@@ -980,7 +573,7 @@ struct Phase2FontRegistryTests {
                 session.pageFiles.fonts?.resolveCustomFont(family: "DeclarativeWebFont").matchedAlias == true
             }
             #expect(elementLoaded == true)
-            #expect(fetcher.fetchCount(for: remoteURL) == 1)
+            #expect(server.requests == ["https://cdn.fyre.local/vml-element.ttf"])
             #expect(session.debugDiagnostics.isEmpty)
         }
         #endif
@@ -999,7 +592,6 @@ struct Phase2FontRegistryTests {
         #expect(pushedRegistered == true)
 
         await engine.shutdown()
-        customRegistry.unregisterAll()
 
         #if !os(tvOS)
         // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
@@ -1040,10 +632,13 @@ struct Phase2FontRegistryTests {
     @MainActor
     func oneEventForEachFontElement() async throws {
         let bytes = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
-        let addresses = ["head", "body", "absolute", "new"].compactMap { URL(string: "https://app.example/shop/\($0).ttf") }
+        let names = ["head", "body", "absolute", "new"]
+        let server = FileServer(files: Dictionary(uniqueKeysWithValues: names.map { ("https://app.example/shop/\($0).ttf", bytes) }))
+        server.answer(.file(Data(), status: 404), at: "https://app.example/shop/missing.ttf")
         let host = LocalVMLMockHost()
+        server.serve(host)
         host.registerRoute("/", vml: "<Text>Start</Text>")
-        host.registerRoute("/shop/orders", vml: """
+        let page = """
         <vml>
             <head>
                 <FontFace family="Head" src="head.ttf" />
@@ -1055,30 +650,30 @@ struct Phase2FontRegistryTests {
                     <FontFace family="Absolute" src="https://app.example/shop/absolute.ttf" />
                     <FontFace id="missing" family="Missing" src="missing.ttf" />
                     <FontFace family="Refused" src="file:///secret.ttf" />
+                    <FontFace family="Forbidden" src="https://cdn.example/brand.ttf" />
                 </VStack>
             </body>
         </vml>
-        """)
+        """
+        host.registerDynamicRoute("/shop/orders") { _ in
+            FyreRouteResponse(headers: ["Content-Security-Policy": "font-src 'self'"], body: Data(page.utf8))
+        }
         let events = FontEvents(of: host)
-        let registry = FyreFontRegistry(
-            fetcher: MockFontFetcher(responses: Dictionary(uniqueKeysWithValues: addresses.map {
-                ($0, .success(FyreFontFetchResponse(data: bytes, statusCode: 200)))
-            }))
-        )
-        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         session.navigate(to: try #require(URL(string: "https://app.example/shop/orders")))
 
         var expected = [
-            "error Missing", "error Refused", "error Refused in head", "load Absolute", "load Body", "load Head",
+            "error Forbidden", "error Missing", "error Refused", "error Refused in head", "load Absolute", "load Body", "load Head",
         ]
         #expect(await waitUntil { events.all.count >= expected.count })
         #expect(events.all == expected)
+        #expect(!server.requests.contains("https://cdn.example/brand.ttf"))
 
         // An attribute that has nothing to do with the font changes nothing, and neither does a full copy of the page.
         let root = try #require(session.store.root)
-        let page = try #require(host.currentRoot(for: session.id))
-        let missing = try #require(ShowcaseFixtures.findElement(withElementID: "missing", in: page))
+        let body = try #require(host.currentRoot(for: session.id))
+        let missing = try #require(ShowcaseFixtures.findElement(withElementID: "missing", in: body))
         host.emitOps(tabID: session.id, ops: [
             .setAttribute(nodeID: missing.id, name: "class", value: "brand"),
             .insertSubtree(parentID: root.id, previousSiblingID: nil, node: FyreSubtreeNode(
@@ -1095,7 +690,6 @@ struct Phase2FontRegistryTests {
         #expect(events.all == expected.sorted())
 
         await engine.shutdown()
-        registry.unregisterAll()
     }
 
     @Test("The engine alone says which font a <FontFace> gets, and none is an error")
@@ -1103,12 +697,10 @@ struct Phase2FontRegistryTests {
     func fontsOfTheEngine() async throws {
         let bytes = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
         let address = try #require(URL(string: "https://cdn.example/brand.ttf"))
-        let fetcher = MockFontFetcher(responses: [
-            address: .success(FyreFontFetchResponse(data: bytes, statusCode: 200)),
-        ])
-        let registry = FyreFontRegistry(fetcher: fetcher)
+        let server = FileServer(files: [address.absoluteString: bytes])
         let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, fontRegistry: registry)
+        server.serve(host)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         func element(_ id: FyreNodeID, _ family: String, _ source: String) -> FyreSubtreeNode {
             FyreSubtreeNode(id: id, kind: .element, tagName: "FontFace", attributes: ["family": family, "src": source])
@@ -1129,9 +721,30 @@ struct Phase2FontRegistryTests {
         }
         #expect(await waitUntil { events.contains("load 2") && events.contains("error 3") })
         #expect(events == ["load 2", "error 3"])
-        #expect(fetcher.fetchCount(for: address) == 1)
+        #expect(server.requests == [address.absoluteString])
         await engine.shutdown()
-        registry.unregisterAll()
+    }
+
+    @Test("A damaged font counts as one that is not there, and the developer hears of it")
+    @MainActor
+    func damagedFont() async throws {
+        var reports: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { reports.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let font = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
+        let server = FileServer(files: ["https://app.example/half.ttf": Data(font.prefix(font.count / 2))])
+        let host = LocalVMLMockHost()
+        server.serve(host)
+        host.registerRoute("/", vml: #"<VStack><FontFace family="Half" src="/half.ttf" /></VStack>"#)
+        let events = FontEvents(of: host)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+
+        #expect(await waitUntil { !events.all.isEmpty })
+        #expect(events.all == ["error Half"])
+        #expect(engine.fontRegistry.registeredFontCount == 0)
+        #expect(await waitUntil { reports.contains { $0.code == "FYRE-FONT-001" && $0.message.contains("half.ttf") } }, "\(reports)")
+        await engine.closeTab(session)
     }
 
     @Test("The event of a font goes to the tab that the engine names")
@@ -1267,7 +880,49 @@ struct Phase2DeveloperExperienceTests {
         #expect(host.devToolsStopCount == 0)
     }
 
+    @Test("A server that other computers could reach does not start, and the developer hears why", arguments: [
+        "0.0.0.0", "::", "app.example",
+    ])
+    @MainActor
+    func reachableDevTools(address: String) async throws {
+        var reports: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { reports.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let options = FyreDevToolsOptions(host: address, enableMCP: true)
+        let engine = FyreEngine(host: LocalVMLMockHost())
+        engine.devToolsOptions = options
+
+        try await engine.start()
+        #expect(engine.isStarted)
+        #expect(engine.activeDevToolsInfo == nil)
+        await #expect(throws: (any Error).self) { try await engine.startDevTools(options) }
+        #expect(engine.activeDevToolsInfo == nil)
+
+        #expect(reports.map(\.code) == ["FYRE-DEVTOOLS-001", "FYRE-DEVTOOLS-001"])
+        #expect(reports.allSatisfy { $0.message.contains(address) && $0.hint?.contains("127.0.0.1") == true }, "\(reports)")
+        await engine.shutdown()
+    }
+
     #if os(macOS)
+    @Test("The developer sees where an agent finds the app, and its token")
+    @MainActor
+    func addressAndTokenForAgents() async throws {
+        let info = FyreDevToolsInfo(
+            inspectorURL: URL(string: "ws://127.0.0.1:9222/devtools/page/1"),
+            mcpURL: URL(string: "http://127.0.0.1:9223/mcp"),
+            bearerToken: String(repeating: "0123456789abcdef", count: 4),
+            port: 9222
+        )
+        let window = HostedWindow(FyreDevToolsStatusRow(info: info), size: CGSize(width: 400, height: 100))
+        defer { window.close() }
+        var texts: [String] { window.accessibilityElements.flatMap(\.all).compactMap { $0.value ?? $0.label } }
+        #expect(await waitUntil {
+            texts == [
+                "ws://127.0.0.1:9222/devtools/page/1", "http://127.0.0.1:9223/mcp", "Authorization: Bearer \(info.bearerToken)",
+            ]
+        }, "\(texts)")
+    }
+
     @Test("DEBUG Overlay.highlightNode & filterable FyreDiagnosticsOverlay mount and update cleanly")
     @MainActor
     func debugHighlightAndDiagnosticsOverlayLiveMount() async throws {

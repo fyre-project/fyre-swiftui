@@ -307,12 +307,8 @@ struct OfflineScreenTests {
         let template = try #require(store.template(for: .error, origin: Self.app))
         #expect(template.source == source)
 
-        let downloads = Downloads()
-        let engine = FyreEngine(
-            host: ProgrammaticMockHost(),
-            imageLoader: FyreImageLoader(fetcher: downloads),
-            fontRegistry: FyreFontRegistry(fetcher: downloads)
-        )
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: Self.app))
         let view = FyreLifecycleTemplateView(
             template: template, engine: engine, session: session, hasRenderedBody: false, onAction: { _ in }
@@ -328,26 +324,9 @@ struct OfflineScreenTests {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.background)
         }
-        #expect(downloads.addresses == [])
+        #expect(host.recordedResources == [])
         #expect(session.debugDiagnostics.map(\.code) == ["FYRE-ATTR-001", "FYRE-ATTR-001"])
         await engine.shutdown()
-    }
-
-    /// Remembers what somebody has asked for, and has nothing to give.
-    private final class Downloads: FyreImageResourceFetcher, FyreFontResourceFetcher {
-        private let requested = Mutex<[String]>([])
-
-        var addresses: [String] { requested.withLock(\.self) }
-
-        func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-            requested.withLock { $0.append(url.absoluteString) }
-            throw URLError(.notConnectedToInternet)
-        }
-
-        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-            requested.withLock { $0.append(url.absoluteString) }
-            throw URLError(.notConnectedToInternet)
-        }
     }
 
     @Test("A screen comes back from the disk as it was, however deep it is")

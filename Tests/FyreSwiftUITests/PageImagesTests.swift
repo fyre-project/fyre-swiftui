@@ -1,6 +1,7 @@
 #if !os(watchOS)
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 import FyreCraneMock
@@ -90,7 +91,7 @@ struct PageImagesTests {
     func noAnswer() async throws {
         let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
         #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
-        app.server.fail(with: FyreImageLoadError.transportFailed("No connection"), at: Self.logo)
+        app.server.answer(nil, at: Self.logo)
         for count in 1...2 {
             app.show(.reload)
             #expect(await waitUntil { app.server.requests.count == 2 * count && app.loader.inFlightRequestCount == 0 })
@@ -106,19 +107,47 @@ struct PageImagesTests {
 
     /// Such as the picture of a user who has logged out.
     @Test("An image that is gone from the server goes from the page, too", arguments: [
-        FyreImageLoadError.invalidHTTPStatus(404), nil,
+        FyreRouteResponse.file(Data(), status: 404), .file(Data("<html>".utf8), status: 404), .file(Data("<html>".utf8)),
     ])
-    func missingImage(error: FyreImageLoadError?) async throws {
+    func missingImage(answer: FyreRouteResponse) async throws {
         let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
         #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
-        if let error {
-            app.server.fail(with: error, at: Self.logo)
-        } else {
-            app.server.deliver(Data("<html>".utf8), at: Self.logo)
-        }
+        app.server.answer(answer, at: Self.logo)
         app.show(.reload)
         #expect(await waitUntil { app.widths == ["a": 300, "b": 300] })
         #expect(app.cachedImage(Self.logo) == nil)
+        await app.close()
+    }
+
+    @Test("A page loses an image of the page before that its own server forbids, and nobody asks for that image", arguments: Change.allCases)
+    func forbiddenImage(change: Change) async throws {
+        let photo = "https://cdn.example/photo.png"
+        let files = [Self.logo: imageFile(width: 100), photo: imageFile(width: 200)]
+        let app = try await ImageApp(files: files, images: ["logo.png", photo])
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 200] })
+        app.policy = "img-src 'self'"
+        app.show(change)
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 300] })
+        #expect(app.server.requests.filter { $0 == photo }.count == 1)
+        #expect(app.session.debugDiagnostics.count { $0.message.contains(photo) && $0.message.contains("img-src") } == 1)
+        await app.close()
+    }
+
+    @Test("An image that is in the address itself follows the rules of the page, too", arguments: [
+        ("img-src 'self'", 300), ("img-src data:", 100),
+    ] as [(String, CGFloat)])
+    func imageInAddressWithRule(policy: String, width: CGFloat) async throws {
+        let address = "data:image/png;base64,\(imageFile(width: 100).base64EncodedString())"
+        let app = try await ImageApp(files: [:], images: [address, address], policy: policy)
+        #expect(await waitUntil { app.widths == ["a": width, "b": width] })
+        await app.close()
+    }
+
+    @Test("As in a browser, an image counts whatever the status is")
+    func imageWithStatus() async throws {
+        let app = try await ImageApp(files: [:])
+        app.server.answer(.file(imageFile(width: 100), status: 404), at: Self.logo)
+        #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
         await app.close()
     }
 
@@ -148,6 +177,10 @@ private final class ImageApp {
         var shownWidths: Set<CGFloat> = []
     }
 
+    private final class Pages: Sendable {
+        let policy = Mutex("")
+    }
+
     let server: FileServer
     let session: FyreTabSession
     var loader: FyreImageLoader { engine.imageLoader }
@@ -155,6 +188,13 @@ private final class ImageApp {
     private let host = LocalVMLMockHost()
     private let window: HostedWindow<FyreView>
     private let record = Record()
+    private let pages = Pages()
+
+    /// The `Content-Security-Policy` of the pages that open from now on.
+    var policy: String {
+        get { pages.policy.withLock(\.self) }
+        set { pages.policy.withLock { $0 = newValue } }
+    }
 
     /// How wide each image is now, by its name. One that cannot be shown is 300 points wide.
     var widths: [String: CGFloat] { record.widths }
@@ -163,7 +203,9 @@ private final class ImageApp {
     var shownWidths: Set<CGFloat> { record.shownWidths }
 
     /// `images` are those on each of the two pages, and `maxEntries` is how many of them the loader has room for.
-    init(files: [String: Data], images: [String] = ["logo.png", "logo.png"], maxEntries: Int = 64) async throws {
+    init(
+        files: [String: Data], images: [String] = ["logo.png", "logo.png"], maxEntries: Int = 64, policy: String = ""
+    ) async throws {
         let images = zip(["a", "b"], images).map { name, address in
             """
             <AsyncImage name="\(name)" src="\(address)">
@@ -171,8 +213,11 @@ private final class ImageApp {
             </AsyncImage>
             """
         }
+        let vml = "<NavigationStack><VStack>\(images.joined())</VStack></NavigationStack>"
         for page in ["first", "second"] {
-            host.registerRoute("/\(page)", vml: "<NavigationStack><VStack>\(images.joined())</VStack></NavigationStack>")
+            host.registerDynamicRoute("/\(page)") { [pages] _ in
+                FyreRouteResponse(headers: ["Content-Security-Policy": pages.policy.withLock(\.self)], body: Data(vml.utf8))
+            }
         }
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
@@ -186,8 +231,9 @@ private final class ImageApp {
         server = FileServer(files: files)
         var configuration = FyreImageLoaderConfiguration.default
         configuration.maxEntries = maxEntries
-        let loader = FyreImageLoader(fetcher: server, configuration: configuration)
-        engine = FyreEngine(host: host, registry: registry, imageLoader: loader)
+        server.serve(host)
+        engine = FyreEngine(host: host, registry: registry, imageLoader: FyreImageLoader(configuration: configuration))
+        pages.policy.withLock { $0 = policy }
         session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
     }

@@ -83,10 +83,8 @@ private final class HistoryTab {
                 Witness(node: node, views: views, content: standard.renderView(for: node))
             }
         }
-        let fonts = FyreFontRegistry(
-            fetcher: FileServer(files: ["https://app.example/fonts/brand.ttf": BoxFont.file()])
-        )
-        engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
+        FileServer(files: ["https://app.example/fonts/brand.ttf": BoxFont.file()]).serve(host)
+        engine = FyreEngine(host: host, registry: registry)
         engine.additionalSites = ["https://app.example"]
         session = try await engine.openTab()
         // The navigation event always comes, however long SwiftUI takes for its update. Only shorter waits end.

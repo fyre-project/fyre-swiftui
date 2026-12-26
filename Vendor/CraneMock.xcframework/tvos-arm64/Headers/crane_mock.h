@@ -308,9 +308,13 @@ typedef enum {
                                           * `presentation_hint` says how the client shows a new entry: 0 = in place, 1 = push, 2 = replace,
                                           * 3 = sheet, 4 = fullScreenCover, 5 = popToRoot. In place, there is no transition and no native
                                           * page of its own. The native page that is there stands for the new entry, too, and the client
-                                          * remembers that by the key. Everything comes in place, unless a link is one for a push or the app
-                                          * asks for something else. A later step has no hint, except for the sheet or the cover in which an
-                                          * entry is.
+                                          * remembers that by the key. Everything comes in place, unless a link is one for a push, or a
+                                          * script or the app asks for something else. A later step has no hint, except for the sheet or the
+                                          * cover in which an entry is.
+                                          * With `kind = 2` and a hint of 1, 3, 4 or 5, a script says only now how the entry in front opens.
+                                          * The client has shown it in place, and the page has not changed since. So the client does with it
+                                          * now what it does with a new entry that has this hint. If the user has gone back from this entry
+                                          * already, the client does nothing.
                                           * `source_node_id` is the link or the button of a form that has led to a new entry, on the page
                                           * before. So a client with several stacks knows where the entry belongs. It is also there if a
                                           * script has stopped the `click` of a link and then makes the entry itself, maybe much later. It is
@@ -348,7 +352,10 @@ typedef enum {
     CRANE_EVENT_OPEN_URL = 8,            /* { tab_id: u64, url: str, target: u8 (0=browser, 1=new window), has_user_activation: bool, window_name: opt_str }
                                           * window_name is the `target` of a form or of `window.open`. If a window that the app has
                                           * opened with this name is still there, it shows the address and comes to the front. It is
-                                          * null for `_blank`, which is a new window each time, and for the browser. */
+                                          * null for `_blank`, which is a new window each time, and for the browser.
+                                          * Without `has_user_activation`, nobody has tapped for it, and the client opens nothing. After a
+                                          * redirect, the tap has to come before the start of the navigation, and it does not matter how
+                                          * long the server needs. Each tap is only good for one address, or for one file. */
     CRANE_EVENT_CALL = 9,                /* { id: u64, tab_id: u64, node_id: u64, origin: str, url: str, has_user_activation: bool, target: str, method: str, argument_json: str } */
     CRANE_EVENT_MEASURE = 10,            /* { tab_id: u64, mode: u8 (0=stop, 1=once, 2=until stopped) } */
     CRANE_EVENT_REQUEST_CANCELLED = 11,  /* { tab_id: u64, kind: u8 (0=dialog, 1=call), id: u64 }: nobody waits for the answer any more,
@@ -385,12 +392,84 @@ typedef enum {
                                           * `size` is null if the server does not say it, or if it compresses the content. With
                                           * `is_attachment`, the server wants the user to save the file. Without `has_user_activation`,
                                           * nobody has tapped for it, and the client refuses it. Each tap is for one file only. */
-    CRANE_EVENT_FILE_PROGRESS = 18       /* { id: u64, tab_id: u64, received: u64, state: u8 (0=loading, 1=complete, 2=broken off, 3=cannot be written) }
+    CRANE_EVENT_FILE_PROGRESS = 18,      /* { id: u64, tab_id: u64, received: u64, state: u8 (0=loading, 1=complete, 2=broken off, 3=cannot be written) }
                                           * How many bytes are in the file. It comes at most ten times a second while the file loads, and
                                           * once at the end. The number can get smaller, if the server has to start again.
                                           * After `broken off`, what has come stays on the disk, and the client says what to do:
                                           * `crane_mock_host_retry_file` goes on, and `crane_mock_host_respond_file` without a `path`
                                           * deletes it. After `cannot be written`, nothing stays. */
+    CRANE_EVENT_NAVIGATION_STARTED = 19, /* { tab_id: u64, url: str, entry_key: opt_str, presentation_hint: u8, source_node_id: opt_u64 }
+                                          * The tab begins to load another page, whoever wants that: the user with a link or a form, a
+                                          * script, or the client. The page in front has agreed to be left, and stays usable meanwhile.
+                                          * Now comes the request to the server.
+                                          * A tab loads one page at a time. If this one comes, a CRANE_EVENT_NAVIGATION with `kind = 0` is
+                                          * next. If not, a CRANE_EVENT_NAVIGATION_ABORTED says why.
+                                          * `presentation_hint` and `source_node_id` are the same as in CRANE_EVENT_NAVIGATION, so the client
+                                          * can show the next screen at once. The page can have another address, after a redirect.
+                                          * `entry_key` is the entry of a step through the history, or that of a page that is loaded again.
+                                          * It is null for a new page.
+                                          * There is no such event if nothing has to be loaded: for a place or another entry of the same page,
+                                          * for a page that the engine has kept, and for an address that opens outside of the app. */
+    CRANE_EVENT_NAVIGATION_ABORTED = 20, /* { tab_id: u64, reason: u8 }
+                                          * No page comes, and the one in front stays. `reason` is 0 = something newer takes its place,
+                                          * 1 = the client or a script has stopped it (see `crane_mock_host_stop`), 2 = the server has nothing
+                                          * to show, for example with 204, 3 = it has sent a file, 4 = a failure, or 5 = it leads to another
+                                          * website. The event that says more comes first: CRANE_EVENT_FILE, CRANE_EVENT_NAVIGATION_FAILURE or
+                                          * CRANE_EVENT_OPEN_URL.
+                                          * Something newer is another page, a step of the user through the history, and an address that opens
+                                          * in the browser. If the user is asked first whether to leave the page, the older one goes on until
+                                          * then, as in most browsers. After a yes, it does not come any more. After a no, it comes after all,
+                                          * because the page had agreed to be left for it. What a script does on the page itself changes
+                                          * nothing here, such as `pushState`. */
+    CRANE_EVENT_RESOURCE = 21,           /* { id: u64, tab_id: u64, part: u8, and what belongs to this part }
+                                          * What becomes of a file that the client loads with `crane_mock_host_load_resource`. `part` is
+                                          * - 0 = what the server says before the bytes: { url: str, status: u16, type: str, size: opt_u64,
+                                          *   offset: u64, version: opt_str, can_be_kept: bool }
+                                          * - 1 = the next bytes: { bytes: bytes }. There are at most 256 KB in an event.
+                                          * - 2 = the end: the file is complete.
+                                          * - 3 = the end without a file, or with only a part of it: { reason: u8 }. 0 = nobody answers, or the
+                                          *   connection has broken, 1 = the page may not load it, and the console says why, 2 = it has more
+                                          *   than `max_bytes`, 3 = a font that is damaged, and the console says where.
+                                          * `url` is where the redirects have led. An address in the file is relative to it, for example in the
+                                          * playlist of a stream. It is empty for a `data:` address.
+                                          * The client decides what a `status` means. Browsers also show an image that comes with 404. With 304,
+                                          * the client still has the same file, and no bytes come.
+                                          * `type` is the one of the content, in lower case and without parameters.
+                                          * A font can be a way into a program. So the engine takes each one apart and writes it anew
+                                          * (client-spec 10.1). Nothing comes until that is done, and then always an SFNT file with the type
+                                          * `font/ttf` or `font/otf`. Its tables for layout, variations and color, and the programs of its
+                                          * hints, are the ones of the server. This engine reads SFNT and WOFF, and no WOFF2. If the status is
+                                          * not 2xx, no bytes of a font come.
+                                          * `size` is the size of the whole file, or null if the server does not say it. `offset` is the place
+                                          * of the first byte that comes. If the client has asked for a part, and the status is 200 and not 206,
+                                          * the server only sends whole files.
+                                          * `version` stands for exactly this file (see `known_version`). It is null if the server does not say
+                                          * which one it is. Without `can_be_kept`, the client must not keep the file for another page
+                                          * (`Cache-Control: no-store`). */
+    CRANE_EVENT_ACTIVATED = 22,          /* { tab_id: u64, node_id: u64 }
+                                          * The page has heard the `click` of an `activate`, and what comes of it has begun. `node_id` is what
+                                          * the user has pressed. There is exactly one for each `activate`, also if a script has stopped the
+                                          * click, if the link has no address, or if the element is disabled or gone. So a client can show a
+                                          * row as pressed until then, and longer if a CRANE_EVENT_NAVIGATION_STARTED names it.
+                                          * What the click itself has caused comes first: the commits of its scripts, and every event that the
+                                          * engine can send at once, such as CRANE_EVENT_NAVIGATION, CRANE_EVENT_NAVIGATION_STARTED,
+                                          * CRANE_EVENT_OPEN_URL or CRANE_EVENT_INVALID_CONTROLS.
+                                          * If a script opens a dialog during the click, this event waits for the answer and for the rest of
+                                          * the script. If another page comes instead, it follows right after the CRANE_EVENT_NAVIGATION. The
+                                          * questions of the engine itself, with the kinds 3 and 4, do not hold it up.
+                                          * If a script clicks something by itself, there is no such event, and none comes after
+                                          * CRANE_EVENT_TAB_DESTROYED. In the programmatic mode, a test sends it with `emit_event`. */
+    CRANE_EVENT_REFRESHED = 23           /* { tab_id: u64, node_id: u64, has_waited: bool }
+                                          * The page is done with a `refresh`, which the client sends as a `custom_event` when the user pulls a
+                                          * view down. `node_id` is the element of that event. There is exactly one for each `refresh`.
+                                          * With `has_waited`, a script has called `event.waitUntil(promise)`, maybe several times, and now the
+                                          * last of these promises has ended, whether it has worked or not. So the spinner goes now.
+                                          * Without it, no script has called that. Then this comes as soon as the page has heard the event, and
+                                          * the client decides by itself when the spinner goes.
+                                          * The commits that the scripts have caused until then come first. If a script opens a dialog while the
+                                          * page hears the event, this waits for the answer and for the rest of the script. If another page
+                                          * comes, nobody waits any more, and this follows right after the CRANE_EVENT_NAVIGATION. None comes
+                                          * after CRANE_EVENT_TAB_DESTROYED. In the programmatic mode, a test sends it with `emit_event`. */
 } crane_mock_event_kind;
 
 /* Called outside internal host locks in strict FIFO order. Payload is `FYRE_WIRE_V2`. */
@@ -408,11 +487,12 @@ typedef void (*crane_mock_event_fn)(
  * It returns the answer: { status: u16, content_type: opt_str, location: opt_str, headers: kv_list, body: bytes, ending: u8 },
  * allocated with `crane_alloc_bytes`. `headers` has all others, such as `Content-Disposition` or `Content-Length`. `ending` is
  * 0 if the body is complete, 1 if more follows, and 2 if the connection breaks after these bytes (see
- * `crane_mock_host_send_body`). Nothing at all means that the server does not answer.
+ * `crane_mock_host_send_body`). With 3, the whole answer comes later (see `crane_mock_host_send_answer`), and nothing else in this one
+ * counts. Nothing at all means that the server does not answer.
  * Most tests answer with a page, so a missing `content_type` means VML. If it is empty, the server sends none, and the engine finds
  * out from these bytes what the content is.
  *
- * The first line that fits says what the answer is:
+ * If the request is for a page, the first line that fits says what the answer is:
  * - With 204 and 205, nothing changes.
  * - With 301, 302, 303, 307 and 308, the engine goes on to `location`, at most 20 times.
  * - A 2xx with `Content-Disposition: attachment` is a CRANE_EVENT_FILE, whatever its type is.
@@ -461,8 +541,12 @@ crane_mock_status crane_mock_host_start(crane_mock_host_t *host);
 void crane_mock_host_shutdown(crane_mock_host_t *host);
 
 /* Route & Stylesheet Registration
- * An address counts with or without its query. Only the data of a form can go to another website (see set_sites). Such an
- * address has to be registered in full, with its query.
+ * An address counts with or without its query. Another website only gets the data of a form (see set_sites), and the requests for
+ * files of a page (see `crane_mock_host_load_resource`). Such an address has to be registered in full, with its query.
+ * The dynamic route `*` answers everything that no other route does, also for other websites. So it can stand in for the network (see
+ * `crane_mock_host_send_answer`). It hands on each redirect and does not follow it, because the engine has to check where it leads.
+ * This engine does not know the address of a host name. So the route itself refuses one that leads into the network of the user
+ * (client-spec 5.3).
  * With `offline_cached`, the page is in a cache. It loads if there is no network, or if no other route has its
  * address, and `is_from_cache` in its `reset_document` is true. So it is for a page that
  * `crane_mock_host_go_history` brings back. */
@@ -491,6 +575,9 @@ crane_mock_status crane_mock_host_register_failing_route(
     bool is_offline
 );
 
+/* A stylesheet for the `<link>` or the `@import` of a page. The page only gets it if its server allows that: `style-src-elem`,
+ * `style-src` or `default-src` in its `Content-Security-Policy` (VSS 2.3). A `<style>` and a `style` attribute follow the same header,
+ * but not `default-src`. The console says once for each page what does not count. */
 crane_mock_status crane_mock_host_register_stylesheet(
     crane_mock_host_t *host,
     crane_bytes_t path_or_url,
@@ -508,7 +595,8 @@ crane_mock_status crane_mock_host_register_failing_stylesheet(
 
 void crane_mock_host_unregister_stylesheet(crane_mock_host_t *host, crane_bytes_t path_or_url);
 
-/* Hooks. The input hook runs before the engine does what follows from an input, such as sending a form. */
+/* Hooks. The input hook runs before the engine does what follows from an input, such as sending a form. The dialog hook gets each
+ * answer, as the script does that has asked, and what it does belongs to the same click (see CRANE_EVENT_ACTIVATED). */
 void crane_mock_host_set_input_hook(
     crane_mock_host_t *host,
     crane_input_hook_fn hook,
@@ -552,7 +640,7 @@ void crane_mock_host_set_time(crane_mock_host_t *host, int64_t seconds);
 
 /* Moves the clock forward, so that a test does not have to wait. `has_user_activation` in a CRANE_EVENT_OPEN_URL is true for
  * five seconds after the last input of the tab that counts as a tap: `activate`, `edit_control`, `key`, or a `custom_event`
- * with `is_from_user`.
+ * with `is_from_user`. After a redirect, the start of the navigation counts. After one such event or a file, the tap is used up.
  * This engine has no timers. What waits for a time, such as a page that does not answer, only goes on inside this function,
  * also if `milliseconds` is 0. */
 void crane_mock_host_advance_clock(crane_mock_host_t *host, uint64_t milliseconds);
@@ -596,10 +684,19 @@ void crane_mock_host_navigate(crane_mock_host_t *host, crane_tab_id tab_id, cran
  * were, as after "back" (see `crane_mock_host_set_geometry`). The page can ask the user first. */
 void crane_mock_host_reload(crane_mock_host_t *host, crane_tab_id tab_id);
 
+/* The user does not want to wait any longer for the page that the tab loads (see CRANE_EVENT_NAVIGATION_STARTED). The page in front
+ * stays. The server can have the data of a form already. If the tab loads nothing, nothing happens.
+ * The client also calls this if the user goes back from a screen whose page is not there yet. The history has no entry for it, so
+ * `crane_mock_host_go_history` would go too far.
+ *
+ * `window.stop()` does the same. But what the client has begun, such as a reload, is the wish of the user. So a script does not end
+ * that by itself, neither with `window.stop()` nor with another address, but only if the user has done something on the page since. */
+void crane_mock_host_stop(crane_mock_host_t *host, crane_tab_id tab_id);
+
 /* Repeats the last navigation that has failed. If none has, it reloads the page. `is_from_user` says that the user has asked
- * for it. It is false if the client tries it by itself, because the network is back. Then the engine never sends the data of
- * a form again, and never asks anything. A page that would have to ask stays. For a file that has broken off, there is
- * `crane_mock_host_retry_file`. */
+ * for it. That counts like a tap if the server then leads to another website (see CRANE_EVENT_OPEN_URL). It is false if the
+ * client tries it by itself, because the network is back. Then the engine never sends the data of a form again, and never asks
+ * anything. A page that would have to ask stays. For a file that has broken off, there is `crane_mock_host_retry_file`. */
 void crane_mock_host_retry(crane_mock_host_t *host, crane_tab_id tab_id, bool is_from_user);
 
 /* Goes back or forward in the history. The user leaves every page that a step back goes over. A client that shows several back stacks
@@ -622,8 +719,8 @@ void crane_mock_host_retry(crane_mock_host_t *host, crane_tab_id tab_id, bool is
  * If the page there is the answer to a form with `post`, and the engine does not have it any more, the user is asked, too
  * (the kind 4). The same goes for a reload and for `retry`.
  *
- * If the user says no, or if the server sends no page, a CRANE_EVENT_NAVIGATION with `kind = 3` names the page that stays. A client
- * that has gone back already shows it again.
+ * If the user says no, if the server sends no page, or if something newer takes the place of the step, a CRANE_EVENT_NAVIGATION with
+ * `kind = 3` names the page that stays. A client that has gone back already shows it again.
  *
  * The engine keeps the last 8 pages of all tabs for ten minutes after the user has left them. A page that can ask does not count
  * among them: it stays until memory is critical. Such a page comes back as it was: `reset_document` has the same root and the
@@ -632,7 +729,9 @@ void crane_mock_host_retry(crane_mock_host_t *host, crane_tab_id tab_id, bool is
  * the window and the stylesheets of that moment. No element is hovered or pressed any more, but the same one has the focus. All its
  * fonts come again, too (see CRANE_EVENT_FONT_FACE).
  * A page also goes with its last entry: when the tab closes, when another page replaces it, and when a new page drops an entry that
- * the user has left. The engine builds a page that it does not have any more from its source, with new node IDs. */
+ * the user has left. The engine builds a page that it does not have any more from its source, with new node IDs. What the user has
+ * typed or chosen is still there, apart from passwords, files, open sections and controls with `autocomplete="off"`. The answer to a
+ * form that is sent again starts anew, and so does a page after a redirect. */
 void crane_mock_host_go_history(crane_mock_host_t *host, crane_tab_id tab_id, int64_t delta);
 
 /* The user goes to an entry that one of the client's back stacks shows: back in this stack, or to another stack, such as that of
@@ -699,6 +798,7 @@ void crane_mock_host_request_resync(crane_mock_host_t *host, crane_tab_id tab_id
  * `activate` presses a button or follows a link. The page hears `click` first, and a script can stop it. After that, a link leads to
  * a page, to a place on this one, to a file, or out of the app with CRANE_EVENT_OPEN_URL. A client calls nothing else for it, and
  * sends `activate` for a link inside of a text, too. If an address leads nowhere, such as a `javascript:` one, the console says why.
+ * Whatever comes of it, a CRANE_EVENT_ACTIVATED says that the click is over.
  * After `selectionchange` with `selectionStart` and `selectionEnd`, the engine keeps both as the selection of the control. It
  * sends no answer, but the next full copy of the page has them.
  * Selection offsets are UTF-16 code units. */
@@ -723,6 +823,71 @@ void crane_mock_host_respond_call(crane_mock_host_t *host, uint64_t call_id, cra
  * If the connection breaks, the engine asks for the rest with `Range`, if the server has sent an `ETag` or a `Last-Modified`. */
 void crane_mock_host_respond_file(crane_mock_host_t *host, uint64_t file_id, crane_bytes_t response_wire);
 
+/* Loads a file for a page: an image, a font, a 3D model or a video. The client never loads them by itself. Only the engine knows what the
+ * server of the page allows, and a real one also has the cookies, the cache and the Service Worker of the page. This one has none of
+ * them, apart from the routes with `offline_cached`.
+ *
+ * `request_wire` is a ResourceRequest: { id: u64, node_id: u64, kind: u8, url: str, accept: str, max_bytes: opt_u64,
+ * known_version: opt_str, has_range: bool }, and with a range { offset: u64, length: opt_u64 }.
+ * - `id` is a number of the client, such as the next one of a counter. No other file that still loads can have it. CRANE_EVENT_RESOURCE
+ *   says with this number what becomes of the file. The first one can come before this function returns.
+ * - `node_id` is the element that shows the file. So the engine knows which page wants it, also if another page covers that one. For the
+ *   font of a stylesheet, it is the root of the page. If no page of the tab has the element any more, nothing loads. It is 0 for a
+ *   screen of the app. Then the page in front counts, if there is one.
+ * - `kind` is 0 = image, 1 = font, 2 = 3D model, 3 = video, also for the playlist of a stream (HLS), or 4 = what a playlist names: a part,
+ *   its start, a key or another playlist. If the player loads the parts itself, see `crane_mock_host_check_resources`.
+ * - `url` is the address as the page has written it, or the full one.
+ * - `accept` says which types the client can use, as in the header `Accept`. If it is empty, that is everything. For a font, it does not
+ *   matter what the client can read, because it always gets SFNT.
+ * - `max_bytes`: a file with more bytes than that ends.
+ * - `known_version` is the `version` of the file that the client still has from this address. If the server has no other one, the
+ *   status is 304.
+ * - A range is for a video. Only `length` bytes from `offset` on come, or all of them from there if `length` is null. The client compares
+ *   the `version` of the parts, because the file can change meanwhile.
+ *
+ * Each address has to pass all of these checks, also after a redirect. Otherwise nothing loads, and the console says why:
+ * - It starts with `https:`, or with `http:` if the page itself comes from there on this computer. An image, a font and what a playlist
+ *   names can also be in a `data:` address. There is no user name in it, and it does not lead into the network of the user, unless the
+ *   page comes from the same host (client-spec 5.3).
+ * - `Content-Security-Policy` of the page allows it: `img-src`, `font-src`, `media-src`, and for a 3D model `connect-src`. If one is not
+ *   there, `default-src` counts. For a `data:` address in a playlist, the policy does not count, as in browsers.
+ * - For a font and a 3D model, another website allows it with `Access-Control-Allow-Origin` (CORS).
+ *
+ * A file goes on until the client cancels it, or until the tab closes. It also goes on if its page goes away. After
+ * CRANE_MOCK_ERR_INVALID_ARGUMENT, nothing comes: the request cannot be read, the `id` still has a file, `length` is 0, or somebody wants
+ * a part of a font. */
+crane_mock_status crane_mock_host_load_resource(crane_mock_host_t *host, crane_tab_id tab_id, crane_bytes_t request_wire);
+
+/* The client needs a file no longer. From now on, no event comes about it, apart from one that another thread is just delivering. */
+void crane_mock_host_cancel_resource(crane_mock_host_t *host, uint64_t id);
+
+/* Says for each address in a list whether a page may load from there. Nothing loads, and nobody hears of the question. This is for the parts
+ * of a stream (HLS), if the player of the system loads them itself. The client gets the playlists with `crane_mock_host_load_resource`, and
+ * asks for all parts in them before the player hears of any.
+ * - `node_id` and `kind` are the same as in a ResourceRequest.
+ * - `base_url` is the document in which the addresses are written, for example the `url` that has come with the playlist. It can be relative
+ *   to the page. If it is empty, it is the page itself. If a playlist is in a `data:` address, it is that one. Then only full addresses
+ *   in the playlist lead somewhere.
+ * - `urls_wire` is a list of addresses: u32 count, then { url: str } for each.
+ * - `out_answers` has one byte for each address, in the same order: 1 if the page may load from there, and 0 if not.
+ *
+ * Each answer is the one that `crane_mock_host_load_resource` gives before it asks a server, by the same rules. What only a server or the
+ * network knows is not in it: where a name or a redirect leads, and whether another website allows it (CORS).
+ * The console says the same as for a load, but only once for each website and each reason, and at most 100 times for one page. A playlist
+ * can have thousands of parts, and that of a live stream comes again every few seconds.
+ *
+ * If no page of the tab has the element any more, all answers are 0. In the programmatic mode, all are 1. After an error there is no answer,
+ * and the client loads none of them. It is CRANE_MOCK_ERR_INVALID_ARGUMENT if the list or the `kind` cannot be read. */
+crane_mock_status crane_mock_host_check_resources(
+    crane_mock_host_t *host,
+    crane_tab_id tab_id,
+    crane_node_id node_id,
+    uint8_t kind,
+    crane_bytes_t base_url,
+    crane_bytes_t urls_wire,
+    crane_owned_bytes_t *out_answers
+);
+
 /* Loads a file again that has broken off, with the same ID and to the same `path`, so no second CRANE_EVENT_FILE comes. The engine
  * goes on where it has stopped, if the server has sent an `ETag` or a `Last-Modified`. Otherwise it starts again. If the server
  * no longer sends such a file, it has broken off once more.
@@ -730,7 +895,8 @@ void crane_mock_host_respond_file(crane_mock_host_t *host, uint64_t file_id, cra
 void crane_mock_host_retry_file(crane_mock_host_t *host, uint64_t file_id);
 
 /* Shows a page as if a server had sent it. If the page before it can ask (see CRANE_EVENT_BEFOREUNLOAD) and the user has to answer
- * first, the commit comes after that, and `out_commit_wire` stays empty.
+ * first, the commit comes after that, and `out_commit_wire` stays empty. Nothing is loaded for it, so there is no
+ * CRANE_EVENT_NAVIGATION_STARTED. It takes the place of what the tab loads.
  * Returns CRANE_MOCK_ERR_NAVIGATION_FAILED for an address of another site (see set_sites). */
 crane_mock_status crane_mock_host_load_vml(
     crane_mock_host_t *host,
@@ -879,7 +1045,13 @@ crane_mock_status crane_mock_host_register_dialect_manifest(
     crane_bytes_t manifest_wire
 );
 
-/* Mock DevTools & MCP Lifecycle (`FYRE_WIRE_V2` DevToolsOptions / DevToolsInfo) */
+/* The servers of a debug build, for DevTools and for MCP (client-spec 11.3). This engine has none. It only makes up their addresses.
+ * `options_wire` is `DevToolsOptions`: { enabled: bool, host: str, port: u16, enable_mcp: bool, mcp_port: u16 }.
+ * `host` is `127.0.0.1`, `::1` or `localhost`, and empty stands for the first one. Others could reach a server at any other address, so
+ * the answer is CRANE_MOCK_ERR_INVALID_ARGUMENT.
+ * `out_info_wire` is `DevToolsInfo`: { active: bool, inspector_url: str, frontend_url: str, mcp_url: str, bearer_token: str, port: u16 }.
+ * Every request to `mcp_url` needs the header `Authorization: Bearer <bearer_token>`. Each start makes a new token. Without MCP, it is
+ * empty. DevTools need no token, because the ones of Chrome cannot send it. */
 crane_mock_status crane_mock_host_start_devtools(
     crane_mock_host_t *host,
     crane_bytes_t options_wire,
@@ -936,6 +1108,8 @@ void crane_mock_host_set_event_hook(
  *   as `MouseEvent`. Without one, it is a plain `Event`. As in a browser, a `click` that is a `MouseEvent` or a `PointerEvent` does
  *   the same as `click()`.
  * - Of a form while the page hears `formdata`: `append` and `set` with a name and a value, `delete` with a name, and `entries`.
+ * - Of an element that has heard `refresh`: `event.waitUntil`. The answer is a number for the promise. If the last of these events is over,
+ *   and none of its promises runs any more, it is an `InvalidStateError`.
  * What a form sends goes out when the outermost script is done, as in a browser. An address that a script opens, a reload and a step
  * through the history wait for that, too. If several of them lead the tab elsewhere, only the last one counts. But a step to another
  * page nearly always counts more than all of them, and after a step within the page, a form still goes out (client-spec 4.5).
@@ -944,10 +1118,16 @@ void crane_mock_host_set_event_hook(
  * - `addEventListener` with `beforeunload`, and with what the listener does: `preventDefault`, `hang`, or nothing. After
  *   `preventDefault`, a third argument can say how many milliseconds the script needs. The event hook can cancel the event, too, but
  *   only if there is a listener. `removeEventListener` with `beforeunload` takes it away.
- * - `history.back`, `history.forward`, `window.close` and `location.reload`.
+ * - `history.back`, `history.forward`, `window.close`, `window.stop` and `location.reload`.
  * - `history.go`, with a number, and `history.scrollRestoration`, which is `auto` or `manual`.
  * - `location.assign`, `location.replace`, `history.pushState` and `history.replaceState`, with an address, and `location.hash`, with
- *   a place on the page or without an argument. */
+ *   a place on the page or without an argument.
+ * - `document.startViewTransition`, with its `types`. From now on, `update` runs. The answer is the number of the transition.
+ *   `transition.types`, with this number and all types that it has now, says that a script has changed them.
+ *   `transition.updateCallbackDone`, with this number, says that the promise of `update` has settled. The types `push`, `sheet`,
+ *   `fullScreenCover` and `popToRoot` say how the next new entry opens. All others belong to the page.
+ * - `promise.settled`, with the number of a promise from `event.waitUntil`, says that it has ended, whether it has worked or not (see
+ *   CRANE_EVENT_REFRESHED). */
 crane_mock_status crane_mock_host_run_script(
     crane_mock_host_t *host,
     crane_tab_id tab_id,
@@ -957,15 +1137,22 @@ crane_mock_status crane_mock_host_run_script(
     crane_owned_bytes_t *out_response_wire
 );
 
-/* A route can answer with a file in pieces: with the first bytes, and with `ending = 1`. The rest comes with this function, for the
- * `id` of the request, once the client has got the CRANE_EVENT_FILE. `ending` is 0 if these bytes are the last ones, 1 if more
- * follows, and 2 if the connection breaks after them. Then the engine asks the route again, with `Range`. */
 typedef enum {
     CRANE_SENT = 0,
-    CRANE_SEND_LATER = 1,   /* The client has not said yet where the file goes, so the engine takes nothing. Send it again. */
-    CRANE_SEND_CLOSED = 2   /* Nobody wants it any more: the file is complete, cancelled or broken off. */
+    CRANE_SEND_LATER = 1,   /* The client has not said yet where the file goes, or the route has not answered yet. So the engine takes
+                             * nothing. Send it again. */
+    CRANE_SEND_CLOSED = 2   /* Nobody wants it any more: it is complete, cancelled or broken off, or something newer has come. */
 } crane_send_result;
 
+/* The answer of a route that has returned `ending = 3`, for the `id` of the request. It can come at any time and on any thread, also
+ * before the route has returned. So a route can ask a real server, for example, and does not block anybody. `response_wire` is what a
+ * route returns, and nothing (len == 0) means that the server does not answer after all. */
+crane_send_result crane_mock_host_send_answer(crane_mock_host_t *host, uint64_t request_id, crane_bytes_t response_wire);
+
+/* A route can answer with a file in pieces: with the first bytes, and with `ending = 1`. The rest comes with this function, for the
+ * `id` of the request, once the client has got the CRANE_EVENT_FILE, or at once for a file of a page. `ending` is 0 if these bytes are
+ * the last ones, 1 if more follows, and 2 if the connection breaks after them. Then the engine asks the route again, with `Range`, but
+ * not for a file of a page. */
 crane_send_result crane_mock_host_send_body(crane_mock_host_t *host, uint64_t request_id, crane_bytes_t bytes, uint8_t ending);
 
 /* From now on, the disk has only room for this many bytes. When a file needs more, it cannot be written. */
@@ -981,8 +1168,8 @@ typedef enum {
     CRANE_QUERY_RECORDED_INPUTS = 6,    /* (tab_id, InputEvent)[] */
     CRANE_QUERY_RECORDED_NAVS = 7,      /* u32 count, then { tab_id: u64, action: u8 } with 0 = navigate (url: str, hint: u8), 1 = reload,
                                          * 2 = go_history (delta: i64), 3 = retry (is_from_user: bool), 4 = close_tab (prompt_unload:
-                                         * bool), 5 = return_to_entry (entry_key: str, url: str, left: str_list) or 6 = forget_entry
-                                         * (entry_key: str) */
+                                         * bool), 5 = return_to_entry (entry_key: str, url: str, left: str_list), 6 = forget_entry
+                                         * (entry_key: str) or 7 = stop */
     CRANE_QUERY_RECORDED_DIALOGS = 8,   /* recorded dialog responses */
     CRANE_QUERY_RECORDED_PROFILES = 9,  /* (tab_id, ClientProfile)[] history */
     CRANE_QUERY_RECORDED_REACHABILITY = 10, /* ReachabilityState[] */
@@ -991,8 +1178,11 @@ typedef enum {
     CRANE_QUERY_CAPABILITY_IDS = 13,    /* str[] registered capability IDs */
     CRANE_QUERY_DIALECT_MANIFEST = 14,  /* FYRE_WIRE_V2 DialectManifest */
     CRANE_QUERY_DEVTOOLS_INFO = 15,     /* FYRE_WIRE_V2 DevToolsInfo */
-    CRANE_QUERY_RECORDED_FILES = 16     /* u32 count, then { id: u64, is_retry: bool, path: opt_str }: what the client has said about
+    CRANE_QUERY_RECORDED_FILES = 16,    /* u32 count, then { id: u64, is_retry: bool, path: opt_str }: what the client has said about
                                          * files, with `respond_file` and `retry_file` */
+    CRANE_QUERY_RECORDED_RESOURCES = 17 /* u32 count, then { action: u8 } with 0 = load_resource (tab_id: u64, ResourceRequest) or
+                                         * 1 = cancel_resource (id: u64). Only in the programmatic mode, where nothing loads. A test sends
+                                         * CRANE_EVENT_RESOURCE with `emit_event`. */
 } crane_query_kind;
 
 crane_mock_status crane_mock_host_query(

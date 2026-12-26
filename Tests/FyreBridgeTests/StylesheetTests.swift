@@ -527,7 +527,7 @@ struct StylesheetTests {
         Mistake("variables that double", """
         :root { --v0: "A"; \((1...16).map { "--v\($0): var(--v\($0 - 1)) var(--v\($0 - 1));" }.joined()) }
         Text { accessibilityLabel(var(--v16)); }
-        """, warning: "budget (256)"),
+        """, warning: "4096"),
         Mistake("variable too long", """
         :root { --long: "\(String(repeating: "A", count: 5_000))"; }
         Text { accessibilityLabel(var(--long)); }

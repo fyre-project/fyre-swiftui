@@ -57,6 +57,22 @@ struct SystemLogTests {
         await engine.shutdown()
     }
 
+    #if DEBUG
+    @Test("The log does not show with which token an agent can use the app")
+    func tokenForAgents() async throws {
+        let host = ProgrammaticMockHost()
+        host.setStubDevToolsInfo(FyreDevToolsInfo(
+            mcpURL: URL(string: "http://127.0.0.1:9223/mcp"), bearerToken: "secret", port: 9222
+        ))
+        let engine = FyreEngine(host: host)
+        let info = try #require(try await engine.startDevTools(FyreDevToolsOptions(enableMCP: true)))
+        #expect(info.bearerToken == "secret")
+        expectNoSecrets(in: try await systemLog.entries(with: "MCP"))
+
+        await engine.shutdown()
+    }
+    #endif
+
     @Test("The log shows no text of a page")
     func pages() async throws {
         let host = LocalVMLMockHost()
@@ -65,7 +81,7 @@ struct SystemLogTests {
           <head>
             <link rel="stylesheet" type="text/swiftui+vss" href="/main.vss?token=secret"/>
             <FontFace family="secret" src="data:text/plain,secret"/>
-            <FontFace family="secret" src="data:font/ttf;base64,-"/>
+            <FontFace family="secret" src="data:font/ttf;base64,c2VjcmV0"/>
             <FontFace family="secret" src="https://fonts.invalid/secret.ttf?token=secret"/>
           </head>
           <body><Failing id="secret"/></body>
@@ -121,13 +137,21 @@ struct SystemLogTests {
     }
 
     @Test("A font that cannot be loaded is logged once, without its address", arguments: [
-        (nil, .missingSourceURL),
-        ("data:text/plain,secret", .unsupportedScheme("data")),
-        ("data:font/ttf;base64,-", .invalidFontData),
-    ] as [(String?, FyreFontRegistrationError)])
-    func fonts(address: String?, error: FyreFontRegistrationError) async throws {
-        let font = FyreFontFaceDescriptor(family: "secret", sourceURL: address.flatMap(URL.init(string:)))
-        await #expect(throws: error) { try await FyreFontRegistry().loadFont(font) }
+        (nil, "missingSourceURL"), ("https://app.example/secret.ttf", "noAnswer"), ("https://app.example/secret.txt", "invalidFontData"),
+    ] as [(String?, String)])
+    func fonts(address: String?, error: String) async throws {
+        let server = FileServer(files: ["https://app.example/secret.txt": Data("secret".utf8)])
+        server.answer(nil, at: "https://app.example/secret.ttf")
+        let host = ProgrammaticMockHost()
+        server.serve(host)
+        let engine = FyreEngine(host: host)
+        let font = FyreFontFacePayload(
+            tabID: 1, descriptor: FyreFontFaceDescriptor(family: "secret", sourceURL: address.flatMap(URL.init(string:)))
+        )
+        let thrown = await #expect(throws: (any Error).self) {
+            try await engine.fontRegistry.loadFile(for: font, on: .page(of: engine))
+        }
+        #expect(thrown.map { "\($0)" } == error)
         let log = try await systemLog.entries(with: "[FYRE-FONT-001][media]")
         #expect(log.count { $0.category == "media" } == 1)
         expectNoSecrets(in: log)

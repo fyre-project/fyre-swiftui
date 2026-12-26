@@ -1557,7 +1557,7 @@ private struct FyreDiagnosticsOverlay: View {
             .padding(12)
 
             if let devTools = session.engine.activeDevToolsInfo {
-                devToolsStatusRow(devTools)
+                FyreDevToolsStatusRow(info: devTools)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
@@ -1636,19 +1636,30 @@ private struct FyreDiagnosticsOverlay: View {
         .frame(minWidth: 400, maxWidth: 500, minHeight: 240, maxHeight: 420)
         #endif
     }
+}
 
-    @ViewBuilder
-    private func devToolsStatusRow(_ info: FyreDevToolsInfo) -> some View {
+/// Where the developer and an agent find the servers of the app.
+@MainActor
+struct FyreDevToolsStatusRow: View {
+    let info: FyreDevToolsInfo
+
+    var body: some View {
         SwiftUI.HStack(spacing: 6) {
             SwiftUI.Circle()
                 .fill(SwiftUI.Color.green)
                 .frame(width: 7, height: 7)
-            SwiftUI.Text(
-                info.inspectorURL?.absoluteString ?? "DevTools port \(info.port)"
-            )
+            SwiftUI.VStack(alignment: .leading, spacing: 2) {
+                SwiftUI.Text(
+                    info.inspectorURL?.absoluteString ?? "DevTools port \(info.port)"
+                )
+                .lineLimit(1)
+                .truncationMode(.middle)
+                if let mcpURL = info.mcpURL {
+                    SwiftUI.Text(mcpURL.absoluteString)
+                    SwiftUI.Text(verbatim: "Authorization: Bearer \(info.bearerToken)")
+                }
+            }
             .font(.caption2.monospaced())
-            .lineLimit(1)
-            .truncationMode(.middle)
             .foregroundStyle(.secondary)
             #if os(iOS) || os(macOS) || os(visionOS)
             .textSelection(.enabled)

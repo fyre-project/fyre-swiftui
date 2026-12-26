@@ -25,7 +25,7 @@ extension FyreTCKTests {
             try await page.check(testCase.object("expected"), place: "\(vml)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 12)
+        #expect(scenarios.count == 15)
         for scenario in scenarios {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step)
@@ -112,6 +112,13 @@ private final class ControlPage {
         if step.has("loads") { return try load(step.string("loads")) }
         if step.has("reloads") { return await host.reload(tabID: session.id) }
         if step.has("asks_for_a_copy") { return await host.requestResync(tabID: session.id) }
+        if step.has("comes_back_later") {
+            load("<Text/>")
+            // Now it builds the page again.
+            engine.handleMemoryPressure(.critical)
+            await engine.maintenanceTask?.value
+            return await host.goBack(tabID: session.id)
+        }
 
         let control = try #require(control)
         if step.has("user_changes") {

@@ -66,21 +66,20 @@ struct AddressTests {
     }
 
     private static func checkWithoutEngine() async {
-        #expect(await !accepted().contains(true))
+        #expect(!accepted().contains(true))
         let engine = FyreEngine(host: ProgrammaticMockHost())
-        #expect(await !accepted().contains(false))
+        #expect(!accepted().contains(false))
         await engine.shutdown()
     }
 
     /// Whether each check of an address accepts a good one.
-    private static func accepted() async -> [Bool] {
+    private static func accepted() -> [Bool] {
         let address = "https://app.example/logo.png"
         let url = URL(string: address)!
         return FyreNode.FyreURLContext.allCases.map {
             FyreNode.sanitizedURL(from: $0 == .embeddedImage ? "data:image/png;base64,iVBORw0KGgo=" : address, context: $0) != nil
         } + [
             FyreNode.site(of: address) != nil,
-            await FyreNode.canLoad(from: url, on: url, names: .system),
             FyreLifecycleTemplateStore.originKey(for: url) != nil,
         ]
     }
@@ -169,9 +168,9 @@ struct AddressTests {
 
     @Test("All elements resolve an address against their page, and report one that is refused")
     func elements() async throws {
-        let bytes = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
-        let downloads = Downloads(bytes)
+        let server = FileServer()
         let host = LocalVMLMockHost()
+        server.serve(host)
         host.registerRoute("/shop/orders", vml: """
         <vml>
             <head><style>@font-face { font-family: "Styled"; src: url("../styled.ttf"); }</style></head>
@@ -187,23 +186,16 @@ struct AddressTests {
             </body>
         </vml>
         """)
-        let engine = FyreEngine(
-            host: host,
-            imageLoader: FyreImageLoader(fetcher: downloads),
-            fontRegistry: FyreFontRegistry(fetcher: downloads)
-        )
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: Self.page)
         #expect(await waitUntil { session.hasRenderedBody })
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 600))
 
-        let isLoaded = await waitUntil { downloads.addresses.count >= 4 }
-        #expect(isLoaded)
-        #expect(downloads.addresses == [
+        #expect(await waitUntil { server.requests.count >= 4 })
+        #expect(Set(server.requests) == [
             "https://app.example/logo.png", "https://cdn.example/a.png",
             "https://app.example/styled.ttf", "https://app.example/written.ttf",
         ])
-        // Its own server may be in the network of the user.
-        #expect(downloads.pages == [Self.page])
         // An Apple TV has no <ShareLink>.
         let refused = engine.registry.hasView(for: "ShareLink") ? 3 : 2
         let isReported = await waitUntil { Self.refusals(in: session) == refused }
@@ -214,29 +206,5 @@ struct AddressTests {
 
     private static func refusals(in session: FyreTabSession) -> Int {
         session.debugDiagnostics.count { $0.code == "FYRE-ATTR-001" }
-    }
-
-    /// Answers every download with the same bytes, and remembers the addresses and the pages that asked.
-    private final class Downloads: FyreImageResourceFetcher, FyreFontResourceFetcher {
-        private let bytes: Data
-        private let requested = Mutex<Set<String>>([])
-        private let asking = Mutex<Set<URL?>>([])
-
-        var addresses: Set<String> { requested.withLock(\.self) }
-        var pages: Set<URL?> { asking.withLock(\.self) }
-
-        init(_ bytes: Data) { self.bytes = bytes }
-
-        func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-            asking.withLock { _ = $0.insert(page) }
-            requested.withLock { _ = $0.insert(url.absoluteString) }
-            return FyreImageFetchResponse(data: bytes, statusCode: 200)
-        }
-
-        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-            asking.withLock { _ = $0.insert(page) }
-            requested.withLock { _ = $0.insert(url.absoluteString) }
-            return FyreFontFetchResponse(data: bytes, statusCode: 200)
-        }
     }
 }

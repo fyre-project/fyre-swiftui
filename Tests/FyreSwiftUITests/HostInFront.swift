@@ -32,6 +32,7 @@ extension HostInFront {
     }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
+    func stop(tabID: FyreTabID) async { await inner.stop(tabID: tabID) }
     func goHistory(tabID: FyreTabID, delta: Int) async { await inner.goHistory(tabID: tabID, delta: delta) }
     func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
         await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
@@ -45,6 +46,11 @@ extension HostInFront {
     func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
     func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
     func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
+    func loadResource(tabID: FyreTabID, request: FyreResourceRequest) { inner.loadResource(tabID: tabID, request: request) }
+    func cancelResource(id: UInt64) { inner.cancelResource(id: id) }
+    func checkResources(
+        tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
+    ) async -> [Bool] { await inner.checkResources(tabID: tabID, nodeID: nodeID, kind: kind, baseURL: baseURL, urls: urls) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }

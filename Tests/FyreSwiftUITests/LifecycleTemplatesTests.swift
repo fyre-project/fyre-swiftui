@@ -54,40 +54,6 @@ private final class LifecycleMockReachabilityProvider: FyreReachabilityProviding
     }
 }
 
-/// Deterministic mock font fetcher so `<head><FontFace src="https://..."/></head>` tests never
-/// perform live network I/O while still verifying exact fetch dispatch and deduplication.
-private final class LifecycleMockFontFetcher: FyreFontResourceFetcher, Sendable {
-    private struct State: Sendable {
-        var responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:]
-        var fetchCounts: [URL: Int] = [:]
-    }
-
-    private let state = Mutex(State())
-
-    init(responses: [URL: Result<FyreFontFetchResponse, any Error>] = [:]) {
-        state.withLock { $0.responses = responses }
-    }
-
-    func fetchCount(for url: URL) -> Int {
-        state.withLock { $0.fetchCounts[url] ?? 0 }
-    }
-
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        let responseResult: Result<FyreFontFetchResponse, any Error>? = state.withLock { state in
-            state.fetchCounts[url, default: 0] += 1
-            return state.responses[url]
-        }
-        guard let responseResult else {
-            throw FyreFontRegistrationError.invalidHTTPStatus(404)
-        }
-        let response = try responseResult.get()
-        if response.data.count > maxBytes {
-            throw FyreFontRegistrationError.dataTooLarge(limitBytes: maxBytes)
-        }
-        return response
-    }
-}
-
 private extension FyreLifecycleTemplate {
     /// All texts on the screen.
     var text: String {
@@ -445,24 +411,18 @@ struct LifecycleTemplatesTests {
         let tempDir = try Self.makeIsolatedTempDirectory(label: "tier1-live-head")
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let fontURL = try #require(URL(string: "https://cdn.example.com/head.ttf"))
-        let sampleFontData = Self.loadSystemFontSample() ?? Data("dummy".utf8)
-        let fontFetcher = LifecycleMockFontFetcher(
-            responses: [
-                fontURL: .success(
-                    FyreFontFetchResponse(data: sampleFontData, statusCode: 200)
-                ),
-            ]
-        )
-        let fontRegistry = FyreFontRegistry(fetcher: fontFetcher)
-
         let bundledSet = try Self.makeBundledTemplateSet()
         let store = FyreLifecycleTemplateStore(
             bundledTemplates: bundledSet,
             cacheDirectory: tempDir
         )
         let host = LocalVMLMockHost()
-        host.fontResourceFetcher = fontFetcher
+        let sampleFontData = Self.loadSystemFontSample() ?? Data("dummy".utf8)
+        let fontRequests = Mutex(0)
+        host.registerDynamicRoute("https://cdn.example.com/head.ttf") { _ in
+            fontRequests.withLock { $0 += 1 }
+            return .file(sampleFontData)
+        }
 
         let homeURL = try #require(URL(string: "https://app.example.com/home"))
         let origin = try #require(FyreLifecycleTemplateStore.originKey(for: homeURL))
@@ -492,7 +452,6 @@ struct LifecycleTemplatesTests {
 
         let engine = FyreEngine(
             host: host,
-            fontRegistry: fontRegistry,
             lifecycleTemplateStore: store
         )
         let session = try await engine.openTab(url: homeURL)
@@ -511,11 +470,8 @@ struct LifecycleTemplatesTests {
         #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
         let rawRoot = try #require(rawStore.root)
 
-        // Wait for asynchronous <FontFace> load dispatch against mock fetcher (zero live network).
-        let fetchedFont = await waitUntil {
-            fontFetcher.fetchCount(for: fontURL) == 1
-        }
-        #expect(fetchedFont == true)
+        // Wait for asynchronous <FontFace> load dispatch.
+        #expect(await waitUntil { fontRequests.withLock(\.self) == 1 })
 
         // Tier 1 live remote <head> overrides bundled templates with exact presentation attributes.
         let liveLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))

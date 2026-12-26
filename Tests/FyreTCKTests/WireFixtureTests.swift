@@ -6,6 +6,9 @@ import FyreBridge
 extension FyreTCKTests {
     // MARK: - Wire
 
+    /// The client does not read these yet.
+    private static let notReadYet: Set<String> = ["Activated", "RefreshedBundle"]
+
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
         let folder = try Self.fixtures("wire")
@@ -13,8 +16,8 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 40)
-        for entry in entries {
+        #expect(entries.count == 48)
+        for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
             let json = try Fixture(contentsOf: folder.appending(path: entry.string("json")))
@@ -26,7 +29,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 19)
+        #expect(entries.count == 23)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -39,7 +42,10 @@ extension FyreTCKTests {
                 case "RequestCancelled": _ = try decode(bytes) { try $0.readCancelledRequest() }
                 case "CallResponse": _ = try decode(bytes) { try $0.readCallResponse() }
                 case "FileProgress": _ = try decode(bytes) { try $0.readFileProgress() }
+                case "NavigationAborted": _ = try decode(bytes) { try $0.readNavigationAbort() }
                 case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
+                case "ResourceRequest": _ = try decode(bytes) { try $0.readResourceRequest() }
+                case "ResourceEvent": _ = try decode(bytes) { try $0.readResourceEvent() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
             }
@@ -179,7 +185,8 @@ extension FyreTCKTests {
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
-             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle":
+             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle",
+             "ResourceRequestBundle", "ResourceEventBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -218,6 +225,22 @@ extension FyreTCKTests {
                     let index = try record.int("entry_index")
                     #expect(try page.tabID == record.number("tab_id"))
                     #expect(page.entryIndex == (index < 0 ? nil : index))
+                case "NavigationStartedBundle":
+                    try check(
+                        record.navigationStart(),
+                        in: frame,
+                        read: { try $0.readNavigationStart() },
+                        write: { $0.writeNavigationStart($1) }
+                    )
+                case "NavigationAbortedBundle":
+                    let tabID = try record.number("tab_id")
+                    #expect(try decode(frame) { try $0.readNavigationAbort().tabID } == tabID)
+                    try check(
+                        record.abortReason(),
+                        in: frame,
+                        read: { try $0.readNavigationAbort().reason },
+                        write: { $0.writeNavigationAbort(tabID: tabID, reason: $1) }
+                    )
                 case "FileOfferBundle":
                     try check(
                         record.fileOffer(), in: frame, read: { try $0.readFileOffer() }, write: { $0.writeFileOffer($1) }
@@ -235,6 +258,36 @@ extension FyreTCKTests {
                         in: frame,
                         read: { try $0.readOptString() },
                         write: { $0.writeOptString($1) }
+                    )
+                case "ResourceRequestBundle":
+                    try check(
+                        record.resourceRequest(),
+                        in: frame,
+                        read: { try $0.readResourceRequest() },
+                        write: { $0.writeResourceRequest($1) }
+                    )
+                case "ResourceEventBundle":
+                    try check(
+                        record.resourceEvent(),
+                        in: frame,
+                        read: { try $0.readResourceEvent() },
+                        write: { $0.writeResourceEvent($1) }
+                    )
+                case "DevToolsOptionsBundle":
+                    try check(
+                        record.devToolsOptions(),
+                        in: frame,
+                        read: { try $0.readDevToolsOptions() },
+                        write: { $0.writeDevToolsOptions($1) }
+                    )
+                case "DevToolsInfoBundle":
+                    let isActive = try record.bool("active")
+                    #expect(try decode(frame) { try $0.readDevToolsInfo() }.active == isActive)
+                    try check(
+                        record.devToolsInfo(),
+                        in: frame,
+                        read: { try $0.readDevToolsInfo().info },
+                        write: { $0.writeDevToolsInfo($1, active: isActive) }
                     )
                 case "ConnectionStateBundle":
                     try check(
