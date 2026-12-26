@@ -23,6 +23,7 @@ struct MarkdownPictures {
     /// The words that the user has deleted. They can come back with a paste, or when the user undoes that.
     private var deleted: [[Letter]] = []
 
+    /// In here, equal pictures next to each other are one. ``read(_:)`` tells them apart.
     init(in text: AttributedString) {
         var start = 0
         // The same picture can be in two links.
@@ -98,42 +99,50 @@ struct MarkdownPictures {
 // MARK: - Reading
 
 extension MarkdownPictures {
-    /// The rich text of some Markdown, as Foundation reads it. Of a link, Foundation only says which words it has, so this also looks for the
-    /// pictures in there.
-    static func read(_ markdown: String) throws -> AttributedString {
+    /// The rich text of some Markdown, as Foundation reads it, and its pictures. Of a link, Foundation only says which words it has, so this also
+    /// looks for the pictures in there.
+    static func read(_ markdown: String) throws -> (text: AttributedString, pictures: MarkdownPictures) {
         // Foundation counts such a line break as one sign when it says where something is.
         let markdown = markdown.replacing("\r\n", with: "\n")
         // It leaves out a link without words, also if there is a picture in it. With this sign it does not. Outside of a link, it gives the same
         // one to a picture without words.
         let signed = markdown.replacing("[![](", with: "[![\u{fffc}](")
-        let text = try readLinks(in: signed)
+        let read = try readLinks(in: signed)
         // In code, everybody would see the sign.
-        guard signed != markdown, text.runs[\.imageURL].contains(where: { $0 == nil && text[$1].characters.contains("\u{fffc}") }) else { return text }
+        guard signed != markdown, read.text.runs[\.imageURL].contains(where: { $0 == nil && read.text[$1].characters.contains("\u{fffc}") })
+        else { return read }
         return try readLinks(in: markdown)
     }
 
-    private static func readLinks(in markdown: String) throws -> AttributedString {
+    private static func readLinks(in markdown: String) throws -> (text: AttributedString, pictures: MarkdownPictures) {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: markdown.contains("![")
         )
         let read = try AttributedString(markdown: markdown, options: options)
-        guard options.appliesSourcePositionAttributes else { return read }
+        guard options.appliesSourcePositionAttributes else { return (read, MarkdownPictures(in: read)) }
         func letters(of text: AttributedString) -> [Character] { text.characters.filter { !$0.isWhitespace && $0 != "\u{fffc}" } }
-        var text = AttributedString()
+        var text = AttributedString(), pictures = MarkdownPictures(in: text), start = 0
         for (link, place, range) in read.runs[\.link, \.markdownSourcePosition] {
-            var words = AttributedString(read[range])
+            var words = AttributedString(read[range]), source = words
             // What is between the brackets of a link is Markdown, too.
-            if link != nil, let source = place.flatMap({ Range($0, in: markdown) }), markdown[source].contains("![") {
-                let inside = try AttributedString(markdown: String(markdown[source]), options: options)
+            if link != nil, let place = place.flatMap({ Range($0, in: markdown) }), markdown[place].contains("![") {
+                let inside = try AttributedString(markdown: String(markdown[place]), options: options)
                 if letters(of: inside) == letters(of: words), let attributes = words.runs.first?.attributes {
-                    words = inside
+                    (words, source) = (inside, inside)
                     words.setAttributes(attributes)
                     for (picture, range) in inside.runs[\.imageURL] { words[range].imageURL = picture }
                 }
             }
+            for (url, _, range) in source.runs[\.imageURL, \.markdownSourcePosition] {
+                let letters = source[range].unicodeScalars, end = start + letters.count
+                // The place keeps pictures with words apart. Those without words have none, and are a single sign each.
+                let isWithoutWords = letters.allSatisfy { $0 == "\u{fffc}" }
+                if let url { pictures.all += (isWithoutWords ? (start..<end).map { $0..<$0 + 1 } : [start..<end]).map { Picture(url: url, words: $0) } }
+                start = end
+            }
             text += words
         }
         text.markdownSourcePosition = nil
-        return text
+        return (text, pictures)
     }
 }

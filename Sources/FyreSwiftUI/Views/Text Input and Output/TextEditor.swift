@@ -58,8 +58,7 @@ struct TextEditor: View {
         @ObservationIgnored var pictures = MarkdownPictures(in: AttributedString())
 
         func show(_ markdown: String) {
-            text = TextEditor.attributedString(fromMarkdown: markdown)
-            pictures = MarkdownPictures(in: text)
+            (text, pictures) = TextEditor.richText(of: markdown)
             self.markdown = markdown
         }
 
@@ -316,9 +315,12 @@ struct TextEditor: View {
         return false
     }
 
-    static func attributedString(fromMarkdown markdown: String) -> AttributedString {
-        guard !markdown.isEmpty else { return AttributedString() }
-        return (try? MarkdownPictures.read(markdown)) ?? AttributedString(markdown)
+    static func attributedString(fromMarkdown markdown: String) -> AttributedString { richText(of: markdown).text }
+
+    static func richText(of markdown: String) -> (text: AttributedString, pictures: MarkdownPictures) {
+        if !markdown.isEmpty, let read = try? MarkdownPictures.read(markdown) { return read }
+        let text = AttributedString(markdown)
+        return (text, MarkdownPictures(in: text))
     }
 
     static func markdown(from attributed: AttributedString, fontContext: Font.Context? = nil) -> String {
