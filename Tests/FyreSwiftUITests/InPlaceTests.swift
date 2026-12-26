@@ -57,6 +57,59 @@ struct InPlaceTests {
         await tab.close()
     }
 
+    private func order(_ name: String) -> TestTab.Markup {
+        .plain("""
+        <VStack>
+            <List id="list" selection="" style="frame(height: 100)"><Text id="a">Tea</Text><Text id="b">Milk</Text></List>
+            <DatePicker id="date" value="2026-12-24T18:30">Date</DatePicker><Text>\(name)</Text>
+        </VStack>
+        """)
+    }
+
+    /// A browser gives a new page no focus. So `autofocus` still counts on this one.
+    @Test("A list that has the focus keeps it, and the next page hears that right before the user selects a row")
+    func listWithFocus() async throws {
+        let tab = try await TestTab(order("One"))
+        let table = try #require(tab.window.all(NSTableView.self).first)
+        tab.window.window.makeFirstResponder(table)
+        #expect(await waitUntil { tab.session.pendingFocusNodeID != nil })
+        try tab.show(order("Two"), key: "two", index: 1, hint: nil)
+        #expect(await waitUntil { tab.shows("two") })
+        await tab.settle()
+        #expect(tab.window.window.firstResponder === table && tab.session.pendingFocusNodeID == nil)
+
+        let list = try #require(tab.node { $0.tagName == "List" })
+        func heard() -> [String] {
+            tab.host.recordedInputs.compactMap { input in
+                switch input.event {
+                case .focus(let nodeID) where nodeID == list.id: "focus"
+                case .editControl(let nodeID, _, _, _) where nodeID == list.id: "input"
+                default: nil
+                }
+            }
+        }
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        #expect(await waitUntil { heard().count >= 2 })
+        #expect(heard() == ["focus", "input"])
+        await tab.close()
+    }
+
+    @Test("A control that is on both pages gets a new view, and then nothing has the focus, as in a browser")
+    func controlWithFocus() async throws {
+        let tab = try await TestTab(order("One"))
+        let picker = try #require(tab.window.all(NSDatePicker.self).first)
+        tab.window.window.makeFirstResponder(picker)
+        #expect(await waitUntil { tab.session.pendingFocusNodeID != nil })
+        try tab.show(order("Two"), key: "two", index: 1, hint: nil)
+        #expect(await waitUntil { tab.shows("two") })
+        await tab.settle()
+        #expect(tab.window.all(NSDatePicker.self).first !== picker)
+        #expect(!(tab.window.window.firstResponder is NSDatePicker) && tab.session.pendingFocusNodeID == nil)
+        let moves = tab.host.recordedInputs.filter { if case .focus = $0.event { true } else { false } }
+        #expect(moves.count == 1)
+        await tab.close()
+    }
+
     @Test("When the user comes back, the page is where it was, and the sidebar stays")
     func comesBack() async throws {
         let tab = try await TestTab(mail("One"))

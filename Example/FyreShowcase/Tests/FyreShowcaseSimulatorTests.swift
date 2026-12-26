@@ -1238,7 +1238,16 @@ struct FyreShowcaseSimulatorTests {
 @MainActor
 @Suite("The focus of the page", .oneAtATime)
 struct PageFocusTests {
-    @Test("The page can bring the user back to a field, each time that the user has left it", arguments: [3, nil])
+    /// Where the user goes from the first field: to the second one, or only away. On an Apple TV, that is to the button.
+    nonisolated static var next: [FyreNodeID?] {
+        #if os(tvOS)
+        [3, 4]
+        #else
+        [3, nil]
+        #endif
+    }
+
+    @Test("The page can bring the user back to a field, each time that the user has left it", arguments: next)
     func focusesAgain(next: FyreNodeID?) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
@@ -1261,7 +1270,7 @@ struct PageFocusTests {
         let fields = window.fields
         #expect(await waitUntil { window.fieldWithFocus === fields[0] })
         for _ in 0..<3 {
-            window.userGoes(to: next == nil ? nil : fields[1])
+            window.userGoes(to: next == 3 ? fields[1] : nil)
             #expect(await waitUntil { session.pendingFocusNodeID == next })
             host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
             #expect(await waitUntil { window.fieldWithFocus === fields[0] })
@@ -1274,7 +1283,7 @@ struct PageFocusTests {
         await engine.shutdown()
     }
 
-    @Test("The page hears that the user has left a field, however soon after the page has focused it", arguments: [3, nil])
+    @Test("The page hears that the user has left a field, however soon after the page has focused it", arguments: next)
     func userIsQuicker(next: FyreNodeID?) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
@@ -1297,11 +1306,11 @@ struct PageFocusTests {
             // SwiftUI tells a view that it has the focus only when it updates the view the next time.
             let hasLeft = await react(
                 to: { window.fields.count == 2 && window.fieldWithFocus === window.fields[0] },
-                with: { window.userGoes(to: next == nil ? nil : window.fields[1]) }
+                with: { window.userGoes(to: next == 3 ? window.fields[1] : nil) }
             )
             #expect(hasLeft)
             #expect(await waitUntil { session.pendingFocusNodeID == next })
-            #expect(window.fieldWithFocus === (next == nil ? nil : window.fields[1]))
+            #expect(window.fieldWithFocus === (next == 3 ? window.fields[1] : nil))
             host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
         }
         // The page hears each move of the user once.
@@ -1311,6 +1320,307 @@ struct PageFocusTests {
         #expect(moves == [next, next, next])
         await engine.shutdown()
     }
+
+    #if os(tvOS)
+    @Test("A script moves the focus to a control that takes no text, and the page hears where the user goes next", arguments: [
+        "<Button id='control'>Save</Button>", "<Link id='control' destination='/next'>Next</Link>", "<Toggle id='control'>News</Toggle>",
+        "<Menu id='control' title='More'><Button>Copy</Button></Menu>", "<NavigationLink id='control' destination='/next'>Next</NavigationLink>",
+    ])
+    func controls(control: String) async throws {
+        let page = try await FocusPage("""
+        <VStack spacing="40"><Button id="first">First</Button>\(control)<Button id="last">Last</Button></VStack>
+        """)
+        // The system gives the focus to one of them by itself, mostly to the first one. The page does not hear of that.
+        #expect(await waitUntil { page.window.placeOfFocus != nil }, page.places)
+        page.focus("first")
+        #expect(await waitUntil { page.focused == "first" && page.isRemote(at: "first") }, page.places)
+        for _ in 0..<2 {
+            page.focus("control")
+            #expect(await waitUntil { page.isRemote(at: "control") }, page.places)
+            page.userGoes(to: "last")
+            #expect(await waitUntil { page.focused == "last" })
+        }
+        #expect(await page.moves() == ["last", "last"])
+        await page.close()
+    }
+
+    @Test("The page hears of the focus that the system has given an element right before the user uses it", arguments: [true, false])
+    func firstUse(isField: Bool) async throws {
+        let first = isField ? "<TextField id='first' />" : "<Button id='first'>First</Button>"
+        let page = try await FocusPage("<VStack spacing='40'>\(first)<Button id='last'>Last</Button></VStack>")
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        #expect(await page.moves() == [])
+        if isField { page.window.write("Ada", in: 0) } else { page.session.activate(try page.id("first")) }
+        page.userGoes(to: "last")
+        #expect(await waitUntil { page.focused == "last" })
+        #expect(await page.moves() == ["first", "last"])
+        let events = page.events
+        #expect(events.first == "focus first")
+        #expect(events.dropFirst().first == (isField ? "input first" : "click first"))
+        await page.close()
+    }
+
+    @Test("When the next page comes in place, the same button has the focus, and the page hears of it when the user moves on")
+    func nextPage() async throws {
+        let buttons = "<VStack spacing='40'><Button id='first'>First</Button><Button id='second'>Second</Button></VStack>"
+        let page = try await FocusPage(buttons)
+        page.isAt("one", index: 0)
+        #expect(await waitUntil { page.isRemote(at: "first") })
+        page.userGoes(to: "second")
+        #expect(await waitUntil { page.focused == "second" })
+        try page.show(buttons)
+        page.isAt("two", index: 1)
+        #expect(await waitUntil { page.session.navigation.activeCommittedEntryKey == "two" && page.isRemote(at: "second") })
+        #expect(page.focused == nil)
+        page.userGoes(to: "first")
+        #expect(await waitUntil { page.focused == "first" })
+        // The first move was on the page before, which has gone.
+        #expect(await page.moves() == [nil, "first"])
+        await page.close()
+    }
+
+    @Test("While a page slides in, its `autofocus` decides where the user is on it")
+    func autofocusOfNextPage() async throws {
+        let buttons = "<VStack spacing='40'><Button id='first'>First</Button><Button id='second'>Second</Button></VStack>"
+        let page = try await FocusPage(buttons)
+        page.isAt("one", index: 0)
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        try page.show(buttons)
+        page.isAt("two", index: 1, hint: .push)
+        #expect(await waitUntil { page.session.navigation.activeCommittedEntryKey == "two" })
+        // The engine does that for `autofocus` as soon as the page has heard `load`.
+        page.focus("second")
+        #expect(await waitUntil { page.focused == "second" && page.isRemote(at: "second") }, page.places)
+        #expect(await page.moves() == [])
+        #expect(page.isRemote(at: "second"), page.places)
+        await page.close()
+    }
+
+    @Test("The page removes the button that has the focus. The system chooses another one, and the page hears of it when the user moves on")
+    func removedButton() async throws {
+        let page = try await FocusPage("""
+        <VStack spacing="40"><Button id="first">First</Button><Button id="second">Second</Button><Button id="third">Third</Button></VStack>
+        """)
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        page.userGoes(to: "second")
+        #expect(await waitUntil { page.focused == "second" && page.isRemote(at: "second") }, page.places)
+        page.send([.removeNode(nodeID: try page.id("second"))])
+        #expect(await waitUntil { page.focused == nil && (page.isRemote(at: "first") || page.isRemote(at: "third")) }, page.places)
+        // The first move was to the element that has gone.
+        #expect(await page.moves() == [nil])
+        #expect(page.focused == nil)
+        let next = page.isRemote(at: "first") ? "third" : "first"
+        page.userGoes(to: next)
+        #expect(await waitUntil { page.focused == next }, page.places)
+        #expect(await page.moves() == [nil, next])
+        await page.close()
+    }
+
+    @Test("A script adds a button to a page that had none, and moves the focus to it")
+    func lateButton() async throws {
+        let page = try await FocusPage("<VStack id='stack'><Text id='text'>Loading</Text></VStack>")
+        let button = FyreSubtreeNode(id: 100, kind: .element, tagName: "Button", attributes: ["id": "late"], children: [
+            FyreSubtreeNode(id: 101, kind: .text, textValue: "Start"),
+        ])
+        page.send([
+            .removeNode(nodeID: try page.id("text")),
+            .insertSubtree(parentID: try page.id("stack"), previousSiblingID: nil, node: button), .setFocus(nodeID: button.id),
+        ])
+        #expect(await waitUntil { page.isRemote(at: "late") }, page.places)
+        #expect(await page.moves() == [])
+        await page.close()
+    }
+
+    @Test("After a question, a script moves the focus on. The page does not hear that the dialog had it")
+    func afterQuestion() async throws {
+        let page = try await FocusPage("""
+        <VStack spacing="40"><Button id="first">First</Button><Button id="second">Second</Button><Button id="third">Third</Button></VStack>
+        """)
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        for name in ["second", "first"] {
+            page.userGoes(to: name)
+            #expect(await waitUntil { page.focused == name && page.isRemote(at: name) }, page.places)
+        }
+        page.ask("Delete?")
+        #expect(await waitUntil { page.window.hosting.presentedViewController != nil && !page.isRemote(at: "first") })
+        page.session.respondToDialog(.dismissed)
+        // The system gives it back.
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        page.ask("Really?")
+        #expect(await waitUntil { page.window.hosting.presentedViewController != nil && !page.isRemote(at: "first") })
+        page.session.respondToDialog(.accepted(text: nil))
+        page.send([.removeNode(nodeID: try page.id("first")), .setFocus(nodeID: try page.id("third"))])
+        #expect(await waitUntil { page.window.hosting.presentedViewController == nil && page.isRemote(at: "third") }, page.places)
+        // The second move was to the element that has gone.
+        #expect(await page.moves() == ["second", nil])
+        #expect(page.isRemote(at: "third"), page.places)
+        await page.close()
+    }
+
+    @Test("An alert that the page opens takes the focus and gives it back, and the page hears of neither")
+    func behindAlert() async throws {
+        let page = try await FocusPage("""
+        <VStack id="stack" spacing="40" open="false" style="alert('Delete?', isPresented: attr(open), actions: :items)">
+            <Button id="first">First</Button><Button id="second">Second</Button><Button template="items">Cancel</Button>
+        </VStack>
+        """)
+        #expect(await waitUntil { page.isRemote(at: "first") }, page.places)
+        page.userGoes(to: "second")
+        #expect(await waitUntil { page.focused == "second" && page.isRemote(at: "second") }, page.places)
+        for isOpen in [true, false] {
+            page.send([.setAttribute(nodeID: try page.id("stack"), name: "open", value: "\(isOpen)")])
+            #expect(await waitUntil { (page.window.hosting.presentedViewController != nil) == isOpen && page.isRemote(at: "second") != isOpen })
+            #expect(page.focused == "second")
+            if isOpen {
+                let alert = page.window.hosting.presentedViewController as? UIAlertController
+                #expect(alert?.actions.map(\.title) == ["Cancel"])
+            }
+        }
+        #expect(await page.moves() == ["second"])
+        await page.close()
+    }
+    #else
+    /// Without a keyboard, no other control of an iPhone or an iPad takes the focus.
+    @Test("A script moves the focus to a date picker, and the page hears when the user leaves it")
+    func datePicker() async throws {
+        let page = try await FocusPage("""
+        <VStack><TextField id="field" /><DatePicker id="date" value="2026-12-24T18:30">Date</DatePicker></VStack>
+        """)
+        page.focus("date")
+        #expect(await waitUntil { page.window.hasResponder })
+        #expect(page.window.fieldWithFocus == nil && page.focused == "date")
+        page.window.window.endEditing(true)
+        #expect(await waitUntil { page.focused == nil && !page.window.hasResponder })
+        #expect(await page.moves() == [nil])
+        await page.close()
+    }
+
+    @Test("When a script moves the focus from a field to a button, the keyboard goes, and the page hears nothing", arguments: [
+        "VStack", "List", "Form",
+    ])
+    func keyboardGoes(container: String) async throws {
+        let page = try await FocusPage("<\(container)><TextField id='field' /><Button id='button'>Send</Button></\(container)>")
+        // SwiftUI alone would put the cursor into the first field, because nothing has the focus.
+        page.focus("button")
+        #expect(await waitUntil { page.focused == "button" })
+        #expect(await page.moves() == [])
+        #expect(page.window.fieldWithFocus == nil)
+        for _ in 0..<2 {
+            page.focus("field")
+            #expect(await waitUntil { page.window.fieldWithFocus != nil })
+            page.focus("button")
+            #expect(await waitUntil { page.window.fieldWithFocus == nil })
+        }
+        #expect(await page.moves() == [])
+        #expect(page.focused == "button")
+        await page.close()
+    }
+    #endif
+}
+
+/// A page, and what it hears of the focus. The test plays the engine.
+@MainActor
+private final class FocusPage {
+    let session: FyreTabSession
+    let window: HostedWindow<FyreView>
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private var questions = 0
+    /// Every page has nodes with other numbers.
+    private var nextID: FyreNodeID = 1
+
+    init(_ vml: String, registry: FyreElementRegistry = .standard()) async throws {
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab()
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: try Self.parse(vml, from: &nextID))])
+        window = HostedWindow(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize)
+        let session = session, window = window
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    private static func parse(_ vml: String, from nextID: inout FyreNodeID) throws -> FyreSubtreeNode {
+        try LocalVMLParser.parse("<vml><body>\(vml)</body></vml>", manifest: .standard, startingNodeID: &nextID)
+    }
+
+    /// The engine sends the next page, and then says with ``isAt(_:index:)`` where the user is.
+    func show(_ vml: String) throws { send([.resetDocument(root: try Self.parse(vml, from: &nextID))]) }
+
+    func isAt(_ key: String, index: Int, hint: FyrePresentationHint? = nil) {
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .committed, url: URL(string: "https://app.example/\(key)")!, entryIndex: index, entryKey: key,
+            presentationHint: hint
+        ))
+    }
+
+    func id(_ name: String) throws -> FyreNodeID {
+        try #require(SimulatorTestSupport.findNode(id: name, in: session.store.root)).id
+    }
+
+    func send(_ ops: [RenderOp]) { host.emitOps(tabID: session.id, ops: ops) }
+
+    /// Calls `focus()` as a script does.
+    func focus(_ name: String) { (try? id(name)).map { send([.setFocus(nodeID: $0)]) } }
+
+    func ask(_ question: String) {
+        host.emitDialog(FyreDialogRequest(id: .random(in: 1...1_000_000), tabID: session.id, kind: .confirm(message: question)))
+    }
+
+    private func name(_ id: FyreNodeID?) -> String? { id.flatMap(session.store.node(for:))?.explicitID }
+
+    /// The element that has the focus, as far as the page knows.
+    var focused: String? { name(session.pendingFocusNodeID) }
+
+    /// What the page has heard of the user until now.
+    var events: [String] {
+        host.recordedInputs.compactMap {
+            switch $0.event {
+            case .focus(let id): "focus \(name(id) ?? "nothing")"
+            case .editControl(let id, _, _, _): "input \(name(id) ?? "nothing")"
+            case .activate(let id): "click \(name(id) ?? "nothing")"
+            default: nil
+            }
+        }
+    }
+
+    /// Where the user has gone, as the page has heard it until now.
+    func moves() async -> [String?] {
+        questions += 1
+        let last = FyreInputEvent.customEvent(nodeID: 1, name: "last \(questions)", detailJSON: nil)
+        session.dispatchCustomEvent(1, name: "last \(questions)")
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.compactMap { if case .focus(let id) = $0.event { .some(name(id)) } else { nil } }
+    }
+
+    #if os(tvOS)
+    private func frame(_ name: String) -> CGRect {
+        let node = SimulatorTestSupport.findNode(id: name, in: session.store.root)
+        guard let box = node.flatMap({ session.geometry.layoutBox(for: $0.id) }) else { return .null }
+        // The place counts from the page, which does not begin at the edge of the screen.
+        return CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
+            .offsetBy(dx: session.originInWindow.x, dy: session.originInWindow.y)
+    }
+
+    /// Where everything is, for when a test fails.
+    var places: Comment {
+        let names = session.store.root?.nodesOfPage.values.compactMap(\.explicitID).sorted() ?? []
+        return """
+        The remote is at \(String(describing: window.placeOfFocus)), and can go to \(window.places). The elements are at \
+        \(names.map { "\($0) \(frame($0))" })
+        """
+    }
+
+    /// Whether the element has the focus of the remote.
+    func isRemote(at name: String) -> Bool { window.placeOfFocus.map(frame(name).contains) ?? false }
+
+    /// The user moves there with the remote.
+    func userGoes(to name: String) { window.userGoes(to: frame(name)) }
+    #endif
 }
 
 @MainActor
@@ -1396,22 +1706,39 @@ private extension HostedWindow {
     #if os(tvOS)
     /// The user goes to a field with the remote, or to the button.
     func userGoes(to field: UITextField?) {
-        (field ?? focusItems.first { !($0 is UITextField) }).map(moveFocus)
+        (field ?? focusItems.lazy.map(\.item).first { !($0 is UITextField) }).map(moveFocus)
     }
 
-    /// Everything that the remote can go to.
-    private var focusItems: [any UIFocusItem] {
-        var found: [any UIFocusItem] = []
+    /// The middle of what has the focus.
+    var placeOfFocus: CGPoint? {
+        guard let focused = UIFocusSystem.focusSystem(for: window)?.focusedItem else { return nil }
+        let items = focusItems
+        // SwiftUI can make a new item for the same button each time.
+        return (items.first { $0.item === focused } ?? items.first { $0.item.frame == focused.frame })?.place
+    }
+
+    var places: [CGPoint] { focusItems.map(\.place) }
+
+    /// The user goes to the first thing whose middle is in `frame`.
+    func userGoes(to frame: CGRect) { focusItems.first { frame.contains($0.place) }.map { moveFocus(to: $0.item) } }
+
+    /// Everything that the remote can go to, and its middle in the window. The container in which UIKit finds an item says where that is.
+    private var focusItems: [(item: any UIFocusItem, place: CGPoint)] {
+        var found: [(item: any UIFocusItem, place: CGPoint)] = []
         var containers = [window.focusItemContainer].compactMap(\.self)
         while let container = containers.popLast() {
             for item in container.focusItems(in: container.coordinateSpace.bounds) {
-                if item.canBecomeFocused { found.append(item) }
+                let frame = container.coordinateSpace.convert(item.frame, to: window)
+                if item.canBecomeFocused { found.append((item, CGPoint(x: frame.midX, y: frame.midY))) }
                 if let inner = item.focusItemContainer, inner !== container { containers.append(inner) }
             }
         }
         return found
     }
     #else
+    /// Whether something in it has the focus, also if it takes no text.
+    var hasResponder: Bool { views(UIView.self).contains(where: \.isFirstResponder) }
+
     /// The user taps on a field, or only closes the keyboard.
     func userGoes(to field: UITextField?) {
         if let field { field.becomeFirstResponder() } else { fieldWithFocus?.resignFirstResponder() }
