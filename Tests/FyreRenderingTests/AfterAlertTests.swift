@@ -46,6 +46,17 @@ struct AfterAlertTests {
     func opens(kind: Kind, order: Order) async throws {
         let page = try await Page(kind)
         page.change(asks: true, open: order == .both ? true : nil)
+        #if os(macOS)
+        // A Mac shows them one after the other, and macOS 27 begins with the sheet.
+        if kind == .sheet, order == .both {
+            #expect(await waitUntil { page.isOpen || page.hasAlert })
+            if page.isOpen {
+                page.change(open: false)
+                #expect(await waitUntil { page.hasAlert && !page.isOpen })
+                page.change(open: true)
+            }
+        }
+        #endif
         #expect(await waitUntil { page.hasAlert })
         switch order {
         case .both:
