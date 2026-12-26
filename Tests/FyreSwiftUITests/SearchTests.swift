@@ -244,18 +244,14 @@ struct SearchTests {
         let tab = try await TestTab(.stack("""
         <List query="" tokens='[{"id":"ann","label":"From Ann"},{"id":"file","label":"Has a file"},{"id":"bob","label":"From Bob"}]'
               style="searchable(text: attr(query), tokens: attr(tokens), token: :token)">
-            <Label template="token" tag="ann" systemImage="person" title="Ann"/>
+            <Label template="token" tag="ann" systemImage="person">Ann</Label>
             <Text template="token" tag="file">Attachment</Text>
             <Text>0</Text>
         </List>
         """))
         // A narrow toolbar shows a button for the search, and no field.
         tab.window.window.setContentSize(NSSize(width: 700, height: 400))
-        await withKnownIssue("A search token on a Mac does not show the element with its tag (#338)") {
-            #expect(await waitUntil(timeout: .seconds(5)) {
-                tokens(in: tab.window.window) == ["Ann", "Attachment", "From Bob"]
-            })
-        }
+        #expect(await waitUntil { tokens(in: tab.window.window) == ["Ann", "Attachment", "From Bob"] })
         await tab.close()
     }
 
