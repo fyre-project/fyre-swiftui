@@ -3,8 +3,7 @@ import Foundation
 extension ShowcaseFixtures {
     // MARK: - App-Bundled Tier 3 Lifecycle Fallback (All 5 Apple Platforms)
 
-    /// App-bundled VML §3.3 `<head>` lifecycle templates used as the Tier 3 fallback
-    /// across iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+.
+    /// App-bundled VML §3.3 `<head>` lifecycle templates used as the Tier 3 fallback.
     ///
     /// Uses exclusively modifiers available on all five Apple platforms so bundled
     /// lifecycle rendering and automated fixture validation remain clean everywhere.
