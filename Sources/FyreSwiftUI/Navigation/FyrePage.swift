@@ -88,6 +88,9 @@ extension FyreTabSession {
         let isFrozen = entry != nil && entry != navigation.topEntry
         let committedKey = navigation.activeCommittedEntryKey
         guard entry == nil || committedKey == nil || committedKey == entry?.entryKey else {
+            if let page = navigation.leavingPages.first(where: { $0.entryKey == entry?.entryKey }), let root = page.root {
+                return shown(root, page.containers, isFrozen: true)
+            }
             return FyreShownPage(root: nil, containers: [], isFrozen: true, lastKind: entry.flatMap { navigation.lastKinds[$0.entryKey] })
         }
         return shown(store.root, store.navigationContainers, isFrozen: isFrozen)

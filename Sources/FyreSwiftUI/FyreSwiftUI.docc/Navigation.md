@@ -18,6 +18,19 @@ The page hears the tap first, as a `click`. So the router of a framework can sto
 
 In every other way, the next page comes in place of the last one, without an animation, as if the app only showed something else. That goes for a form, a redirect, and a script with `location.href` or `pushState`. What both pages have stays on the screen, such as the tabs, a sidebar and the keyboard, and the page begins at its start.
 
+A script can say something else for its next page, with a function of the web:
+
+```js
+document.startViewTransition({
+  types: ["sheet"],
+  update: () => { location.href = "/cart"; }
+});
+```
+
+- `push` lets the page slide in, as after a `<NavigationLink>`.
+- `sheet` and `fullScreenCover` open it in front of the page. Closing it goes back in the history.
+- `popToRoot` makes it the first page. All others go, for example after a login.
+
 [Section 7 of the VML specification](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#7-navigation-history-modals--multi-window) has all rules.
 
 ## The App's Own Sites
@@ -109,4 +122,4 @@ If your own code closes a ``FyreView``, for example with a "Done" button on a sh
 guard await engine.closeTab(session, promptUnload: true) else { return }
 ```
 
-> Note: `crane-mock` runs no scripts, so `window.open`, `window.close()` and `beforeunload` wait for the real engine.
+> Note: `crane-mock` runs no scripts, so `document.startViewTransition()`, `window.open`, `window.close()` and `beforeunload` wait for the real engine.

@@ -1324,6 +1324,14 @@ final class ShowcaseController {
                 presentationHint: .sheet
             )
 
+        case "btn-nav-open-push", "btn-nav-open-sheet", "btn-nav-open-fullScreenCover", "btn-nav-open-popToRoot", "btn-nav-open-in-place":
+            // A script says it with this type. The last one is a name of this page, and means nothing to the client.
+            let type = String(elementID.dropFirst("btn-nav-open-".count))
+            guard case .value(let transition) = host.runScript("document.startViewTransition", [type], in: tabID) else { break }
+            let address = type == "popToRoot" ? ShowcaseRoute.navigation.rawValue : ShowcaseFixtures.nextPagePath
+            host.runScript("location.assign", [address], in: tabID)
+            host.runScript("transition.updateCallbackDone", [transition], in: tabID)
+
         case "btn-nav-back", "btn-nav-dismiss-sheet":
             session.goBack()
 

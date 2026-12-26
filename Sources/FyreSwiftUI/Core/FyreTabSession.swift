@@ -631,6 +631,7 @@ public final class FyreTabSession: Identifiable {
         let gone = knownRoots.filter { root in !pages.contains { $0 === root } }
         let leaving = gone.filter { $0.nodesOfPage.values.contains(where: \.isOnScreen) }
         isPageLeaving = !leaving.isEmpty
+        navigation.forgetLeavingPages { root in leaving.contains { $0 === root } }
         for root in gone where !leaving.contains(where: { $0 === root }) { root.unlinkSubtreeIteratively() }
         knownRoots = pages + leaving
     }
@@ -901,7 +902,13 @@ public final class FyreTabSession: Identifiable {
     func receiveNavigation(_ event: FyreNavigationEvent) {
         guard !isInvalidated else { return }
         defer { emptyGonePages() }
-
+        var event = event
+        if event.kind == .sameDocumentReplace, event.presentationHint != nil {
+            // Only now, a script says how the entry in front opens. Until here, it has been in place.
+            let before = navigation.takeBackEntry(event.entryKey)
+            if let before { pageURL = before.url }
+            event = before == nil ? event.inPlace : event.asNewEntry
+        }
         if let origin = FyreLifecycleTemplateStore.originKey(for: event.url) {
             if activeOrigin != origin {
                 activeOrigin = origin
@@ -928,12 +935,11 @@ public final class FyreTabSession: Identifiable {
         let previousPages = navigation.places.map { ($0, shownPage(at: $0)) }
         let previousPage = previousPages.first?.1 ?? page(for: nil)
         let previousKey = navigation.activeCommittedEntryKey
-        var event = event
         if let source = event.sourceNodeID.flatMap({ previousPage.root?.nodesOfPage[$0] }) {
             // The router of a page can take its time, and the user can have used something else since.
             lastUsedNode = source
             // As in SwiftUI, a link in a sidebar shows its page in the next column. A screen with room for only one goes there.
-            if let splitView = source.splitViewOfLink, engine.registry.elementDescriptor(for: source.tagName)?.linkOpens == .push,
+            if [nil, .push].contains(event.presentationHint), let splitView = source.splitViewOfLink, engine.registry.elementDescriptor(for: source.tagName)?.linkOpens == .push,
                store.root?.element(at: splitView.node) != nil
             {
                 splitView.node.shownColumn = splitView.nextColumn
@@ -948,8 +954,11 @@ public final class FyreTabSession: Identifiable {
             // It is still the same document, so both pages have the same files.
             isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageURL, pageFiles) }
         })
-        if event.kind != .sameDocumentReplace { leaving.engineHasMoved() }
-        lastUsedNode = nil
+        if event.kind != .sameDocumentReplace {
+            leaving.engineHasMoved()
+            // If it is in place, a script can still say that it opens in the stack that the user is in.
+            if event.kind != .sameDocumentPush || arrival != .inPlace { lastUsedNode = nil }
+        }
         if arrival != .inSharedStack { sharedStack = nil }
         // What the same place on the screen has shown until now.
         let pageThere = previousPages.first { $0.0 == navigation.topPlace }?.1
@@ -974,10 +983,16 @@ public final class FyreTabSession: Identifiable {
         } else if hasViews {
             if let pageBefore { shownPage(at: navigation.topPlace).takeSelectedTabs(from: pageBefore) }
             waitForEngine { $0.returnToPage() }
+        } else if arrival == .inFront, event.kind != .committed {
+            // The page is a copy of the one before, and that one still has its stacks and what it has opened.
+            store.root?.takeNewViews()
         } else if let sharedStack, let previous = previousPage.root {
             // The page is a copy of the one before, with the same views.
             keepOpenedViews(of: previous, exceptIn: sharedStack.new)
             navigation.dropEmptyInnerStacks()
+        }
+        if !navigation.leavingStacks.stacks.isEmpty {
+            navigation.emptyLeavingStacks(Set(shownPage(at: navigation.rootEntry).innerStacks().map(\.viewID)))
         }
         // A new page can come late, when the user is already in another tab.
         if arrival != .inSharedStack { showTabOfPage() }

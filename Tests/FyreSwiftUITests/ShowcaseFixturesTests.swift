@@ -569,6 +569,33 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    @Test("A script of the showcase opens the next page as a push, on a sheet, as a cover, in place and at the start")
+    func pagesOfScripts() async throws {
+        let controller = ShowcaseController()
+        await controller.ensureStartedAndOpen(.navigation)
+        let session = try #require(controller.sessionsByRoute[.navigation])
+        let navigation = session.navigation
+        func press(_ id: String, until condition: @MainActor () -> Bool) async throws {
+            session.activate(try #require(session.store.root.flatMap { Self.findNode(elementID: id, in: $0) }).id)
+            try await waitUntil(condition: condition)
+        }
+        func path() -> [String] { navigation.path.map { navigation.current($0).url.path } }
+        let (page, next) = (ShowcaseFixtures.transitionsPath, ShowcaseFixtures.nextPagePath)
+        try await press("nav-link-transitions") { path() == [page] }
+
+        try await press("btn-nav-open-push") { path() == [page, next] }
+        try await press("btn-nav-back") { path() == [page] && session.url?.path == page }
+        try await press("btn-nav-open-sheet") { navigation.activeSheet?.url.path == next && session.url?.path == next }
+        try await press("btn-nav-back") { navigation.activeSheet == nil && session.url?.path == page }
+        try await press("btn-nav-open-fullScreenCover") { navigation.activeFullScreenCover?.url.path == next && session.url?.path == next }
+        try await press("btn-nav-back") { navigation.activeFullScreenCover == nil && session.url?.path == page }
+        try await press("btn-nav-open-in-place") { path() == [next] }
+        try await press("btn-nav-back") { path() == [page] && session.url?.path == page }
+        try await press("btn-nav-open-popToRoot") { path().isEmpty && session.url?.path == ShowcaseRoute.navigation.rawValue }
+        #expect(!session.canGoBack)
+        await controller.shutdown()
+    }
+
     @Test("reloadActiveRoute cancels in-flight benchmark and resets route state cleanly")
     func reloadActiveRouteCancelsInFlightBenchmark() async throws {
         let controller = ShowcaseController()
