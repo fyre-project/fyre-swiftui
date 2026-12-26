@@ -301,13 +301,7 @@ struct InputFormTests {
             size: Self.size
         )
         #expect(await waitUntil { stock.hasAppeared })
-        // Once the tests of accessibility have run in this process, SwiftUI can lose the next long presses. Holding longer does not help.
-        _ = await hold(in: stock.window, for: .seconds(3)) { names.contains("late") }
-        var isHeld = false
-        for _ in 1...5 where !isHeld {
-            names = []
-            isHeld = await hold(in: stock.window, for: .seconds(3)) { names.contains("late") }
-        }
+        let isHeld = await hold(in: stock.window) { names.contains("late") }
         #expect(isHeld)
         #expect(await waitUntilStill { names } != nil)
         stock.close()
@@ -324,6 +318,24 @@ struct InputFormTests {
         await page.close()
     }
 
+    @Test("A click of a test does not end a long press that comes after it in another window")
+    func longPressAfterClick() async {
+        var isClicked = false
+        var isHeld = false
+        let first = HostedWindow(Color.blue.onTapGesture { isClicked = true }.allowsWindowActivationEvents(), size: Self.size)
+        #expect(await waitUntil { first.hasAppeared })
+        first.click(content: Self.point)
+        #expect(await waitUntil { isClicked })
+        first.close()
+
+        let second = HostedWindow(
+            Color.blue.onLongPressGesture(minimumDuration: 3) { isHeld = true }.allowsWindowActivationEvents(), size: Self.size
+        )
+        #expect(await waitUntil { second.hasAppeared })
+        #expect(await hold(in: second.window) { isHeld })
+        second.close()
+    }
+
     enum GestureInputKindsName {
         case pointer, pencil
 
@@ -332,9 +344,7 @@ struct InputFormTests {
     }
 
     /// Holds the mouse button down in the middle of the window until `isDone`, and says whether it came to that.
-    private func hold(
-        in window: NSWindow, for timeout: Duration = .seconds(30), until isDone: @MainActor () -> Bool
-    ) async -> Bool {
+    private func hold(in window: NSWindow, until isDone: @MainActor () -> Bool) async -> Bool {
         func send(_ type: NSEvent.EventType) {
             let event = NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: 100, y: 100), modifierFlags: [],
@@ -344,7 +354,7 @@ struct InputFormTests {
             if let event { window.sendEvent(event) }
         }
         send(.leftMouseDown)
-        let isThere = await waitUntil(timeout: timeout) { isDone() }
+        let isThere = await waitUntil { isDone() }
         send(.leftMouseUp)
         return isThere
     }
