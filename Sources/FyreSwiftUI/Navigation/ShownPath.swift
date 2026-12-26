@@ -14,8 +14,6 @@ final class ShownPath<Path: NativePath>: StackUser {
     /// The native stack that gets the path.
     @ObservationIgnored let stack: NativeStack
     @ObservationIgnored private var shown = Path.withoutPages
-    /// Whether the first page has to wait for the next turn, too.
-    @ObservationIgnored private let isFirstPageLate: Bool
     @ObservationIgnored private var isWaiting = false
     /// Whether it has waited in vain, and changes the stack in any case.
     @ObservationIgnored private var isTired = false
@@ -25,10 +23,9 @@ final class ShownPath<Path: NativePath>: StackUser {
     /// How often the tab has kept a page that the user wanted to leave, because the page asks first.
     private(set) var refusals = 0
 
-    init(_ tab: Binding<Path>, in stack: NativeStack, isFirstPageLate: Bool = false) {
+    init(_ tab: Binding<Path>, in stack: NativeStack) {
         self.tab = tab
         self.stack = stack
-        self.isFirstPageLate = isFirstPageLate
     }
 
     private var wanted: Path { tab.wrappedValue }
@@ -40,7 +37,7 @@ final class ShownPath<Path: NativePath>: StackUser {
             _ = turn
             let wanted = wanted
             if wanted != shown, !isWaiting {
-                if stack.canChange(for: self) || isTired, !isFirstPageLate || shown != .withoutPages {
+                if stack.canChange(for: self) || isTired {
                     shown = shown != .withoutPages && stack.closesFirst(shown) ? .withoutPages : wanted
                     waitForStack(hasChanged: true)
                 } else {
@@ -86,13 +83,7 @@ final class ShownPath<Path: NativePath>: StackUser {
                 isTired = await !stack.rest { stack.canChange(for: self) }
             }
             isWaiting = false
-            let wanted = wanted
-            guard wanted != shown else { return }
-            if isFirstPageLate, shown == .withoutPages {
-                shown = wanted
-                waitForStack(hasChanged: true)
-            }
-            turn += 1
+            if wantsChange { turn += 1 }
         }
     }
 }
@@ -103,15 +94,14 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
     let content: (Binding<Path>, NativeStack) -> Content
     @State private var shown: ShownPath<Path>
 
-    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open. If the
-    /// first page of the path `isFirstPageLate`, it comes one turn later.
+    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open.
     init(
-        _ tab: Binding<Path>, in stack: NativeStack = NativeStack(), isFirstPageLate: Bool = false,
+        _ tab: Binding<Path>, in stack: NativeStack = NativeStack(),
         @ViewBuilder content: @escaping (Binding<Path>, NativeStack) -> Content
     ) {
         self.tab = tab
         self.content = content
-        _shown = State(initialValue: ShownPath(tab, in: stack, isFirstPageLate: isFirstPageLate))
+        _shown = State(initialValue: ShownPath(tab, in: stack))
     }
 
     var body: some View {
