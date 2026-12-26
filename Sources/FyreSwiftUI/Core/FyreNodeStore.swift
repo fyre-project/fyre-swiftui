@@ -43,8 +43,12 @@ public final class FyreNodeStore {
     struct FocusRequest: Equatable {
         let id = UUID()
         let nodeID: FyreNodeID?
-        /// Where VoiceOver goes.
+        /// Where VoiceOver goes. An element that only holds others cannot have its cursor, but the first thing inside can.
         let voiceOverNodeID: FyreNodeID?
+        private let start = ContinuousClock.now
+
+        /// Later, the user has gone on with VoiceOver, and the page does not hear where.
+        var isNew: Bool { ContinuousClock.now - start < .seconds(3) }
     }
 
     /// The last wish of the page, until the user moves the focus. The views follow only this, and not ``focusedNodeID``,
@@ -403,8 +407,9 @@ public final class FyreNodeStore {
     /// The page moves the focus.
     private func setFocus(_ nodeID: FyreNodeID?) {
         noteFocus(nodeID)
-        focusRequest = FocusRequest(nodeID: nodeID, voiceOverNodeID: nodeID)
-        if let node = nodeID.flatMap({ nodesByID[$0] }), !node.hasHadFocus { node.hasHadFocus = true }
+        let goal = nodeID.flatMap { nodesByID[$0] }?.firstForVoiceOver
+        focusRequest = FocusRequest(nodeID: nodeID, voiceOverNodeID: goal?.id)
+        if let goal, !goal.hasHadFocus { goal.hasHadFocus = true }
     }
 
     /// A text control has a new view, and gets the focus and the cursor back that it had.

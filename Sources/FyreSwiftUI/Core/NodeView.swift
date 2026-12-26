@@ -433,7 +433,7 @@ struct NodeContent: View {
     private var textBody: some View {
         if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
-            SwiftUI.Text(text)
+            let content = SwiftUI.Text(text)
                 .environment(node)
                 .environment(\.fyreContext, nodeContext)
                 .modifier(
@@ -444,6 +444,11 @@ struct NodeContent: View {
                         zOrderBase: parentZOrder
                     )
                 )
+            if node.hasHadFocus {
+                content.modifier(FyreVoiceOverGoal(nodeID: node.id))
+            } else {
+                content
+            }
         }
     }
 }
