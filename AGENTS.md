@@ -220,7 +220,7 @@ Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in
 
 ## Pages and Stacks
 
-The engine has one history, as a browser. The client shows every page of it in a native stack. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
+The engine has one history, as a browser. The client shows its pages in native stacks. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
 
 - **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy. As in a browser, a new page drops the ones after it from the history, but another stack can still show them. So a step of the user names the page to which it leads and those that no stack shows any more (`Move`), and never a number of steps (client-spec 9.1).
 - **A native page** is a page of a native stack, a sheet or a cover. A new entry of the history only gets one of its own if the developer has asked for that, for example with a `<NavigationLink>`. Otherwise the entry comes in place, and the native page stands for it, too. So a `StackEntry` has two names: its `id` stays, and its `entryKey` says which entry it shows now. Compare the first one to know where something is, and the second one to know which page it is. For `==`, only the `id` counts, so that SwiftUI keeps the views. A view can therefore have an old copy, and `current(_:)` says what the native page shows now.

@@ -1,8 +1,17 @@
 import FyreBridge
 import SwiftUI
 
+extension View {
+    /// Makes this the scroll view of an element. If another page begins in it, all of it is new, also its position.
+    @ViewBuilder
+    func scrollContainer(for node: FyreNode) -> some View {
+        let container = modifier(FyreScrollContainer(node: node))
+        if node.contentGeneration > 0 { container.id(node.contentGeneration) } else { container }
+    }
+}
+
 /// Lets a `<ScrollView>`, `<List>`, `<Table>` or `<Form>` follow the scroll commands of the page and report its position.
-struct FyreScrollContainer: ViewModifier {
+private struct FyreScrollContainer: ViewModifier {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -330,6 +339,15 @@ struct FyreScrollContainer: ViewModifier {
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
+                if y <= 0, !scrollsToPositions, let first = node.firstOfRows {
+                    // With its first row at the bottom, a list is at its very start, where the header is, too. Only a row that is higher than
+                    // the screen would then show its end.
+                    scroll(to: first, anchor: .bottom, animation: animation, with: proxy) {
+                        guard movement.position?.isAtStart != true else { return }
+                        scroll(to: first, anchor: .top, animation: animation, with: proxy) {}
+                    }
+                    continue
+                }
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
                 if animation == nil {
                     // After a scroll to the place where it already is, SwiftUI can miss the next command. And on macOS 15, a view that
@@ -349,6 +367,15 @@ struct FyreScrollContainer: ViewModifier {
                 }
             }
         }
+    }
+
+    /// SwiftUI scrolls a list only to its rows. On a Mac, that does not go for a form.
+    private var scrollsToPositions: Bool {
+        #if os(macOS)
+        !["List", "Table"].contains(node.tagName)
+        #else
+        !node.hasRows
+        #endif
     }
 
     /// The next container on the way to the element of a command.
@@ -376,7 +403,7 @@ struct FyreScrollContainer: ViewModifier {
         with proxy: ScrollViewProxy,
         completion: @escaping () -> Void
     ) {
-        let path = target.path(in: node)
+        let path = target.path(in: node) + ([.top, nil].contains(anchor) ? target.pathToFirstRow : [])
         #if os(macOS)
         // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
         let animation = node.tagName == "List" && !target.lastReportedIsRendered ? nil : animation
@@ -487,6 +514,26 @@ extension FyreNode {
             }
         }
         return containers
+    }
+
+    /// What this list, table or form begins with.
+    fileprivate var firstOfRows: FyreNode? {
+        #if !os(tvOS) && !os(watchOS)
+        if tagName == "Table" { return Table.resolveRowNodes(in: self).first }
+        #endif
+        return renderableNonTemplateChildren().first
+    }
+
+    /// From a section or a group to its header or else its first row. On a Mac, SwiftUI finds a section in a form only by these.
+    fileprivate var pathToFirstRow: [FyreNode] {
+        var path: [FyreNode] = []
+        var node = self
+        while node.tagName == "Section" || node.isGroup,
+              let first = node.childNodes(in: "header").first(where: \.isRenderableInContainer) ?? node.renderableNonTemplateChildren().first {
+            path.append(first)
+            node = first
+        }
+        return path
     }
 
     /// The first row of this list, table or form that no bar covers. Headers do not count, because they can stay on

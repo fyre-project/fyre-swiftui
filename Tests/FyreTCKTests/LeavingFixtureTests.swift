@@ -13,7 +13,7 @@ extension FyreTCKTests {
     @MainActor
     func leavingPages() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/leaving.json")).objects("scenarios")
-        #expect(scenarios.count == 96)
+        #expect(scenarios.count == 122)
         for scenario in scenarios {
             let tab = try await LeavingTab(scenario)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -29,8 +29,12 @@ extension FyreTCKTests {
 @MainActor
 private final class LeavingTab {
     private nonisolated static let page = """
-    <WebForm id="form" method="post"><VStack><TextField id="field" name="a" /><Button id="send" type="submit">Send</Button></VStack></WebForm>
+    <WebForm id="form" method="post"><VStack>
+        <TextField id="field" name="a" /><Button id="send" type="submit">Send</Button>
+        <NavigationLink id="push" destination="/" /><HyperlinkButton id="in place" NavigateUri="/" />
+    </VStack></WebForm>
     """
+    private static let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
 
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
@@ -68,7 +72,7 @@ private final class LeavingTab {
         }
         host.setTime(Date(timeIntervalSince1970: 0))
         url = try pages[0].url("url")
-        engine = FyreEngine(host: host)
+        engine = FyreEngine(host: host, registry: .withLinkInPlace())
         session = try await engine.openTab(url: url, isScriptClosable: scenario.bool("is_script_closable"))
         // The client never loses its patience, because the time of the engine does not pass by itself. Shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(2) || Task.isCancelled } }
@@ -77,7 +81,7 @@ private final class LeavingTab {
         for (index, page) in pages.enumerated() {
             if index > 0 {
                 (self.index, url) = (index, try page.url("url"))
-                session.navigate(to: url)
+                session.navigate(to: url, presentationHint: .push)
             }
             #expect(await waitUntil { self.showsItsPage && self.session.pageURL == self.url })
             entries[url] = session.navigation.topEntry
@@ -184,25 +188,30 @@ private final class LeavingTab {
             isAsked = false
             session.respondToDialog(try step.bool("accepted") ? .accepted(text: nil) : .dismissed)
         case "follows_a_link":
-            let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
-            let hint = try step.choice("presentation_hint", of: hints)
-            if let hint {
-                _ = host.loadVML(Self.page, into: session.id, url: try step.url("url"), presentationHint: hint)
-            } else {
-                if step.has("while_it_loads") { try sendForm(whileItLoads: step.object("while_it_loads")) }
-                session.navigate(to: try step.url("url"))
-            }
+            if step.has("while_it_loads") { try sendForm(whileItLoads: step.object("while_it_loads")) }
+            let isPush = try step.int("presentation_hint") == 1
+            let link = try node(isPush ? "push" : "in place")
+            host.emitOps(tabID: session.id, ops: [
+                .setAttribute(nodeID: link, name: isPush ? "destination" : "NavigateUri", value: try step.string("url")),
+            ])
+            session.activate(link)
         case "sends_the_form":
             try nameTarget(of: step)
             session.activate(try node("send"))
         case "goes_back":
+            let goal = index - (try step.int("by"))
+            let pages = [session.navigation.rootEntry] + session.navigation.path
+            guard let position = pages.firstIndex(where: { $0?.entryIndex == goal }) else {
+                // The native page in front stands for both entries. An app can have a button for that.
+                return session.goBack()
+            }
             let stack = FyreStackID.client(from: 0)
-            session.setStackItems(session.stackItems(in: stack).dropLast(try step.int("by")), in: stack)
+            session.setStackItems(Array(session.stackItems(in: stack).prefix(position)), in: stack)
             // The engine has had no time to answer yet.
             #expect(try showsItsPage == step.bool("client_waits"), place)
             guard try !step.bool("client_waits") else { break }
             pageOfEngine = pageOfEngine ?? (index, url)
-            index -= try step.int("by")
+            index = goal
             url = entries.values.first { $0.entryIndex == index }?.url ?? url
         case "goes_to_another_stack": session.returnToEntry(.init(entry: try #require(entries[try step.url("url")]), left: []))
         case "reloads": session.reload()
@@ -223,8 +232,9 @@ private final class LeavingTab {
         let page = Self.page.replacing(#"method="post""#, with: #"method="post" action="\#(address)""#)
         answers.next.withLock { $0 = [.vml(page)] }
         host.onPageEvent { [weak host] tabID, name in
-            guard name == "load", let form = host?.currentRoot(for: tabID)?.formWithAddress else { return }
+            guard name == "load", let form = host?.currentRoot(for: tabID)?.formWithAddress else { return false }
             host?.runScript("submit", on: form.id, in: tabID)
+            return false
         }
     }
 
@@ -247,6 +257,7 @@ private final class LeavingTab {
         case "closes_the_window": await engine.closeTab(session)
         case "retries": session.retry(isFromUser: false)
         case "goes_through_the_history": session.goHistory(delta: try step.int("by"))
+        case "opens": session.navigate(to: try step.url("url"), presentationHint: try step.choice("presentation_hint", of: Self.hints))
         case let action: throw Fixture.Problem.field("app", in: action)
         }
     }

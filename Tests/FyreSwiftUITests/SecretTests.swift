@@ -120,10 +120,10 @@ struct SecretTests {
         // Another page covers this one.
         let key = try #require(session.navigation.activeEntryKey)
         let node = try #require(session.store.node(for: passwordID))
-        session.navigate(to: URL(string: "https://app.example/next")!)
+        session.navigate(to: URL(string: "https://app.example/next")!, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 && window.passwordField == nil })
-        let covered = try #require(session.navigation.coveredPage(for: key))
-        #expect(!Self.texts(in: covered.root).contains { $0.contains("swordfish") })
+        let covered = try #require(session.navigation.coveredPage(for: key)?.root)
+        #expect(!Self.texts(in: covered).contains { $0.contains("swordfish") })
         #expect(node.typedText == "•••••••••")
         for (name, text) in try await outputs() {
             #expect(!text.contains("swordfish"), "\(name)")
@@ -194,13 +194,13 @@ struct SecretTests {
             id: 1, kind: .element, tagName: "SecureField", attributes: ["value": "old"],
             controlState: .text(value: "swordfish", selectionStart: 2, selectionEnd: 4), secrets: Self.registry.secrets
         )
-        let page = FyreCoveredPage(entryKey: "home", root: field)
+        let page = try #require(FyreCoveredPage(entryKey: "home", root: field).root)
         #expect(field.attributes == ["value": "•••"])
         #expect(field.controlState == .text(value: "•••••••••"))
 
         let engine = FyreEngine(host: ProgrammaticMockHost())
         let session = try await engine.openTab()
-        let view = NodeView(node: page.root)
+        let view = NodeView(node: page)
             .modifier(FrozenPage(isFrozen: true))
             .fyreSessionEnvironment(session, namespace: nil)
         await expectMatch(view) { SwiftUI.SecureField("", text: .constant("swordfish")) }

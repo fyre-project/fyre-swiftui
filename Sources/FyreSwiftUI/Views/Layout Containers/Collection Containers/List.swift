@@ -60,7 +60,7 @@ struct List: View {
                 }
             }
         }
-        .modifier(FyreScrollContainer(node: node))
+        .scrollContainer(for: node)
         .onEveryChange(of: node.id) { _, _ in
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
         }

@@ -211,6 +211,19 @@ extension FyreTabSession {
         }
     }
 
+    /// Another page has come in place of `previous`. What that has opened closes, unless the next page wants to show it, too.
+    func takeOpenedViewsInPlace(from previous: FyreNode) {
+        let nodes = store.root?.nodesOfPage.values.map { ($0.viewID, $0) } ?? []
+        let elements = Dictionary(nodes, uniquingKeysWith: { first, _ in first })
+        navigation.openedViews = navigation.openedViews.compactMap { view in
+            guard view.node.isOnPage(previous) else { return view }
+            guard view.isPresented != nil, let node = elements[view.node.viewID] else { return nil }
+            return FyreOpenedView(
+                id: view.id, stackID: view.stackID, node: node, isPresented: view.isPresented, destination: view.destination
+            )
+        }
+    }
+
     /// Whether nobody can use the page with `node` now.
     func isFrozen(pageWith node: FyreNode) -> Bool {
         let top = page(for: navigation.topEntry)

@@ -242,7 +242,7 @@ struct OfflineScreenTests {
         let session = try await engine.openTab(url: URL(string: Self.app + "/"))
         #expect(await waitUntil { store.template(for: .error, origin: Self.app) != nil })
 
-        session.navigate(to: URL(string: Self.app + "/help")!)
+        session.navigate(to: URL(string: Self.app + "/help")!, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 })
         store.now = { Self.start + 20 * Self.day }
         session.goBack()

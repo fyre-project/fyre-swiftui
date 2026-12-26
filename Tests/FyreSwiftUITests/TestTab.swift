@@ -29,8 +29,10 @@ final class TestTab {
     /// Every page has nodes with other numbers.
     private var nextID: FyreNodeID = 1
 
-    init(_ markup: Markup, around: (FyreView) -> AnyView = { AnyView($0) }) async throws {
-        engine = FyreEngine(host: host)
+    init(
+        _ markup: Markup, registry: FyreElementRegistry = .standard(), around: (FyreView) -> AnyView = { AnyView($0) }
+    ) async throws {
+        engine = FyreEngine(host: host, registry: registry)
         engine.additionalSites = ["https://fyre.local"]
         session = try await engine.openTab()
         window = HostedWindow(around(FyreView(session: session)), size: CGSize(width: 320, height: 400))
@@ -49,24 +51,32 @@ final class TestTab {
         return root.kind == .document ? try #require(root.children.first) : root
     }
 
-    /// Sends a page as an engine does: first its nodes, and then the event.
-    func show(_ markup: Markup, key: String, index: Int, hint: FyrePresentationHint? = nil) throws {
+    /// Sends a page as an engine does: first its nodes, and then the event. With `nil` as the `hint`, it comes in place. `source` is the
+    /// link that has led there.
+    func show(
+        _ markup: Markup, key: String, index: Int, hint: FyrePresentationHint? = .push, title: String? = nil, source: FyreNodeID? = nil
+    ) throws {
         send([.resetDocument(root: try parse(markup.text))])
-        event(.committed, key: key, index: index, hint: hint)
+        event(.committed, key: key, index: index, hint: hint, title: title, source: source)
     }
 
     func send(_ ops: [RenderOp]) {
         _ = host.emitOps(tabID: session.id, ops: ops)
     }
 
-    func event(_ kind: FyreNavigationKind, key: String, index: Int, hint: FyrePresentationHint? = nil) {
+    func event(
+        _ kind: FyreNavigationKind, key: String, index: Int, hint: FyrePresentationHint? = .push, title: String? = nil,
+        source: FyreNodeID? = nil
+    ) {
         host.emitNavigation(FyreNavigationEvent(
             tabID: session.id,
             kind: kind,
             url: URL(string: "https://fyre.local/\(key)")!,
+            title: title,
             entryIndex: index,
             entryKey: key,
-            presentationHint: hint
+            presentationHint: hint,
+            sourceNodeID: source
         ))
     }
 
@@ -93,7 +103,13 @@ final class TestTab {
     }
 
     func isTopOfStack(_ key: String) -> Bool {
-        (session.navigation.path.last ?? session.navigation.rootEntry)?.id == key && session.navigation.activeCommittedEntryKey == key
+        (session.navigation.path.last ?? session.navigation.rootEntry)?.entryKey == key && session.navigation.activeCommittedEntryKey == key
+    }
+
+    /// Whether the user can use this entry, also if its page has come in place of another one.
+    func shows(_ key: String) -> Bool {
+        let navigation = session.navigation
+        return navigation.activeEntryKey == key && navigation.activeCommittedEntryKey == key && !session.page(for: navigation.topEntry).isFrozen
     }
 
     func node(where matches: (FyreNode) -> Bool) -> FyreNode? {

@@ -173,7 +173,11 @@ struct NodeContent: View {
             trackedElementView
         default:
             if let explicitID = node.explicitID, !explicitID.isEmpty {
-                trackedElementView.id(explicitID)
+                if node.viewGeneration > 0 {
+                    trackedElementView.id(node.viewGeneration).id(explicitID)
+                } else {
+                    trackedElementView.id(explicitID)
+                }
             } else {
                 trackedElementView
             }

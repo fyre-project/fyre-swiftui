@@ -479,7 +479,9 @@ struct FyreEngineAndSessionTests {
         }
         func navigation(_ kind: FyreNavigationKind, to index: Int) -> FyreNavigationEvent {
             let url = URL(string: "https://app.example/\(index)")!
-            return FyreNavigationEvent(tabID: session.id, kind: kind, url: url, entryIndex: index, entryKey: "page \(index)")
+            return FyreNavigationEvent(
+                tabID: session.id, kind: kind, url: url, entryIndex: index, entryKey: "page \(index)", presentationHint: .push
+            )
         }
         host.emitOps(tabID: session.id, ops: [page(1, "One")], sequence: 1)
         host.emitNavigation(navigation(.committed, to: 0))
@@ -497,7 +499,7 @@ struct FyreEngineAndSessionTests {
         host.emitNavigation(navigation(.committed, to: 1))
         #expect(await waitUntil { session.navigation.path.last?.id == "page 1" })
         #expect(session.pageFiles !== files)
-        #expect(session.navigation.coveredPage(for: "page 0")?.root.textContent == "One again")
+        #expect(session.navigation.coveredPage(for: "page 0")?.root?.textContent == "One again")
         await engine.shutdown()
     }
 
@@ -861,7 +863,9 @@ struct FyreEngineAndSessionTests {
             currentRoot: nil
         )
         session.navigation.handleNavigationEvent(
-            FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 1, entryKey: "b"),
+            FyreNavigationEvent(
+                tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 1, entryKey: "b", presentationHint: .push
+            ),
             currentRoot: FyreNode(id: 1, kind: .document)
         )
         #expect(session.navigation.coveredPageCount == 1)
@@ -1148,27 +1152,27 @@ struct FyreEngineAndSessionTests {
         #expect(try #require(session.store.root).textContent == "Home Screen")
 
         // Navigate Home -> Details
-        session.navigate(to: detailsURL)
+        session.navigate(to: detailsURL, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
         let detailsKey = try #require(session.navigation.path.last?.id)
         #expect(session.navigation.path.last?.title == "Details")
         #expect(try #require(session.store.root).textContent == "Details Screen")
-        #expect(session.navigation.coveredPage(for: homeKey)?.root.textContent == "Home Screen")
+        #expect(session.navigation.coveredPage(for: homeKey)?.root?.textContent == "Home Screen")
 
         // Navigate Details -> Settings
-        session.navigate(to: settingsURL)
+        session.navigate(to: settingsURL, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 2 } == true)
         let settingsKey = try #require(session.navigation.path.last?.id)
         #expect(session.navigation.path.last?.title == "Settings")
         #expect(try #require(session.store.root).textContent == "Settings Screen")
-        #expect(session.navigation.coveredPage(for: detailsKey)?.root.textContent == "Details Screen")
+        #expect(session.navigation.coveredPage(for: detailsKey)?.root?.textContent == "Details Screen")
 
         // goBack: Settings -> Details
         session.goBack()
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
         #expect(session.navigation.path.last?.id == detailsKey)
         #expect(try #require(session.store.root).textContent == "Details Screen")
-        #expect(session.navigation.coveredPage(for: settingsKey)?.root.textContent == "Settings Screen")
+        #expect(session.navigation.coveredPage(for: settingsKey)?.root?.textContent == "Settings Screen")
 
         // goBack: Details -> Home
         session.goBack()
@@ -1672,11 +1676,13 @@ struct FyreEngineAndSessionTests {
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: root2)], sequence: 2)
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 11, name: "dataReady", value: "true")], sequence: 3)
         host.emitNavigation(
-            FyreNavigationEvent(tabID: session.id, kind: .committed, url: url2, entryIndex: 1, entryKey: "p2")
+            FyreNavigationEvent(
+                tabID: session.id, kind: .committed, url: url2, entryIndex: 1, entryKey: "p2", presentationHint: .push
+            )
         )
 
         #expect(await waitUntil { session.navigation.path.last?.id == "p2" } == true)
-        #expect(session.navigation.coveredPage(for: "p1")?.root.textContent == "Page One DOM")
+        #expect(session.navigation.coveredPage(for: "p1")?.root?.textContent == "Page One DOM")
 
         // Navigation failure records lastFailedNavigationURL and clears on clearNavigationError().
         host.emitNavigationFailure(tabID: session.id, url: brokenURL, errorDescription: "404 Not Found")

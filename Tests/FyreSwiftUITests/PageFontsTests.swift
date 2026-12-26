@@ -899,8 +899,11 @@ struct PageFontsTests {
         var all: [CGFloat] = []
     }
 
-    @Test("On the way to the next page and back, a text is never drawn without its font", arguments: [false, true])
-    func drawnWithFont(isInAddress: Bool) async throws {
+    @Test(
+        "On the way to the next page and back, a text is never drawn without its font",
+        arguments: [false, true], [.push, nil] as [FyrePresentationHint?]
+    )
+    func drawnWithFont(isInAddress: Bool, hint: FyrePresentationHint?) async throws {
         let address = isInAddress ? "data:font/ttf;base64,\(BoxFont.file().base64EncodedString())" : "brand.ttf"
         let host = LocalVMLMockHost()
         for page in ["one", "two"] {
@@ -927,7 +930,7 @@ struct PageFontsTests {
         #expect(await waitUntil { widths.all.last == 40 })
 
         widths.all = []
-        session.navigate(to: second)
+        session.navigate(to: second, presentationHint: hint)
         #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 40 })
         session.goBack()
         #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
@@ -1051,7 +1054,7 @@ private struct FontTab {
         send([.resetDocument(FyreDocument(url: url, root: body))])
         fonts()
         session.receiveNavigation(FyreNavigationEvent(
-            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: key ?? "page \(root)"
+            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: key ?? "page \(root)", presentationHint: .push
         ))
     }
 

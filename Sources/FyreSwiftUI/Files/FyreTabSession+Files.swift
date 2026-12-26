@@ -31,7 +31,7 @@ extension FyreTabSession {
         let file = FyreServerFile(
             offer,
             handling: handling,
-            pageID: navigation.topEntry?.id,
+            entryKey: navigation.activeEntryKey,
             otherSite: engine.isOwnSite(offer.url.absoluteString) ? nil : offer.url.host(),
             in: appLocale
         )
@@ -92,7 +92,7 @@ extension FyreTabSession {
                 endWithoutPage()
                 return await FyreFileFolder.shared.remove(place)
             }
-            let isOnItsPage = isMountedInFyreView && file.pageID == navigation.topEntry?.id
+            let isOnItsPage = isMountedInFyreView && file.entryKey == navigation.activeEntryKey
             // The user has to see first that a file comes from another website.
             if isOnItsPage, openFile == nil, file.otherSite == nil {
                 show(file)

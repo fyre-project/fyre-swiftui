@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 import FyreCraneMock
@@ -78,7 +79,7 @@ struct LeavingTests {
         tab.pressInDialog("Leave")
         #expect(await waitUntil { tab.session.pageURL?.path() == "/list" && tab.session.navigation.path.count == 1 })
         // A second step would come before this page.
-        tab.session.navigate(to: AskingTab.form)
+        tab.session.navigate(to: AskingTab.form, presentationHint: .push)
         #expect(await waitUntil { tab.session.pageURL == AskingTab.form })
         #expect(tab.session.navigation.path.map(\.url.path) == ["/list", "/form"])
         await tab.close()
@@ -127,6 +128,39 @@ struct LeavingTests {
         tab.pressInDialog("Leave")
         #expect(await waitUntil { isReload ? tab.field?.stringValue.isEmpty == true : tab.session.pageURL?.path() == "/list" })
         #expect(tab.session.navigation.path.count == 1)
+        await tab.close()
+    }
+
+    @Test("A page asks before another one comes in its place, and is as the user has left it after a step back", arguments: [false, true])
+    func inPlace(isFromApp: Bool) async throws {
+        let tab = try await AskingTab()
+        let requests = Mutex(0)
+        tab.host.registerDynamicRoute("/other") { _ in
+            requests.withLock { $0 += 1 }
+            return .vml("<NavigationStack><ScrollView><VStack><TextField prompt='Other' /></VStack></ScrollView></NavigationStack>")
+        }
+        for (button, isLeaving) in [("Stay", false), ("Leave", true)] {
+            if isFromApp {
+                tab.session.navigate(to: URL(string: "https://app.example/other")!)
+            } else {
+                tab.host.runScript("location.assign", ["/other"], in: tab.session.id)
+            }
+            try #require(await waitUntil { tab.hasButton(button) })
+            #expect(requests.withLock { $0 } == 0)
+            tab.pressInDialog(button)
+            #expect(await waitUntil { tab.dialog == nil && (tab.session.pageURL?.path() == "/other") == isLeaving })
+            if isLeaving { break }
+            #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
+            // A script cannot ask again until the user has done something.
+            #expect(await waitUntil { tab.session.dialogAnswers.isEmpty })
+            await tab.touch()
+        }
+        #expect(await waitUntil { tab.field?.stringValue.isEmpty == true })
+        #expect(requests.withLock { $0 } == 1 && tab.session.navigation.path.count == 1)
+
+        tab.session.goBack()
+        #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
+        #expect(tab.session.pageURL == AskingTab.form && tab.session.navigation.path.count == 1)
         await tab.close()
     }
 
@@ -286,7 +320,7 @@ struct LeavingTests {
         host.registerRoute("/form", vml: "<ScrollView id=\"list\"><Text>Row</Text></ScrollView>")
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: AskingTab.start)
-        session.navigate(to: AskingTab.form)
+        session.navigate(to: AskingTab.form, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 && session.pageURL == AskingTab.form })
         weak let list = session.store.root?.descendant(withID: "list")
         session.geometry.updateScroll(try #require(list).id, metrics: FyreScrollMetrics(offsetY: 120), isFromUser: true)
@@ -709,12 +743,12 @@ private final class AskingTab {
     }
 
     private func open(_ url: URL) async throws {
-        session.navigate(to: url)
+        session.navigate(to: url, presentationHint: .push)
         #expect(await waitUntil { self.session.pageURL == url && self.session.navigation.activeURL == url })
         await settle()
     }
 
-    private func touch() async {
+    func touch() async {
         await host.dispatchInput(tabID: session.id, event: .key(nodeID: nil, key: "a", code: "KeyA", isDown: true, modifiers: []))
     }
 

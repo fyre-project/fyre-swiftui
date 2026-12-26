@@ -23,7 +23,7 @@ extension FyreTabSession {
     }
 
     /// Whether the client has done everything that belongs to the way back.
-    var isBackOnFirstPage: Bool { navigation.rootEntry?.id == navigation.activeCommittedEntryKey }
+    var isBackOnFirstPage: Bool { navigation.rootEntry?.entryKey == navigation.activeCommittedEntryKey }
 
     /// The page without the messages for its author, which ``FyreView`` draws over it.
     @ViewBuilder

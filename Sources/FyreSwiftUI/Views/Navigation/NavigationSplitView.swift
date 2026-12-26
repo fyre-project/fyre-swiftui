@@ -24,6 +24,11 @@ struct NavigationSplitView: View {
         Binding(get: { chosenVisibility ?? requestedVisibility ?? .automatic }, set: { chosenVisibility = $0 })
     }
 
+    /// The user goes back to an earlier column with the button of SwiftUI.
+    private var shownColumn: Binding<NavigationSplitViewColumn> {
+        Binding(get: { node.shownColumn }, set: { node.shownColumn = $0 })
+    }
+
     private var requestedVisibility: NavigationSplitViewVisibility? {
         node.attributeValue(for: "columnVisibility", strategy: NavigationSplitViewVisibilityParseStrategy())
     }
@@ -65,7 +70,7 @@ struct NavigationSplitView: View {
     private var splitViewContent: some View {
         if hasContent {
             // 3-column layout: sidebar + content + detail
-            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                 SwiftUI.Group {
                     if hasSidebar {
                         node.childrenViews(in: "sidebar")
@@ -89,7 +94,7 @@ struct NavigationSplitView: View {
             }
         } else if hasSidebar || hasDetail {
             // 2-column layout with explicit template slots
-            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                 SwiftUI.Group {
                     if hasSidebar {
                         node.childrenViews(in: "sidebar")
@@ -111,7 +116,7 @@ struct NavigationSplitView: View {
             // Graceful fallback when template slots are omitted: assign positional renderable children
             let children = Self.positionalChildren(for: node)
             if children.count >= 3 {
-                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                     NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } content: {
                     NodeView(node: children[1])
@@ -121,19 +126,19 @@ struct NavigationSplitView: View {
                     }
                 }
             } else if children.count == 2 {
-                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                     NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     NodeView(node: children[1])
                 }
             } else if let first = children.first {
-                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                     NodeView(node: first).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     EmptyView()
                 }
             } else {
-                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility, preferredCompactColumn: shownColumn) {
                     EmptyView()
                 } detail: {
                     EmptyView()

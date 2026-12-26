@@ -809,7 +809,7 @@ private struct FyreRootDocumentView: View {
     private var documentBody: some View {
         if session.hasRenderedBody {
             if place == .outside {
-                ClientNavigationStack(session: session)
+                ClientNavigationStack(session: session).modifier(ChangesInPlace(session: session))
             } else {
                 PageInStackOfApp(session: session, item: item)
             }

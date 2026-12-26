@@ -1444,7 +1444,7 @@ struct ComposedWordTests {
             ])
             host.emitNavigation(FyreNavigationEvent(
                 tabID: session.id, kind: .committed, url: URL(string: "https://app.example/\(index)")!,
-                entryIndex: index, entryKey: "\(index)"
+                entryIndex: index, entryKey: "\(index)", presentationHint: .push
             ))
         }
         show(FyreSubtreeNode(
@@ -1507,7 +1507,7 @@ struct ReturnToTextTests {
         input.insertText("r")
         #expect(await waitUntil { textOfEngine() == "trea" })
 
-        session.navigate(to: URL(string: "https://app.example/help")!)
+        session.navigate(to: URL(string: "https://app.example/help")!, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 && (input as? UIView)?.window == nil })
         if isBuiltAnew { session.navigation.dropCoveredPages() }
         session.goBack()
@@ -1516,6 +1516,38 @@ struct ReturnToTextTests {
         #expect((window.focusedInput === input) != isBuiltAnew)
         window.focusedInput?.insertText("s")
         #expect(await waitUntil { textOfEngine() == "trsea" })
+        await engine.shutdown()
+    }
+
+    /// If UIKit still had an edit of the old text, "undo" would end the app.
+    @Test("A page that comes in place has its own text in the field with the keyboard, and undo brings nothing back", arguments: [
+        #"<TextField name="text" value="§" />"#, #"<TextField name="text" axis="vertical" value="§" />"#,
+        #"<SecureField name="text" value="§" />"#, #"<TextEditor name="text" value="§" />"#,
+    ], [false, true])
+    func pageInPlace(control: String, isComposing: Bool) async throws {
+        let host = LocalVMLMockHost()
+        for (path, text) in [("/home", ""), ("/next", "new")] {
+            host.registerRoute(path, vml: "<VStack>\(control.replacing("§", with: text))</VStack>")
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/home"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 390, height: 600))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.textInput != nil })
+        (window.textInput as? UIView)?.becomeFirstResponder()
+        #expect(await waitUntil { window.focusedInput != nil && session.pendingFocusNodeID != nil })
+        let input = try #require(window.focusedInput)
+        for part in ["sword", "fish"] { input.insertText(part) }
+        if isComposing { input.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0)) }
+
+        session.navigate(to: URL(string: "https://app.example/next")!)
+        #expect(await waitUntil { session.url?.path() == "/next" && window.focusedInput?.content == "new" })
+        _ = await waitUntilStill { window.focusedInput?.content }
+        let manager = (window.focusedInput as? UIResponder)?.undoManager
+        for _ in 0..<3 where manager?.canUndo == true { manager?.undo() }
+        window.focusedInput?.insertText("x")
+        #expect(await waitUntil { window.focusedInput?.content.contains("x") == true })
+        #expect(window.focusedInput?.content.replacing("x", with: "") == "new")
         await engine.shutdown()
     }
 }
@@ -1537,6 +1569,8 @@ private extension HostedWindow {
 }
 
 private extension UITextInput {
+    var content: String { textRange(from: beginningOfDocument, to: endOfDocument).flatMap(text(in:)) ?? "" }
+
     /// Where the cursor is, or `nil` if something is selected.
     var cursor: Int? {
         guard let range = selectedTextRange, range.isEmpty else { return nil }
@@ -1818,7 +1852,7 @@ private final class ModelApp {
         let url = URL(string: "https://app.example/\(page)")!
         host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: url, root: root))])
         host.emitNavigation(FyreNavigationEvent(
-            tabID: session.id, kind: .committed, url: url, entryIndex: page == "first" ? 0 : 1, entryKey: page
+            tabID: session.id, kind: .committed, url: url, entryIndex: page == "first" ? 0 : 1, entryKey: page, presentationHint: .push
         ))
     }
 

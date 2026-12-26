@@ -305,6 +305,19 @@ enum FyreAccessibilityAnnouncementDispatcher {
     /// Overridable sink used by automated tests to observe announcements deterministically.
     static var onAnnounce: (@MainActor (_ text: String, _ politeness: FyreAriaLivePoliteness) -> Void)?
 
+    /// The same for ``pageChanged(to:hasFocus:)``.
+    static var onPageChange: (@MainActor (_ title: String?, _ hasFocus: Bool) -> Void)?
+
+    /// Tells VoiceOver that another page is on the screen. Its cursor goes there, unless something on the page has the focus.
+    static func pageChanged(to title: String?, hasFocus: Bool) {
+        onPageChange?(title, hasFocus)
+        if !hasFocus {
+            AccessibilityNotification.ScreenChanged(title).post()
+        } else if let title {
+            announce(title, politeness: .polite)
+        }
+    }
+
     /// Posts an accessibility announcement when `text` is non-empty and `politeness != .off`.
     static func announce(_ text: String, politeness: FyreAriaLivePoliteness) {
         guard politeness != .off else { return }

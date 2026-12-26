@@ -43,6 +43,23 @@ struct SampleTests {
         await engine.shutdown()
     }
 
+    @Test("A page that the app opens itself, and the way back")
+    func pageOfTheApp() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Orders</Text>")
+        host.registerRoute("/orders/42", vml: "<Text>Order 42</Text>")
+        let engine = FyreEngine(host: host), order = page.appending(path: "orders/42")
+        let session = try await engine.openTab(url: page)
+        #expect(await waitUntil { session.store.root?.textContent == "Orders" })
+        #expect(!session.canGoBack)
+        session.navigate(to: order, presentationHint: .push)
+        #expect(await waitUntil { session.store.root?.textContent == "Order 42" })
+        #expect(session.canGoBack)
+        session.goBack()
+        #expect(await waitUntil { session.store.root?.textContent == "Orders" })
+        await engine.shutdown()
+    }
+
     #if !os(watchOS)
     @Test("A modifier with a button that sends an event")
     func modifierWithAnEvent() async throws {

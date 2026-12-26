@@ -104,7 +104,7 @@ struct ImageSizeTests {
         )
         #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= Int(288 * app.pixelsPerPoint) })
         weak let photo = app.image("photo.jpg")?.cgImage
-        app.session.navigate(to: app.nextPage)
+        app.session.navigate(to: app.nextPage, presentationHint: .push)
         #expect(await waitUntil { app.session.navigation.coveredPageCount == 1 && app.session.pageURL == app.nextPage })
         #expect(photo != nil)
         app.engine.handleMemoryPressure(.critical)

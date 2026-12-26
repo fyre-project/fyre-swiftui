@@ -98,6 +98,37 @@ enum KeyboardFocus {
         #endif
     }
 
+    /// The field with the keyboard stays, but its text comes from another page now. So the word that an input method composes ends, and
+    /// nothing is selected any more.
+    static func endWord(in session: FyreTabSession) {
+        guard let input = textInput(in: session) else { return }
+        #if os(macOS)
+        input.inputContext?.discardMarkedText()
+        if input.hasMarkedText() { input.unmarkText() }
+        input.setSelectedRange(NSRange(location: NSMaxRange(input.selectedRange()), length: 0))
+        #else
+        if input.markedTextRange != nil {
+            input.setMarkedText("", selectedRange: NSRange())
+            input.unmarkText()
+        }
+        if let end = input.selectedTextRange?.end { input.selectedTextRange = input.textRange(from: end, to: end) }
+        #endif
+    }
+
+    /// After this, "undo" brings nothing back that the user has typed. For the system, the text of the new page is an edit, too, so that has
+    /// to be in the field already.
+    static func forgetEdits(in session: FyreTabSession) {
+        #if os(macOS)
+        _ = session.layOut()
+        let input = textInput(in: session)
+        input?.breakUndoCoalescing()
+        #else
+        let input = textInput(in: session) as? UIResponder
+        #endif
+        // A field has an undo manager of its own, and not that of the window.
+        input?.undoManager?.removeAllActions()
+    }
+
     /// Comes when the user leaves a text field. On a Mac, Return sends it too, and the user stays.
     static var didLeaveField: Notification.Name {
         #if os(macOS)

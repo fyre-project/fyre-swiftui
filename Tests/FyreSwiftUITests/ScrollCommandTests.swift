@@ -93,6 +93,51 @@ struct ScrollCommandTests {
         #expect(await page.scrolls("it", to: 500))
     }
 
+    @Test("A command for the start of the page leads there", arguments: Container.allCases)
+    func start(container: Container) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200)) { [.scrollIntoView(nodeID: $0("row-150"), anchor: .top)] }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+        page.send([.scrollTo(nodeID: page.id("page"), x: 0, y: 0)])
+        #expect(await page.scrolls("it", to: 0))
+        #expect(await page.stillShows("text-0"))
+    }
+
+    @Test("The start of a list is above its header, and the first row can also be higher than the window", arguments: [
+        #"<Section><Text id="first" template="header">Prices</Text>_</Section>"#,
+        #"<VStack><Text id="first">Prices</Text><Color style="frame(height: 900)" /></VStack>_"#,
+    ], ["<List id='it'>_</List>", "<Form id='it' style='formStyle(.grouped)'>_</Form>"])
+    func startOfList(content: String, container: String) async throws {
+        let rows = (0..<200).map(Container.list.row).joined()
+        let page = try await ScrollPage(container.replacing("_", with: content.replacing("_", with: rows))) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .top)]
+        }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+        page.send([.scrollTo(nodeID: page.id("page"), x: 0, y: 0)])
+        #expect(await page.stillShows("first"))
+    }
+
+    nonisolated static let sections = [
+        "<Section id='it'><Text template='header'>Prices</Text>_</Section>", "<Section id='it'>_</Section>", "<Group id='it'>_</Group>",
+    ]
+
+    @Test("A command leads to the start of a section or a group, also if that is longer than the window", arguments: [
+        "<List>_</List>", "<Form style='formStyle(.grouped)'>_</Form>", "<ScrollView><LazyVStack>_</LazyVStack></ScrollView>",
+        "<ScrollView><VStack>_</VStack></ScrollView>",
+    ], sections)
+    func startOfSection(container: String, section: String) async throws {
+        let rows = (0..<200).map(Container.list.row)
+        let content = rows[..<100].joined() + section.replacing("_", with: rows[100..<150].joined()) + rows[150...].joined()
+        let page = try await ScrollPage(container.replacing("_", with: content))
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+        page.send([.scrollIntoView(nodeID: page.id("it"), anchor: .top)])
+        #expect(await page.stillShows("text-100"))
+        // Only the header is above it, and the padding of a list.
+        #expect(await page.stillShows("text-104"))
+    }
+
     @Test("A command that comes right after another one is not lost", arguments: 0..<12)
     func quickCommands(yields: Int) async throws {
         let page = try await ScrollPage(Container.vStack.page(rowCount: 200)) {

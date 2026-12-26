@@ -36,8 +36,8 @@ final class FyreServerFile: Identifiable {
     let offer: FyreFileOffer
     let name: FyreFileName
     let handling: FyreFileHandling
-    /// The page that the user was on when the file came. On another one, nothing opens by itself.
-    let pageID: NavigationCoordinator.StackEntry.ID?
+    /// The entry of the page that the user was on when the file came. On another one, nothing opens by itself.
+    let entryKey: String?
     /// The website that it comes from, if that is none of the app's own. Only the answer to a form can come from there.
     let otherSite: String?
 
@@ -56,12 +56,11 @@ final class FyreServerFile: Identifiable {
     nonisolated var id: UInt64 { offer.id }
 
     init(
-        _ offer: FyreFileOffer, handling: FyreFileHandling, pageID: NavigationCoordinator.StackEntry.ID?, otherSite: String?,
-        in appLocale: Locale
+        _ offer: FyreFileOffer, handling: FyreFileHandling, entryKey: String?, otherSite: String?, in appLocale: Locale
     ) {
         self.offer = offer
         self.handling = handling
-        self.pageID = pageID
+        self.entryKey = entryKey
         self.otherSite = otherSite
         name = FyreFileName(offer.name, mimeType: offer.mimeType, in: appLocale)
     }

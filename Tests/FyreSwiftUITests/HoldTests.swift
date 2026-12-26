@@ -128,7 +128,7 @@ struct HoldTests {
             #expect(await waitUntil { page.question != nil })
             page.session.respondToDialog(.accepted(text: nil))
             #expect(await waitUntil { page.session.pageURL == HeldPage.start })
-            if next == .severalPages { page.session.navigate(to: HeldPage.list) }
+            if next == .severalPages { page.session.navigate(to: HeldPage.list, presentationHint: .push) }
             try await page.openForm(isNew: next != .samePage)
             #expect(page.stack?.viewControllers.count == (next == .severalPages ? 3 : 2))
         }
@@ -199,7 +199,7 @@ private final class HeldPage {
         } else if let hint {
             host.loadVML(Self.content, into: session.id, url: Self.form, presentationHint: hint)
         } else {
-            session.navigate(to: Self.form)
+            session.navigate(to: Self.form, presentationHint: .push)
         }
         #expect(await waitUntil { self.session.navigation.activeURL == Self.form && self.isAtRest && self.hasField(isNew: isNew) })
         guard isNew else {

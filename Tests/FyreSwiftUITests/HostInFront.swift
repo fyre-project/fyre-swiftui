@@ -27,7 +27,9 @@ extension HostInFront {
     }
 
     func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async { await inner.closeTab(tabID, promptUnload: promptUnload) }
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
+    func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async {
+        await inner.navigate(tabID: tabID, url: url, presentationHint: presentationHint)
+    }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
     func goHistory(tabID: FyreTabID, delta: Int) async { await inner.goHistory(tabID: tabID, delta: delta) }

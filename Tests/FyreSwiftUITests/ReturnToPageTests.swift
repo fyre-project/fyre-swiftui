@@ -153,7 +153,7 @@ struct ReturnToPageTests {
         try await tab.type("tea")
         let node = try #require(tab.node("field"))
         // The engine opens the next page before it hears of the last letter.
-        tab.session.navigate(to: EngineTab.help)
+        tab.session.navigate(to: EngineTab.help, presentationHint: .push)
         tab.window.press("s")
         #expect(node.typedText == "teas")
         #expect(await waitUntil { tab.session.navigation.path.count == 1 })
@@ -738,7 +738,7 @@ private final class EngineTab {
 
     func openHelp(at address: URL = EngineTab.help) async {
         let count = session.navigation.path.count
-        session.navigate(to: address)
+        session.navigate(to: address, presentationHint: .push)
         #expect(await waitUntil { self.session.navigation.path.count == count + 1 && !self.isFrozen })
         #expect(await waitUntil { self.scrollView == nil && self.field == nil })
         await settle()

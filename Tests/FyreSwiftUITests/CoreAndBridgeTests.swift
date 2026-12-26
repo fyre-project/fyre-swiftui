@@ -453,7 +453,7 @@ struct CoreAndBridgeTests {
 
         do {
             let page = coverDeepPage()
-            #expect(page.root.textContent == "Bottom")
+            #expect(page.root?.textContent == "Bottom")
         }
         #expect(weakLeaf == nil)
     }
@@ -1340,7 +1340,7 @@ struct CoreAndBridgeTests {
         #expect(!rootID.isEmpty)
 
         coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .sameDocumentPush, url: urlB, title: "B", entryIndex: 1, entryKey: ""),
+            FyreNavigationEvent(tabID: 1, kind: .sameDocumentPush, url: urlB, title: "B", entryIndex: 1, entryKey: "", presentationHint: .push),
             currentRoot: nil
         )
         let pushedID = try #require(coordinator.path.last?.id)
@@ -1416,9 +1416,11 @@ struct CoreAndBridgeTests {
         #expect(session.navigation.coveredPageCount == 0)
 
         // A push covers the page as it is now.
-        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url1, entryIndex: 1, entryKey: "k1"))
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .sameDocumentPush, url: url1, entryIndex: 1, entryKey: "k1", presentationHint: .push
+        ))
         #expect(await waitUntil { session.navigation.path.last?.id == "k1" } == true)
-        #expect(session.navigation.coveredPage(for: "k0")?.root.textContent == "Post-Resync")
+        #expect(session.navigation.coveredPage(for: "k0")?.root?.textContent == "Post-Resync")
 
         // 2. A new page comes, but then the navigation fails instead of an event. The new page is what the engine shows.
         let page1Root = FyreSubtreeNode(id: 20, kind: .document, children: [FyreSubtreeNode(id: 21, kind: .text, textValue: "Before-Failure")])
@@ -1431,9 +1433,11 @@ struct CoreAndBridgeTests {
 
         // The next push covers it.
         host.emitOps(tabID: session.id, ops: [.setText(nodeID: 21, text: "After-Failure")], sequence: 8)
-        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 2, entryKey: "k2"))
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 2, entryKey: "k2", presentationHint: .push
+        ))
         #expect(await waitUntil { session.navigation.path.last?.id == "k2" } == true)
-        #expect(session.navigation.coveredPage(for: "k1")?.root.textContent == "After-Failure")
+        #expect(session.navigation.coveredPage(for: "k1")?.root?.textContent == "After-Failure")
 
         await engine.shutdown()
     }

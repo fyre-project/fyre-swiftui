@@ -17,7 +17,7 @@ struct PageImagesTests {
     private static let other = "https://app.example/other.png"
 
     enum Change: CaseIterable {
-        case reload, nextPage
+        case reload, push, pageInPlace
     }
 
     @Test("A page shows an image of the last page at once, asks for it once, and shows a new one everywhere", arguments: Change.allCases)
@@ -49,7 +49,7 @@ struct PageImagesTests {
         let app = try await ImageApp(files: files, images: ["logo.png", "other.png"], maxEntries: 1)
         #expect(await waitUntil { app.widths == ["a": 100, "b": 200] })
         for address in files.keys { app.server.hold(address) }
-        app.show(.nextPage)
+        app.show(.push)
         #expect(await waitUntil { app.server.requests.count == 4 })
         #expect(app.widths == ["a": 100, "b": 200])
         for (address, file) in files { app.server.deliver(file, at: address) }
@@ -126,7 +126,7 @@ struct PageImagesTests {
     func pageBefore() async throws {
         let app = try await ImageApp(files: [Self.logo: imageFile(width: 100)])
         #expect(await waitUntil { app.widths == ["a": 100, "b": 100] })
-        app.show(.nextPage)
+        app.show(.push)
         #expect(await waitUntil { app.server.requests.count == 2 && app.loader.inFlightRequestCount == 0 })
         app.loader.clearCache()
         app.session.goBack()
@@ -201,7 +201,8 @@ private final class ImageApp {
         record.shownWidths = []
         switch change {
         case .reload: session.reload()
-        case .nextPage: session.navigate(to: URL(string: "https://app.example/second")!)
+        case .push: session.navigate(to: URL(string: "https://app.example/second")!, presentationHint: .push)
+        case .pageInPlace: session.navigate(to: URL(string: "https://app.example/second")!)
         }
     }
 
