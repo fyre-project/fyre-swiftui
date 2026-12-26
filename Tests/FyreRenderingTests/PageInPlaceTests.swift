@@ -51,6 +51,10 @@ struct PageInPlaceTests {
         host.registerRoute("/two", vml: contents[1].page("Two", barWidth: 200))
         let session = try await FyreEngine(host: host).openTab(url: Self.url(place == .firstPage ? name : "start"))
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 600))
+        #if os(tvOS)
+        // Otherwise a button or the tab gets the focus, and grows.
+        window.window.isUserInteractionEnabled = false
+        #endif
         #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
         if place == .pushedPage {
             _ = await settledDrawing { shown(in: window) }
@@ -64,9 +68,6 @@ struct PageInPlaceTests {
         #if os(macOS)
         // A bar that comes makes the window larger.
         window.window.setContentSize(CGSize(width: 400, height: 600))
-        #elseif os(tvOS)
-        // Otherwise a button gets the focus, and grows.
-        window.window.isUserInteractionEnabled = false
         #endif
         return window.draw()
     }
@@ -89,7 +90,12 @@ struct PageInPlaceTests {
         #expect(await waitUntil { _ = draw(); return session.url == Self.url("two") })
         _ = await settledDrawing(expected: expected, draw: draw)
         #expect(steps.last?.looksLike(expected) == true, "\(steps.last?.difference(from: expected) ?? -1)")
-        for (index, step) in steps.enumerated() where !step.looksLike(before) && !step.looksLike(expected) {
+        var others = steps.enumerated().filter { !$0.element.looksLike(before) && !$0.element.looksLike(expected) }
+        #if os(macOS)
+        // SwiftUI shows and hides the bar of the window with the tabs one moment after the page.
+        if place == .firstPage, contents == [.plain, .tabs] || contents == [.tabs, .plain] { others = Array(others.dropFirst()) }
+        #endif
+        for (index, step) in others {
             Issue.record("Picture \(index + 1) of \(steps.count) shows neither page")
             let name = contents.map { "\($0)" }.joined(separator: "-")
             if let png = step.png { Attachment.record(png, named: "\(name)-\(place)-\(index).png") }
