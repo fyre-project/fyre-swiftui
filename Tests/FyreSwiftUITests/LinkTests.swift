@@ -40,7 +40,21 @@ struct LinkTests {
         tab.session.receiveMeasurementRequest(.untilStopped)
         let box = try #require(await waitUntilStill { tab.session.geometry.layoutBox(for: node.id) })
         let point = CGRect(x: box.x + box.width * part - 1, y: box.y, width: 2, height: box.height)
-        tab.window.click(global: point.offsetBy(dx: tab.session.originInWindow.x, dy: tab.session.originInWindow.y))
+            .offsetBy(dx: tab.session.originInWindow.x, dy: tab.session.originInWindow.y)
+        // A list only sees that the button goes up if that comes while it waits.
+        let window = tab.window.window
+        let release = Timer(timeInterval: 0.1, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                NSEvent.mouseEvent(
+                    with: .leftMouseUp, location: NSPoint(x: point.midX, y: window.frame.height - point.midY), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                    clickCount: 1, pressure: 0
+                ).map { NSApplication.shared.postEvent($0, atStart: false) }
+            }
+        }
+        RunLoop.main.add(release, forMode: .eventTracking)
+        tab.window.click(global: point)
+        release.invalidate()
     }
 
     @Test("The page hears a tap on every link, and the client opens nothing by itself", arguments: [
@@ -96,6 +110,85 @@ struct LinkTests {
         #expect(await waitUntil { !tab.taps.isEmpty })
         #expect(tab.taps == [tab.node { $0.explicitID == "after" }?.id])
         #expect(tab.host.recordedNavigations.isEmpty && browser.opened.isEmpty)
+        await tab.close()
+    }
+
+    /// SwiftUI's own link in a list does nothing on a second click, and opens its view also if it is disabled.
+    @Test("In a list, the page hears each click on a link once, the arrow keys and VoiceOver, and nothing opens by itself", arguments: [
+        "<List>§</List>", "<List selection='none'>§</List>", "<List selection='[]'>§</List>",
+        "<NavigationSplitView><List template='sidebar'>§</List><Text template='detail'>Letter</Text></NavigationSplitView>",
+    ])
+    func linksInList(list: String) async throws {
+        let links = [("a", "Ada", ""), ("b", "Bob", ""), ("c", "Cem", "disabled='true'")].map {
+            "<NavigationLink id='\($0.0)' destination='/\($0.0)' \($0.2)>\($0.1)</NavigationLink>"
+        }
+        let tab = try await TestTab(.plain(list.replacing("§", with: links.joined())))
+        func heard() -> [String?] { tab.taps.map { id in tab.node { $0.id == id }?.explicitID } }
+
+        for (count, id) in ["a", "a", "b", "a"].enumerated() {
+            try await click(id, in: tab)
+            #expect(await waitUntil { heard().count > count })
+        }
+        tab.window.press(.downArrow)
+        #expect(await waitUntil { heard().count > 4 })
+        try await click("c", in: tab)
+        let ada = tab.window.accessibilityElements.flatMap(\.all).first { $0.label == "Ada" }
+        #expect(ada?.press() == true)
+        #expect(await waitUntil { heard().count > 5 })
+        await tab.settle()
+        #expect(heard() == ["a", "a", "b", "a", "b", "a"])
+        #expect(tab.session.navigation.path.isEmpty && tab.stackItems.isEmpty)
+        await tab.close()
+    }
+
+    @Test("In a sidebar, the row of a link stays selected on the next page, until the user comes back")
+    func selectedRow() async throws {
+        let page = TestTab.Markup.plain("""
+        <NavigationSplitView>
+            <List template="sidebar">
+                <NavigationLink id="a" destination="/a">Ada</NavigationLink><NavigationLink id="b" destination="/b">Bob</NavigationLink>
+                <NavigationLink id="news" destination="https://news.example/">News</NavigationLink>
+            </List>
+            <Text template="detail">Letter</Text>
+        </NavigationSplitView>
+        """)
+        let tab = try await TestTab(page)
+        let table = try #require(tab.window.all(NSTableView.self).first)
+        try await click("b", in: tab)
+        #expect(await waitUntil { tab.taps.count == 1 && table.selectedRow == 1 })
+        try tab.show(page, key: "b", index: 1, source: tab.taps.first)
+        #expect(await waitUntil { tab.shows("b") })
+        await tab.settle()
+        #expect(table.selectedRow == 1)
+
+        // Another website opens in the browser, but not with the arrow keys.
+        try await click("news", in: tab)
+        #expect(await waitUntil { tab.taps.count == 2 && table.selectedRow == 1 })
+        tab.window.press(.downArrow)
+        #expect(await waitUntil { table.selectedRow == 2 })
+        tab.window.press(.upArrow)
+        #expect(await waitUntil { tab.taps.count == 3 })
+        #expect(tab.taps.map { id in tab.node { $0.id == id }?.explicitID }.dropFirst() == ["news", "b"])
+
+        try tab.show(page, key: "home", index: 0)
+        #expect(await waitUntil { tab.shows("home") && table.selectedRow == -1 })
+        await tab.close()
+    }
+
+    @Test("In a list, a link opens the view inside of it once more after the way back")
+    func viewInLink() async throws {
+        let tab = try await TestTab(.stack("""
+        <List><NavigationLink id="link">Ada<Text template="destination">Letter</Text></NavigationLink></List>
+        """))
+        for _ in 1...2 {
+            try await click("link", in: tab)
+            #expect(await waitUntil { tab.stackItems.count == 1 && tab.window.backItem != nil })
+            await tab.settle()
+            try await tab.window.pressBack()
+            #expect(await waitUntil { tab.stackItems.isEmpty && tab.window.backItem == nil })
+            await tab.settle()
+        }
+        #expect(tab.taps.isEmpty)
         await tab.close()
     }
 
