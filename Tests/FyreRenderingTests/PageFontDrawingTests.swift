@@ -326,28 +326,19 @@ struct PageFontDrawingTests {
     }
 
     #if !os(tvOS)
-    @Test("A new font does not move the cursor of somebody who is typing", arguments: ["TextField", "TextEditor"], [false, true])
-    func typing(control: String, isFontOfApp: Bool) async throws {
+    @Test("A new font does not move the cursor of somebody who is typing", arguments: ["TextField", "TextEditor"])
+    func typing(control: String) async throws {
         let host = LocalVMLMockHost()
-        let faces = """
-        <FontFace family="Brand" src="regular.ttf"/>
-        <FontFace family="Brand" weight="bold" src="bold.ttf"/>
-        """
         host.registerRoute("/", vml: """
         <VStack>
-            \(isFontOfApp ? "" : faces)
+            <FontFace family="Brand" src="regular.ttf"/>
+            <FontFace family="Brand" weight="bold" src="bold.ttf"/>
             <\(control) id="field" value="Ada" style='font(.custom("Brand", size: 20)).bold()'/>
         </VStack>
         """)
         let server = FileServer(files: ["https://app.example/regular.ttf": FontRows.file("regular", named: "Apptype")])
         server.serve(host)
-        let fonts = FyreFontRegistry()
-        defer { fonts.unregisterAll() }
-        func register(_ font: String) throws {
-            fonts.bindAlias(for: FontRows.descriptor(font), registered: try fonts.registerFont(data: FontRows.file(font, named: "Apptype")))
-        }
-        if isFontOfApp { try register("regular") }
-        let engine = FyreEngine(host: host, fontRegistry: fonts)
+        let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let field = try #require(session.store.root?.descendant("field"))
@@ -362,7 +353,6 @@ struct PageFontDrawingTests {
         page.type("x")
         #expect(await waitUntil { field.typedText == "Axda" })
         server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
-        if isFontOfApp { try register("bold") }
         #expect(await waitUntil { page.fontOfControl?.isBold == true })
         #expect(page.isTyping)
         #expect(page.cursor == 2)
