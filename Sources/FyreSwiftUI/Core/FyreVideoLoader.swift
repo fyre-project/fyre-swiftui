@@ -212,7 +212,10 @@ final class FyreVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked
                 // Without a network, it goes on until there is one. Otherwise it ends after about a minute.
                 tryAgain(wish, most: code == .notConnectedToInternet ? .max : Self.passingErrors.contains(code) ? 15 : 0, after: error)
             } else if file.kind == .playlist {
-                grant(FyrePlaylist(String(decoding: wish.data, as: UTF8.self), from: wish.address ?? file.url), to: wish)
+                let playlist = FyrePlaylist(String(decoding: wish.data, as: UTF8.self), from: wish.address ?? file.url)
+                // The player of a simulator never asks for the key.
+                if playlist.hasProtectedParts { onFailure(.protected) }
+                if playlist.beginsProtected { fail(task, wish.request) } else { grant(playlist, to: wish) }
             } else {
                 missingParts = 0
                 give(wish.data, to: wish)

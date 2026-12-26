@@ -126,6 +126,25 @@ struct PlaylistTests {
         }
     }
 
+    private static let lines = [
+        "fairplay": #"#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#,
+        "widevine": #"#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI="data:text/plain;base64,AAAA",KEYFORMAT="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed""#,
+        "aes": #"#EXT-X-KEY:METHOD=AES-128,URI="key.bin""#, "none": "#EXT-X-KEY:METHOD=NONE", "part": "#EXTINF:2,\na.ts", "end": "#EXT-X-ENDLIST",
+    ]
+
+    /// An advertisement before the film often has no protection. It plays, as in a browser.
+    @Test("A stream fails at once if the part that plays first needs FairPlay", arguments: [
+        ("fairplay part end", true, true), ("fairplay widevine part end", true, true), ("fairplay part none part end", true, true),
+        ("part fairplay part end", true, false), ("aes part end", false, false),
+        // A live stream begins with one of its last parts.
+        ("fairplay part part", true, true), ("fairplay part none part", true, false),
+    ])
+    func protection(names: String, hasProtectedParts: Bool, beginsProtected: Bool) {
+        let lines = names.split(separator: " ").compactMap { Self.lines[String($0)] }
+        let playlist = FyrePlaylist("#EXTM3U\n#EXT-X-MAP:URI=\"head.mp4\"\n" + lines.joined(separator: "\n"), from: Self.film)
+        #expect(playlist.hasProtectedParts == hasProtectedParts && playlist.beginsProtected == beginsProtected)
+    }
+
     @Test("What leads nowhere stays in its place, so that the other parts keep their times")
     func brokenAddress() {
         #expect(read("#EXTM3U\n#EXTINF:2,\nhttps://\n#EXTINF:3,\nb.ts\n") == [
