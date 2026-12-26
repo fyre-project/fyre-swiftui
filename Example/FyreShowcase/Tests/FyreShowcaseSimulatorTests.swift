@@ -1116,6 +1116,8 @@ struct FyreShowcaseSimulatorTests {
     @Test("Two sites can load fonts with the same names, or with the one of a system font, and only get their own")
     func fontsOfDifferentSites() async throws {
         let registry = FyreFontRegistry()
+        let engine = FyreEngine(host: ProgrammaticMockHost(), fontRegistry: registry)
+        let session = try await engine.openTab()
         /// How wide SwiftUI draws the letter A in a stack, which can make it bold.
         func width(of family: String, on page: FyrePageFonts, isBold: Bool = false) -> Int? {
             let name = page.resolveCustomFont(family: family).coreTextName
@@ -1131,7 +1133,7 @@ struct FyreShowcaseSimulatorTests {
         }
         let withoutFonts = FyrePageFonts(registry)
         let systemWidth = width(of: "Georgia", on: withoutFonts)
-        let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry), address: $0) }
+        let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry, in: session), address: $0) }
         for name in ["Qeorgia", "Georgia"] {
             await load("Brand \(name)", BoxFont.file(named: name, width: 2000), for: pages[0])
             await load("Brand \(name)", BoxFont.file(named: name, width: 500), for: pages[1])
@@ -1145,12 +1147,15 @@ struct FyreShowcaseSimulatorTests {
         // Only the first site has a bold file, too.
         await load("Brand Qeorgia", weight: .bold, BoxFont.file(width: 1500, isBold: true), for: pages[0])
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
+        await engine.shutdown()
     }
 
     @Test("A bold stack finds the bold font of a page on this system, whatever the file says about itself")
     func boldFontOfAnotherFamily() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
         for bold in [BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxbold"), BoxFont.file()] {
-            let page = FyrePageFonts(FyreFontRegistry())
+            let page = FyrePageFonts(FyreFontRegistry(), in: session)
             for (weight, file) in [(.regular, BoxFont.file(width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
                 let descriptor = FyreFontFaceDescriptor(family: "Brand", weight: weight)
                 page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: "https://app.example/"))
@@ -1161,11 +1166,14 @@ struct FyreShowcaseSimulatorTests {
             }
             #expect(await waitUntil { [false, true].map { width(isBold: $0) } == [20, 40] })
         }
+        await engine.shutdown()
     }
 
     @Test("A page gets each weight of a variable font on this system", arguments: [true, false])
     func weightsOfVariableFont(hasNamedWeights: Bool) async throws {
-        let page = FyrePageFonts(FyreFontRegistry())
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let page = FyrePageFonts(FyreFontRegistry(), in: session)
         for weight in FyreFontWeight.allCases {
             page.receive(FyreFontFacePayload(
                 tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", weight: weight),
@@ -1184,6 +1192,7 @@ struct FyreShowcaseSimulatorTests {
         _ = await waitUntil(timeout: .seconds(5)) { widths() == expected }
         #expect(widths() == expected)
         #expect(width(.regular, isBold: true) == 13)
+        await engine.shutdown()
     }
 
     @Test("A text that waits for its font shows nothing on this system, and takes the space of the font that is there")
