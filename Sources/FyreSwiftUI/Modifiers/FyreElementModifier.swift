@@ -61,6 +61,26 @@ extension [any FyreElementModifier] {
     }
 }
 
+/// What the modifiers of an element without a view need from the view around it.
+struct FyreElementContext {
+    let session: FyreTabSession
+    let namespace: Namespace.ID?
+    /// Whether nobody can use the page now, because another one covers it.
+    let isFrozen: Bool
+
+    /// What a template of `node` shows, such as its context menu.
+    @MainActor
+    func view(_ template: ViewReference, of node: FyreNode) -> some View {
+        template
+            .environment(\.fyreContext, FyreRenderContext(
+                session: session, node: node, namespace: namespace, isFrozenSnapshot: isFrozen
+            ))
+            .environment(node)
+            .fyreSessionEnvironment(session, namespace: namespace)
+            .environment(\.fyreIsFrozenSnapshot, isFrozen)
+    }
+}
+
 /// What a `FyreElementModifier` does on any other element: nothing, with a warning.
 struct FyreMisplacedModifier: ViewModifier {
     let name: String

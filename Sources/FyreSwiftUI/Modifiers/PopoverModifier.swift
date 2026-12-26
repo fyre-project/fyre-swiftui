@@ -76,6 +76,10 @@ extension PopoverModifier: RuntimeViewModifier {
     }
 }
 
+extension PopoverModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+}
+
 private struct PopoverModifierBody: View {
     let modifier: PopoverModifier
     let content: PopoverModifier.Content

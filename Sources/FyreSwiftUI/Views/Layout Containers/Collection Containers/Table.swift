@@ -207,7 +207,7 @@ private struct SelectableTable: View {
 
     private var tableRows: some TableRowContent<FyreTableRowItem> {
         let table = (session ?? fyreContext.session).map {
-            FyreTableRowContext(
+            FyreElementContext(
                 session: $0, namespace: fyreNamespace ?? fyreContext.namespace,
                 isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
             )

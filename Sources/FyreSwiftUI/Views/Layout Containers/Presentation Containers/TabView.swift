@@ -15,6 +15,11 @@ struct TabView: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreNamespace) private var fyreNamespace
+    #if os(iOS) || os(macOS) || os(visionOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var popovers = FyreTabPopovers()
+    #endif
 
     @State private var localSelection: String?
     @State private var hasLocalOverride: Bool = false
@@ -27,6 +32,20 @@ struct TabView: View {
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
+    }
+
+    /// What the modifiers of the tabs need.
+    private var tabContext: FyreTabContext? {
+        guard let session = activeSession else { return nil }
+        let element = FyreElementContext(
+            session: session, namespace: fyreNamespace ?? fyreContext.namespace,
+            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        )
+        #if os(iOS) || os(macOS) || os(visionOS)
+        return FyreTabContext(element: element, popovers: popovers, isCompact: horizontalSizeClass == .compact)
+        #else
+        return FyreTabContext(element: element)
+        #endif
     }
 
     private var tabEntries: [FyreNode] {
@@ -174,7 +193,7 @@ struct TabView: View {
     @TabContentBuilder<String>
     private func makeTabSection(for sectionNode: FyreNode) -> some TabContent<String> {
         tabSection(for: sectionNode)
-            .fyreModifiers(sectionNode.elementModifiers(session: activeSession))
+            .fyreModifiers(sectionNode.elementModifiers(session: activeSession), of: sectionNode, in: tabContext)
     }
 
     @TabContentBuilder<String>
@@ -212,7 +231,7 @@ struct TabView: View {
             .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
             .accessibilityValue(SwiftUI.Text(value ?? ""), isEnabled: value != nil)
-            .fyreModifiers(tabNode.elementModifiers(session: activeSession))
+            .fyreModifiers(tabNode.elementModifiers(session: activeSession), of: tabNode, in: tabContext)
         #if os(watchOS)
         tab
         #else
@@ -401,38 +420,6 @@ struct TabView: View {
             return .search
         default:
             return nil
-        }
-    }
-}
-
-extension TabContent<String> {
-    /// What the style of a `<Tab>` or `<TabSection>` says about the tab itself.
-    @TabContentBuilder<String>
-    fileprivate func fyreModifiers(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
-            fyreHelp(modifiers).fyreDefaultSectionExpansion(modifiers)
-        } else {
-            self
-        }
-    }
-
-    @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
-    @TabContentBuilder<String>
-    private func fyreHelp(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .help(let text)? = modifiers.last(HelpModifier.self) {
-            help(text)
-        } else {
-            self
-        }
-    }
-
-    @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
-    @TabContentBuilder<String>
-    private func fyreDefaultSectionExpansion(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
-        if case .defaultSectionExpansion(let expansion)? = modifiers.last(DefaultSectionExpansionModifier.self) {
-            defaultSectionExpansion(expansion)
-        } else {
-            self
         }
     }
 }

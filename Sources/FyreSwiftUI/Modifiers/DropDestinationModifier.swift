@@ -39,7 +39,7 @@ extension DropDestinationModifier: RuntimeViewModifier {
 }
 
 extension DropDestinationModifier: FyreElementModifier {
-    static var tagNames: [String] { ["TableRow"] }
+    static var tagNames: [String] { ["TableRow", "Tab", "TabSection"] }
 
     func problem(on tagName: String) -> (message: String, hint: String)? {
         guard case .dropDestination(_, .some) = self else { return nil }

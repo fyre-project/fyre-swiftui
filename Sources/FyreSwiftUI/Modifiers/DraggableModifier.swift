@@ -59,7 +59,7 @@ extension DraggableModifier: RuntimeViewModifier {
 }
 
 extension DraggableModifier: FyreElementModifier {
-    static var tagNames: [String] { ["TableRow"] }
+    static var tagNames: [String] { ["TableRow", "Tab", "TabSection"] }
 
     func problem(on tagName: String) -> (message: String, hint: String)? {
         switch self {

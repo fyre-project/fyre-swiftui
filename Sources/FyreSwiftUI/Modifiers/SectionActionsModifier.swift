@@ -9,7 +9,7 @@ extension SectionActionsModifier: RuntimeViewModifier {
     static var baseName: String { "sectionActions" }
 
     init(syntax: ModifierCall) throws {
-        #if os(iOS) || os(macOS) || os(visionOS)
+        #if !os(watchOS)
         try syntax.validateArguments(
             allowedLabels: ["content"],
             maxUnlabeled: 0,
@@ -39,9 +39,14 @@ extension SectionActionsModifier: RuntimeViewModifier {
             SectionActionsHost(actionsContent: content, content: _content)
         }
         #else
-        _content
+        // Apple TV only has these for tabs.
+        _content.modifier(FyreMisplacedModifier(name: Self.baseName, tagNames: Self.tagNames))
         #endif
     }
+}
+
+extension SectionActionsModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)

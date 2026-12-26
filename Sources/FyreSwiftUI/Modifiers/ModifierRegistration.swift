@@ -344,6 +344,7 @@ extension FyreElementRegistry {
         registerInheritedModifier(ControlGroupStyleModifier.self)
         registerInheritedModifier(MenuIndicatorModifier.self)
         registerInheritedModifier(MenuStyleModifier.self)
+        registerViewModifier(SectionActionsModifier.self)
         #endif
 
         #if !os(tvOS)
@@ -647,7 +648,6 @@ extension FyreElementRegistry {
         registerViewModifier(ListSectionSeparatorTintModifier.self)
         registerViewModifier(OnHoverModifier.self)
         registerInheritedModifier(PaletteSelectionEffectModifier.self)
-        registerViewModifier(SectionActionsModifier.self)
         registerInheritedModifier(TabViewSidebarBottomBarModifier.self)
         registerInheritedModifier(TableColumnHeadersModifier.self)
         if #available(iOS 16.0, macOS 12.0, visionOS 1.0, *) {

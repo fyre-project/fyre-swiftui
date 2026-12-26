@@ -72,19 +72,27 @@ extension ContextMenuModifier: RuntimeViewModifier {
     }
 }
 
-#if os(iOS) || os(macOS) || os(visionOS)
 extension ContextMenuModifier: FyreElementModifier {
-    static var tagNames: [String] { ["TableRow"] }
+    static var tagNames: [String] { ["TableRow", "Tab", "TabSection"] }
 
     func problem(on tagName: String) -> (message: String, hint: String)? {
-        guard case .selectionMenu = self else { return nil }
-        return (
-            "contextMenu(menu:) is for a whole <Table> or <List>, not for a <\(tagName)>.",
-            "Write contextMenu(menuItems:) on the <\(tagName)>, or contextMenu(menu:) on the <Table>."
-        )
+        #if os(tvOS)
+        ("A <\(tagName)> has no context menu on Apple TV.", "Put it on an element inside of the <\(tagName)>.")
+        #else
+        switch self {
+        case .selectionMenu:
+            (
+                "contextMenu(menu:) is for a whole <Table> or <List>, not for a <\(tagName)>.",
+                "Write contextMenu(menuItems:) on the <\(tagName)>, or contextMenu(menu:) on the <Table> or <List>."
+            )
+        case .menuItemsWithPreview where tagName != "TableRow":
+            ("A <\(tagName)> shows its context menu without a preview.", "Take out 'preview'.")
+        case .menuItems, .menuItemsWithPreview:
+            nil
+        }
+        #endif
     }
 }
-#endif
 
 private struct ContextMenuModifierBody<Content: View>: View {
     let modifier: ContextMenuModifier

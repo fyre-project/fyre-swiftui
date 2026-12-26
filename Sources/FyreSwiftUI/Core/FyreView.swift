@@ -1216,7 +1216,8 @@ final class FyreStyleContentState {
     @ObservationIgnored fileprivate(set) var isAlert = false
     /// Whether its view has not appeared yet. The page can then bring an alert in the same step.
     @ObservationIgnored fileprivate var isNew = true
-    @ObservationIgnored fileprivate var content: FyreStyleContent?
+    /// What the style shows, for the forms in it.
+    @ObservationIgnored var content: FyreStyleContent?
 
     var isSheet: Bool { content?.isSheet == true }
 
@@ -1248,6 +1249,21 @@ final class FyreStyleContentState {
         isClosedByUser = true
         // A find bar closes while SwiftUI builds views. A binding then has an old value, and nobody sees it change.
         Task { whenReopened(isPresented) { self.isClosedByUser = false } }
+    }
+
+    /// The binding that SwiftUI gets for what a style opens. It has to wait while `isShown` says no.
+    func binding(to isPresented: Binding<Bool>, isShown: @escaping @MainActor () -> Bool = { true }) -> Binding<Bool> {
+        Binding(
+            get: { isPresented.wrappedValue && !self.isClosedByUser && isShown() },
+            set: { newValue in
+                // A find bar says twice that it has closed.
+                guard newValue != (isPresented.wrappedValue && !self.isClosedByUser) else { return }
+                if !newValue, isPresented.wrappedValue {
+                    self.closeUntilReopened { isPresented.wrappedValue }
+                }
+                isPresented.wrappedValue = newValue
+            }
+        )
     }
 }
 
@@ -1287,17 +1303,7 @@ struct FyreStylePresentation<Content: View>: View {
         let _ = state.isAlert = kind == .alert
         // SwiftUI follows only what this reads itself.
         let _ = isShown
-        let binding = Binding(
-            get: { isShown },
-            set: { newValue in
-                // A find bar says twice that it has closed.
-                guard newValue != isOpen else { return }
-                if !newValue, isPresented.wrappedValue {
-                    state.closeUntilReopened { isPresented.wrappedValue }
-                }
-                isPresented.wrappedValue = newValue
-            }
-        )
+        let binding = state.binding(to: isPresented) { isShown }
         let _ = state.content = formsInside
         content(binding, state)
             .onAppear {
