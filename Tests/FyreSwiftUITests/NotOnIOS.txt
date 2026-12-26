@@ -9,9 +9,12 @@ FyreBridgeTests/FyreClientProfileTests.swift
 FyreBridgeTests/GeometrySnapshotTests.swift
 FyreBridgeTests/LifecycleAndPWABridgeTests.swift
 FyreBridgeTests/LocalVMLMockHostTests.swift
+FyreBridgeTests/NameLookupTests.swift
+FyreBridgeTests/PageFileTests.swift
 FyreBridgeTests/ProgrammaticMockHostTests.swift
 FyreBridgeTests/StylesheetTests.swift
 FyreOwnEngineTests/OwnEngineTests.swift
+FyreSwiftUITests/MockNetworkTests.swift
 
 # The fixtures of the TCK, which `swift test` runs on the Mac. Nobody has run them on a phone yet.
 FyreTCKTests/CallFixtureTests.swift
@@ -19,9 +22,12 @@ FyreTCKTests/FileFixtureTests.swift
 FyreTCKTests/FontFixtureTests.swift
 FyreTCKTests/FyreTCKTests.swift
 FyreTCKTests/LeavingFixtureTests.swift
+FyreTCKTests/LoadingFixtureTests.swift
 FyreTCKTests/PageFixtureTests.swift
+FyreTCKTests/RefreshFixtureTests.swift
 FyreTCKTests/StackFixtureTests.swift
 FyreTCKTests/StoreFixtureTests.swift
+FyreTCKTests/TransitionFixtureTests.swift
 FyreTCKTests/ValueFixtureTests.swift
 FyreTCKTests/WireFixtureTests.swift
 
