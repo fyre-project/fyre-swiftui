@@ -261,15 +261,17 @@ struct NodeContent: View {
             if isStructural {
                 content
             } else {
-                content
-                    .modifier(
+                markingWrongValue(
+                    content.modifier(
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
                             renderedText: nil,
                             zOrderBase: styleAndZOrder.zOrderBase
                         )
-                    )
+                    ),
+                    registry: registry
+                )
             }
         } else {
             let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
@@ -304,6 +306,16 @@ struct NodeContent: View {
     private func withFocus(_ control: AnyView, registry: FyreElementRegistry) -> AnyView {
         guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: buttonsTakeFocus) else { return control }
         return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
+    }
+
+    /// Only what takes part in a form can have a wrong value.
+    @ViewBuilder
+    private func markingWrongValue(_ content: some View, registry: FyreElementRegistry) -> some View {
+        if registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none {
+            content.modifier(FyreWrongValueMark(node: node))
+        } else {
+            content
+        }
     }
 
     @ViewBuilder
@@ -482,20 +494,17 @@ struct NodeContent: View {
 struct NodeGeometryTrackingModifier: ViewModifier {
     private let node: FyreNode
     private let session: FyreTabSession?
-    private let wrongValue: FyreWrongValue?
+    /// Only a text node has one.
     private let renderedText: String?
     private let zOrderBase: Int
 
     @Environment(\.fyrePointer) private var pointer
 
-    /// Reads what is wrong with the element here. If `body` did, SwiftUI would follow the element once more. Only a text node has a
-    /// `renderedText`.
     init(node: FyreNode, session: FyreTabSession?, renderedText: String?, zOrderBase: Int) {
         self.node = node
         self.session = session
         self.renderedText = renderedText
         self.zOrderBase = zOrderBase
-        wrongValue = node.wrongValue
     }
 
     /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
@@ -542,21 +551,17 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if let wrongValue {
-                FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue))
-            }
-            if let session {
-                ViewTracker(
-                    measurement: session.measurement,
-                    row: node.enclosingMeasuredRow,
-                    onMove: { report($0, to: session) },
-                    onAppear: { report($0, to: session) },
-                    onDisappear: { _ in viewDisappeared(from: session) }
-                )
-                // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
-                // tell of the same values again.
-                .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged(in: session) }
-            }
+            // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
+            ViewTracker(
+                measurement: session?.measurement,
+                row: node.enclosingMeasuredRow,
+                onMove: report,
+                onAppear: report,
+                onDisappear: { _ in viewDisappeared() }
+            )
+            // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
+            // tell of the same values again.
+            .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged() }
         }
     }
 
@@ -564,7 +569,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         pointer.map { PagePointer.Element(node: node, pointer: $0) }
     }
 
-    private func report(_ view: TrackedView, to session: FyreTabSession) {
+    private func report(_ view: TrackedView) {
+        guard let session else { return }
         resolvedStateBox().add(view)
         view.element = element
         report(to: session)
@@ -590,7 +596,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         )
     }
 
-    private func viewDisappeared(from session: FyreTabSession) {
+    private func viewDisappeared() {
+        guard let session else { return }
         if resolvedStateBox().isShown {
             report(to: session)
         } else {
@@ -598,7 +605,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         }
     }
 
-    private func elementChanged(in session: FyreTabSession) {
+    private func elementChanged() {
+        guard let session else { return }
         if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
             reportGone(previousNode, to: session)
         }
