@@ -184,6 +184,7 @@ private struct Mouse {
 
     /// Moves 60 points to the right, by default after a long press that sends `pressed`.
     func drag(afterPress: Bool = true) async {
+        if afterPress { await waitUntilPressCanLast() }
         send(.leftMouseDown, x: 60)
         if afterPress { #expect(await waitUntil { hasPressed() }) }
         for x in [80.0, 100, 120] {

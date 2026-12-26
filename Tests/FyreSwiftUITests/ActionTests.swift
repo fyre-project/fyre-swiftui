@@ -93,6 +93,7 @@ struct ActionTests {
             )
             .map(window.sendEvent)
         }
+        await waitUntilPressCanLast()
         mouse(.leftMouseDown)
         #expect(await waitUntil { !pressings().isEmpty })
         mouse(.leftMouseUp)

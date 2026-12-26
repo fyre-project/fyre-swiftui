@@ -252,6 +252,15 @@ public final class HostedWindow<Content: View> {
 /// Each event of the mouse has a number of its own, so that it is clear which ones a control has taken.
 @MainActor private var mouseEventCount = 0
 
+/// Waits until a long press can last. A test calls this before it presses the mouse for that.
+///
+/// Two seconds after a control has taken the release of the mouse out of the queue of the app, AppKit ends every press in the app, also in the
+/// window of the next test.
+@MainActor
+public func waitUntilPressCanLast() async {
+    _ = await waitUntil { ProcessInfo.processInfo.systemUptime > BackgroundApp.lastRelease + 2.5 }
+}
+
 /// Waits until AppKit has laid out all windows. It does that once in each frame, and never for a view that nobody can see.
 @MainActor
 func endOfFrame() async {

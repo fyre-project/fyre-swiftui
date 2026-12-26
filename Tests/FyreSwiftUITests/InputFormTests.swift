@@ -365,6 +365,7 @@ struct InputFormTests {
 
     /// Holds the mouse button down in the middle of the window until `isDone`, and says whether it came to that.
     private func hold(in window: NSWindow, until isDone: @MainActor () -> Bool) async -> Bool {
+        await waitUntilPressCanLast()
         mouseEvent(.leftMouseDown, in: window).map(window.sendEvent)
         let isThere = await waitUntil { isDone() }
         mouseEvent(.leftMouseUp, in: window).map(window.sendEvent)
