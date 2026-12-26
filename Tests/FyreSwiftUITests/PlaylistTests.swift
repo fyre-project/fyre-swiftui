@@ -101,6 +101,8 @@ struct PlaylistTests {
     @Test("The player gets no tag that the client does not know, and no other address", arguments: [
         #"#EXT-X-DATERANGE:ID="ad",CLASS="com.apple.hls.interstitial",X-ASSET-URI="https://ads.example/ad.m3u8""#,
         #"#EXT-X-SESSION-DATA:DATA-ID="title",URI="https://ads.example/data.json""#,
+        // It only says earlier which keys the parts need.
+        #"#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#,
         #"#EXT-X-CONTENT-STEERING:SERVER-URI="https://ads.example/steering""#,
         #"#EXT-X-PART:DURATION=0.3,URI="part.mp4""#,
         #"#EXT-X-PRELOAD-HINT:TYPE=PART,URI="part.mp4""#,

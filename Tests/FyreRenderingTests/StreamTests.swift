@@ -119,14 +119,25 @@ struct StreamTests {
         site.server.stop()
     }
 
-    @Test("A stream with FairPlay says why it does not play")
+    /// The player of a simulator never asks for such a key, and plays the parts as they are.
+    @Test("A stream with FairPlay says why it does not play, and nobody loads its parts")
     func protected() async throws {
         let site = try await Site(.parts)
-        let key = #"#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#
-        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s"], key: key) }
+        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s"], key: Site.fairPlayKey) }
         let video = site.play()
         #expect(await waitUntil { site.failures.all.first == "protected" })
-        #expect(video.player.currentTime().seconds == 0)
+        #expect(await waitUntil { video.player.currentItem?.status == .failed }, "\(video.state)")
+        #expect(site.server.paths.filter { $0 != "/index.m3u8" } == [])
+        site.server.stop()
+    }
+
+    /// The player of a Mac asks for all keys as soon as it has the playlist, and gives up without them. So nothing of the beginning plays.
+    @Test("A page also hears of FairPlay if only a later part of the stream needs it")
+    func protectedLater() async throws {
+        let site = try await Site(.parts)
+        site.server.change { $0.files["/index.m3u8"] = Site.playlist(["0.m4s\n\(Site.fairPlayKey)", "1.m4s"]) }
+        let video = site.play()
+        #expect(await waitUntil { site.failures.all.first == "protected" }, "\(video.state)")
         site.server.stop()
     }
 }
@@ -183,6 +194,8 @@ private final class Site {
         server = try await LocalServer(headers: ["Set-Cookie: tracking=1; Path=/"], ranges: true)
         server.change { [files] in $0.files = files }
     }
+
+    static let fairPlayKey = #"#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://film",KEYFORMAT="com.apple.streamingkeydelivery""#
 
     static func playlist(_ parts: [String], head: String = "URI=\"head.mp4\"", key: String? = nil, isLive: Bool = false) -> Data {
         let start = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:1", "#EXT-X-MAP:\(head)"] + (key.map { [$0] } ?? [])
