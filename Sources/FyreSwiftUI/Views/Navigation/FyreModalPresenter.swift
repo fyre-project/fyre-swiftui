@@ -10,8 +10,11 @@ struct FyreModalPresenter: ViewModifier {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @State private var opened = OpenedPages()
 
-    /// The turn of the main thread since which SwiftUI has had each page open.
-    private final class OpenedPages { var turns: [NavigationCoordinator.StackEntry.ID: Int] = [:] }
+    private final class OpenedPages {
+        var openings: [NavigationCoordinator.StackEntry.ID: FyreAlerts.Opening] = [:]
+        /// Whether the view has not appeared yet. The page can then bring an alert in the same step.
+        var isNew = true
+    }
 
     private var navigation: NavigationCoordinator { session.navigation }
 
@@ -28,6 +31,7 @@ struct FyreModalPresenter: ViewModifier {
             .modifier(Cover(entry: cover(isOnSheet: false), onDismiss: session.removeClosedDialogHosts) { entry in
                 coverContent(entry, zOrder: 1_800_000_000)
             })
+            .onAppear { opened.isNew = false }
     }
 
     private var sheet: Binding<NavigationCoordinator.StackEntry?> {
@@ -48,9 +52,12 @@ struct FyreModalPresenter: ViewModifier {
 
     /// While an alert opens, no other page can, see ``FyreAlerts``.
     private func unlessAlertOpens(_ entry: NavigationCoordinator.StackEntry?) -> NavigationCoordinator.StackEntry? {
-        guard let entry, session.alerts.allows(openSince: opened.turns[entry.id]) else { return nil }
-        opened.turns[entry.id] = opened.turns[entry.id] ?? MainThreadTurn.current
-        return entry
+        let open = [navigation.activeSheet?.id, navigation.activeFullScreenCover?.id]
+        opened.openings = opened.openings.filter { open.contains($0.key) }
+        guard let entry else { return nil }
+        let opening = opened.openings[entry.id] ?? FyreAlerts.Opening()
+        opened.openings[entry.id] = opening
+        return session.alerts.allows(opening, as: .modal, isSecond: opened.isNew || session.alerts.isOneWanted) ? entry : nil
     }
 
     private func coverContent(_ entry: NavigationCoordinator.StackEntry, zOrder: Int) -> some View {

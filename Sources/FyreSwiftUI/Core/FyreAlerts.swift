@@ -3,70 +3,107 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Holds a sheet, a cover or a popover back while an alert opens.
+/// Lets an alert and a sheet, a cover or a popover open one after the other.
 ///
-/// SwiftUI loses what an app opens in this half second: its content runs, but nobody sees it, and no later sheet comes until the app starts
-/// again. When the alert is fully open, SwiftUI does it right, also if the alert closes again. On a Mac, nothing gets lost.
+/// If one of them comes while the other still opens, which takes half a second, SwiftUI loses the second one. After a lost sheet, no other one
+/// comes until the app starts again. So the second one waits until the first is fully there. After that, SwiftUI does what it always does: it
+/// closes an alert for a sheet, and a sheet for an alert behind it. A Mac loses nothing: SwiftUI tells the app whatever it closes there.
 @MainActor
 @Observable
 final class FyreAlerts {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
+    enum Kind { case alert, modal }
+
+    /// Something that a page opens in front of itself.
+    @MainActor
+    final class Opening {
+        /// Whether SwiftUI has heard of it. From then on, nothing takes it back, because UIKit can show it already.
+        fileprivate var isKnown = false
+        /// The turn of the main thread in which the page has asked for it.
+        fileprivate var turn: Int?
+
+        /// The page does not want it any more.
+        func end() { (isKnown, turn) = (false, nil) }
+    }
+
+    /// Something that SwiftUI has heard of.
+    private struct News {
+        /// Since when it could begin to open.
+        var time = ContinuousClock.now
+        /// What was in front of the page before.
+        let before = NSHashTable<AnyObject>.weakObjects()
+    }
+
     @ObservationIgnored private weak var session: FyreTabSession?
-    /// When the page has asked for the last one.
-    @ObservationIgnored private var lastRequest: (time: ContinuousClock.Instant, turn: Int)?
-    @ObservationIgnored private var isAnybodyWaiting = false
-    /// Changes when an alert begins to open, and when it is open.
+    /// What is on its way to UIKit, which does not have it yet.
+    @ObservationIgnored private var news: [Kind: News] = [:]
+    @ObservationIgnored private var isLooking = false
+    /// Changes when those who wait can try again.
     private var changes = 0
 
     init(session: FyreTabSession) { self.session = session }
 
-    /// The page has just asked for an alert.
-    func noteRequest() {
-        #if !os(macOS)
-        lastRequest = (.now, MainThreadTurn.current)
-        changes += 1
-        #endif
-    }
-
-    /// Whether something that SwiftUI has had open since `turn` can be open now, or something new if that is `nil`. A view that asks in its
-    /// `body` hears when this changes.
+    /// Whether SwiftUI can hear of `opening` now. A view that asks in its `body` hears when this changes.
     ///
-    /// What is open stays when an alert comes in front of it. But if a page opens both in the same turn, only the alert can open at first.
-    func allows(openSince turn: Int?) -> Bool {
-        _ = changes
-        guard isOneOpening else { return true }
-        if let turn, turn != lastRequest?.turn { return true }
-        if !isAnybodyWaiting {
-            isAnybodyWaiting = true
-            Task {
-                while isOneOpening { try? await Task.sleep(for: .milliseconds(16)) }
-                isAnybodyWaiting = false
-                changes += 1
-            }
+    /// `isSecond` says that something of the other kind goes first if the page asks for both in the same step.
+    func allows(_ opening: Opening, as kind: Kind, isSecond: @autoclosure () -> Bool) -> Bool {
+        #if os(macOS)
+        return true
+        #else
+        if opening.isKnown { return true }
+        let turn = MainThreadTurn.current
+        opening.turn = opening.turn ?? turn
+        lookUntilNothingOpens()
+        guard !isOpening(kind == .alert ? .modal : .alert), opening.turn != turn || !isSecond() else {
+            _ = changes
+            return false
         }
-        return false
+        opening.isKnown = true
+        let one = News()
+        #if canImport(UIKit) && !os(watchOS)
+        session?.controllersInFront.forEach(one.before.add)
+        #endif
+        news[kind] = one
+        return true
+        #endif
     }
 
-    private var isOneOpening: Bool {
-        #if os(macOS)
-        return false
-        #else
-        #if os(watchOS)
-        // The system says nothing about an alert here. In a simulator, it needs 0.6 seconds, and a watch can be slower.
-        let time = Duration.seconds(1)
-        #else
-        // UIKit only shows an alert a moment after the page has asked for it. If it cannot, nobody waits for long.
-        let time = Duration.milliseconds(500)
+    /// Whether a style on the page wants an alert of which SwiftUI has not heard yet.
+    var isOneWanted: Bool {
+        session?.contentsOfStyles.allObjects.contains { $0.isAlert && $0.isOpen && !$0.opening.isKnown } == true
+    }
+
+    /// Those who wait can try again after that.
+    private func lookUntilNothingOpens() {
+        guard !isLooking else { return }
+        isLooking = true
+        Task {
+            await Task.yield()
+            while isOpening(.alert) || isOpening(.modal) { try? await Task.sleep(for: .milliseconds(16)) }
+            (isLooking, news) = (false, [:])
+            changes += 1
+        }
+    }
+
+    private func isOpening(_ kind: Kind) -> Bool {
+        #if canImport(UIKit) && !os(watchOS)
+        let controllers = session?.controllersInFront ?? []
+        let shown = controllers.filter { ($0 is UIAlertController) == (kind == .alert) && !$0.isBeingDismissed }
+        if let one = news[kind], !shown.allSatisfy(one.before.contains) { news[kind] = nil }
+        if shown.contains(where: \.isBeingPresented) { return true }
+        // SwiftUI often has to close something else first. On an Apple TV, that takes longer than on an iPhone.
+        if controllers.contains(where: \.isBeingDismissed) { news[kind]?.time = .now }
         #endif
-        return session?.isAlertOpening ?? (lastRequest.map { .now - $0.time < time } == true)
-        #endif
+        // If it still does not come, it never will, for example in a hidden tab. A watch does not say what it shows. In a simulator, it needs
+        // 0.6 seconds for an alert, and a real one can be slower.
+        return news[kind].map { $0.time.duration(to: .now) < .seconds(1) } == true
     }
 }
 
 /// Tells whether two things have happened in the same turn of the main thread.
 @MainActor
-enum MainThreadTurn {
+private enum MainThreadTurn {
     private static var number = 0
     private static var isCounting = false
 
@@ -82,19 +119,15 @@ enum MainThreadTurn {
     }
 }
 
+#if canImport(UIKit) && !os(watchOS)
 private extension FyreTabSession {
-    /// Whether an alert in front of the window still opens. `nil` if there is none, or if the system does not say it.
-    var isAlertOpening: Bool? {
-        #if canImport(UIKit) && !os(watchOS)
+    /// What UIKit shows in front of the page, from the lowest to the topmost.
+    var controllersInFront: [UIViewController] {
         #if os(tvOS)
         let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         #endif
-        var controller = window?.rootViewController
-        while let next = controller?.presentedViewController {
-            if next is UIAlertController { return next.isBeingPresented }
-            controller = next
-        }
-        #endif
-        return nil
+        guard let root = window?.rootViewController else { return [] }
+        return Array(sequence(first: root, next: \.presentedViewController).dropFirst())
     }
 }
+#endif

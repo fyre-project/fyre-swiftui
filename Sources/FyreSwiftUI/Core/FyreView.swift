@@ -1013,12 +1013,20 @@ struct FyreDialogPresenter: ViewModifier {
     var isOpen: () -> Bool = { true }
 
     @State private var host = FyreDialogHost()
+    @State private var opening = FyreAlerts.Opening()
     @State private var promptInputText: String = ""
 
     /// Whether nothing is open above the content.
     private var isInFront: Bool { session.dialogHosts.last === host && host.openAlerts.isEmpty && host.isOpen() }
 
-    private var presentedDialog: FyreDialogRequest? { isInFront ? session.activeDialog : nil }
+    /// If the page opens something in the same step, the dialog shows on that.
+    private var presentedDialog: FyreDialogRequest? {
+        guard isInFront, let dialog = session.activeDialog else {
+            opening.end()
+            return nil
+        }
+        return session.alerts.allows(opening, as: .alert, isSecond: true) ? dialog : nil
+    }
 
     func body(content: Content) -> some View {
         withInput(content)
@@ -1045,7 +1053,6 @@ struct FyreDialogPresenter: ViewModifier {
                 } else {
                     promptInputText = ""
                 }
-                if newDialog != nil { session.alerts.noteRequest() }
             }
             .alert(
                 dialogTitle(for: presentedDialog),
@@ -1210,8 +1217,10 @@ final class FyreStyleContentState {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     fileprivate(set) var isClosedByUser = false
-    /// The turn of the main thread since which SwiftUI has had it open.
-    @ObservationIgnored fileprivate var shownSince: Int?
+    @ObservationIgnored let opening = FyreAlerts.Opening()
+    @ObservationIgnored fileprivate(set) var isAlert = false
+    /// Whether its view has not appeared yet. The page can then bring an alert in the same step.
+    @ObservationIgnored fileprivate var isNew = true
     @ObservationIgnored fileprivate var content: FyreStyleContent?
 
     var isSheet: Bool { content?.isSheet == true }
@@ -1250,7 +1259,7 @@ final class FyreStyleContentState {
 /// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
 /// it again. Otherwise SwiftUI would bring it back when a script asks something before the page takes back the attribute.
 struct FyreStylePresentation<Content: View>: View {
-    /// What a style can open: an alert, for which others have to wait, something else in front of the page, or a part of the page.
+    /// What a style can open: an alert, something else in front of the page, or a part of the page.
     enum Kind { case alert, modal, partOfPage }
 
     let isPresented: Binding<Bool>
@@ -1266,10 +1275,23 @@ struct FyreStylePresentation<Content: View>: View {
 
     private var isOpen: Bool { isPresented.wrappedValue && !state.isClosedByUser }
     /// What SwiftUI hears.
-    private var isShown: Bool { isOpen && (kind != .modal || session?.alerts.allows(openSince: state.shownSince) != false) }
+    private var isShown: Bool {
+        guard isOpen else {
+            state.opening.end()
+            return false
+        }
+        guard let alerts = session?.alerts else { return true }
+        return switch kind {
+        case .alert: alerts.allows(state.opening, as: .alert, isSecond: false)
+        case .modal: alerts.allows(state.opening, as: .modal, isSecond: state.isNew || alerts.isOneWanted)
+        case .partOfPage: true
+        }
+    }
 
     var body: some View {
-        let _ = state.shownSince = isShown ? state.shownSince ?? MainThreadTurn.current : nil
+        let _ = state.isAlert = kind == .alert
+        // SwiftUI follows only what this reads itself.
+        let _ = isShown
         let binding = Binding(
             get: { isShown },
             set: { newValue in
@@ -1283,11 +1305,13 @@ struct FyreStylePresentation<Content: View>: View {
         )
         let _ = state.content = formsInside
         content(binding, state)
-            .onAppear { formsInside?.session.contentsOfStyles.add(state) }
+            .onAppear {
+                state.isNew = false
+                formsInside?.session.contentsOfStyles.add(state)
+            }
             .onEveryChange(of: kind == .alert && isOpen, initial: true) { _, isBlocking in
                 if isBlocking {
                     host?.openAlerts.insert(id)
-                    session?.alerts.noteRequest()
                 } else {
                     host?.openAlerts.remove(id)
                 }
