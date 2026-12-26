@@ -3,6 +3,7 @@ import FyreBridge
 import FyreCraneMock
 @testable import FyreSwiftUI
 import SwiftUI
+import Synchronization
 import Testing
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -76,7 +77,14 @@ struct AfterAlertTests {
             page.change(open: true)
             page.change(asks: false)
         }
-        #expect(await waitUntil { page.isOpen && !page.hasAlert && page.isAtRest })
+        #if os(macOS)
+        // There, an alert closes a popover, and SwiftUI tells the app. So the page has to hear it.
+        let isClosed = kind == .popover && order == .both
+        #else
+        let isClosed = false
+        #endif
+        #expect(await waitUntil { page.isOpen != isClosed && !page.hasAlert && page.isAtRest })
+        #expect(await waitUntil { page.hasHeardOfClose == isClosed })
         page.change(open: false)
         #expect(await waitUntil { !page.isOpen && page.isAtRest })
         page.change(open: true)
@@ -107,6 +115,7 @@ private final class Page {
     private let engine: FyreEngine
     private let window: HostedWindow<FyreView>
     private let inside = Inside()
+    private let heard = Heard()
 
     init(_ kind: AfterAlertTests.Kind) async throws {
         let registry = FyreElementRegistry.standard()
@@ -117,6 +126,9 @@ private final class Page {
             <Text>Page</Text><Button template="answers">OK</Button><Inside template="content" />
         </VStack>
         """)
+        host.onInput { [heard] _, _, event in
+            if case .customEvent(_, "dismiss", let detail?, _) = event { heard.closes.withLock { $0.append(detail) } }
+        }
         engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
         self.session = session
@@ -136,19 +148,28 @@ private final class Page {
         host.emitOps(tabID: session.id, ops: values.map { .setAttribute(nodeID: node.id, name: $0.0, value: "\($0.1)") })
     }
 
-    var isOpen: Bool { inside.view?.window != nil }
+    /// Whether the page has heard that something else than itself has closed what it opened, apart from the alert.
+    var hasHeardOfClose: Bool { heard.closes.withLock { $0.contains { $0.contains("\"open\"") } } }
 
     #if os(macOS)
+    /// While a popover closes, its content is still in a window, but nobody sees that any more.
+    var isOpen: Bool { inside.view?.window?.isVisible == true }
     /// What has opened in front of the window. Only an alert is a panel.
     var hasAlert: Bool { sequence(first: window.window, next: \.attachedSheet).dropFirst().contains { $0 is NSPanel } }
     var isAtRest: Bool { true }
     #else
+    var isOpen: Bool { inside.view?.window != nil }
     var hasAlert: Bool { controllers.contains { $0 is UIAlertController } }
     var isAtRest: Bool { !controllers.contains { $0.isBeingPresented || $0.isBeingDismissed } }
     private var controllers: [UIViewController] {
         window.window.rootViewController.map { Array(sequence(first: $0, next: \.presentedViewController)) } ?? []
     }
     #endif
+}
+
+/// What the page has heard.
+private final class Heard: Sendable {
+    let closes = Mutex<[String]>([])
 }
 
 /// Knows whether the content is on the screen. SwiftUI also says of a lost sheet that its content has appeared.
