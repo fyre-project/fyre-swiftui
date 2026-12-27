@@ -36,6 +36,8 @@ struct TextView: View {
     @MainActor
     fileprivate final class Links {
         private(set) var nodes: [URL: FyreNode] = [:]
+        /// Whether there is Markdown, which can have links of its own.
+        var hasMarkdown = false
 
         func add(_ node: FyreNode, to address: URL) -> URL {
             // Browsers ignore what comes after `:~:`. It only leaves the app if the user copies the text.
@@ -126,9 +128,14 @@ struct TextView: View {
             }
         }()
 
-        Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
-            .modifier(viewModifiers.on(node))
-            .modifier(PageLinks(node: node, links: links.nodes.isEmpty ? nil : links, session: context.session, isFrozen: context.isFrozenSnapshot))
+        let view = Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant).modifier(viewModifiers.on(node))
+        if links.nodes.isEmpty, !links.hasMarkdown {
+            view
+        } else {
+            view.modifier(
+                PageLinks(node: node, links: links.nodes.isEmpty ? nil : links, session: context.session, isFrozen: context.isFrozenSnapshot)
+            )
+        }
     }
 
     /// A link in Markdown has no element, so the engine does not know it. It can have any address, also a relative one.
@@ -267,6 +274,7 @@ struct TextView: View {
             let plain = "\(interval.lowerBound.formatted(.iso8601))…\(interval.upperBound.formatted(.iso8601))"
             return ResolvedTextResult(text: text, plainText: plain)
         } else if let markdown {
+            links.hasMarkdown = true
             let options = AttributedString.MarkdownParsingOptions(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace
             )
