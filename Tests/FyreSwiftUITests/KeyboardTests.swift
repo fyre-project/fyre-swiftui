@@ -182,6 +182,8 @@ struct KeyboardTests {
                 #expect(page.focusedControl == next)
                 moves.append(next)
             }
+            // The client looks a moment after its request whether the control has the keyboard.
+            #expect(await staysTrue { page.focusedControl == next })
         }
         #expect(await page.focusMoves() == moves)
         await page.close()
