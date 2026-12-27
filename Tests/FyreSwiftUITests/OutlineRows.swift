@@ -41,8 +41,26 @@ extension NSTableView {
         let drag = Drag(of: items, in: window)
         let child = NSOutlineViewDropOnItemIndex
         let operation = source.outlineView?(outline, validateDrop: drag, proposedItem: item, proposedChildIndex: child)
-        guard let operation, !operation.isEmpty else { return (drag, false) }
-        return (drag, source.outlineView?(outline, acceptDrop: drag, item: item, childIndex: child) == true)
+        if let operation, !operation.isEmpty {
+            return (drag, source.outlineView?(outline, acceptDrop: drag, item: item, childIndex: child) == true)
+        }
+        if #available(macOS 27, *) { return (drag, false) }
+        // On macOS 26, a view in the row of a sidebar takes the drop, and not the list.
+        guard let view = dropDestination(inRow: row) else { return (drag, false) }
+        defer { if view.responds(to: #selector(NSView.draggingEnded(_:))) { view.draggingEnded(drag) } }
+        guard !view.draggingEntered(drag).isEmpty else { return (drag, false) }
+        return (drag, view.prepareForDragOperation(drag) && view.performDragOperation(drag))
+    }
+
+    /// The view on a row that wants drops, other than the list itself.
+    private func dropDestination(inRow row: Int) -> NSView? {
+        let middle = middle(ofRow: row)
+        var views = [window?.contentView?.superview].compactMap(\.self)
+        while let view = views.popLast() {
+            if view !== self, !view.registeredDraggedTypes.isEmpty, view.convert(view.bounds, to: nil).contains(middle) { return view }
+            views += view.subviews
+        }
+        return nil
     }
 
     /// A session that no system has started. SwiftUI only asks to be told of one before it lets a row move.
