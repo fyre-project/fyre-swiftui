@@ -60,16 +60,16 @@ extension Date: PageValue {
 
 extension FyreElementRegistry {
     func registerSelections() {
-        registerViewModifier("chartXSelection", attributes: ["value", "range"]) { try Selection(.x, $0) }
-        registerViewModifier("chartYSelection", attributes: ["value", "range"]) { try Selection(.y, $0) }
-        registerViewModifier("chartAngleSelection", attributes: ["value"]) { try Selection(.angle, $0) }
+        registerViewModifier("chartXSelection", attributeLabels: ["value", "range"]) { try Selection(.x, $0) }
+        registerViewModifier("chartYSelection", attributeLabels: ["value", "range"]) { try Selection(.y, $0) }
+        registerViewModifier("chartAngleSelection", attributeLabels: ["value"]) { try Selection(.angle, $0) }
     }
 
     func registerScrolling() {
         registerViewModifier("chartScrollableAxes") { ScrollableAxes(axes: try $0.value(at: 0)) }
         registerChartSetup("chartXVisibleDomain", \.x.visibleLength, visibleLength)
         registerChartSetup("chartYVisibleDomain", \.y.visibleLength, visibleLength)
-        registerViewModifier("chartScrollPosition", attributes: ["x", "y"]) { try ScrollPosition($0) }
+        registerViewModifier("chartScrollPosition", attributeLabels: ["x", "y"]) { try ScrollPosition($0) }
         registerViewModifier("chartScrollTargetBehavior") { ScrollTarget(behavior: try $0.value(at: 0)) }
     }
 }
@@ -99,16 +99,16 @@ extension FyreRenderContext {
 /// `chartXSelection(value: attr(day))` or `chartXSelection(range: attr(days))`. What the user can choose has the type of the marks.
 private struct Selection: ViewModifier {
     let place: Place
-    let choice: FyreChoice
+    let choice: FyreAttribute
     let isRange: Bool
     @Environment(\.fyreContext) private var page
 
     init(_ place: Place, _ arguments: FyreArguments) throws {
         self.place = place
-        if place != .angle, let choice = try arguments.choiceIfPresent("range") {
+        if place != .angle, let choice = try arguments.valueIfPresent("range", as: FyreAttribute.self) {
             (self.choice, isRange) = (choice, true)
         } else {
-            (choice, isRange) = (try arguments.choice("value"), false)
+            (choice, isRange) = (try arguments.value("value"), false)
         }
     }
 
@@ -121,13 +121,11 @@ private struct Selection: ViewModifier {
         if isRange {
             let selected = text.flatMap { ClosedRange<Box.Value>(inPage: $0) }
             func sent(_ range: ClosedRange<Box.Value>) -> [Box.Value.Sent] { [range.lowerBound.sent, range.upperBound.sent] }
-            let binding = Binding { selected } set: { range in
-                choice.tell(range.map(sent), isInAttribute: range.map(sent) == selected.map(sent), in: page)
-            }
+            let binding = Binding { selected } set: { choice.sendChange(to: $0.map(sent), in: page) }
             return place == .x ? AnyView(content.chartXSelection(range: binding)) : AnyView(content.chartYSelection(range: binding))
         }
         let selected = text.flatMap(Box.Value.init(inPage:))
-        let binding = Binding { selected } set: { choice.tell($0?.sent, isInAttribute: $0?.sent == selected?.sent, in: page) }
+        let binding = Binding { selected } set: { choice.sendChange(to: $0?.sent, in: page) }
         return switch place {
         case .x: AnyView(content.chartXSelection(value: binding))
         case .y: AnyView(content.chartYSelection(value: binding))
@@ -164,7 +162,7 @@ private func visibleLength(_ arguments: FyreArguments) throws -> Double {
 /// `chartScrollPosition(initialX: 20)`, or `chartScrollPosition(x: attr(day))`, which also tells the page where the user has scrolled to.
 private struct ScrollPosition: ViewModifier {
     private enum Position {
-        case initial(any PageValue), choice(FyreChoice)
+        case initial(any PageValue), choice(FyreAttribute)
     }
 
     private let axis: Axis
@@ -176,10 +174,10 @@ private struct ScrollPosition: ViewModifier {
             (axis, position) = (.horizontal, .initial(start.value))
         } else if let start: InitialValue = try arguments.valueIfPresent("initialY") {
             (axis, position) = (.vertical, .initial(start.value))
-        } else if let choice = try arguments.choiceIfPresent("x") {
+        } else if let choice = try arguments.valueIfPresent("x", as: FyreAttribute.self) {
             (axis, position) = (.horizontal, .choice(choice))
         } else {
-            (axis, position) = (.vertical, .choice(try arguments.choice("y")))
+            (axis, position) = (.vertical, .choice(try arguments.value("y")))
         }
     }
 
@@ -196,7 +194,7 @@ private struct ScrollPosition: ViewModifier {
             ? AnyView(content.chartScrollPosition(initialX: value)) : AnyView(content.chartScrollPosition(initialY: value))
     }
 
-    private func following<Box: PlottableBox>(_ content: Content, _ choice: FyreChoice, _: Box) -> AnyView {
+    private func following<Box: PlottableBox>(_ content: Content, _ choice: FyreAttribute, _: Box) -> AnyView {
         guard let position = choice.text(in: page).flatMap(Box.Value.init(inPage:)) else { return AnyView(content) }
         return AnyView(content.modifier(FollowedPosition(axis: axis, wanted: position, choice: choice)))
     }
@@ -225,11 +223,11 @@ private struct InitialValue: AddOnValue {
 private struct FollowedPosition<Value: PageValue>: ViewModifier {
     let axis: Axis
     let wanted: Value
-    let choice: FyreChoice
+    let choice: FyreAttribute
     @State private var position: Value
     @Environment(\.fyreContext) private var page
 
-    init(axis: Axis, wanted: Value, choice: FyreChoice) {
+    init(axis: Axis, wanted: Value, choice: FyreAttribute) {
         (self.axis, self.wanted, self.choice) = (axis, wanted, choice)
         _position = State(initialValue: wanted)
     }
@@ -242,7 +240,7 @@ private struct FollowedPosition<Value: PageValue>: ViewModifier {
         .task(every: position) {
             // Not for every frame.
             guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
-            choice.tell(position.sent, isInAttribute: position.sent == wanted.sent, in: page)
+            choice.sendChange(to: position.sent, in: page)
         }
     }
 }

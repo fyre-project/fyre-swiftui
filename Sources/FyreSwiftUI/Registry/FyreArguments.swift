@@ -25,7 +25,7 @@ public final class FyreArguments {
     private var knownPositions = 0
     /// The arguments of each call that the modifier has read.
     private var calls: [FyreArguments] = []
-    /// The calls that it has looked for and not found, by the name of the argument.
+    /// The calls and lists that it has looked for and not found, by the name of the argument.
     private var missingCalls: [String: [String]] = [:]
 
     init(_ call: ModifierCall, of element: FyreNode? = nil) {
@@ -87,7 +87,8 @@ public final class FyreArguments {
 
     // MARK: - Values of the App
 
-    /// The argument with this label, as an enum of the app. For `.calm`, it needs a case whose raw value is `"calm"`.
+    /// The argument with this label, as an enum of the app. For `.calm`, it needs a case whose raw value is `"calm"`, and for `.multiline.price`
+    /// one with `"multiline.price"`.
     public func value<Value: RawRepresentable<String>>(_ label: String, as type: Value.Type = Value.self) throws -> Value {
         try required(label, valueIfPresent(label))
     }
@@ -111,7 +112,7 @@ public final class FyreArguments {
         try read(at: position, convertCase)
     }
 
-    // MARK: - Calls
+    // MARK: - Calls and Lists
 
     /// The arguments of a call that stands in the place of a value. For `foregroundStyle(by: .value("City", "Berlin"))`, the modifier reads:
     ///
@@ -124,32 +125,56 @@ public final class FyreArguments {
     ///
     /// This is `nil` if there is no argument with this label, or something else than this call. Then the modifier can look for another call or a
     /// value there. If it finds none, the author of the page reads that. A name alone, such as `.standard`, is a call without arguments.
+    ///
+    /// For a call of something else than the type, `name` has all parts: `"circle.strokeBorder"` for `.circle.strokeBorder(lineWidth: 2)`.
     public func callIfPresent(_ label: String, named name: String) -> FyreArguments? {
-        arguments(of: name, in: argument(label), called: label) { knownLabels.insert(label) }
+        find(".\(name)(…)", in: argument(label), called: label, { $0.call(of: name) }, noteRead: { knownLabels.insert(label) })
     }
 
     /// The arguments of a call at this position, which has no label, as in `interpolationMethod(.catmullRom(alpha: 0.5))`.
     public func callIfPresent(at position: Int, named name: String) -> FyreArguments? {
-        arguments(of: name, in: argument(at: position), called: self.name(of: position)) {
+        find(".\(name)(…)", in: argument(at: position), called: self.name(of: position), { $0.call(of: name) }, noteRead: {
             knownPositions = max(knownPositions, position + 1)
-        }
+        })
     }
 
-    private func arguments(
-        of name: String, in argument: ModifierArgument?, called label: String, noteRead: () -> Void
+    /// The elements of a list, each at its position, for a list of calls or of enums of the app. For `chartSymbolScale(range: [.circle, .square])`, the
+    /// modifier reads:
+    ///
+    /// ```swift
+    /// var symbols: [Symbol] = [] // enum Symbol: String { case circle, square }
+    /// if let list = arguments.listIfPresent("range") {
+    ///     while let symbol = try list.valueIfPresent(at: symbols.count, as: Symbol.self) { symbols.append(symbol) }
+    /// }
+    /// ```
+    ///
+    /// This is `nil` if there is no argument with this label, or something else than a list. If the modifier finds nothing else there, the author of the
+    /// page reads that. A list of values of Swift or SwiftUI needs no loop: `arguments.value("colors", as: [Color].self)`.
+    public func listIfPresent(_ label: String) -> FyreArguments? {
+        find("a list", in: argument(label), called: label, { $0.elements(called: label) }, noteRead: { knownLabels.insert(label) })
+    }
+
+    /// The elements of a list at this position, which has no label, as in `.including([.cafe, .bakery])`.
+    public func listIfPresent(at position: Int) -> FyreArguments? {
+        find("a list", in: argument(at: position), called: name(of: position), { $0.elements(called: name) }, noteRead: {
+            knownPositions = max(knownPositions, position + 1)
+        })
+    }
+
+    /// `wanted` is what `make` looks for in the argument, in words for the author of the page.
+    private func find(
+        _ wanted: String, in argument: ModifierArgument?, called label: String, _ make: (ModifierExpr) -> ModifierCall?, noteRead: () -> Void
     ) -> FyreArguments? {
         guard let argument else { return nil }
-        var found: ModifierCall?
-        switch argument.expression {
-        case .call(let call) where call.name == name: found = call
-        case .member(_, name): found = ModifierCall(callee: argument.expression)
-        case .nil: break
-        default:
-            missingCalls[label, default: []].append(name)
+        guard !argument.expression.isNil else {
+            noteRead()
+            return nil
+        }
+        guard let found = make(argument.expression) else {
+            missingCalls[label, default: []].append(wanted)
             return nil
         }
         noteRead()
-        guard let found else { return nil }
         let arguments = FyreArguments(found, of: element)
         calls.append(arguments)
         return arguments
@@ -178,7 +203,7 @@ public final class FyreArguments {
         for (position, argument) in arguments.enumerated() {
             let label = argument.label ?? name(of: position), isRead = argument.label.map(knownLabels.contains) ?? (position < knownPositions)
             guard !isRead, let names = missingCalls[label] else { continue }
-            return invalid(argument, called: label, expected: names.map { ".\($0)(…)" }.joined(separator: " or "))
+            return invalid(argument, called: label, expected: names.joined(separator: " or "))
         }
         return nil
     }
@@ -215,7 +240,7 @@ public final class FyreArguments {
     ) throws -> Value? {
         guard let argument, !argument.expression.isNil else { return nil }
         if let value = try convert(argument) { return value }
-        throw invalid(argument, called: name, expected: "\(Value.self)")
+        throw invalid(argument, called: name, expected: Value.self == FyreAttribute.self ? "an attribute, such as attr(day)" : "\(Value.self)")
     }
 
     private func invalid(_ argument: ModifierArgument, called label: String, expected: String) -> ModifierParseError {
@@ -232,6 +257,23 @@ public final class FyreArguments {
     }
 
     private nonisolated func convertCase<Value: RawRepresentable<String>>(_ argument: ModifierArgument) -> Value? {
-        argument.expression.memberName(allowingBase: "\(Value.self)").flatMap(Value.init(rawValue:))
+        (argument.expression.memberPath ?? argument.expression.memberName(allowingBase: "\(Value.self)")).flatMap(Value.init(rawValue:))
+    }
+}
+
+extension ModifierExpr {
+    /// This, if it is a call of `name`. A name alone is a call without arguments.
+    fileprivate func call(of name: String) -> ModifierCall? {
+        switch self {
+        case .call(let call) where call.callee.isMember(name): call
+        case .member where isMember(name): ModifierCall(callee: self)
+        default: nil
+        }
+    }
+
+    /// The elements of a list, like the arguments of a call of `name`.
+    fileprivate func elements(called name: String) -> ModifierCall? {
+        guard case .array(let elements) = self else { return nil }
+        return ModifierCall(name: name, arguments: elements.map { ModifierArgument(expression: $0) })
     }
 }

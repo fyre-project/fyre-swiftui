@@ -115,14 +115,20 @@ struct ContentTests {
     }
 
     @Test("An element reads an attribute in its own way, and the author of the page reads what a wrong one should be", arguments: [
-        ("50%", MarkDimension.ratio(0.5), []),
-        (" 20% ", .ratio(0.2), []),
-        ("", .automatic, []),
-        (".ratio(0.5)", .automatic, [#"Ignored invalid attribute width=".ratio(0.5)" (expected a share such as "50%")."#]),
+        ("50%", MarkDimension.ratio(0.5), nil),
+        (" 20% ", .ratio(0.2), nil),
+        ("", .automatic, nil),
+        (".ratio(0.5)", .automatic, #"Ignored invalid attribute width=".ratio(0.5)" (expected a share such as "50%")."#),
     ])
-    func ownAttribute(width: String, dimension: MarkDimension, messages: [String]) async throws {
+    func ownAttribute(width: String, dimension: MarkDimension, message: String?) async throws {
         let page = "<Chart><BarMark x='a' y='1' width='\(width)'/><BarMark x='b' y='2'/></Chart>"
-        let reports = try await captureDiagnostics {
+        if let message {
+            let events = try await events(of: page)
+            #expect(events.map(\.message) == [message])
+            #expect(events.map(\.code) == ["FYRE-ATTR-001"])
+        }
+        // Each message comes once. A new one would stand in front of the page here.
+        let more = try await captureDiagnostics {
             try await expectMatch(page, registry: registry) {
                 Chart {
                     BarMark(x: .value("x", "a"), y: .value("y", 1.0), width: dimension)
@@ -130,8 +136,7 @@ struct ContentTests {
                 }
             }
         }
-        #expect(reports.map(\.message) == messages)
-        #expect(reports.allSatisfy { $0.code == "FYRE-ATTR-001" })
+        #expect(more.isEmpty)
     }
 
     @Test("The chart follows what a script changes: an attribute, a style, a mark that comes, and one that goes")

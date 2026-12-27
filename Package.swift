@@ -126,6 +126,17 @@ let package = Package(
                 "FyreSwiftUI",
             ]
         ),
+        // Without access to what is `package`, it sees as much as a library in a repository of its own.
+        .testTarget(
+            name: "FyreLibraryTests",
+            dependencies: [
+                "FyreBridge",
+                "FyreCraneMock",
+                "FyreSwiftUI",
+                "FyreTestSupport",
+            ],
+            packageAccess: false
+        ),
         .testTarget(
             name: "FyreSwiftUITests",
             dependencies: [

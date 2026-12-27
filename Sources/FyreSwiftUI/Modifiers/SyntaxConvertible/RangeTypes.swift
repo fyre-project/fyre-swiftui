@@ -28,14 +28,14 @@ extension PartialRangeThrough<Int>: SyntaxConvertible {
     }
 }
 
-// MARK: - ClosedRange<Int>
-// Supports: 2...5 (2 to 5 inclusive)
-extension ClosedRange<Int>: SyntaxConvertible where Bound == Int {
+// MARK: - ClosedRange
+// Supports: 2...5 (2 to 5 inclusive), 0.5...1 and "a"..."f"
+extension ClosedRange: SyntaxConvertible where Bound: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         // Look for infix "..." operator, e.g., 2...5
         if case .infix(let lhs, "...", let rhs) = syntax,
-           let lowerBound = Int(syntax: lhs),
-           let upperBound = Int(syntax: rhs),
+           let lowerBound = Bound(syntax: lhs),
+           let upperBound = Bound(syntax: rhs),
            lowerBound <= upperBound {
             self = lowerBound...upperBound
             return

@@ -44,7 +44,7 @@ custom_rules:
     message: "Wait for a condition with waitUntil, not for time to pass."
     severity: error
   one_at_a_time:
-    included: Tests/(FyreSwiftUITests|FyreCapabilitiesTests|FyreTCKTests|FyreRenderingTests)/.*\.swift
+    included: Tests/(FyreSwiftUITests|FyreLibraryTests|FyreCapabilitiesTests|FyreTCKTests|FyreRenderingTests)/.*\.swift
     regex: '@Suite(?![^\n]*\.oneAtATime)'
     message: "A suite that tests FyreSwiftUI needs the .oneAtATime trait."
     severity: error

@@ -97,6 +97,26 @@ struct OpenedViewTests {
         await page.close()
     }
 
+    @Test("In a stack, it gets a modifier of the app from around the stack if the app says that this one only changes the environment", arguments: [
+        Way.link, .view,
+    ])
+    func modifiersOfTheApp(way: Way) async throws {
+        let page = try await Page("<NavigationStack style='spacious().short()'>\(way.opener)</NavigationStack>")
+        if way == .link { page.openLink() }
+        #expect(await waitUntil { page.surroundings.style != nil })
+        #expect(page.surroundings.style?.lineSpacing == 9)
+        #expect(page.surroundings.style?.lineLimit == nil)
+        await page.close()
+    }
+
+    private struct Spacious: ViewModifier {
+        func body(content: Content) -> some View { content.lineSpacing(9) }
+    }
+
+    private struct Short: ViewModifier {
+        func body(content: Content) -> some View { content.lineLimit(1) }
+    }
+
     // MARK: - The page
 
     /// What a view finds around itself.
@@ -166,6 +186,8 @@ struct OpenedViewTests {
             host.registerRoute("/", vml: vml)
             let registry = FyreElementRegistry.standard()
             registry.registerView("Surroundings") { [surroundings] _ in Surroundings.Reader(surroundings: surroundings) }
+            registry.registerViewModifier("spacious", isInherited: true) { _ in Spacious() }
+            registry.registerViewModifier("short") { _ in Short() }
             engine = FyreEngine(host: host, registry: registry)
             session = try await engine.openTab(url: URL(string: "https://app.example/"))
             let session = session

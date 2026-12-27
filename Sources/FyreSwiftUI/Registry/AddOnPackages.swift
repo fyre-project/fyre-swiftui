@@ -152,11 +152,7 @@ extension Date {
     }
 
     /// The text for an event, by the same rules. It only has seconds if there are any.
-    package var inPage: String {
-        let dates = FyreDates(in: .current)
-        guard dates.calendar.component(.second, from: self) > 0 else { return dates.write(self, .dayAndTime) }
-        return "\(dates.write(self, .day))T\(dates.write(self, .timeWithSeconds))"
-    }
+    package var inPage: String { FyreDates(in: .current).write(self) }
 }
 
 // MARK: - What Else a Page Says
@@ -257,62 +253,5 @@ extension View {
             .environment(\.fyreNamespace, page.namespace)
             .environment(\.fyreIsFrozenSnapshot, page.isFrozenSnapshot)
             .environment(\.fyreContext, page)
-    }
-}
-
-// MARK: - What the User Chooses
-
-extension FyreElementRegistry {
-    /// Registers a modifier like ``registerViewModifier(_:_:)``, where some arguments name an attribute instead of giving its value. The modifier reads
-    /// them with ``FyreArguments/choice(_:)``.
-    package func registerViewModifier<Modifier: ViewModifier>(
-        _ name: String, attributes labels: [String], _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
-    ) {
-        registerViewModifier(name, make)
-        noteAttributeReferences(labels, of: name)
-    }
-}
-
-/// The attribute that says what the user has chosen, as in `chartXSelection(value: attr(day))`.
-///
-/// Only the page changes it. When the user chooses something else, the page hears that with `change`.
-package struct FyreChoice {
-    let attribute: NodeAttributeReference<String?>
-
-    /// What the attribute says now. Call this in the `body` of the modifier, which `page` is around.
-    @MainActor
-    package func text(in page: FyreRenderContext) -> String? {
-        page.node.flatMap(attribute.text)
-    }
-
-    /// Tells the page what the user has chosen, if it does not know that yet.
-    @MainActor
-    package func tell(_ value: (some Encodable)?, isInAttribute: Bool, in page: FyreRenderContext) {
-        guard let node = page.node, let session = page.session else { return }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .withoutEscapingSlashes
-        guard let data = try? encoder.encode(value) else { return }
-        let json = String(decoding: data, as: UTF8.self)
-        // SwiftUI chooses the same value again with each move of the pointer. The page hears of that once, until it changes the attribute.
-        guard node.toldValues[attribute.attributeName] != json else { return }
-        attribute.report(json: json, isInAttribute: isInAttribute, to: node, in: session, isFromUser: true)
-    }
-}
-
-extension FyreArguments {
-    /// The attribute that the argument with this label names, as in `value: attr(day)`. The modifier has to be registered with this label.
-    package func choice(_ label: String) throws -> FyreChoice {
-        try required(label, choiceIfPresent(label))
-    }
-
-    package func choiceIfPresent(_ label: String) throws -> FyreChoice? {
-        try read(label) { argument in
-            guard let attribute = NodeAttributeReference<String?>(syntax: argument.expression) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: name, argument: label, reason: "expected an attribute, such as attr(day)"
-                )
-            }
-            return FyreChoice(attribute: attribute)
-        }
     }
 }

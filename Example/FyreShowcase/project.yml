@@ -130,6 +130,8 @@ targets:
       # On macOS `swift test` runs these.
       - path: ../../Tests/FyreRenderingTests
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreLibraryTests
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/AutofillTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/FileUser.swift
@@ -289,6 +291,7 @@ schemes:
       targets:
         - package: FyreSwiftUI/FyreBridgeTests
         - package: FyreSwiftUI/FyreOwnEngineTests
+        - package: FyreSwiftUI/FyreLibraryTests
         - package: FyreSwiftUI/FyreSwiftUITests
         - package: FyreSwiftUI/FyreRenderingTests
         - package: FyreSwiftUI/FyreCapabilitiesTests

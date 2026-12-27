@@ -201,6 +201,37 @@ indirect enum ModifierExpr: Sendable, Equatable {
         memberName(allowingBases: [allowedBase])
     }
 
+    /// The names of a chain that begins with a dot: `multiline.price` for `.multiline.price`.
+    var memberPath: String? {
+        var names: [String] = [], next: ModifierExpr? = self
+        while let step = next {
+            guard case .member(let base, let name) = step else { return nil }
+            names.append(name)
+            next = base
+        }
+        return names.reversed().joined(separator: ".")
+    }
+
+    /// Whether this is `path`, such as `value` for `.value` and `PlottableValue.value`, or `circle.strokeBorder` for `.circle.strokeBorder`. Only the
+    /// name of a type can stand in front of it. So `.old.value` is not `value`, and nobody takes one for the other.
+    func isMember(_ path: String) -> Bool {
+        var names = path.split(separator: ".")[...], next: ModifierExpr? = self
+        while let step = next {
+            let found: String
+            switch step {
+            case .identifier(let name): (found, next) = (name, nil)
+            case .member(let base, let name): (found, next) = (name, base)
+            default: return false
+            }
+            if let wanted = names.popLast() {
+                guard wanted == found else { return false }
+            } else if found.first?.isUppercase != true {
+                return false
+            }
+        }
+        return names.isEmpty
+    }
+
     /// Returns the base and member name if this expression is `.member`.
     var memberAccess: (base: ModifierExpr?, name: String)? {
         if case .member(let base, let name) = self { return (base, name) }
