@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
@@ -741,6 +742,70 @@ struct KeptPageTests {
         try tab.show(.stack("<Text>Home</Text>"), key: "state", index: 1)
         #expect(await waitUntil { tab.isTopOfStack("state") })
         #expect(tab.session.pageFiles === files)
+        await tab.close()
+    }
+
+    enum Shortage: CaseIterable { case memory, manyPages }
+
+    /// The engine still has the page then, with a script that knows the files.
+    @Test(
+        "A page has its files when the user comes back, also if its elements had to go in between (#443)",
+        arguments: Shortage.allCases, [nil, FyrePresentationHint.push]
+    )
+    func filesOfPageWithoutElements(shortage: Shortage, hint: FyrePresentationHint?) async throws {
+        let host = LocalVMLMockHost()
+        for name in ["letter", "help", "more"] { host.registerRoute("/\(name)", vml: "<Text>\(name)</Text>") }
+        let engine = FyreEngine(host: host)
+        func url(_ name: String) -> URL { URL(string: "https://fyre.local/\(name)")! }
+        let session = try await engine.openTab(url: url("letter"))
+        func isAt(_ name: String) async -> Bool {
+            await waitUntil {
+                session.pageURL == url(name) && session.navigation.activeURL == url(name) && session.store.root?.textContent == name
+            }
+        }
+        #expect(await isAt("letter"))
+        if shortage == .manyPages { session.navigation.maxCoveredPages = 1 }
+        let photo = FileManager.default.temporaryDirectory.appending(path: "photo-\(UUID()).txt")
+        try Data("Photo".utf8).write(to: photo)
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let id = try #require(session.pageFiles.add([photo])?.first?.id)
+        let document = try #require(session.store.root).id
+
+        for name in ["help", "more"] {
+            session.navigate(to: url(name), presentationHint: hint)
+            #expect(await isAt(name))
+            #expect(session.pageFiles[id] == nil)
+        }
+        if shortage == .memory { engine.handleMemoryPressure(.warning) }
+        #expect(session.navigation.coveredRoots.count <= 1)
+        session.goHistory(delta: -2)
+        #expect(await isAt("letter"))
+        #expect(session.store.root?.id == document && session.pageFiles[id] != nil)
+        await engine.shutdown()
+    }
+
+    @Test("When memory is short, the page in front takes nothing from another state of the same document")
+    func statesInShortMemory() async throws {
+        let tab = try await TestTab(.plain("""
+        <TabView><Tab value="a"><Text id="text">A</Text></Tab><Tab value="b"><Text>B</Text></Tab></TabView>
+        """))
+        func choose(_ value: String) throws {
+            let tabView = try #require(tab.node { $0.tagName == "TabView" })
+            tab.session.editControl(tabView.id, state: .selection(values: [value]))
+            tab.session.userHasChosen(tab: value, of: tabView)
+        }
+        let photo = FileManager.default.temporaryDirectory.appending(path: "photo-\(UUID()).txt")
+        try Data("Photo".utf8).write(to: photo)
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let id = try #require(tab.session.pageFiles.add([photo])?.first?.id)
+        try choose("b")
+        tab.event(.sameDocumentPush, key: "state", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("state") })
+        try choose("a")
+        tab.engine.handleMemoryPressure(.warning)
+        tab.send([.setText(nodeID: try #require(tab.node { $0.kind == .text && $0.textContent == "A" }).id, text: "New")])
+        #expect(await waitUntil { tab.node { $0.explicitID == "text" }?.textContent == "New" })
+        #expect(tab.node { $0.tagName == "TabView" }.flatMap(TabView.shownTab(of:)) == "a" && tab.session.pageFiles[id] != nil)
         await tab.close()
     }
 

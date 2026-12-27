@@ -40,6 +40,14 @@ final class FyrePageFiles {
         self.fonts = fonts
     }
 
+    /// Whether the user has given files to the page. They can still load.
+    var hasFiles: Bool {
+        #if !os(tvOS)
+        if !loadingPhotos.isEmpty { return true }
+        #endif
+        return !files.isEmpty
+    }
+
     func add(_ file: FyreUserFile) -> FyreFileRecord {
         let id = UUID().uuidString
         files[id] = file
