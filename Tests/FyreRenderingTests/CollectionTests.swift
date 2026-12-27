@@ -170,9 +170,12 @@ struct CollectionTests {
         }
     }
 
-    @Test func stylesForTheContainerInLazyStacks() async throws {
+    /// A lazy stack guesses its width, and rounds it. With some sizes of text, it is another whole number in a `NavigationStack`, which the
+    /// client has around each page. So SwiftUI needs one, too.
+    @Test(arguments: [DynamicTypeSize.large, .medium])
+    func stylesForTheContainerInLazyStacks(typeSize: DynamicTypeSize) async throws {
         try await expectMatch("""
-        <VStack>
+        <VStack style="dynamicTypeSize(.\(typeSize))">
             <LazyHStack><Text>0</Text><Divider /><Text>1</Text></LazyHStack>
             <LazyVStack spacing="-20">
                 <Color name="red" style="frame(height: 40).zIndex(5).padding(8)" />
@@ -180,16 +183,22 @@ struct CollectionTests {
             </LazyVStack>
         </VStack>
         """) {
-            VStack {
-                LazyHStack {
-                    Text("0")
-                    Divider()
-                    Text("1")
+            NavigationStack {
+                VStack {
+                    LazyHStack {
+                        Text("0")
+                        Divider()
+                        Text("1")
+                    }
+                    LazyVStack(spacing: -20) {
+                        Color.red.frame(height: 40).zIndex(5).padding(8)
+                        Color.blue.frame(height: 40)
+                    }
                 }
-                LazyVStack(spacing: -20) {
-                    Color.red.frame(height: 40).zIndex(5).padding(8)
-                    Color.blue.frame(height: 40)
-                }
+                .dynamicTypeSize(typeSize)
+                #if !os(macOS)
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                #endif
             }
         }
     }
