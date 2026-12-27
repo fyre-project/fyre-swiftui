@@ -117,6 +117,11 @@ public final class FyreEngine {
     @ObservationIgnored
     private let memoryPressureMonitor = FyreMemoryPressureMonitor()
 
+    #if os(macOS)
+    @ObservationIgnored
+    private let appObserver = FyreAppObserver()
+    #endif
+
     #if os(visionOS)
     let modelLoader = FyreModelLoader()
     #endif
@@ -300,6 +305,13 @@ public final class FyreEngine {
             self.memoryPressureMonitor.start { [weak self] level in
                 self?.handleMemoryPressure(level)
             }
+            #if os(macOS)
+            self.appObserver.start { [weak self] in
+                self?.flushStorage()
+            } onEnd: { [weak self] in
+                self?.finishBeforeEnd()
+            }
+            #endif
             self.isStarted = true
             self.sendSites()
             self.sendDefaultClientProfile()
@@ -483,6 +495,9 @@ public final class FyreEngine {
         shutdownEpoch &+= 1
         lastSentReachability = nil
         memoryPressureMonitor.stop()
+        #if os(macOS)
+        appObserver.stop()
+        #endif
 
         let inFlightStart = startTask
         inFlightStart?.cancel()
@@ -723,6 +738,17 @@ public final class FyreEngine {
             await host.flushStorage()
         }
     }
+
+    #if os(macOS)
+    /// All pages hear that they are hidden. After that, the engine writes what they have stored.
+    func hidePagesAndFlushStorage() async {
+        let sessions = sessions.values.compactMap(\.value)
+        for session in sessions { session.setVisibility(false) }
+        for session in sessions { await session.finishOutbound() }
+        flushStorage()
+        await maintenanceTask?.value
+    }
+    #endif
 
     /// Responds to system memory pressure by clearing modifier, image and font caches, evicting
     /// all covered pages, shrinking node stores, and notifying the host in strict order.

@@ -279,6 +279,9 @@ public final class FyreTabSession: Identifiable {
     #endif
 
     #if os(macOS)
+    /// How often the user has typed or chosen something, or has scrolled. A moment after that, the window is saved.
+    var edits = 0
+
     /// Whether the user can go to buttons with the keyboard, too. ``PageKeyboard`` finds that out.
     var buttonsTakeFocus = PageKeyboard.isNavigationOn
     #endif
@@ -2727,6 +2730,14 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    #if os(macOS)
+    /// Waits until the engine has everything that this tab has for it now.
+    func finishOutbound() async {
+        guard !isInvalidated else { return }
+        await withCheckedContinuation { done in enqueueOutbound { done.resume() } }
+    }
+    #endif
+
     /// Whether `event` of `node` goes nowhere: its page is frozen, because another one covers it or the user has left it.
     /// The developer hears of it once for each element and event.
     func drops(_ event: String, of node: FyreNode?, if isFrozen: Bool) -> Bool {
@@ -2757,6 +2768,9 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func dispatchInput(_ event: FyreInputEvent) {
+        #if os(macOS)
+        if case .editControl = event { edits += 1 }
+        #endif
         switch event {
         case .activate(let nodeID), .editControl(let nodeID, _, _, _), .customEvent(let nodeID, _, _, true):
             lastUsedNode = store.node(for: nodeID)

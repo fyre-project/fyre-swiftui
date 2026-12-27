@@ -41,6 +41,9 @@ public final class HostedWindow<Content: View> {
         layout()
     }
 
+    /// Says that other windows are in front of all of this one, or no longer.
+    public func setCovered(_ isCovered: Bool) { (window as? InvisibleWindow)?.isCovered = isCovered }
+
     /// Lays out and draws whatever has changed.
     public func layout() {
         if #unavailable(macOS 26) {
@@ -320,9 +323,15 @@ private final class PointerEvent: NSEvent {
 ///
 /// It has two pixels per point on every display. So the drawings are the same on every Mac.
 private final class InvisibleWindow: NSWindow {
+    /// Whether other windows are in front of all of it, as far as anyone can ask.
+    var isCovered = false {
+        didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) }
+    }
+
     override var backingScaleFactor: CGFloat { 2 }
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
+    override var occlusionState: NSWindow.OcclusionState { isCovered ? [] : .visible }
 }
 #elseif canImport(UIKit) && !os(watchOS)
 import SwiftUI
