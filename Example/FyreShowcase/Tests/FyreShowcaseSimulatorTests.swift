@@ -1508,6 +1508,27 @@ struct PageFocusTests {
         #expect(await page.moves() == ["second"])
         await page.close()
     }
+
+    @Test("While the menu of a control is open, the page hears nothing. If the control does not get the focus back, the page hears that then", arguments: [
+        "<Menu id='control' title='More'><Button>Copy</Button></Menu>",
+        "<Picker id='control' selection='a' style='pickerStyle(.menu)'><Text tag='a'>Small</Text><Text tag='b'>Large</Text></Picker>",
+    ])
+    func openMenu(control: String) async throws {
+        let page = try await FocusPage("<VStack>\(control)</VStack>")
+        #expect(await waitUntil { page.isRemote(at: "control") }, page.places)
+        page.focus("control")
+        #expect(await waitUntil { page.focused == "control" })
+        let button = try #require(page.window.views(UIControl.self).first { $0.showsMenuAsPrimaryAction })
+        for isLast in [false, true] {
+            button.performPrimaryAction()
+            #expect(await waitUntil { page.window.hosting.presentedViewController != nil && !button.isFocused })
+            if isLast { page.send([.setAttribute(nodeID: try page.id("control"), name: "disabled", value: "true")]) }
+            button.contextMenuInteraction?.dismissMenu()
+            #expect(await waitUntil { isLast ? page.focused == nil : button.isFocused }, page.places)
+            #expect(await page.moves() == (isLast ? [nil] : []))
+        }
+        await page.close()
+    }
     #else
     /// Without a keyboard, no other control of an iPhone or an iPad takes the focus.
     @Test("A script moves the focus to a date picker, and the page hears when the user leaves it")
