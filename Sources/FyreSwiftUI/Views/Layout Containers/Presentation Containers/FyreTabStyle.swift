@@ -264,15 +264,11 @@ extension TabContent<String> {
     @TabContentBuilder<String>
     private func fyreDraggable(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
         #if os(iOS) || os(macOS) || os(visionOS)
-        if #available(iOS 18.1, macOS 15.1, visionOS 2.1, *) {
-            switch modifiers.last(DraggableModifier.self) {
-            case .draggable(.text(let text), _)?: draggable(text)
-            case .draggable(.address(let address), _)?: draggable(address)
-            case .draggable(.image(let image), _)?: draggable(image)
-            case .containerItem?, nil: self
-            }
-        } else {
-            self
+        switch modifiers.last(DraggableModifier.self) {
+        case .draggable(.text(let text), _)?: draggable(text)
+        case .draggable(.address(let address), _)?: draggable(address)
+        case .draggable(.image(let image), _)?: draggable(image)
+        case .containerItem?, nil: self
         }
         #else
         self

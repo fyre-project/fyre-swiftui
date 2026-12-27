@@ -595,17 +595,11 @@ extension FyreElementRegistry {
         registerInheritedModifier(PaletteSelectionEffectModifier.self)
         registerInheritedModifier(TabViewSidebarBottomBarModifier.self)
         registerInheritedModifier(TableColumnHeadersModifier.self)
-        if #available(iOS 16.0, macOS 12.0, visionOS 1.0, *) {
-            registerInheritedModifier(TableStyleModifier.self)
-        }
-        if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
-            registerInheritedModifier(SearchFocusedModifier.self)
-            registerInheritedModifier(TabViewCustomizationModifier.self)
-            registerViewModifier(TabCustomizationBehaviorModifier.self)
-        }
-        if #available(iOS 18.0, macOS 15.0, visionOS 2.4, *) {
-            registerInheritedModifier(WritingToolsBehaviorModifier.self)
-        }
+        registerInheritedModifier(TableStyleModifier.self)
+        registerInheritedModifier(SearchFocusedModifier.self)
+        registerInheritedModifier(TabViewCustomizationModifier.self)
+        registerViewModifier(TabCustomizationBehaviorModifier.self)
+        registerInheritedModifier(WritingToolsBehaviorModifier.self)
         #endif
 
         registerInheritedModifier(TextContentTypeModifier.self)
