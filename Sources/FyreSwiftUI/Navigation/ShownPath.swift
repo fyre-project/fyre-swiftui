@@ -11,21 +11,31 @@ final class ShownPath<Path: NativePath>: StackUser {
 
     /// What the tab wants to show, and what it does when the user goes back.
     @ObservationIgnored var tab: Binding<Path>
+    /// How often a page has come in place of another one in the tab (``FyreTabSession/changesInPlace``).
+    @ObservationIgnored private let changesInPlace: () -> Int
     /// The native stack that gets the path.
     @ObservationIgnored let stack: NativeStack
+    /// Whether ``ChangesInPlace`` is around the stack. Only then, a path in place never slides, and does not have to wait for an alert.
+    @ObservationIgnored private let isOfClient: Bool
     @ObservationIgnored private var shown = Path.withoutPages
     @ObservationIgnored private var isWaiting = false
     /// Whether it has waited in vain, and changes the stack in any case.
     @ObservationIgnored private var isTired = false
     @ObservationIgnored private var hasChangedInThisTurn = false
+    /// What the tab has wanted at the last look, and how many pages had come in place by then.
+    @ObservationIgnored private var last: (path: Path, changesInPlace: Int)?
+    /// Whether the tab wants its path because a page has come in place of another one. Then nothing slides, however late the path comes.
+    @ObservationIgnored private var isInPlace = false
     /// Changes when SwiftUI has to read the path again.
     private var turn = 0
     /// How often the tab has kept a page that the user wanted to leave, because the page asks first.
     private(set) var refusals = 0
 
-    init(_ tab: Binding<Path>, in stack: NativeStack) {
+    init(_ tab: Binding<Path>, in stack: NativeStack, isOfClient: Bool = false, changesInPlace: @escaping () -> Int) {
         self.tab = tab
         self.stack = stack
+        self.isOfClient = isOfClient
+        self.changesInPlace = changesInPlace
     }
 
     private var wanted: Path { tab.wrappedValue }
@@ -36,10 +46,12 @@ final class ShownPath<Path: NativePath>: StackUser {
         get {
             _ = turn
             let wanted = wanted
-            if wanted != shown, !isWaiting {
-                if stack.canChange(for: self) || isTired {
+            noteReason(for: wanted)
+            let atOnce = isInPlace && isOfClient
+            if wanted != shown, atOnce || !isWaiting {
+                if stack.canChange(for: self, atOnce: atOnce) || isTired {
                     shown = shown != .withoutPages && stack.closesFirst(shown) ? .withoutPages : wanted
-                    waitForStack(hasChanged: true)
+                    waitForStack(hasChanged: true, slides: !atOnce)
                 } else {
                     waitForStack(hasChanged: false)
                 }
@@ -67,23 +79,34 @@ final class ShownPath<Path: NativePath>: StackUser {
         set { path = newValue }
     }
 
+    /// Finds out why the tab wants another path than at the last look.
+    private func noteReason(for wanted: Path) {
+        let now = (path: wanted, changesInPlace: changesInPlace())
+        if let last, last.path != now.path { isInPlace = last.changesInPlace != now.changesInPlace }
+        last = now
+    }
+
     /// Lets SwiftUI read the path again when the stack can change again, if the tab wants something else by then.
-    private func waitForStack(hasChanged: Bool) {
+    private func waitForStack(hasChanged: Bool, slides: Bool = true) {
         if hasChanged {
             (hasChangedInThisTurn, isTired) = (true, false)
             Task { hasChangedInThisTurn = false }
         }
         guard !isWaiting else { return }
         isWaiting = true
-        if hasChanged { stack.beginChange(by: self) }
+        if hasChanged { stack.beginChange(by: self, slides: slides) }
         Task {
             if hasChanged {
-                await stack.finishChange { shown.leads(to: $0) }
+                await stack.finishChange(slides: slides) { shown.leads(to: $0) }
             } else {
                 isTired = await !stack.rest { stack.canChange(for: self) }
             }
             isWaiting = false
-            if wantsChange { turn += 1 }
+            let wanted = wanted
+            guard wanted != shown else { return }
+            noteReason(for: wanted)
+            // SwiftUI has already shown the rest of the page, without an animation. This update has to say so again.
+            withTransaction(\.disablesAnimations, isInPlace) { turn += 1 }
         }
     }
 }
@@ -94,14 +117,15 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
     let content: (Binding<Path>, NativeStack) -> Content
     @State private var shown: ShownPath<Path>
 
-    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open.
+    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open. A stack
+    /// `isOfClient` if ``ChangesInPlace`` is around it.
     init(
-        _ tab: Binding<Path>, in stack: NativeStack = NativeStack(),
+        _ tab: Binding<Path>, of session: FyreTabSession?, in stack: NativeStack = NativeStack(), isOfClient: Bool = false,
         @ViewBuilder content: @escaping (Binding<Path>, NativeStack) -> Content
     ) {
         self.tab = tab
         self.content = content
-        _shown = State(initialValue: ShownPath(tab, in: stack))
+        _shown = State(initialValue: ShownPath(tab, in: stack, isOfClient: isOfClient) { [weak session] in session?.changesInPlace ?? 0 })
     }
 
     var body: some View {

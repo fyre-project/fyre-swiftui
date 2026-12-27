@@ -15,6 +15,8 @@ final class NativeStack {
     private let users = NSHashTable<AnyObject>.weakObjects()
     /// The changes that the stack does not show yet. The user can also make one, with the back button or a swipe.
     private var changes = 0
+    /// Those of them that can slide.
+    private var slides = 0
 
     init(above below: NativeStack? = nil) { self.below = below }
 
@@ -46,6 +48,12 @@ final class NativeStack {
             || (around + [inFront].compactMap(\.self)).contains { $0.isBeingPresented || $0.isBeingDismissed }
     }
 
+    /// Whether a page of the stack slides. A controller also names the transition of what is around it, such as an alert that closes.
+    private var isSliding: Bool {
+        guard let stack = controller, let transition = stack.transitionCoordinator else { return false }
+        return transition.containerView.isDescendant(of: stack.view)
+    }
+
     /// `nil` if nobody can say it. On an iPhone, all columns of a split view are in one stack.
     private var pagesInFront: Int? {
         guard let page, let stack = controller, stack.splitViewController == nil,
@@ -55,6 +63,7 @@ final class NativeStack {
     #else
     private var isBelowChanging: Bool { false }
     private var isMoving: Bool { false }
+    private var isSliding: Bool { false }
     private var pagesInFront: Int? { nil }
     #endif
 
@@ -63,20 +72,26 @@ final class NativeStack {
     /// Whether `user` can change the stack now. What goes away does so before something new comes.
     ///
     /// If a sheet closes in the same update, nothing moves yet. Then UIKit changes the page below it at once, and nobody sees the old one.
-    func canChange(for user: some StackUser) -> Bool {
-        changes == 0 && !isMoving && !isBelowChanging && !allUsers.contains { $0 !== user && $0.closesPage }
+    ///
+    /// A path that comes `atOnce`, without a slide, only waits for the slides of the stack itself: neither for an alert that closes, nor for
+    /// another path that has come like that.
+    func canChange(for user: some StackUser, atOnce: Bool = false) -> Bool {
+        let isResting = atOnce ? slides == 0 && !isSliding : changes == 0 && !isMoving
+        return isResting && !isBelowChanging && !allUsers.contains { $0 !== user && $0.closesPage }
     }
 
-    /// `user` has just given the stack something else to show. ``finishChange(where:)`` has to follow.
-    func beginChange(by user: some StackUser) {
+    /// `user` has just given the stack something else to show. ``finishChange(slides:where:)`` has to follow.
+    func beginChange(by user: some StackUser, slides canSlide: Bool) {
         users.add(user)
         changes += 1
+        if canSlide { slides += 1 }
     }
 
     /// Waits until the stack shows it. `isRight` says that of the number of pages in front of the first one.
-    func finishChange(where isRight: (_ pagesInFront: Int) -> Bool) async {
+    func finishChange(slides canSlide: Bool, where isRight: (_ pagesInFront: Int) -> Bool) async {
         _ = await rest { pagesInFront.map(isRight) != false }
         changes -= 1
+        if canSlide { slides -= 1 }
     }
 
     /// Whether the pages in front of `path` have to go before its first page can become another one.
