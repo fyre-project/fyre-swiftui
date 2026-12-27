@@ -892,24 +892,36 @@ struct ChartTests {
         ],
     ]
 
-    private nonisolated static let interface: String? = {
+    /// What `xcrun` says about the SDK for the Mac.
+    private nonisolated static func sdk(_ question: String) -> String? {
         let output = Pipe(), process = Process()
         process.executableURL = URL(filePath: "/usr/bin/xcrun")
-        process.arguments = ["--sdk", "macosx", "--show-sdk-path"]
+        process.arguments = ["--sdk", "macosx", question]
         process.standardOutput = output
         process.standardError = Pipe()
-        guard (try? process.run()) != nil, let path = try? output.fileHandleForReading.readToEnd() else { return nil }
-        let sdk = URL(filePath: String(decoding: path, as: UTF8.self).trimmingCharacters(in: .newlines))
-        let module = "System/Library/Frameworks/Charts.framework/Modules/Charts.swiftmodule/arm64e-apple-macos.swiftinterface"
-        return try? String(contentsOf: sdk.appending(path: module), encoding: .utf8)
+        guard (try? process.run()) != nil, let answer = try? output.fileHandleForReading.readToEnd() else { return nil }
+        return String(decoding: answer, as: UTF8.self).trimmingCharacters(in: .newlines)
+    }
+
+    /// Whether this Mac has the names that the client was built with. One with macOS 26 can have an older Xcode, whose Swift Charts has other names
+    /// and writes them in another way. Newer ones always have them, so there the test fails if it cannot find them.
+    private nonisolated static let hasNames: Bool = {
+        if #available(macOS 27, *) { return true }
+        return sdk("--show-sdk-version").flatMap { Int($0.prefix { $0 != "." }) } ?? 0 >= 27
     }()
 
+    private nonisolated static func interface() throws -> String {
+        let path = try #require(sdk("--show-sdk-path"))
+        let module = "System/Library/Frameworks/Charts.framework/Modules/Charts.swiftmodule/arm64e-apple-macos.swiftinterface"
+        return try String(contentsOf: URL(filePath: path).appending(path: module), encoding: .utf8)
+    }
+
     /// After a new Xcode, this says what is new in Swift Charts.
-    @Test("A page has all names of Swift Charts, or the list says why not", .enabled(if: interface != nil))
+    @Test("A page has all names of Swift Charts, or the list says why not", .enabled(if: hasNames, "It needs Xcode 27"))
     func names() throws {
         let parts: Set = ["ChartContent", "AxisContent", "AxisMark", "View"]
         var names: Set<String> = [], type = "", isOld = false
-        for line in try #require(Self.interface).split(separator: "\n") {
+        for line in try Self.interface().split(separator: "\n") {
             if let start = line.firstMatch(of: /^(?:@\S+ )*(?:public )?(?:struct|extension) (?:\w+::)?(\w+)/) { type = String(start.1) }
             if line == "}" { type = "" }
             // A type that is part of a chart, or of an axis.
