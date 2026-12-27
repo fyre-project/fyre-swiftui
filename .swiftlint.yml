@@ -54,7 +54,7 @@ custom_rules:
     message: "Log only the scheme and host of an address, with schemeAndHost. The rest can hold a login token."
     severity: error
   own_network:
-    included: Sources/(FyreSwiftUI|FyreCharts|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
+    included: Sources/(FyreSwiftUI|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
     regex: '\bURLSession\b'
     match_kinds:
       - identifier
@@ -67,14 +67,14 @@ custom_rules:
     message: "Start an @Observable class with a FyreObservationRegistrar. Without it, a view can miss a change."
     severity: error
   every_change:
-    included: Sources/(FyreSwiftUI|FyreCharts)/.*\.swift
+    included: Sources/FyreSwiftUI/.*\.swift
     # The `onChange` of a page is that of SwiftUI.
     excluded: Sources/FyreSwiftUI/Modifiers/OnChangeModifier\.swift
     regex: '\bonChange\(of: |\.task\(id: '
     message: "Use onEveryChange(of:) or task(every:). When a value changes several times in one frame, SwiftUI's own do not hear of the last one."
     severity: error
   client_text:
-    included: Sources/(FyreSwiftUI|FyreCharts|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
+    included: Sources/(FyreSwiftUI|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
     # Words in a literal that SwiftUI would show or say. Interpolations do not count.
     regex: '(?:\b(?:Text|Button|Label|TextField|SecureField|Toggle|Menu|Link|NavigationLink|Section|Picker|Stepper|DatePicker|ColorPicker|ShareLink|LabeledContent|DisclosureGroup|GroupBox|ControlGroup|Gauge|TableColumn|Tab|ProgressView|ContentUnavailableView)\((?:\s*verbatim:)?|\.(?:accessibilityLabel|accessibilityValue|accessibilityHint|accessibilityAction|accessibilityCustomContent|accessibilityRotor|navigationTitle|navigationSubtitle|help|alert|confirmationDialog|badge)\((?:\s*named:)?|\bprompt:|\bString\(\s*localized:|\bLocalizedStringResource\(|\bLocalizedStringKey\()\s*"(?:""\s*)?(?:\\\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\)|[^"\\\n]|\\[^(\n])*?[A-Za-z]{2}'
     excluded_match_kinds:

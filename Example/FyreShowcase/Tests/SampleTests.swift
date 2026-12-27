@@ -1,9 +1,7 @@
-import Charts
 import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
-import FyreCharts
 import FyreCraneMock
 import FyreSwiftUI
 
@@ -106,14 +104,11 @@ struct SampleTests {
         let registry = FyreElementRegistry.standard()
         registry.registerView("SalesChart") { node in SalesChart(node: node) }
         registry.registerContent("SalesDay") { node, _ in
-            AnyChartContent(BarMark(
-                x: .value("Day", node.attributeValue(for: "name") ?? ""),
-                y: .value("Orders", node.finiteDouble(for: "orders") ?? 0)
-            ))
+            SalesDay(name: node.attributeValue(for: "name") ?? "", orders: node.finiteDouble(for: "orders") ?? 0)
         }
         registry.registerContentModifier("cornerRadius") { arguments in
             let radius: CGFloat = try arguments.value(at: 0)
-            return { (mark: AnyChartContent) in AnyChartContent(mark.cornerRadius(radius)) }
+            return { (day: SalesDay) in day.withCorners(radius) }
         }
         try await expectMatch("""
         <SalesChart>
@@ -121,32 +116,16 @@ struct SampleTests {
             <SalesDay name="Tuesday" orders="9" />
         </SalesChart>
         """, registry: registry) {
-            Chart {
-                BarMark(x: .value("Day", "Monday"), y: .value("Orders", 12.0)).cornerRadius(6)
-                BarMark(x: .value("Day", "Tuesday"), y: .value("Orders", 9.0))
+            HStack(alignment: .bottom) {
+                VStack {
+                    RoundedRectangle(cornerRadius: 6).frame(width: 40, height: 96)
+                    Text("Monday")
+                }
+                VStack {
+                    Rectangle().frame(width: 40, height: 72)
+                    Text("Tuesday")
+                }
             }
-        }
-    }
-    #endif
-
-    #if !os(watchOS)
-    @Test("A chart, by the library for charts")
-    func charts() async throws {
-        let registry = FyreElementRegistry.standard()
-        registry.registerCharts()
-        try await expectMatch("""
-        <Chart style="chartYAxisLabel('Orders'); frame(height: 200)">
-            <BarMark x='.value("Day", "Monday")' y='.value("Orders", 12)' style="foregroundStyle(.blue)" />
-            <BarMark x='.value("Day", "Tuesday")' y='.value("Orders", 19)' style="cornerRadius(4)" />
-            <RuleMark y='.value("Goal", 15)' />
-        </Chart>
-        """, registry: registry) {
-            Chart {
-                BarMark(x: .value("Day", "Monday"), y: .value("Orders", 12)).foregroundStyle(.blue)
-                BarMark(x: .value("Day", "Tuesday"), y: .value("Orders", 19)).cornerRadius(4)
-                RuleMark(y: .value("Goal", 15))
-            }
-            .chartYAxisLabel("Orders").frame(height: 200)
         }
     }
     #endif
@@ -284,13 +263,26 @@ struct Closable: ViewModifier {
     }
 }
 
+struct SalesDay {
+    let name: String
+    let orders: Double
+    var cornerRadius: CGFloat = 0
+
+    func withCorners(_ radius: CGFloat) -> SalesDay { SalesDay(name: name, orders: orders, cornerRadius: radius) }
+}
+
 struct SalesChart: View {
     let node: FyreNode
     @Environment(\.fyreContext) private var page
 
     var body: some View {
-        Chart {
-            ForEach(page.content(of: node, as: AnyChartContent.self)) { $0.content }
+        HStack(alignment: .bottom) {
+            ForEach(page.content(of: node, as: SalesDay.self)) { day in
+                VStack {
+                    RoundedRectangle(cornerRadius: day.content.cornerRadius).frame(width: 40, height: 8 * day.content.orders)
+                    Text(day.content.name)
+                }
+            }
         }
     }
 }

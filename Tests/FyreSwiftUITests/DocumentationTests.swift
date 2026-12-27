@@ -1,7 +1,6 @@
 #if os(macOS)
 import SwiftUI
 import Testing
-import FyreCharts
 import FyreCraneMock
 import FyreTestSupport
 @testable import FyreSwiftUI
@@ -51,7 +50,6 @@ struct DocumentationTests {
             let _: FyreAttribute = try arguments.value("day")
             return EmptyModifier()
         }
-        registry.registerCharts()
         for page in try Self.pages(in: document) {
             let host = LocalVMLMockHost()
             host.registerRoute("/", vml: page)
