@@ -19,6 +19,8 @@ final class FocusByAppKit {
     private var wait: Task<Void, Never>?
     private var monitor: Any?
     private var takeBack: (() -> Void)?
+    /// What had the keyboard at the request. After a click, it can be what the user wants to have it.
+    private weak var owner: NSResponder?
 
     /// The client has asked SwiftUI to give `node` the focus. If the control has no keyboard a moment later, and nobody has moved the focus since,
     /// it gets it once. Otherwise `takeBack` tells SwiftUI that nobody wants that any more.
@@ -27,20 +29,22 @@ final class FocusByAppKit {
         guard let request = session.store.focusRequest, request.nodeID == node.id else { return }
         // The page can still be on its way into the window.
         let window = anchor?.window ?? session.window
-        let responder = window?.firstResponder
+        owner = window?.keyboardOwner
         self.takeBack = takeBack
         // A key does not count: until the control has the keyboard, what somebody types goes nowhere and moves nothing.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            self?.giveUp()
+            // It can move the focus right after this, and SwiftUI must not answer the old request then. If it moves nothing, the wait goes on.
+            self?.takeRequestBack()
+            self?.owner = nil
             return event
         }
-        wait = Task { [weak self, weak session, weak node, weak window, weak responder] in
+        wait = Task { [weak self, weak session, weak node, weak window] in
             await session?.sleep(Self.patience)
             guard !Task.isCancelled, let self else { return }
             guard let session, let node, let window, session.store.focusRequest == request, session.store.node(for: node.id) === node,
                   !node.isDisabled, let control = control(in: window),
                   // Without a focus, the window itself is the first responder, for example when the page that has closed had it.
-                  control.hasKeyboard || window.firstResponder === window || window.firstResponder === responder else { return giveUp() }
+                  control.hasKeyboard || window.keyboardOwner === window || window.keyboardOwner === owner else { return giveUp() }
             stop()
             if !control.hasKeyboard { window.makeFirstResponder(control) }
         }
@@ -48,16 +52,20 @@ final class FocusByAppKit {
 
     /// The control does not have to get the focus any more.
     func giveUp() {
-        guard let takeBack else { return }
-        let hasKeyboard = anchor?.window.flatMap(control(in:))?.hasKeyboard == true
+        takeRequestBack()
         stop()
-        if !hasKeyboard { takeBack() }
+    }
+
+    private func takeRequestBack() {
+        guard let takeBack, anchor?.window.flatMap(control(in:))?.hasKeyboard != true else { return }
+        self.takeBack = nil
+        takeBack()
     }
 
     private func stop() {
         wait?.cancel()
         monitor.map(NSEvent.removeMonitor)
-        (wait, monitor, takeBack) = (nil, nil, nil)
+        (wait, monitor, takeBack, owner) = (nil, nil, nil, nil)
     }
 
     isolated deinit { stop() }
@@ -79,12 +87,17 @@ struct FocusAnchor: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) { focus.anchor = view }
 }
 
-private extension NSView {
-    /// Whether the user types into this control now. A field does that with an editor of its window.
-    var hasKeyboard: Bool {
-        guard let responder = window?.firstResponder else { return false }
-        return responder === self || (responder as? NSTextView)?.delegate === self
+private extension NSWindow {
+    /// What has the keyboard. All fields of a window share one editor, so that says nothing by itself.
+    var keyboardOwner: NSResponder? {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder else { return firstResponder }
+        return field
     }
+}
+
+private extension NSView {
+    /// Whether the user types into this control now.
+    var hasKeyboard: Bool { window?.keyboardOwner === self }
 
     /// The first control in this view that takes text and is seen at `place` in the window.
     func textControl(at place: NSRect) -> NSView? {
