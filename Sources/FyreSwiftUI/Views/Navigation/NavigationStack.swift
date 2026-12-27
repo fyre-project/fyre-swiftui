@@ -66,7 +66,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     }
 
     var body: some View {
-        FollowsTab(items) { items, stack in
+        FollowsTab(items, of: session, isOfClient: true) { items, stack in
             SwiftUI.NavigationStack(path: items) {
                 inThisStack(root)
                     .modifier(FindsStack(stack: stack))

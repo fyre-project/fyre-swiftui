@@ -767,8 +767,8 @@ struct StackTests {
             var isSecondOpen = false
         }
         let (page, stack) = (Page(), NativeStack())
-        let first = ShownPath(Binding(get: { page.isFirstOpen }, set: { page.isFirstOpen = $0 }), in: stack)
-        let second = ShownPath(Binding(get: { page.isSecondOpen }, set: { page.isSecondOpen = $0 }), in: stack)
+        let first = ShownPath(Binding(get: { page.isFirstOpen }, set: { page.isFirstOpen = $0 }), in: stack) { 0 }
+        let second = ShownPath(Binding(get: { page.isSecondOpen }, set: { page.isSecondOpen = $0 }), in: stack) { 0 }
         #expect(first.path)
         #expect(await waitUntil { stack.canChange(for: first) })
 
@@ -787,6 +787,72 @@ struct StackTests {
             #expect(await waitUntil { first.path })
             #expect(await waitUntil { stack.canChange(for: first) })
         }
+    }
+
+    /// Why a path changes, and in which stack.
+    enum Reason: CaseIterable { case push, inPlace, inPlaceInStackOfApp }
+
+    @Test("A path that has to wait for the stack slides in after a push, and not if a page has come in place of another one", arguments: Reason.allCases)
+    func latePath(reason: Reason) async throws {
+        let session = try await FyreEngine(host: ProgrammaticMockHost()).openTab()
+        let wanted = WantedPath()
+        let follower = PathFollower(wanted: wanted, session: session, isOfClient: reason != .inPlaceInStackOfApp)
+        let window = HostedWindow(follower, size: CGSize(width: 100, height: 100))
+        #expect(await waitUntil { window.hasAppeared })
+        wanted.path = [1]
+        window.layout()
+        #expect(wanted.shown.map(\.path) == [[1]])
+        // The stack still has to do that, so this one waits.
+        wanted.path = [2]
+        if reason != .push { session.changesInPlace += 1 }
+        window.layout()
+        #expect(wanted.shown.map(\.path) == [[1]])
+        #expect(await waitUntil { wanted.shown.last?.path == [2] })
+        #expect(wanted.shown.map(\.isAnimated) == [true, reason == .push])
+        if reason != .push {
+            // In a stack of the client, a path without a slide has nothing to wait for. In one of the app, nobody knows whether it slides.
+            wanted.path = [3]
+            session.changesInPlace += 1
+            window.layout()
+            #expect(wanted.shown.last?.path == (reason == .inPlace ? [3] : [2]))
+            #expect(await waitUntil { wanted.shown.last?.path == [3] })
+            #expect(wanted.shown.last?.isAnimated == false)
+        }
+        window.close()
+        await session.engine.shutdown()
+    }
+}
+
+/// What a tab wants to show, and what a native stack gets of that.
+@MainActor
+@Observable
+private final class WantedPath {
+    var path: [Int] = []
+    @ObservationIgnored var shown: [(path: [Int], isAnimated: Bool)] = []
+}
+
+private struct PathFollower: View {
+    let wanted: WantedPath
+    let session: FyreTabSession
+    let isOfClient: Bool
+
+    var body: some View {
+        @Bindable var wanted = wanted
+        let follower = FollowsTab($wanted.path, of: session, isOfClient: isOfClient) { path, _ in PathReader(path: path.wrappedValue, wanted: wanted) }
+        if isOfClient { follower.modifier(ChangesInPlace(session: session)) } else { follower }
+    }
+}
+
+/// Notes each path, and whether the update that brings it allows animations.
+private struct PathReader: NSViewRepresentable {
+    let path: [Int]
+    let wanted: WantedPath
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard path != wanted.shown.last?.path ?? [] else { return }
+        wanted.shown.append((path, !context.transaction.disablesAnimations))
     }
 }
 

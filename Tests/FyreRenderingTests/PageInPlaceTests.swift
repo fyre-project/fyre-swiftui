@@ -1,4 +1,5 @@
 #if !os(watchOS)
+import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
 import Synchronization
@@ -135,6 +136,92 @@ struct PageInPlaceTests {
         window.close()
         await session.engine.shutdown()
     }
+
+    #if os(iOS)
+    /// What the native stack behind a page with tabs still does when the next page comes.
+    enum Busy: CaseIterable {
+        /// The screen of a push is in the stack before its page. That one has tabs and stands in front of the stack, which goes back behind it.
+        case goesBack
+        /// The user has just answered a question of the page.
+        case alertCloses
+    }
+
+    @Test("A page in place of one with tabs does not slide in, also while the stack behind is busy", arguments: Busy.allCases)
+    func busyStack(busy: Busy) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/start", vml: "<NavigationStack><Text>Start</Text></NavigationStack>")
+        host.registerRoute("/one", vml: Content.tabs.page("One", barWidth: 40))
+        host.registerRoute("/two", vml: Content.plain.page("Two", barWidth: 200))
+        let session = try await FyreEngine(host: host).openTab(url: Self.url("start"))
+        let window = await openWindow(with: session, size: CGSize(width: 400, height: 600))
+        session.navigate(to: Self.url("one"), presentationHint: .push)
+        #expect(await waitUntil { session.url == Self.url("one") && window.pagesInStack == 2 })
+        #expect(await waitUntil { window.pagesInStack == 1 })
+        if busy == .alertCloses {
+            #expect(await waitUntil { !window.isMoving })
+            host.emitDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .confirm(message: "Go on?")))
+            #expect(await waitUntil { window.hosting.presentedViewController != nil && !window.isMoving })
+            session.agree()
+            #expect(await waitUntil { window.hosting.presentedViewController?.isBeingDismissed == true })
+        }
+        session.navigate(to: Self.url("two"))
+        var hasSlid = false, hasShownStart = false
+        let hasCome = await waitUntil {
+            guard session.url == Self.url("two") else { return false }
+            hasSlid = hasSlid || window.isSliding
+            hasShownStart = hasShownStart || window.pagesInStack == 1 && !window.hasTabs
+            return window.pagesInStack == 2 && !window.isMoving
+        }
+        #expect(hasCome && !hasSlid && !hasShownStart)
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    /// The stack is around the `FyreView` then. The first page has opened a view in front of itself, which goes with it, so the stack goes back.
+    /// It has to wait for the alert, because UIKit can drop such a change until then (#299).
+    @Test("In a column of the app, a page in place waits until an alert has closed, and nothing slides then")
+    func columnOfApp() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/one", vml: """
+        <VStack open="true" style="navigationDestination(isPresented: attr(open), destination: :detail)">
+            <Text>One</Text><Text template="detail">Detail</Text>
+        </VStack>
+        """)
+        for name in ["two", "three"] { host.registerRoute("/\(name)", vml: "<Text>\(name)</Text>") }
+        let session = try await FyreEngine(host: host).openTab(url: Self.url("one"))
+        let columns = NavigationSplitView(preferredCompactColumn: .constant(.detail)) { Text("App") } detail: { FyreView(session: session) }
+        let window = HostedWindow(columns, size: CGSize(width: 900, height: 600))
+        #expect(await waitUntil { window.hasAppeared && session.showsNextPage && !window.isMoving })
+        // The stack has to be at rest. Otherwise the page waits for that, and not for the alert.
+        _ = await settledDrawing { window.draw() }
+        let pages = window.mostPagesInStack
+        var alert: UIViewController? { window.hosting.presentedViewController }
+        host.emitDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .confirm(message: "Go on?")))
+        #expect(await waitUntil { alert != nil && !window.isMoving })
+        _ = await settledDrawing { window.draw() }
+        // The alert takes some seconds then, so the page also comes in time on a slow computer.
+        window.window.layer.speed = 0.1
+        session.agree()
+        #expect(await waitUntil { alert?.isBeingDismissed == true })
+        session.navigate(to: Self.url("two"))
+        #expect(await waitUntil { session.url == Self.url("two") })
+        #expect(alert?.isBeingDismissed == true)
+        var hasSlid = false, hasWaited = true
+        let hasCome = await waitUntil {
+            hasSlid = hasSlid || window.isSliding
+            if alert != nil { hasWaited = hasWaited && window.mostPagesInStack == pages }
+            return !session.showsNextPage && !window.isMoving
+        }
+        #expect(hasCome && hasWaited)
+        #expect(!hasSlid)
+        window.window.layer.speed = 1
+        // SwiftUI and the client still agree on what is in the stack.
+        session.navigate(to: Self.url("three"), presentationHint: .push)
+        #expect(await waitUntil { session.url == Self.url("three") && session.showsNextPage && !window.isMoving })
+        window.close()
+        await session.engine.shutdown()
+    }
+    #endif
 
     #if os(macOS)
     /// Two pages that both have a bar. A first page only has one if it has tabs.

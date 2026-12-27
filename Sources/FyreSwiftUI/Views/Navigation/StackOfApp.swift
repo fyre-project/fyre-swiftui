@@ -36,13 +36,13 @@ struct StackOfApp<Content: View>: View {
         case .outside:
             content(.outside)
         case .stack:
-            FollowsTab(nextItem, in: NativeStack(above: stackBelow)) { next, stack in
+            FollowsTab(nextItem, of: session, in: NativeStack(above: stackBelow)) { next, stack in
                 content(.stack).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
                     .navigationDestination(item: next) { destination($0).environment(\.fyreStackBelow, stack) }
             }
         case .column where item == nil:
             // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
-            FollowsTab(items) { items, stack in
+            FollowsTab(items, of: session) { items, stack in
                 SwiftUI.NavigationStack(path: items) {
                     content(.column).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
                         .navigationDestination(for: FyreStackItem.self, destination: destination)
