@@ -3,6 +3,7 @@ import FyreBridge
 @testable import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
+import Synchronization
 import Testing
 import UIKit
 #if SWIFT_PACKAGE
@@ -28,17 +29,18 @@ struct NavigationTransitionTests {
             <NamespaceContext id="photos"><VStack>\(photo)</VStack></NamespaceContext>
         </NavigationStack>
         """)
-        host.registerRoute(photoURL.path, vml: """
+        let page = """
         <NavigationStack>
             <NamespaceContext id="photos">
                 <Rectangle style='navigationTransition(.zoom(sourceID: "p1", in: photos))' />
             </NamespaceContext>
         </NavigationStack>
-        """)
+        """
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: photosURL)
         let cards = try await growingCards(session) {
-            session.navigate(to: photoURL, presentationHint: .push)
+            // As a script does it. A server would need some time, and then the page comes too late for its transition.
+            host.loadVML(page, into: session.id, url: photoURL, presentationHint: .push)
         } close: {
             session.goBack()
         }
@@ -90,11 +92,54 @@ struct NavigationTransitionTests {
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: photosURL)
         #expect(await waitUntil { session.hasRenderedBody })
-        var nodes = [session.store.root].compactMap(\.self)
-        while let node = nodes.last, node.tagName != "NavigationLink" { nodes = nodes.dropLast() + node.children }
-        let link = try #require(nodes.last)
+        let link = try #require(link(in: session))
         let cards = try await growingCards(session) { session.activate(link.id) } close: { session.goBack() }
         #expect(cards.allSatisfy { $0.midY < 400 }, "The screen does not always come out of the photo: \(cards)")
+        await engine.shutdown()
+    }
+
+    enum Way: CaseIterable { case fromServer, fromServerAndLinkSaysIt, fromScript }
+
+    /// SwiftUI chooses the transition when a screen opens. A page that comes into it later is too late for that (#432).
+    @Test("The developer hears that a page has come too late for its transition", arguments: Way.allCases)
+    func lateTransition(way: Way) async throws {
+        let style = #"style='navigationTransition(.zoom(sourceID: "p1", in: photos))'"#
+        let page = #"<NavigationStack><NamespaceContext id="photos"><Rectangle \#(style) /></NamespaceContext></NavigationStack>"#
+        let host = LocalVMLMockHost()
+        host.registerRoute(photosURL.path, vml: """
+        <NavigationStack>
+            <NamespaceContext id="photos"><VStack>
+                \(photo)
+                <NavigationLink destination="/photos/p1">Open
+                    \(way == .fromServerAndLinkSaysIt ? "<Rectangle template=\"destination\" \(style) />" : "")
+                </NavigationLink>
+            </VStack></NamespaceContext>
+        </NavigationStack>
+        """)
+        let request = Mutex<UInt64?>(nil)
+        host.registerDynamicRoute(photoURL.path) { asked in
+            request.withLock { $0 = asked.id }
+            return .later
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: photosURL)
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 402, height: 874))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared })
+        if way == .fromScript {
+            host.loadVML(page, into: session.id, url: photoURL, presentationHint: .push)
+        } else {
+            session.activate(try #require(link(in: session)).id)
+            #expect(await waitUntil { window.pagesInStack == 2 && !window.isMoving })
+            #expect(session.reports.isEmpty)
+            let asked = request.withLock { $0 }
+            host.sendAnswer(.vml(page), to: try #require(asked))
+        }
+        #expect(await waitUntil { session.url == photoURL })
+        _ = await settledDrawing { window.draw() }
+        #expect(session.reports.count == (way == .fromServer ? 1 : 0))
+        #expect(session.reports.allSatisfy { $0.hasPrefix("FYRE-MOD-002") && $0.contains("navigationTransition: The page has come too late") })
         await engine.shutdown()
     }
 
@@ -248,6 +293,12 @@ struct NavigationTransitionTests {
         #expect(session.reports.isEmpty)
         try #require(!cards.isEmpty)
         return cards
+    }
+
+    private func link(in session: FyreTabSession) -> FyreNode? {
+        var nodes = [session.store.root].compactMap(\.self)
+        while let node = nodes.last, node.tagName != "NavigationLink" { nodes = nodes.dropLast() + node.children }
+        return nodes.last
     }
 
     /// The frame of a view that is larger than the photo and does not fill the window yet.
