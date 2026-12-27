@@ -1,4 +1,5 @@
-#if os(macOS)
+// Only a debug build tells who reads what.
+#if os(macOS) && DEBUG
 import Darwin
 import SwiftUI
 import Testing
