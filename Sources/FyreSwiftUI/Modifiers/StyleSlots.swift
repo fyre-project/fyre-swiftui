@@ -177,9 +177,78 @@ private struct EnvironmentSlot: StyleSlot {
         case .controlSize(let size) as ControlSizeModifier:
             changes.append { $0.controlSize = size }
         default:
-            return false
+            guard let style = Self.textStyle(modifier) else { return false }
+            changes.append(style.change)
         }
         return true
+    }
+
+    /// What SwiftUI's own modifier for the style of a text changes.
+    ///
+    /// It needs no slot of its own, which would take time. And none of these has a value that changes nothing: `bold(false)` and `fontWeight(nil)`
+    /// also take away what is around the element.
+    private static func textStyle(_ modifier: any ViewModifier) -> (any EnvironmentChange)? {
+        let nothing = SwiftUI.EmptyView()
+        let styled: any View
+        switch modifier {
+        case .bold(let isActive as Bool) as BoldModifier:
+            styled = nothing.bold(isActive)
+        case .italic(let isActive as Bool) as ItalicModifier:
+            styled = nothing.italic(isActive)
+        case .fontWeight(let weight as Font.Weight?) as FontWeightModifier:
+            styled = nothing.fontWeight(weight)
+        case .fontWidth(let width as Font.Width?) as FontWidthModifier:
+            styled = nothing.fontWidth(width)
+        case .fontDesign(let design as Font.Design?) as FontDesignModifier:
+            styled = nothing.fontDesign(design)
+        case .monospaced(let isActive as Bool) as MonospacedModifier:
+            styled = nothing.monospaced(isActive)
+        case .monospacedDigit as MonospacedDigitModifier:
+            styled = nothing.monospacedDigit()
+        case .underline(let isActive as Bool, let pattern as SwiftUI.Text.LineStyle.Pattern, let color as Color?) as UnderlineModifier:
+            styled = nothing.underline(isActive, pattern: pattern, color: color)
+        case .strikethrough(let isActive as Bool, let pattern as SwiftUI.Text.LineStyle.Pattern, let color as Color?) as StrikethroughModifier:
+            styled = nothing.strikethrough(isActive, pattern: pattern, color: color)
+        case .kerning(let kerning as CGFloat) as KerningModifier:
+            styled = nothing.kerning(kerning)
+        case .tracking(let tracking as CGFloat) as TrackingModifier:
+            styled = nothing.tracking(tracking)
+        case .baselineOffset(let offset as CGFloat) as BaselineOffsetModifier:
+            styled = nothing.baselineOffset(offset)
+        case .textCase(let textCase as SwiftUI.Text.Case?) as TextCaseModifier:
+            styled = nothing.textCase(textCase)
+        case .textScale(let scale as SwiftUI.Text.Scale, let isEnabled as Bool) as TextScaleModifier:
+            styled = nothing.textScale(scale, isEnabled: isEnabled)
+        default:
+            return nil
+        }
+        return styled as? any EnvironmentChange
+    }
+}
+
+/// A modifier of SwiftUI that only changes the environment, or a view with nothing but such modifiers. If a later version of SwiftUI makes a modifier
+/// in another way, it is none of these, and the element gets a ``FixedSlot`` for it.
+private protocol EnvironmentChange {
+    func change(_ values: inout EnvironmentValues)
+}
+
+extension _EnvironmentKeyTransformModifier: EnvironmentChange {
+    fileprivate func change(_ values: inout EnvironmentValues) { transform(&values[keyPath: keyPath]) }
+}
+
+extension _EnvironmentKeyWritingModifier: EnvironmentChange {
+    fileprivate func change(_ values: inout EnvironmentValues) { values[keyPath: keyPath] = value }
+}
+
+extension SwiftUI.EmptyView: EnvironmentChange {
+    fileprivate func change(_ values: inout EnvironmentValues) {}
+}
+
+extension ModifiedContent: EnvironmentChange where Content: EnvironmentChange, Modifier: EnvironmentChange {
+    fileprivate func change(_ values: inout EnvironmentValues) {
+        // From the outside to the inside.
+        modifier.change(&values)
+        content.change(&values)
     }
 }
 
