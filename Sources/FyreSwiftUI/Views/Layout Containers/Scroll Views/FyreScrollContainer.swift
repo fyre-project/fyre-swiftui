@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import FyreBridge
 import SwiftUI
 
@@ -172,6 +175,9 @@ private struct FyreScrollContainer: ViewModifier {
                     if movement.viewID != node.viewID { scrollToAttributeTarget(with: proxy) }
                     scrollToRequestedRow()
                     carryOutCommands(with: proxy, hasJustAppeared: true)
+                    #if os(macOS)
+                    makeRoomForScrollBar()
+                    #endif
                 }
                 .onEveryChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
                 .onEveryChange(of: rowRequest) { scrollToRequestedRow() }
@@ -188,6 +194,15 @@ private struct FyreScrollContainer: ViewModifier {
                 #endif
         }
     }
+
+    #if os(macOS)
+    /// SwiftUI first lays out a page that is longer than its scroll view as if it had no scroll bar. If the bar is always there, as with a mouse, the
+    /// page gets narrower with the next layout. That can come one frame later, and then the user sees the page move to the side. So this does not wait.
+    private func makeRoomForScrollBar() {
+        guard NSScroller.preferredScrollerStyle == .legacy, node.outermostScrollContainer == nil else { return }
+        _ = liveSession?.layOut()
+    }
+    #endif
 
     private func report(_ position: Position) {
         let last = movement.position
