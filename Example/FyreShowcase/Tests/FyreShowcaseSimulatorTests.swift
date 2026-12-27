@@ -2039,16 +2039,47 @@ struct TapIntoTextTests {
     }
 }
 
-// Only in a simulator, which has a keyboard. Without one, a phone gives a text with `focusable` no focus, also in SwiftUI.
+// Only in a simulator. A phone without a keyboard gives a text with `focusable` no focus, also in SwiftUI.
 #if os(iOS) && targetEnvironment(simulator)
 @MainActor
 @Suite("Pasting", .oneAtATime)
 struct PasteTests {
+    /// The page of the test, written in SwiftUI.
+    @available(iOS 27, *)
+    private struct FocusedText: View {
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            SwiftUI.Text("Here")
+                .frame(width: 200, height: 80)
+                .focusable()
+                .focused($isFocused)
+                .pasteDestination(for: String.self) { _ in }
+                .onAppear { isFocused = true }
+        }
+    }
+
+    private static var takesPaste: Bool?
+
+    /// Whether SwiftUI takes a paste for such a text here. In the simulators with iOS 27.3 it does not, although the text has the focus.
+    @available(iOS 27, *)
+    private static func swiftUITakesPaste() async -> Bool {
+        if let takesPaste { return takesPaste }
+        UIPasteboard.general.string = "tea"
+        let window = HostedWindow(FocusedText(), size: CGSize(width: 390, height: 600))
+        defer { window.close() }
+        let paste = #selector(UIResponderStandardEditActions.paste)
+        let takesPaste = await waitUntil { UIApplication.shared.sendAction(paste, to: nil, from: nil, for: nil) }
+        Self.takesPaste = takesPaste
+        return takesPaste
+    }
+
     @Test("If something that people paste does not come, the page gets the rest, and hears that something is missing", arguments: [
         ("text text", 2), ("text lost", 1), ("lost", 0),
     ])
     @available(iOS 27, *)
     func missing(things: String, texts: Int) async throws {
+        guard await Self.swiftUITakesPaste() else { try Test.cancel("SwiftUI takes no paste here, either.") }
         let page = try await FilePage("""
         <Text focus="true" style="frame(width: 200, height: 80).focusable().focused(attr(focus)).pasteDestination(action: pasted)">Here</Text>
         """)
