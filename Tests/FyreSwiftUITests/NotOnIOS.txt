@@ -75,4 +75,3 @@ FyreSwiftUITests/VMLStyleConformanceTests.swift
 FyreSwiftUITests/VMLViewAndEnvironmentTests.swift
 FyreSwiftUITests/VSSConformanceTests.swift
 FyreSwiftUITests/ValidationTextTests.swift
-FyreSwiftUITests/ViewTypeTests.swift
