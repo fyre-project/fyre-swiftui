@@ -15,8 +15,8 @@ final class ShownPath<Path: NativePath>: StackUser {
     @ObservationIgnored private let changesInPlace: () -> Int
     /// The native stack that gets the path.
     @ObservationIgnored let stack: NativeStack
-    /// Whether ``ChangesInPlace`` is around the stack. Only then, a path in place never slides, and does not have to wait for an alert.
-    @ObservationIgnored private let isOfClient: Bool
+    /// Whether a path in place does not wait for an alert. That needs ``ChangesInPlace`` around the stack, so that it never slides.
+    @ObservationIgnored private let changesAtOnce: Bool
     @ObservationIgnored private var shown = Path.withoutPages
     @ObservationIgnored private var isWaiting = false
     /// Whether it has waited in vain, and changes the stack in any case.
@@ -25,16 +25,16 @@ final class ShownPath<Path: NativePath>: StackUser {
     /// What the tab has wanted at the last look, and how many pages had come in place by then.
     @ObservationIgnored private var last: (path: Path, changesInPlace: Int)?
     /// Whether the tab wants its path because a page has come in place of another one. Then nothing slides, however late the path comes.
-    @ObservationIgnored private var isInPlace = false
+    @ObservationIgnored private(set) var isInPlace = false
     /// Changes when SwiftUI has to read the path again.
     private var turn = 0
     /// How often the tab has kept a page that the user wanted to leave, because the page asks first.
     private(set) var refusals = 0
 
-    init(_ tab: Binding<Path>, in stack: NativeStack, isOfClient: Bool = false, changesInPlace: @escaping () -> Int) {
+    init(_ tab: Binding<Path>, in stack: NativeStack, changesAtOnce: Bool = false, changesInPlace: @escaping () -> Int) {
         self.tab = tab
         self.stack = stack
-        self.isOfClient = isOfClient
+        self.changesAtOnce = changesAtOnce
         self.changesInPlace = changesInPlace
     }
 
@@ -47,7 +47,7 @@ final class ShownPath<Path: NativePath>: StackUser {
             _ = turn
             let wanted = wanted
             noteReason(for: wanted)
-            let atOnce = isInPlace && isOfClient
+            let atOnce = isInPlace && changesAtOnce
             if wanted != shown, atOnce || !isWaiting {
                 if stack.canChange(for: self, atOnce: atOnce) || isTired {
                     shown = shown != .withoutPages && stack.closesFirst(shown) ? .withoutPages : wanted
@@ -117,15 +117,15 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
     let content: (Binding<Path>, NativeStack) -> Content
     @State private var shown: ShownPath<Path>
 
-    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open. A stack
-    /// `isOfClient` if ``ChangesInPlace`` is around it.
+    /// The content gets the path and the first `stack`, and needs ``FindsStack`` at the page in front of which the others open. A page
+    /// in place `changesAtOnce` a stack with ``ChangesInPlace`` around it, also while an alert closes.
     init(
-        _ tab: Binding<Path>, of session: FyreTabSession?, in stack: NativeStack = NativeStack(), isOfClient: Bool = false,
+        _ tab: Binding<Path>, of session: FyreTabSession?, in stack: NativeStack = NativeStack(), changesAtOnce: Bool = false,
         @ViewBuilder content: @escaping (Binding<Path>, NativeStack) -> Content
     ) {
         self.tab = tab
         self.content = content
-        _shown = State(initialValue: ShownPath(tab, in: stack, isOfClient: isOfClient) { [weak session] in session?.changesInPlace ?? 0 })
+        _shown = State(initialValue: ShownPath(tab, in: stack, changesAtOnce: changesAtOnce) { [weak session] in session?.changesInPlace ?? 0 })
     }
 
     var body: some View {
@@ -133,6 +133,9 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
         // Read here, so that SwiftUI follows it.
         let _ = shown.path
         @Bindable var shown = shown
-        content($shown[shown.refusals], shown.stack)
+        // A `navigationDestination` asks its binding whether it slides, and a `NavigationStack` asks the update.
+        var path = $shown[shown.refusals]
+        let _ = path.transaction.disablesAnimations = shown.isInPlace
+        content(path, shown.stack)
     }
 }

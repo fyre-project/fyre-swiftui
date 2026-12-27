@@ -789,14 +789,14 @@ struct StackTests {
         }
     }
 
-    /// Why a path changes, and in which stack.
-    enum Reason: CaseIterable { case push, inPlace, inPlaceInStackOfApp }
+    /// Why a path changes, and whether it is a whole one or what a `navigationDestination` opens.
+    enum Reason: CaseIterable { case push, inPlace, inPlaceInDestination }
 
     @Test("A path that has to wait for the stack slides in after a push, and not if a page has come in place of another one", arguments: Reason.allCases)
     func latePath(reason: Reason) async throws {
         let session = try await FyreEngine(host: ProgrammaticMockHost()).openTab()
         let wanted = WantedPath()
-        let follower = PathFollower(wanted: wanted, session: session, isOfClient: reason != .inPlaceInStackOfApp)
+        let follower = PathFollower(wanted: wanted, session: session, changesAtOnce: reason != .inPlaceInDestination)
         let window = HostedWindow(follower, size: CGSize(width: 100, height: 100))
         #expect(await waitUntil { window.hasAppeared })
         wanted.path = [1]
@@ -810,7 +810,7 @@ struct StackTests {
         #expect(await waitUntil { wanted.shown.last?.path == [2] })
         #expect(wanted.shown.map(\.isAnimated) == [true, reason == .push])
         if reason != .push {
-            // In a stack of the client, a path without a slide has nothing to wait for. In one of the app, nobody knows whether it slides.
+            // Without a slide, a whole path has nothing to wait for. SwiftUI could still lose what a `navigationDestination` opens.
             wanted.path = [3]
             session.changesInPlace += 1
             window.layout()
@@ -834,12 +834,12 @@ private final class WantedPath {
 private struct PathFollower: View {
     let wanted: WantedPath
     let session: FyreTabSession
-    let isOfClient: Bool
+    let changesAtOnce: Bool
 
     var body: some View {
         @Bindable var wanted = wanted
-        let follower = FollowsTab($wanted.path, of: session, isOfClient: isOfClient) { path, _ in PathReader(path: path.wrappedValue, wanted: wanted) }
-        if isOfClient { follower.modifier(ChangesInPlace(session: session)) } else { follower }
+        let follower = FollowsTab($wanted.path, of: session, changesAtOnce: changesAtOnce) { path, _ in PathReader(path: path.wrappedValue, wanted: wanted) }
+        if changesAtOnce { follower.modifier(ChangesInPlace(session: session)) } else { follower }
     }
 }
 

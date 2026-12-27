@@ -66,7 +66,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     }
 
     var body: some View {
-        FollowsTab(items, of: session, isOfClient: true) { items, stack in
+        FollowsTab(items, of: session, changesAtOnce: true) { items, stack in
             SwiftUI.NavigationStack(path: items) {
                 inThisStack(root)
                     .modifier(FindsStack(stack: stack))
@@ -193,10 +193,10 @@ struct ClientPageView: View {
 
 /// Shows a page that comes in place of another one at once, also where its elements have an animation.
 struct ChangesInPlace: ViewModifier {
-    let session: FyreTabSession
+    let session: FyreTabSession?
 
     func body(content: Content) -> some View {
-        content.transaction(value: session.changesInPlace) {
+        content.transaction(value: session?.changesInPlace) {
             $0.animation = nil
             $0.disablesAnimations = true
         }
