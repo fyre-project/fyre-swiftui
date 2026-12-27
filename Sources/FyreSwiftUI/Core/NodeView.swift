@@ -252,18 +252,12 @@ struct NodeContent: View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = fyreContext.engine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let content = resolvedElementView(
+            let view = resolvedElementView(
                 registry: registry,
                 modifierCollection: styleAndZOrder.modifierCollection,
                 zOrderBase: styleAndZOrder.zOrderBase
             )
-            .modifier(
-                FyreAccessibilityBridgeModifier(
-                    node: node,
-                    isFrozenSnapshot: isFrozenSnapshot,
-                    isStructuralContainer: isStructural
-                )
-            )
+            let content = withAccessibility(view, isStructural: isStructural)
             if isStructural {
                 content
             } else {
@@ -278,14 +272,7 @@ struct NodeContent: View {
                     )
             }
         } else {
-            let content = unknownElementFallback(boundContext: nodeContext)
-                .modifier(
-                    FyreAccessibilityBridgeModifier(
-                        node: node,
-                        isFrozenSnapshot: isFrozenSnapshot,
-                        isStructuralContainer: isStructural
-                    )
-                )
+            let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
             if isStructural {
                 content
             } else {
@@ -299,6 +286,17 @@ struct NodeContent: View {
                         )
                     )
             }
+        }
+    }
+
+    /// Most elements have nothing for VoiceOver, and a long page opens faster without an empty layer around each of them.
+    @ViewBuilder
+    private func withAccessibility(_ content: some View, isStructural: Bool) -> some View {
+        let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+        if bridge.isNeeded {
+            content.modifier(bridge)
+        } else {
+            content.disabled(node.isDisabled)
         }
     }
 
