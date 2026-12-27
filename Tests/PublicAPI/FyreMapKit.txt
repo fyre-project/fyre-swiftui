@@ -1,0 +1,1 @@
+FyreElementRegistry: @MainActor func registerMaps()

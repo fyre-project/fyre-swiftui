@@ -169,6 +169,54 @@ extension FyreRenderContext {
         return modifierParser.calls(for: node).calls.filter { $0.name == modifier }.map { FyreArguments($0, of: node) }
     }
 
+    /// One attribute of a view, written like an argument in Swift. If it is wrong, the view goes on without it, and the author of the page reads why.
+    @MainActor
+    package func argument<Value: AddOnValue>(_ name: String, of node: FyreNode, as type: Value.Type = Value.self) -> Value? {
+        read(name, of: node) { try $0.valueIfPresent(name) }
+    }
+
+    @MainActor
+    package func argument<Value: FyreStyleValue>(_ name: String, of node: FyreNode, as type: Value.Type = Value.self) -> Value? {
+        read(name, of: node) { try $0.valueIfPresent(name) }
+    }
+
+    @MainActor
+    private func read<Value>(_ name: String, of node: FyreNode, _ read: (FyreArguments) throws -> Value?) -> Value? {
+        do {
+            return try FyreArguments(attributesOf: node).read(by: read)
+        } catch {
+            FyreDiagnostics.emit(
+                code: .attr001, message: "Ignored an attribute: \(error.localizedDescription)", hint: "Look at '\(name)' of <\(node.tagName)>.",
+                node: node, session: session, dedupeKey: "add-on-attr:\(node.id):\(name):\(node.attributeValue(for: name) ?? "")",
+                deferSessionRecord: true
+            )
+            return nil
+        }
+    }
+
+    /// Sends the event that the page has named in a modifier, such as `moved` in `onMapCameraChange(perform: moved)`.
+    @MainActor
+    package func send(_ event: FyreEventName, _ detail: some Encodable, isFromUser: Bool = false) {
+        guard let node, let data = try? JSONEncoder().encode(detail) else { return }
+        dispatchCustomEvent(node.id, name: event.rawValue, detailJSON: String(decoding: data, as: UTF8.self), isFromUser: isFromUser)
+    }
+
+    /// Whether the page may use a capability of the app, such as `fyre.geolocation`. A view that asks in its `body` is updated when that changes.
+    @MainActor
+    package func mayUse(_ capability: String) -> Bool {
+        guard let session else { return false }
+        return session.engine.offers(capability, to: session.pageURL)
+    }
+
+    /// Tells the author of the page what is missing without a capability, once for each `node`.
+    @MainActor
+    package func reportMissing(_ capability: String, on node: FyreNode, _ message: String, hint: String) {
+        FyreDiagnostics.emit(
+            code: .call001, message: message, hint: hint, node: node, session: session, dedupeKey: "add-on-capability:\(capability):\(node.id)",
+            deferSessionRecord: true
+        )
+    }
+
     /// Tells the author of the page why a modifier is left out, if only its `body` can find that.
     @MainActor
     package func leaveOut(_ modifier: String, because reason: String) {
