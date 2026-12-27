@@ -13,7 +13,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 48)
+        #expect(entries.count == 49)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -42,6 +42,7 @@ extension FyreTCKTests {
                 case "NavigationAborted": _ = try decode(bytes) { try $0.readNavigationAbort() }
                 case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
                 case "ResourceRequest": _ = try decode(bytes) { try $0.readResourceRequest() }
+                case "WebFrame": _ = try decode(bytes) { try $0.readWebFrame() }
                 case "ResourceEvent": _ = try decode(bytes) { try $0.readResourceEvent() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
@@ -187,7 +188,7 @@ extension FyreTCKTests {
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
              "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
              "FileOfferBundle", "FileProgressBundle", "FileResponseBundle", "NavigationStartedBundle", "NavigationAbortedBundle",
-             "ResourceRequestBundle", "ResourceEventBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle", "RefreshedBundle":
+             "ResourceRequestBundle", "ResourceEventBundle", "WebFrameBundle", "DevToolsOptionsBundle", "DevToolsInfoBundle", "RefreshedBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -279,6 +280,12 @@ extension FyreTCKTests {
                         read: { try $0.readResourceEvent() },
                         write: { $0.writeResourceEvent($1) }
                     )
+                case "WebFrameBundle":
+                    // The client never sends one.
+                    let expected = try FyreWebFrame(
+                        url: record.url("url"), policy: record.string("policy"), referrerPolicy: record.string("referrer_policy")
+                    )
+                    #expect(try decode(frame) { try $0.readWebFrame() } == expected)
                 case "DevToolsOptionsBundle":
                     try check(
                         record.devToolsOptions(),

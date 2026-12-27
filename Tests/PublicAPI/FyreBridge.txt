@@ -283,6 +283,7 @@ FyreEngineHost: func startDevTools(_ options: FyreDevToolsOptions) async throws 
 FyreEngineHost: func stop(tabID: FyreTabID) async
 FyreEngineHost: func stopDevTools() async
 FyreEngineHost: func unregisterCapability(id: String) async
+FyreEngineHost: func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame?
 FyreEngineHost: protocol FyreEngineHost : AnyObject, Sendable
 FyreEngineHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
 FyreEngineHost: var delegate: (any FyreHostDelegate)? { get set }
@@ -679,6 +680,11 @@ FyreViewportMetrics: var height: Double
 FyreViewportMetrics: var refreshRateHz: Double
 FyreViewportMetrics: var scaleFactor: Double
 FyreViewportMetrics: var width: Double
+FyreWebFrame: init(url: URL, policy: String = "", referrerPolicy: String = "")
+FyreWebFrame: let policy: String
+FyreWebFrame: let referrerPolicy: String
+FyreWebFrame: let url: URL
+FyreWebFrame: struct FyreWebFrame : Sendable, Equatable
 GeometrySnapshot.Report: case element(FyreNodeID, FyreNodeGeometry)
 GeometrySnapshot.Report: case firstRow(FyreNodeID?, of: FyreNodeID)
 GeometrySnapshot.Report: case removed([FyreNodeID])

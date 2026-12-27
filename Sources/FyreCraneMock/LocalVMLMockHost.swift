@@ -1190,6 +1190,15 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         return UnsafeBufferPointer(start: answers.ptr, count: answers.len).map { $0 == 1 }
     }
 
+    public func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame? {
+        var answer = crane_owned_bytes_t()
+        let status = withCraneBytes(url) { crane_mock_host_web_frame(handle, tabID, nodeID, $0, &answer) }
+        defer { crane_bytes_free(answer) }
+        guard status == CRANE_MOCK_OK, answer.len > 0 else { return nil }
+        var decoder = CraneWireDecoder(owned: answer)
+        return try? decoder.readWebFrame()
+    }
+
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
     }

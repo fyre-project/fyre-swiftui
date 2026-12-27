@@ -739,6 +739,23 @@ public struct FyreResourceRequest: Sendable, Equatable, Identifiable {
     }
 }
 
+/// What the client needs to show a website inside of a page. The rules for it are those of an `<iframe>` in a browser.
+public struct FyreWebFrame: Sendable, Equatable {
+    /// The full address.
+    public let url: URL
+    /// What the server of the page says about websites inside of it, as in the header `Content-Security-Policy`, such as
+    /// `frame-src 'self' https://parcels.example`. The web view checks each redirect and each link inside with it.
+    public let policy: String
+    /// What the website hears about the page, as in the header `Referrer-Policy`, such as `no-referrer`. Empty if the server says nothing.
+    public let referrerPolicy: String
+
+    public init(url: URL, policy: String = "", referrerPolicy: String = "") {
+        self.url = url
+        self.policy = policy
+        self.referrerPolicy = referrerPolicy
+    }
+}
+
 /// What becomes of a ``FyreResourceRequest``: first the answer of the server, then the bytes in pieces, and then the end.
 public struct FyreResourceEvent: Sendable, Equatable {
     public enum Part: Sendable, Equatable {

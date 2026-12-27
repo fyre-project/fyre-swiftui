@@ -51,6 +51,9 @@ extension HostInFront {
     func checkResources(
         tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
     ) async -> [Bool] { await inner.checkResources(tabID: tabID, nodeID: nodeID, kind: kind, baseURL: baseURL, urls: urls) }
+    func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame? {
+        await inner.webFrame(tabID: tabID, nodeID: nodeID, url: url)
+    }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }

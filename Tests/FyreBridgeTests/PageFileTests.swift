@@ -119,6 +119,24 @@ struct PageFileTests {
         await host.shutdown()
     }
 
+    @Test("A page can show the websites that its server allows, and the client hears by which rules")
+    func website() async throws {
+        let host = LocalVMLMockHost()
+        let tabID = try await openPage(in: host, headers: [
+            "Content-Security-Policy": "default-src 'self'; frame-src https://parcels.example; script-src 'nonce-1a2b'", "Referrer-Policy": "origin",
+        ])
+        let website = "https://parcels.example/track/42?a=1#map"
+        #expect(await host.webFrame(tabID: tabID, nodeID: 0, url: website) == FyreWebFrame(
+            url: try #require(URL(string: website)), policy: "frame-src https://parcels.example", referrerPolicy: "origin"
+        ))
+        #expect(await host.webFrame(tabID: tabID, nodeID: 0, url: "https://other.example/") == nil)
+        #expect(client.console.count { $0.contains("https://other.example/") && $0.contains("frame-src") } == 1)
+        #expect(await host.webFrame(tabID: tabID, nodeID: 99, url: website) == nil)
+        await host.closeTab(tabID)
+        #expect(await host.webFrame(tabID: tabID, nodeID: 0, url: website) == nil)
+        await host.shutdown()
+    }
+
     @Test("A server can answer later, and hears when nobody needs the file any more")
     func laterAnswer() async throws {
         let host = LocalVMLMockHost()

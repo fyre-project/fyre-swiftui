@@ -384,6 +384,11 @@ public protocol FyreEngineHost: AnyObject, Sendable {
         tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
     ) async -> [Bool]
 
+    /// Says how the client shows the website at `url` inside of the element `nodeID`, or returns `nil` if the page may not show it. Then the console
+    /// says why. Nothing loads, and no server hears of the question. `url` is the address as the page has written it ([client-spec
+    /// 8.2](https://github.com/fyre-project/client-spec/blob/main/SPEC.md#a-website-inside-of-a-page)).
+    func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame?
+
     func notifyLayoutUpdated(tabID: FyreTabID) async
     func setVisibility(tabID: FyreTabID, visible: Bool) async
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async
@@ -415,6 +420,9 @@ public extension FyreEngineHost {
     /// Without this, only the page in front comes back after a restart.
     func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data { Data() }
     func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool { false }
+
+    /// Without this, no page can show a website.
+    func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame? { nil }
 
     /// Opens a tab that only the user can close, with the default profile unless there is another one.
     func createTab(

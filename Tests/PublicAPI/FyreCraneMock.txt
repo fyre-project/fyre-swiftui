@@ -120,6 +120,7 @@ LocalVMLMockHost: func stop(tabID: FyreTabID) async
 LocalVMLMockHost: func stopDevTools() async
 LocalVMLMockHost: func unregisterCapability(id: String) async
 LocalVMLMockHost: func unregisterStylesheet(_ pathOrURL: String)
+LocalVMLMockHost: func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame?
 LocalVMLMockHost: init()
 LocalVMLMockHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
 LocalVMLMockHost: typealias CallResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreCallResponse) -> Void
@@ -251,6 +252,7 @@ ProgrammaticMockHost: func stopDevTools() async
 ProgrammaticMockHost: func unregisterCapability(id: String) async
 ProgrammaticMockHost: func viewport(for tabID: FyreTabID) -> FyreViewportMetrics?
 ProgrammaticMockHost: func visibility(for tabID: FyreTabID) -> Bool?
+ProgrammaticMockHost: func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame?
 ProgrammaticMockHost: init()
 ProgrammaticMockHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
 ProgrammaticMockHost: var clientProfileHistory: [ProgrammaticMockHost.RecordedClientProfile] { get }

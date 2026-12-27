@@ -1618,6 +1618,10 @@ struct CraneWireDecoder {
         return FyreFileProgress(id: id, tabID: tabID, received: received, state: state)
     }
 
+    mutating func readWebFrame() throws -> FyreWebFrame {
+        FyreWebFrame(url: try readURL(), policy: try readString(), referrerPolicy: try readString())
+    }
+
     mutating func readResourceRequest() throws -> FyreResourceRequest {
         let (id, nodeID) = (try readU64(), try readU64())
         guard let kind = FyreResourceRequest.Kind(rawValue: try readU8()) else { throw CraneWireError.invalidTag }

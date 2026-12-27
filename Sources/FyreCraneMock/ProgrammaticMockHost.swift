@@ -556,6 +556,11 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         tabID: FyreTabID, nodeID: FyreNodeID, kind: FyreResourceRequest.Kind, baseURL: URL, urls: [URL]
     ) async -> [Bool] { urls.map { _ in true } }
 
+    /// Allows every website.
+    public func webFrame(tabID: FyreTabID, nodeID: FyreNodeID, url: String) async -> FyreWebFrame? {
+        URL(string: url).map { FyreWebFrame(url: $0) }
+    }
+
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
     }
