@@ -79,7 +79,8 @@ struct StackHistoryTests {
         let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
         try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
         try #require(user.model.showsFront, "\(user.steps)\nhides page \(user.model.front), where the engine is: \(expected)")
-        try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
+        let wrongFiles = user.wrongFiles()
+        try #require(wrongFiles == nil, "\(user.steps)\n\(wrongFiles ?? "")")
         try #require(user.history == user.model.history, "\(user.steps)\nleads through \(user.history)\ninstead of \(user.model.history)")
     }
 
@@ -757,11 +758,14 @@ private final class User {
         #expect(await waitUntil { self.session.debugDiagnostics.contains { $0.message.contains("settled") } })
     }
 
-    /// Whether the page in front has the same files as the last time, and no other page has them.
-    func hasOwnFiles() -> Bool {
-        if router != nil { return true }
-        let known = files.updateValue(session.pageFiles, forKey: model.front)
-        return known.map { $0 === session.pageFiles } != false && files.count { $0.value === session.pageFiles } == 1
+    /// The page in front has to have the same files as the last time, and no other page has them. Returns what is wrong, or `nil`.
+    func wrongFiles() -> String? {
+        if router != nil { return nil }
+        if let known = files.updateValue(session.pageFiles, forKey: model.front), known !== session.pageFiles {
+            return "has lost the files of page \(model.front)"
+        }
+        let others = files.filter { $0.key != model.front && $0.value === session.pageFiles }.keys.sorted()
+        return others.isEmpty ? nil : "has the files of page \(others[0]) on page \(model.front), too"
     }
 
     var screen: Screen {

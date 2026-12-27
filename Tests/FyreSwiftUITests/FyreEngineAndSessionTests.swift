@@ -846,6 +846,19 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("An engine hears that the system is short of memory, but not in the tests, where that would take pages away in the middle of one (#444)")
+    func memoryOfSystem() {
+        let monitor = FyreMemoryPressureMonitor()
+        monitor.start { _ in }
+        #expect(!monitor.isListening)
+        FyreMemoryPressureMonitor.listensToSystem = true
+        defer { FyreMemoryPressureMonitor.listensToSystem = false }
+        monitor.start { _ in }
+        #expect(monitor.isListening)
+        monitor.stop()
+        #expect(!monitor.isListening)
+    }
+
     @Test("setClientProfile and handleMemoryPressure propagate to host, clear modifier cache, and drop covered pages")
     func engineSetClientProfileAndMemoryPressureHandling() async throws {
         let host = ProgrammaticMockHost()
