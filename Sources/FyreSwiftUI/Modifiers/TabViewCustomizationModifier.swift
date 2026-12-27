@@ -1,16 +1,13 @@
 import SwiftUI
-import FyreBridge
 
-/// Modifier for enabling tab view customization.
+/// Lets the user move and hide the tabs of a sidebar, and keeps what they have done in an attribute:
+/// `<TabView tabs="" style="tabViewCustomization(attr(tabs))">`.
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 @MainActor
 enum TabViewCustomizationModifier: @unchecked Sendable {
-    case customizationReference(NodeAttributeReference<TabViewCustomizationState>)
+    case customizationReference(NodeAttributeReference<String>)
     case customizationNone
 }
-
-/// Placeholder state wrapper for `TabViewCustomization` bindings.
-struct TabViewCustomizationState: @unchecked Sendable {}
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension TabViewCustomizationModifier: RuntimeViewModifier {
@@ -25,7 +22,7 @@ extension TabViewCustomizationModifier: RuntimeViewModifier {
             modifier: "TabViewCustomizationModifier"
         )
         if let firstArg = syntax.unlabeledArgument(at: 0) {
-            guard let attrRef = NodeAttributeReference<TabViewCustomizationState>(syntax: firstArg.expression) else {
+            guard let attrRef = NodeAttributeReference<String>(syntax: firstArg.expression) else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "TabViewCustomizationModifier",
                     argument: "customization",
@@ -59,33 +56,26 @@ private struct TabViewCustomizationModifierBody: View {
     let content: TabViewCustomizationModifier.Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
-    @State private var customization = TabViewCustomization()
+    /// How the user has arranged the tabs, until the page asks for something else.
+    @State private var arranged: TabViewCustomization?
+    /// What there is before. It is kept, because two new ones are not equal.
+    @State private var untouched = TabViewCustomization()
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-
-        switch modifier {
-        case .customizationReference(let attrRef):
+        if case .customizationReference(let reference) = modifier, let node = node ?? fyreContext.node {
+            let attribute = reference.attributeName
             content
-                .tabViewCustomization($customization)
-                .onEveryChange(of: customization) { _, _ in
-                    guard let activeNode, let activeSession, !activeSession.drops("change", of: activeNode, if: frozen) else { return }
-                    activeSession.dispatchCustomEvent(
-                        activeNode.id,
-                        name: "change",
-                        detail: ["attribute": attrRef.attributeName],
-                        isFromUser: true
-                    )
-                }
-        case .customizationNone:
+                .tabViewCustomization(Binding(
+                    get: { arranged ?? node.arrangement(attribute) ?? untouched },
+                    // SwiftUI can write what it has read, which the user has not done.
+                    set: { if $0 != (arranged ?? node.arrangement(attribute) ?? untouched) { arranged = $0 } }
+                ))
+                .modifier(FyreArrangementSync(node: node, attribute: attribute, arranged: $arranged))
+        } else {
             content
-                .tabViewCustomization($customization)
+                .tabViewCustomization($untouched)
         }
     }
 }

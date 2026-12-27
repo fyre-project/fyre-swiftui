@@ -66,6 +66,7 @@ accessibilityValue                            ios macos tvos watchos visionos
 accessibilityZoomAction                       ios macos tvos watchos visionos
 actionSheet                                   ios tvos watchos visionos                       | old name
 alert                                         ios macos tvos watchos visionos
+alignment                                     ios macos visionos
 alignmentGuide                                ios macos tvos watchos visionos
 allowedDynamicRange                           ios macos tvos visionos
 allowsHitTesting                              ios macos tvos watchos visionos
@@ -130,6 +131,8 @@ coordinateSpace                               ios macos tvos watchos visionos
 copyable                                      ios:27 macos
 cornerRadius                                  ios macos tvos watchos visionos                 | old name
 customAttribute                               ios macos tvos watchos visionos                 | takes code
+customizationBehavior                         ios macos tvos watchos visionos                 | tvos watchos: an attribute
+customizationID                               ios macos tvos watchos visionos
 cuttable                                      ios:27 macos
 datePickerStyle                               ios macos watchos visionos
 defaultAdaptableTabBarPlacement               ios
@@ -139,6 +142,7 @@ defaultHoverEffect                            ios tvos visionos
 defaultScrollAnchor                           ios macos tvos watchos visionos
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultTabBarPlacement                        ios:27 macos:27 tvos:27 watchos:27 visionos:27
+defaultVisibility                             ios macos visionos
 defaultWheelPickerItemHeight                  watchos
 defersSystemGestures                          ios
 deleteDisabled                                ios macos tvos watchos visionos
@@ -151,6 +155,7 @@ digitalCrownRotation                          watchos
 directTouchSystemGesturesDisabled             macos:27.3
 disableAutocorrection                         ios macos tvos watchos visionos                 | old name
 disabled                                      ios macos tvos watchos visionos
+disabledCustomizationBehavior                 ios macos visionos
 disclosureGroupStyle                          ios macos visionos
 dismissalConfirmationDialog                   ios:27 macos
 distortionEffect                              ios macos tvos visionos
@@ -475,7 +480,7 @@ searchScopes                                  ios macos tvos visionos
 searchSelection                               ios:26 macos:26 visionos:26
 searchSuggestions                             ios macos tvos watchos visionos
 searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
-sectionActions                                ios macos visionos
+sectionActions                                ios macos tvos visionos
 sectionIndexLabel                             ios:26 macos:26 tvos:26 watchos:26 visionos:26
 selectionDisabled                             ios macos tvos watchos visionos
 sensoryFeedback                               ios macos tvos watchos visionos:26
@@ -519,6 +524,7 @@ tabBarMinimizeBehavior                        ios:26 macos:26 tvos:26 watchos:26
 tabItem                                       ios macos tvos watchos visionos
 tableColumnHeaders                            ios macos visionos
 tableStyle                                    ios macos visionos
+tabPlacement                                  ios macos tvos watchos visionos
 tabViewBottomAccessory                        ios:26
 tabViewCustomization                          ios macos visionos
 tabViewSearchActivation                       ios:26 macos:26
@@ -757,26 +763,26 @@ ZStackContent3D                               visionos                          
 
 [TabContent]
 accessibilityHint                             ios macos tvos watchos visionos                 | an attribute
-accessibilityIdentifier                       ios macos tvos watchos visionos                 | not done yet (#355)
-accessibilityInputLabels                      ios macos tvos watchos visionos                 | not done yet (#355)
+accessibilityIdentifier                       ios macos tvos watchos visionos
+accessibilityInputLabels                      ios macos tvos watchos visionos
 accessibilityLabel                            ios macos tvos watchos visionos                 | an attribute
 accessibilityValue                            ios macos tvos watchos visionos                 | an attribute
 badge                                         ios macos visionos                              | an attribute
-contextMenu                                   ios macos visionos                              | not done yet (#355)
-customizationBehavior                         ios macos visionos                              | not done yet (#323)
-customizationID                               ios macos tvos watchos visionos                 | not done yet (#323)
+contextMenu                                   ios macos visionos
+customizationBehavior                         ios macos visionos
+customizationID                               ios macos tvos watchos visionos
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
-defaultVisibility                             ios macos visionos                              | not done yet (#323)
+defaultVisibility                             ios macos visionos
 disabled                                      ios:18.4 macos:15.4 tvos:18.4 visionos:2.4      | an attribute
-draggable                                     ios:18.1 macos:15.1 visionos:2.1                | not done yet (#355)
-dropDestination                               ios macos visionos                              | not done yet (#355)
+draggable                                     ios:18.1 macos:15.1 visionos:2.1
+dropDestination                               ios macos visionos
 help                                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 hidden                                        ios macos visionos                              | an attribute
-popover                                       ios macos visionos                              | not done yet (#355)
-sectionActions                                ios macos tvos visionos                         | not done yet (#355)
-springLoadingBehavior                         ios macos tvos watchos visionos                 | not done yet (#355)
-swipeActions                                  ios macos visionos                              | not done yet (#355)
-tabPlacement                                  ios macos tvos watchos visionos                 | not done yet (#323)
+popover                                       ios macos visionos
+sectionActions                                ios macos tvos visionos
+springLoadingBehavior                         ios macos tvos watchos visionos
+swipeActions                                  ios macos visionos
+tabPlacement                                  ios macos tvos watchos visionos
 
 [ToolbarContent]
 axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
@@ -797,18 +803,18 @@ sharedBackgroundVisibility                    ios:26 macos:26
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 
 [TableRowContent]
-contextMenu                                   ios macos visionos                              | not done yet (#356)
-draggable                                     ios macos visionos                              | not done yet (#356)
-dropDestination                               ios macos visionos                              | not done yet (#356)
-itemProvider                                  ios macos visionos                              | not done yet (#356)
-onHover                                       macos                                           | not done yet (#356)
+contextMenu                                   ios macos visionos
+draggable                                     ios macos visionos
+dropDestination                               ios macos visionos
+itemProvider                                  ios macos visionos
+onHover                                       macos
 selectionDisabled                             ios macos visionos                              | an attribute
 
 [TableColumnContent]
-alignment                                     ios macos visionos                              | not done yet (#357)
-customizationID                               ios macos visionos                              | not done yet (#357)
-defaultVisibility                             ios macos visionos                              | not done yet (#357)
-disabledCustomizationBehavior                 ios macos visionos                              | not done yet (#357)
+alignment                                     ios macos visionos
+customizationID                               ios macos visionos
+defaultVisibility                             ios macos visionos
+disabledCustomizationBehavior                 ios macos visionos
 
 [forms]
 accessibilityRotor(_:entries:entryID:entryLabel:)  ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
@@ -1044,11 +1050,11 @@ LinearGradient(stops:startPoint:endPoint:)    ios macos tvos watchos visionos   
 Link(_:destination:)                          ios macos tvos watchos visionos                 | destination, children
 Link(destination:label:)                      ios macos tvos watchos visionos                 | destination, children
 List(_:children:rowContent:)                  ios macos visionos                              | <DisclosureGroup>
-List(_:children:selection:rowContent:)        ios macos visionos                              | selection, <DisclosureGroup>; missing: selecting a row inside one
+List(_:children:selection:rowContent:)        ios macos visionos                              | selection, <DisclosureGroup>
 List(_:editActions:rowContent:)               ios macos tvos watchos visionos                 | children, onDelete(), onMove()
 List(_:editActions:selection:rowContent:)     ios macos tvos visionos                         | selection, children, onDelete(), onMove()
 List(_:id:children:rowContent:)               ios macos visionos                              | <DisclosureGroup>
-List(_:id:children:selection:rowContent:)     ios macos visionos                              | selection, <DisclosureGroup>; missing: selecting a row inside one
+List(_:id:children:selection:rowContent:)     ios macos visionos                              | selection, <DisclosureGroup>
 List(_:id:editActions:rowContent:)            ios macos tvos watchos visionos                 | children, onDelete(), onMove()
 List(_:id:editActions:selection:rowContent:)  ios macos tvos visionos                         | selection, children, onDelete(), onMove()
 List(_:id:rowContent:)                        ios macos tvos watchos visionos                 | children
@@ -1087,12 +1093,12 @@ NavigationLink(_:destination:)                ios macos tvos watchos visionos   
 NavigationLink(_:value:)                      ios macos tvos watchos visionos                 | title, value
 NavigationLink(destination:label:)            ios macos tvos watchos visionos                 | :destination, destination, children
 NavigationLink(value:label:)                  ios macos tvos watchos visionos                 | value, children
-NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :content, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
-NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, preferredCompactColumn, :sidebar, :content, :detail
+NavigationSplitView(columnVisibility:preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, preferredCompactColumn, :sidebar, :detail
 NavigationSplitView(columnVisibility:sidebar:content:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :content, :detail
 NavigationSplitView(columnVisibility:sidebar:detail:)  ios macos tvos watchos visionos                 | columnVisibility, :sidebar, :detail
-NavigationSplitView(preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | :sidebar, :content, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
-NavigationSplitView(preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | :sidebar, :detail; missing: preferredCompactColumn, the column that a narrow screen shows
+NavigationSplitView(preferredCompactColumn:sidebar:content:detail:)  ios macos tvos watchos visionos                 | preferredCompactColumn, :sidebar, :content, :detail
+NavigationSplitView(preferredCompactColumn:sidebar:detail:)  ios macos tvos watchos visionos                 | preferredCompactColumn, :sidebar, :detail
 NavigationSplitView(sidebar:content:detail:)  ios macos tvos watchos visionos                 | :sidebar, :content, :detail
 NavigationSplitView(sidebar:detail:)          ios macos tvos watchos visionos                 | :sidebar, :detail
 NavigationStack(path:root:)                   ios macos tvos watchos visionos                 | children; takes code: the client keeps the path, as the history of the tab
@@ -1107,8 +1113,8 @@ OffsetShape(shape:offset:)                    ios macos tvos watchos visionos   
 OutlineGroup(_:children:)                     ios macos visionos                              | takes code
 OutlineGroup(_:children:content:)             ios macos visionos                              | takes code
 OutlineGroup(_:id:children:content:)          ios macos visionos                              | takes code
-PasteButton(payloadType:)                     ios macos visionos                              | empty element; missing: supportedContentTypes, the kinds of data that it takes
-PasteButton(supportedContentTypes:)           ios macos visionos                              | empty element; missing: supportedContentTypes, the kinds of data that it takes
+PasteButton(payloadType:)                     ios macos visionos                              | supportedContentTypes
+PasteButton(supportedContentTypes:)           ios macos visionos                              | supportedContentTypes
 Path()                                        ios macos tvos watchos visionos                 | empty element
 Path(_:)                                      ios macos tvos watchos visionos                 | string
 Path(ellipseIn:)                              ios macos tvos watchos visionos                 | <Ellipse>
@@ -1171,13 +1177,13 @@ ScaledShape(shape:scale:anchor:)              ios macos tvos watchos visionos   
 ScrollView(_:content:)                        ios macos tvos watchos visionos                 | axes, children
 ScrollView(_:showsIndicators:content:)        visionos                                        | axes, showsIndicators, children
 ScrollViewReader(content:)                    ios macos tvos watchos visionos                 | takes code
-Section(_:content:)                           ios macos tvos watchos visionos                 | :header, children; missing: a section among the rows of a <Table>
-Section(_:isExpanded:content:)                ios macos tvos watchos visionos                 | isExpanded, :header, children; missing: a section among the rows of a <Table>
-Section(content:)                             ios macos tvos watchos visionos                 | children; missing: a section among the rows of a <Table>
+Section(_:content:)                           ios macos tvos watchos visionos                 | :header, children
+Section(_:isExpanded:content:)                ios macos tvos watchos visionos                 | isExpanded, :header, children
+Section(content:)                             ios macos tvos watchos visionos                 | children
 Section(content:footer:)                      ios macos tvos watchos visionos                 | :footer, children
-Section(content:header:)                      ios macos tvos watchos visionos                 | :header, children; missing: a section among the rows of a <Table>
+Section(content:header:)                      ios macos tvos watchos visionos                 | :header, children
 Section(content:header:footer:)               ios macos tvos watchos visionos                 | :header, :footer, children
-Section(isExpanded:content:header:)           ios macos tvos watchos visionos                 | isExpanded, :header, children; missing: a section among the rows of a <Table>
+Section(isExpanded:content:header:)           ios macos tvos watchos visionos                 | isExpanded, :header, children
 SecureField(_:text:)                          ios macos tvos watchos visionos                 | value, children
 SecureField(_:text:prompt:)                   ios macos tvos watchos visionos                 | value, prompt, children
 SecureField(text:prompt:label:)               ios macos tvos watchos visionos                 | value, prompt, children
@@ -1209,48 +1215,48 @@ Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumV
 Spacer(minLength:)                            ios macos tvos watchos visionos                 | minLength
 Stepper(_:)                                   ios macos watchos visionos                      | value, children
 Stepper(_:value:in:step:)                     ios macos watchos visionos                      | value, in, step, children
-Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | missing: format
+Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | value, in, step, format, currencyCode, children
 Stepper(_:value:step:)                        ios macos watchos visionos                      | value, step, children
-Stepper(_:value:step:format:)                 ios macos watchos visionos                      | missing: format
+Stepper(_:value:step:format:)                 ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(label:)                               ios macos watchos visionos                      | value, children
-Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | missing: format
+Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | value, in, step, format, currencyCode, children
 Stepper(value:in:step:label:)                 ios macos watchos visionos                      | value, in, step, children
-Stepper(value:step:format:label:)             ios macos watchos visionos                      | missing: format
+Stepper(value:step:format:label:)             ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(value:step:label:)                    ios macos watchos visionos                      | value, step, children
 StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 StrokeShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it
 SubscriptionView(content:publisher:)          ios macos tvos watchos visionos                 | takes code
 Tab(_:image:content:)                         ios macos tvos watchos visionos                 | title, image, children
-Tab(_:image:role:content:)                    ios macos tvos watchos visionos                 | title, image, role, children; missing: the role prominent
+Tab(_:image:role:content:)                    ios macos tvos watchos visionos                 | title, image, role, children
 Tab(_:image:value:content:)                   ios macos tvos watchos visionos                 | title, image, value, children
-Tab(_:image:value:role:content:)              ios macos tvos watchos visionos                 | title, image, value, role, children; missing: the role prominent
+Tab(_:image:value:role:content:)              ios macos tvos watchos visionos                 | title, image, value, role, children
 Tab(_:systemImage:content:)                   ios macos tvos watchos visionos                 | title, systemImage, children
-Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos                 | title, systemImage, role, children; missing: the role prominent
+Tab(_:systemImage:role:content:)              ios macos tvos watchos visionos                 | title, systemImage, role, children
 Tab(_:systemImage:value:content:)             ios macos tvos watchos visionos                 | title, systemImage, value, children
-Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos                 | title, systemImage, value, role, children; missing: the role prominent
+Tab(_:systemImage:value:role:content:)        ios macos tvos watchos visionos                 | title, systemImage, value, role, children
 Tab(content:)                                 ios macos tvos watchos visionos                 | children
 Tab(content:label:)                           ios macos tvos watchos visionos                 | children, :label
-Tab(role:content:)                            ios macos tvos watchos visionos                 | role, children; missing: the role prominent
-Tab(role:content:label:)                      ios macos tvos watchos visionos                 | role, children, :label; missing: the role prominent
+Tab(role:content:)                            ios macos tvos watchos visionos                 | role, children
+Tab(role:content:label:)                      ios macos tvos watchos visionos                 | role, children, :label
 Tab(value:content:)                           ios macos tvos watchos visionos                 | value, children
 Tab(value:content:label:)                     ios macos tvos watchos visionos                 | value, children, :label
-Tab(value:role:content:)                      ios macos tvos watchos visionos                 | value, role, children; missing: the role prominent
-Tab(value:role:content:label:)                ios macos tvos watchos visionos                 | value, role, children, :label; missing: the role prominent
+Tab(value:role:content:)                      ios macos tvos watchos visionos                 | value, role, children
+Tab(value:role:content:label:)                ios macos tvos watchos visionos                 | value, role, children, :label
 Table(_:children:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
 Table(_:children:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: rows inside rows
-Table(_:columnCustomization:columns:)         ios macos visionos                              | <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(_:columnCustomization:columns:)         ios macos visionos                              | columnCustomization, <TableColumn>, <TableRow>
 Table(_:columns:)                             ios macos visionos                              | <TableColumn>, <TableRow>
-Table(_:selection:columnCustomization:columns:)  ios macos visionos                              | selection, <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(_:selection:columnCustomization:columns:)  ios macos visionos                              | selection, columnCustomization, <TableColumn>, <TableRow>
 Table(_:selection:columns:)                   ios macos visionos                              | selection, <TableColumn>, <TableRow>
 Table(_:selection:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:selection:sortOrder:columns:)         ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:sortOrder:columnCustomization:columns:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(_:sortOrder:columns:)                   ios macos visionos                              | missing: sortOrder, sorting by the headers
-Table(of:columnCustomization:columns:rows:)   ios macos visionos                              | <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(of:columnCustomization:columns:rows:)   ios macos visionos                              | columnCustomization, <TableColumn>, <TableRow>
 Table(of:columns:rows:)                       ios macos visionos                              | <TableColumn>, <TableRow>
-Table(of:selection:columnCustomization:columns:rows:)  ios macos visionos                              | selection, <TableColumn>, <TableRow>; missing: columnCustomization (#357)
+Table(of:selection:columnCustomization:columns:rows:)  ios macos visionos                              | selection, columnCustomization, <TableColumn>, <TableRow>
 Table(of:selection:columns:rows:)             ios macos visionos                              | selection, <TableColumn>, <TableRow>
 Table(of:selection:sortOrder:columnCustomization:columns:rows:)  ios macos visionos                              | missing: sortOrder, sorting by the headers
 Table(of:selection:sortOrder:columns:rows:)   ios macos visionos                              | missing: sortOrder, sorting by the headers
@@ -1310,7 +1316,7 @@ ToolbarItem(placement:content:)               ios macos tvos watchos visionos   
 ToolbarItemGroup(placement:content:)          ios macos tvos watchos visionos                 | placement, children
 ToolbarItemGroup(placement:content:label:)    ios macos tvos watchos visionos                 | placement, children, :label
 ToolbarSpacer(_:placement:)                   ios:26 macos:26                                 | sizing, placement
-ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | missing: the actions that SwiftUI takes from the commands of the app for a menu without content
+ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | empty element
 ToolbarTitleMenu(content:)                    ios macos tvos watchos visionos                 | children
 TransformedShape(shape:transform:)            ios macos tvos watchos visionos                 | SwiftUI makes it
 TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it

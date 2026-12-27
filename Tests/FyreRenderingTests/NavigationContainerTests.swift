@@ -65,6 +65,58 @@ struct NavigationContainerTests {
         }
     }
 
+    #if os(iOS)
+    /// UIKit ends an app that gives it one name twice. On iOS 26, SwiftUI also gives the name of a section to a tab without one,
+    /// and since iOS 27 a number.
+    @Test("A page can use a customizationID twice", arguments: [
+        ["same", "same", "one"], ["a", "one", "one"], ["a", "", "one"], ["", "b", "one"] + (0...30).map(String.init),
+    ])
+    func doubledCustomizationID(names: [String]) async throws {
+        func style(_ name: String) -> String { name.isEmpty ? "" : "customizationID('\(name)')" }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <TabView style="tabViewStyle(.sidebarAdaptable)">
+            <Tab title="A" value="a" style="\(style(names[0]))"><Text>One</Text></Tab>
+            <Tab title="B" value="b" style="\(style(names[1]))"><Text>Two</Text></Tab>
+            <TabSection header="More" style="\(style(names[2]))">
+                <Tab title="C" value="c" style="\(style(names[1]))"><Text>Three</Text></Tab>
+            </TabSection>
+            \(names.dropFirst(3).map { "<Tab title='\($0)' value='\($0)' style=\"\(style($0))\" />" }.joined())
+        </TabView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 900, height: 600))
+        defer { window.close() }
+        func tabs(in controller: UIViewController?) -> UITabBarController? {
+            controller as? UITabBarController ?? controller?.children.lazy.compactMap { tabs(in: $0) }.first
+        }
+        let hasTabs = await waitUntil { tabs(in: window.window.rootViewController) != nil }
+        #expect(hasTabs)
+        tabs(in: window.window.rootViewController)?.sidebar.isHidden = false
+        let drawing = await settledDrawing(patience: patience) { window.draw() }
+        #expect(drawing?.isBlank == false)
+        await engine.shutdown()
+    }
+    #endif
+
+    @Test("A prominent tab looks like one in SwiftUI")
+    func prominentTab() async throws {
+        // SwiftUI has this role from version 27 on.
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        try await expectMatch("""
+        <TabView selection="mail">
+            <Tab title="Mail" systemImage="envelope" value="mail"><Text>Letters</Text></Tab>
+            <Tab title="Write" systemImage="square.and.pencil" value="write" role="prominent"><Text>New</Text></Tab>
+        </TabView>
+        """, size: size, patience: patience) {
+            TabView(selection: .constant("mail")) {
+                Tab("Mail", systemImage: "envelope", value: "mail") { Text("Letters") }
+                Tab("Write", systemImage: "square.and.pencil", value: "write", role: .prominent) { Text("New") }
+            }
+        }
+    }
+
     /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
     @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
     func formAroundStack() async throws {
@@ -96,6 +148,19 @@ struct NavigationContainerTests {
             } detail: {
                 NavigationStack { Text("Hello").navigationTitle("Letter") }
             }
+        }
+    }
+
+    @Test("A small screen shows the column that the page prefers", arguments: ["sidebar", "content", "detail"])
+    func preferredCompactColumn(name: String) async throws {
+        let columns: [String: NavigationSplitViewColumn] = ["sidebar": .sidebar, "content": .content, "detail": .detail]
+        let column = try #require(columns[name])
+        try await expectMatch("""
+        <NavigationSplitView preferredCompactColumn="\(name)">
+            <Text template="sidebar">Boxes</Text><Text template="content">Letters</Text><Text template="detail">Letter</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
+            StockColumns(column: column)
         }
     }
 
@@ -569,6 +634,22 @@ private final class Count {
 @Observable
 private final class Push {
     var isPushed = false
+}
+
+/// With a constant for its columns, a Mac hides the sidebar.
+private struct StockColumns: View {
+    @State var column: NavigationSplitViewColumn
+    @State private var visibility = NavigationSplitViewVisibility.automatic
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
+            Text("Boxes")
+        } content: {
+            Text("Letters")
+        } detail: {
+            Text("Letter")
+        }
+    }
 }
 
 private struct PushView<Content: View>: View {

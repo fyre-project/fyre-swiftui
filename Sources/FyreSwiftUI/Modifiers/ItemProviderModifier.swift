@@ -26,3 +26,9 @@ extension ItemProviderModifier: RuntimeViewModifier {
         content.itemProvider(action)
     }
 }
+
+#if os(iOS) || os(macOS) || os(visionOS)
+extension ItemProviderModifier: FyreElementModifier {
+    static var tagNames: [String] { ["TableRow"] }
+}
+#endif

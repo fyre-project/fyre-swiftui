@@ -41,6 +41,8 @@ struct AfterAlertTests {
 
     enum Kind: String, CaseIterable {
         case sheet, popover
+        /// The popover of a `<Tab>`, which no view of the page holds.
+        case tabPopover
         #if !os(macOS)
         case fullScreenCover
         #endif
@@ -94,7 +96,7 @@ struct AfterAlertTests {
         }
         #if os(macOS)
         // There, an alert closes a popover, and SwiftUI tells the app. So the page has to hear it.
-        let isClosed = kind == .popover && order == .both
+        let isClosed = (kind == .popover || kind == .tabPopover) && order == .both
         #else
         let isClosed = false
         #endif
@@ -291,10 +293,22 @@ private final class Page {
     init(_ kind: AfterAlertTests.Kind, isOpen: Bool = false, app: AppState = AppState()) async throws {
         let registry = FyreElementRegistry.standard()
         registry.registerView("Inside") { [inside] _ in InsideView(inside: inside).frame(width: 100, height: 100) }
-        host.registerRoute("/", vml: """
-        <VStack id="it" asks="\(isOpen)" open="\(isOpen)"
-            style="alert('Question', isPresented: attr(asks), actions: :answers).\(kind.rawValue)(isPresented: attr(open), content: :content)">
-            <Text>Page</Text><Button template="answers">OK</Button><Inside template="content" />
+        let alert = "alert('Question', isPresented: attr(asks), actions: :answers)"
+        // What a `<Tab>` has in the template `content` is what it shows.
+        let slot = kind == .tabPopover ? "shown" : "content"
+        let opens = "(isPresented: attr(open), content: :\(slot))"
+        host.registerRoute("/", vml: kind == .tabPopover ? """
+        <VStack id="it" asks="\(isOpen)" style="\(alert)">
+            <Button template="answers">OK</Button>
+            <TabView style="tabViewStyle(.sidebarAdaptable)">
+                <Tab id="tab" title="Page" value="page" open="\(isOpen)" style="popover\(opens)">
+                    <Text>Page</Text><Inside template="\(slot)" />
+                </Tab>
+            </TabView>
+        </VStack>
+        """ : """
+        <VStack id="it" asks="\(isOpen)" open="\(isOpen)" style="\(alert).\(kind.rawValue)\(opens)">
+            <Text>Page</Text><Button template="answers">OK</Button><Inside template="\(slot)" />
         </VStack>
         """)
         host.onInput { [heard] _, _, event in
@@ -326,8 +340,9 @@ private final class Page {
     /// All in one commit.
     func change(asks: Bool? = nil, open: Bool? = nil) {
         guard let node = session.store.root?.descendant(withID: "it") else { return }
-        let values = [asks.map { ("asks", $0) }, open.map { ("open", $0) }].compactMap(\.self)
-        host.emitOps(tabID: session.id, ops: values.map { .setAttribute(nodeID: node.id, name: $0.0, value: "\($0.1)") })
+        let opener = node.descendant(withID: "tab") ?? node
+        let values = [asks.map { (node, "asks", $0) }, open.map { (opener, "open", $0) }].compactMap(\.self)
+        host.emitOps(tabID: session.id, ops: values.map { .setAttribute(nodeID: $0.0.id, name: $0.1, value: "\($0.2)") })
     }
 
     /// Whether the page has heard that something else than itself has closed what it opened, apart from the alert.

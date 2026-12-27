@@ -208,7 +208,7 @@ struct EventNameTests {
         let fixedNames = [
             "AccessibilityDefaultFocusModifier", "AccessibilityFocusedModifier",
             "DefaultFocusModifier", "FocusedModifier", "ScrollPositionModifier", "SearchFocusedModifier",
-            "SearchSelectionModifier", "SearchableModifier", "TabViewCustomizationModifier"
+            "SearchSelectionModifier", "SearchableModifier"
         ]
         // `reorderable` only says what `reorderContainer` can move.
         let namelessNames = ["ReorderableModifier"]

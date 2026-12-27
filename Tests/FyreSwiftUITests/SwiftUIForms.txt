@@ -69,6 +69,7 @@ alert(error:actions:)                         ios macos tvos watchos visionos
 alert(error:actions:message:)                 ios macos tvos watchos visionos
 alert(isPresented:error:actions:)             ios macos tvos watchos visionos
 alert(isPresented:error:actions:message:)     ios macos tvos watchos visionos
+alignment(_:)                                 ios macos visionos
 alignmentGuide(_:)                            ios macos tvos watchos visionos
 allowedDynamicRange(_:)                       ios macos tvos visionos
 allowsHitTesting(_:)                          ios macos tvos watchos visionos
@@ -154,6 +155,9 @@ controlSize(_:)                               ios macos tvos watchos visionos
 coordinateSpace(_:)                           ios macos tvos watchos visionos
 copyable(_:)                                  ios:27 macos
 customAttribute(_:)                           ios macos tvos watchos visionos
+customizationBehavior(_:)                     ios macos tvos watchos visionos
+customizationBehavior(_:for:)                 ios macos visionos
+customizationID(_:)                           ios macos tvos watchos visionos
 cuttable(for:)                                ios:27 macos
 datePickerStyle(_:)                           ios macos watchos visionos
 defaultAdaptableTabBarPlacement(_:)           ios
@@ -164,6 +168,8 @@ defaultScrollAnchor(_:)                       ios macos tvos watchos visionos
 defaultScrollAnchor(_:for:)                   ios macos tvos watchos visionos
 defaultSectionExpansion(_:)                   ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultTabBarPlacement(_:)                    ios:27 macos:27 tvos:27 watchos:27 visionos:27
+defaultVisibility(_:)                         ios macos visionos
+defaultVisibility(_:for:)                     ios macos visionos
 defaultWheelPickerItemHeight(_:)              watchos
 defersSystemGestures(on:)                     ios
 deleteDisabled(_:)                            ios macos tvos watchos visionos
@@ -180,6 +186,7 @@ digitalCrownRotation(_:from:through:sensitivity:isContinuous:isHapticFeedbackEna
 digitalCrownRotation(detent:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos
 directTouchSystemGesturesDisabled(_:)         macos:27.3
 disabled(_:)                                  ios macos tvos watchos visionos
+disabledCustomizationBehavior(_:)             ios macos visionos
 disclosureGroupStyle(_:)                      ios macos visionos
 dismissalConfirmationDialog(_:shouldPresent:actions:)  ios:27 macos
 dismissalConfirmationDialog(_:shouldPresent:actions:message:)  ios:27 macos
@@ -615,7 +622,7 @@ searchSelection(_:)                           ios:26 macos:26 visionos:26
 searchSuggestions(_:)                         ios macos tvos watchos visionos
 searchSuggestions(_:for:)                     ios macos tvos watchos visionos
 searchToolbarBehavior(_:)                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
-sectionActions(content:)                      ios macos visionos
+sectionActions(content:)                      ios macos tvos visionos
 sectionIndexLabel(_:)                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
 selectionDisabled(_:)                         ios macos tvos watchos visionos
 sensoryFeedback(_:trigger:)                   ios macos tvos watchos visionos:26
@@ -675,6 +682,7 @@ tabBarMinimizeBehavior(_:)                    ios:26 macos:26 tvos:26 watchos:26
 tabItem(_:)                                   visionos
 tableColumnHeaders(_:)                        ios macos visionos
 tableStyle(_:)                                ios macos visionos
+tabPlacement(_:)                              ios macos tvos watchos visionos
 tabViewBottomAccessory(content:)              ios:26
 tabViewBottomAccessory(isEnabled:content:)    ios:26.1
 tabViewCustomization(_:)                      ios macos visionos

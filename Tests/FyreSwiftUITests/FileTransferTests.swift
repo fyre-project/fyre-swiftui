@@ -296,6 +296,23 @@ struct FileTransferTests {
         await page.close()
     }
 
+    @Test("A paste button only takes the types that the page names")
+    func pasteButtonForSomeTypes() async throws {
+        let page = try await FilePage()
+        let clipboard = Clipboard(["a text" as NSString])
+        defer { clipboard.close() }
+        var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
+        await page.show("<PasteButton id='texts' supportedContentTypes='[.png]'/>")
+        #expect(await waitUntil { button?.isEnabled == false })
+
+        clipboard.put([NSPasteboardItem([.png: Data("picture".utf8)])])
+        await page.show("<PasteButton id='pictures' supportedContentTypes='[.png]'/>")
+        #expect(await waitUntil { button?.isEnabled == true })
+        page.window.click(content: page.window.hosting.bounds)
+        #expect(await page.event("paste")?.files.map(\.type) == ["image/png"])
+        await page.close()
+    }
+
     @Test("A list gets the files that people drop between its rows")
     func inserts() async throws {
         let page = try await FilePage("""

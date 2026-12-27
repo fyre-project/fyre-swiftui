@@ -159,8 +159,8 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var stateOfEngine: FyreControlState?
 
-    /// The column of a `<NavigationSplitView>` that is on the screen if there is only room for one, as on an iPhone.
-    var shownColumn = NavigationSplitViewColumn.sidebar
+    /// The column of a `<NavigationSplitView>` to which the user has gone. See ``shownColumn``.
+    var chosenColumn: NavigationSplitViewColumn?
 
     /// Whether this `<NavigationStack>` stands for the stack that the client keeps around every page. The ``FyreNodeStore``
     /// decides it once.
@@ -1161,7 +1161,7 @@ public final class FyreNode: Identifiable {
         takeChoice(of: previous)
     }
 
-    /// The user stays in the same tab, unless this page asks for another one than the page before it, and in the same column.
+    /// The user stays in the same tab and the same column, unless this page asks for another one than the page before it.
     func takeChoice(of previous: FyreNode) {
         if tagName == "TabView" {
             shownTab = previous.shownTab
@@ -1169,7 +1169,7 @@ public final class FyreNode: Identifiable {
                 stateOfEngine = stateOfEngine ?? controlState
                 controlState = previous.controlState
             }
-        } else if tagName == "NavigationSplitView" {
+        } else if tagName == "NavigationSplitView", [nil, previous.preferredColumn].contains(preferredColumn) {
             shownColumn = previous.shownColumn
         }
     }

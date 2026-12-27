@@ -349,6 +349,15 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("The user can also write the value of a stepper with a format, as in SwiftUI")
+    func writesInStepper() async throws {
+        let page = try await Page(element("Stepper", attributes: ["format": "percent"], state: number(0.5), text: "Volume"))
+        page.window.write(0.75.formatted(.percent), in: 0)
+        let messages = await page.messages { $0.contains("0.75 final") }
+        #expect(messages.filter { $0.hasSuffix("final") } == ["0.75 final"], "\(messages)")
+        await page.close()
+    }
+
     @Test("Two quick steps of a stepper are two steps")
     func stepsTwice() async throws {
         let page = try await Page(element("Stepper", state: number(1), text: "Count"))

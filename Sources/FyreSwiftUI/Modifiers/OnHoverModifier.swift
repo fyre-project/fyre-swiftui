@@ -46,6 +46,27 @@ extension OnHoverModifier: RuntimeViewModifier {
     }
 }
 
+#if os(macOS)
+/// SwiftUI only tells of the pointer over a table row on a Mac.
+extension OnHoverModifier: FyreElementModifier {
+    static var tagNames: [String] { ["TableRow"] }
+}
+#endif
+
+extension OnHoverModifier {
+    /// Tells the engine and the page that the pointer has come over an element, or has left it.
+    @MainActor
+    static func report(
+        _ isHovering: Bool, as event: String?, of node: FyreNode, in session: FyreTabSession, isFrozen: Bool
+    ) {
+        guard !session.drops(event ?? "hover", of: node, if: isFrozen) else { return }
+        session.setHover(node.id, isHovering: isHovering)
+        if let event {
+            session.dispatchCustomEvent(node.id, name: event, detail: ["isHovering": isHovering])
+        }
+    }
+}
+
 #if os(iOS) || os(macOS) || os(visionOS)
 /// Helper view that reports hover state via `FyreTabSession` and dispatches a custom event if named.
 private struct OnHoverModifierBody<Content: View>: View {
@@ -63,15 +84,8 @@ private struct OnHoverModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content.onHover { isHovering in
-            guard let activeNode, let activeSession, !activeSession.drops(eventName ?? "hover", of: activeNode, if: frozen) else { return }
-            activeSession.setHover(activeNode.id, isHovering: isHovering)
-            if let eventName {
-                activeSession.dispatchCustomEvent(
-                    activeNode.id,
-                    name: eventName,
-                    detail: ["isHovering": isHovering]
-                )
-            }
+            guard let activeNode, let activeSession else { return }
+            OnHoverModifier.report(isHovering, as: eventName, of: activeNode, in: activeSession, isFrozen: frozen)
         }
     }
 }

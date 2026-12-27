@@ -39,6 +39,63 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    @Test("A <Section> in a <Table> shows its header and its rows, as in SwiftUI")
+    func sectionsOfATable() async throws {
+        let stock = HostedWindow(StockSections(), size: CGSize(width: 320, height: 480))
+        defer { stock.close() }
+        let page = try await ListPage("""
+        <VStack>
+            <Stateful id="marker" />
+            <Table selectionMode="single">
+                <TableColumn title="Name" />
+                <TableRow id="Ada"><Text>Ada</Text></TableRow>
+                <Section>
+                    <Text id="navy" template="header">Navy</Text>
+                    <TableRow id="Grace"><Text>Grace</Text></TableRow>
+                    <Group><TableRow id="Jean"><Text>Jean</Text></TableRow></Group>
+                </Section>
+                <Section><TableRow id="Alan"><Text>Alan</Text></TableRow></Section>
+                <Section><Text template="header">Empty</Text></Section>
+                <Section id="closed" isExpanded="false">
+                    <Text template="header">Closed</Text>
+                    <TableRow id="Edith"><Text>Edith</Text></TableRow>
+                </Section>
+            </Table>
+        </VStack>
+        """)
+        defer { page.closeWindow() }
+        var rows = 0
+        let isShown = await waitUntil {
+            stock.layout()
+            var views = [stock.window.contentView].compactMap(\.self)
+            while let view = views.popLast() {
+                if let table = view as? NSTableView { rows = table.numberOfRows }
+                views += view.subviews
+            }
+            return rows >= 4
+        }
+        #expect(isShown, "SwiftUI shows \(rows) rows")
+        await page.expectRows(rows)
+        let header = try page.node("navy").id
+        let isHeaderShown = await waitUntil { page.session.geometry.layoutBox(for: header) != nil }
+        #expect(isHeaderShown)
+        try await page.selectEachRow()
+        #expect(page.selected == ["Ada", "Grace", "Jean", "Alan"])
+        // An engine reads the state from the attribute, and sends both.
+        let closed = try page.node("closed").id
+        await page.change([
+            .setAttribute(nodeID: closed, name: "isExpanded", value: "true"),
+            .setControlState(nodeID: closed, state: .checked(true)),
+        ])
+        await page.expectRows(rows + 1)
+        try await page.selectEachRow()
+        #expect(page.selected.suffix(5) == ["Ada", "Grace", "Jean", "Alan", "Edith"])
+        await page.change([.setAttribute(nodeID: closed, name: "disabled", value: "")])
+        try await page.selectEachRow()
+        #expect(page.selected.suffix(4) == ["Ada", "Grace", "Jean", "Alan"])
+        await page.engine.shutdown()
+    }
+
     @Test("A <Table> reports nothing when rows leave the screen, or when its window closes")
     func rowsThatLeave() async throws {
         let row = "<TableRow><Text>Ada</Text><HStack><Text>London</Text></HStack></TableRow>"
@@ -424,6 +481,85 @@ struct RowTests {
         }
         await page.engine.shutdown()
     }
+
+    @Test("A row inside a <DisclosureGroup> is selected by its own tag, as in SwiftUI")
+    func selectionInDisclosureGroups() async throws {
+        let page = try await ListPage("""
+        <List id="list" selectionMode="single">
+            <DisclosureGroup tag="folder" isExpanded="true">
+                <Text template="label">Folder</Text>
+                <Text id="a">A</Text>
+                <Text>B</Text>
+                <Group><Text id="c">C</Text><Text>D</Text></Group>
+                <Section><Text id="e">E</Text></Section>
+                <DisclosureGroup id="inner" isExpanded="true">
+                    <Text template="label">Inner</Text>
+                    <Text id="g">G</Text>
+                </DisclosureGroup>
+            </DisclosureGroup>
+            <DisclosureGroup isExpanded="true">
+                <Text template="label">No tag</Text>
+                <Text id="h">H</Text>
+            </DisclosureGroup>
+            <Text id="z">Z</Text>
+        </List>
+        """)
+        defer { page.closeWindow() }
+        let stock = StockSelection()
+        let window = HostedWindow(StockOutline(stock: stock), size: CGSize(width: 320, height: 480))
+        defer { window.close() }
+        let count = try #require(await waitUntilStill {
+            window.layout()
+            return firstTable(in: window.hosting)?.numberOfRows
+        })
+        await page.expectRows(count)
+        let stockTable = try #require(firstTable(in: window.hosting))
+        let pageTable = try #require(page.tableView)
+        let expected = try #require(await settledDrawing { window.draw() })
+        let actual = await settledDrawing(expected: expected) { page.drawing }
+        #expect(actual?.looksLike(expected) == true, "The rows look as in SwiftUI")
+        var pageValues: [String] {
+            if case .selection(let values)? = try? page.node("list").controlState { values } else { [] }
+        }
+
+        var values: Set<String> = []
+        for row in 0..<count {
+            stockTable.deselectAll(nil)
+            pageTable.deselectAll(nil)
+            #expect(await waitUntil { stock.value == nil && pageValues.isEmpty }, "row \(row)")
+            stockTable.selectRowIndexes([row], byExtendingSelection: false)
+            pageTable.selectRowIndexes([row], byExtendingSelection: false)
+            _ = await waitUntilStill { "\(stock.value ?? "") \(pageValues)" }
+            #expect(pageValues == [stock.value].compactMap(\.self), "row \(row)")
+            if let value = stock.value { values.insert(value) }
+        }
+        #expect(values == ["folder", "a", "c", "e", "inner", "g", "h", "z"])
+        await page.engine.shutdown()
+    }
+}
+
+/// The table of `sectionsOfATable`, written in Swift.
+private struct StockSections: View {
+    private struct Person: Identifiable { let id: String }
+
+    var body: some View {
+        SwiftUI.Table(of: Person.self) {
+            SwiftUI.TableColumn("Name") { (person: Person) in SwiftUI.Text(person.id) }
+        } rows: {
+            SwiftUI.TableRow(Person(id: "Ada"))
+            SwiftUI.Section("Navy") {
+                SwiftUI.TableRow(Person(id: "Grace"))
+                SwiftUI.TableRow(Person(id: "Jean"))
+            }
+            SwiftUI.Section { SwiftUI.TableRow(Person(id: "Alan")) }
+            SwiftUI.Section("Empty") { SwiftUI.ForEach([Person]()) { SwiftUI.TableRow($0) } }
+            SwiftUI.Section(isExpanded: .constant(false)) {
+                SwiftUI.TableRow(Person(id: "Edith"))
+            } header: {
+                SwiftUI.Text("Closed")
+            }
+        }
+    }
 }
 
 /// Shows as many views as its `count` says.
@@ -610,6 +746,8 @@ private final class ListPage {
 
     var tableView: NSTableView? { find(NSTableView.self) }
 
+    var drawing: Drawing? { window.draw() }
+
     /// The first AppKit view of this type.
     func find<V: NSView>(_ type: V.Type) -> V? {
         var views: [NSView] = [window.hosting]
@@ -619,5 +757,53 @@ private final class ListPage {
         }
         return nil
     }
+}
+
+/// What people have selected in ``StockOutline``.
+@MainActor
+@Observable
+private final class StockSelection {
+    var value: String?
+}
+
+/// The rows of the test of the selection in groups, in SwiftUI alone.
+private struct StockOutline: View {
+    @Bindable var stock: StockSelection
+
+    var body: some View {
+        SwiftUI.List(selection: $stock.value) {
+            SwiftUI.DisclosureGroup(isExpanded: .constant(true)) {
+                SwiftUI.Text("A").tag("a")
+                SwiftUI.Text("B")
+                SwiftUI.Group {
+                    SwiftUI.Text("C").tag("c")
+                    SwiftUI.Text("D")
+                }
+                SwiftUI.Section {
+                    SwiftUI.Text("E").tag("e")
+                }
+                SwiftUI.DisclosureGroup(isExpanded: .constant(true)) {
+                    SwiftUI.Text("G").tag("g")
+                } label: {
+                    SwiftUI.Text("Inner")
+                }
+                .tag("inner")
+            } label: {
+                SwiftUI.Text("Folder")
+            }
+            .tag("folder")
+            SwiftUI.DisclosureGroup(isExpanded: .constant(true)) {
+                SwiftUI.Text("H").tag("h")
+            } label: {
+                SwiftUI.Text("No tag")
+            }
+            SwiftUI.Text("Z").tag("z")
+        }
+    }
+}
+
+@MainActor
+private func firstTable(in view: NSView) -> NSTableView? {
+    view as? NSTableView ?? view.subviews.lazy.compactMap { firstTable(in: $0) }.first
 }
 #endif

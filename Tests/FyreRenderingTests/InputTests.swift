@@ -132,6 +132,19 @@ struct InputTests {
             Stepper("Stepper Label", value: .constant(value), in: 1...10)
         }
     }
+
+    @Test("A stepper shows its value in the format of the page")
+    func stepperWithAFormat() async throws {
+        try await expectMatch(#"<Stepper value="1234.5" format="number">Count</Stepper>"#) {
+            Stepper("Count", value: .constant(1234.5), format: .number)
+        }
+        try await expectMatch(#"<Stepper value="0.5" step="0.1" in="0...1" format="percent">Volume</Stepper>"#) {
+            Stepper("Volume", value: .constant(0.5), in: 0...1, step: 0.1, format: .percent)
+        }
+        try await expectMatch(#"<Stepper value="1234.5" format="currency" currencyCode="EUR">Price</Stepper>"#) {
+            Stepper("Price", value: .constant(1234.5), format: .currency(code: "EUR"))
+        }
+    }
     #endif
 }
 

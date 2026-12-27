@@ -34,3 +34,7 @@ extension AccessibilityIdentifierModifier: RuntimeViewModifier {
         }
     }
 }
+
+extension AccessibilityIdentifierModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+}

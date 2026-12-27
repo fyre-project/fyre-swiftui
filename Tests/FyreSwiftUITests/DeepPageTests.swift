@@ -55,6 +55,18 @@ struct DeepPageTests {
         await page.close()
     }
 
+    @Test("Groups that hold rows of a list can not crash an iPhone by nesting")
+    func survivesAnyDepthOfRows() async throws {
+        let list = FyreSubtreeNode(
+            id: 10, kind: .element, tagName: "List", attributes: ["selectionMode": "single"],
+            children: Page.nest(1_000, "DisclosureGroup", around: [Page.text, Page.field])
+        )
+        let page = try await Page([Page.marker, list])
+        #expect(await waitUntil { page.showsMarker })
+        #expect(page.stack.bytes < 1_000_000)
+        await page.close()
+    }
+
     /// SwiftUI takes two or three times as long with every one or two more of them.
     @Test("Elements that take long to draw have a lower limit", arguments: [
         ("Button", 6), ("Toggle", 6), ("Slider", 12), ("HSplitView", 6),

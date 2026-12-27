@@ -18,6 +18,8 @@ import FyreBridge
 /// * `step`
 /// * `lowerBound` / `min`
 /// * `upperBound` / `max`
+/// * `format` (`number`, `percent`, `currency`) - Shows the value, and on a Mac the user can write it.
+/// * `currencyCode`
 struct Stepper: View {
     let node: FyreNode
 
@@ -113,12 +115,26 @@ struct Stepper: View {
     }
 
     var body: some View {
+        let step = Self.resolveStep(for: node, session: activeSession)
+        switch node.attributeValue(for: "format") {
+        case "number": formatted(FloatingPointFormatStyle<Double>.number, step: step)
+        case "percent": formatted(FloatingPointFormatStyle<Double>.Percent.percent, step: step)
+        case "currency" where node.currencyCode != nil:
+            formatted(FloatingPointFormatStyle<Double>.Currency.currency(code: node.currencyCode ?? ""), step: step)
+        default:
+            SwiftUI.Stepper(
+                value: value, in: bounds, step: step,
+                label: { node.childrenViews() }, onEditingChanged: handleEditingChanged
+            )
+        }
+    }
+
+    private func formatted<Format: ParseableFormatStyle>(
+        _ format: Format, step: Double
+    ) -> some View where Format.FormatInput == Double, Format.FormatOutput == String {
         SwiftUI.Stepper(
-            value: value,
-            in: bounds,
-            step: Self.resolveStep(for: node, session: activeSession),
-            label: { node.childrenViews() },
-            onEditingChanged: handleEditingChanged
+            value: value, in: bounds, step: step, format: format,
+            label: { node.childrenViews() }, onEditingChanged: handleEditingChanged
         )
     }
 }

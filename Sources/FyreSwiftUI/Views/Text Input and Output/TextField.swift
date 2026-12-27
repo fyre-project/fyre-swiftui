@@ -72,14 +72,6 @@ struct TextField: View {
         node.attributeValue(for: "type")?.lowercased() == "number"
     }
 
-    private var currencyCode: String? {
-        guard let raw = node.attributeValue(for: "currencyCode")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else {
-            return nil
-        }
-        return raw
-    }
-
     private var nameStyle: PersonNameComponents.FormatStyle.Style {
         node.attributeValue(for: "nameStyle", strategy: PersonNameComponentsFormatStyleStyleParseStrategy()) ?? .medium
     }
@@ -161,9 +153,9 @@ struct TextField: View {
             formatted(
                 FloatingPointFormatStyle<Double>.Percent.percent, read: FyreNumberParsing.parseDouble, write: FyreNumberParsing.text
             )
-        case "currency" where currencyCode != nil:
+        case "currency" where node.currencyCode != nil:
             formatted(
-                FloatingPointFormatStyle<Double>.Currency.currency(code: currencyCode ?? ""),
+                FloatingPointFormatStyle<Double>.Currency.currency(code: node.currencyCode ?? ""),
                 read: FyreNumberParsing.parseDouble, write: FyreNumberParsing.text
             )
         case "name":
@@ -294,6 +286,17 @@ struct TextField: View {
         #if !os(tvOS) && !os(watchOS)
         selection.show(TextSelection(cursor..<cursor, in: textBinding.wrappedValue))
         #endif
+    }
+}
+
+extension FyreNode {
+    /// The currency of a value with `format="currency"`, such as `EUR`.
+    var currencyCode: String? {
+        guard let raw = attributeValue(for: "currencyCode")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        return raw
     }
 }
 
