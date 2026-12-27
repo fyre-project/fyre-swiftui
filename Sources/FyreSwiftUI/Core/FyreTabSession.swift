@@ -5,7 +5,7 @@ import Synchronization
 import FyreBridge
 #if os(macOS)
 import AppKit
-#elseif os(iOS) || os(visionOS)
+#elseif os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 #endif
 
@@ -1939,10 +1939,31 @@ public final class FyreTabSession: Identifiable {
     func loseFocus(_ nodeID: FyreNodeID, isFocused: @escaping @MainActor () -> Bool) {
         let request = store.focusRequest
         Task {
+            #if os(tvOS)
+            await waitForMenu()
+            #endif
             guard !isFocused(), pendingFocusNodeID == nodeID, store.focusRequest == request else { return }
             setFocus(store.node(for: nodeID)?.ancestors.first { store.focusedLists.contains($0.id) }?.id)
         }
     }
+
+    #if os(tvOS)
+    /// Waits while the focus is in an open menu. That is a part of its control, as the list of a `<select>` in a browser, so the page hears of
+    /// nothing in there. When it has closed, the system gives the focus back, and SwiftUI tells the control a moment later.
+    private func waitForMenu() async {
+        while isFocusInMenu {
+            while isFocusInMenu { await sleep(.milliseconds(50)) }
+            await sleep(.milliseconds(300))
+        }
+    }
+
+    /// The system shows a menu in front of all controllers, and everything else that can have the focus in one of them.
+    private var isFocusInMenu: Bool {
+        let scenes = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
+        guard let item = scenes.compactMap({ $0.focusSystem?.focusedItem }).first else { return false }
+        return !sequence(first: item as any UIFocusEnvironment, next: \.parentFocusEnvironment).contains { $0 is UIViewController }
+    }
+    #endif
 
     /// Whether this element has the focus, or something in it, as far as the page or the client knows.
     func hasFocus(in node: FyreNode) -> Bool {
