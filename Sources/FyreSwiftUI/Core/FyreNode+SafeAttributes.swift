@@ -331,11 +331,22 @@ extension FyreNode {
         return lower...upper
     }
 
-    /// Reads an attribute with `parse`, and warns when that can't read the value.
-    func attributeValue<Value>(
+    /// Reads an attribute in a way of your own, such as a word, or several with commas in between.
+    ///
+    /// ```swift
+    /// enum Side: String { case leading, trailing }
+    ///
+    /// let side = node.attributeValue(
+    ///     for: "side", expected: "\"leading\" or \"trailing\"", session: page.session, parse: Side.init
+    /// ) ?? .leading
+    /// ```
+    ///
+    /// `parse` gets the text without the spaces around it, and returns `nil` if it cannot read it. Then this is `nil`, too, as without the
+    /// attribute, and the author of the page reads what was `expected`. An attribute is plain data, so do not expect Swift code there.
+    public func attributeValue<Value>(
         for name: String,
         expected: String,
-        session: FyreTabSession?,
+        session: FyreTabSession? = nil,
         parse: (String) -> Value?
     ) -> Value? {
         guard let raw = attributeValue(for: name)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {

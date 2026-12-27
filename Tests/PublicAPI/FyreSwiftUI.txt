@@ -173,6 +173,7 @@ FyreNode.FyreURLContext: enum FyreURLContext : String, Sendable, CaseIterable
 FyreNode: @MainActor final class FyreNode : Identifiable
 FyreNode: @MainActor func attributeValue(for name: String) -> String?
 FyreNode: @MainActor func attributeValue<V, S>(for name: String, strategy: S) -> V? where V == S.ParseOutput, S : ParseStrategy, S.ParseInput == String
+FyreNode: @MainActor func attributeValue<Value>(for name: String, expected: String, session: FyreTabSession? = nil, parse: (String) -> Value?) -> Value?
 FyreNode: @MainActor func childNodes(in template: String, default: Bool = false) -> [FyreNode]
 FyreNode: @MainActor func explicitBool(for name: String, session: FyreTabSession? = nil) -> Bool?
 FyreNode: @MainActor func finiteDouble(for name: String, session: FyreTabSession? = nil) -> Double?

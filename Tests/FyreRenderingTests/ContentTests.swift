@@ -34,9 +34,12 @@ struct ContentTests {
     private let registry: FyreElementRegistry = {
         let registry = FyreElementRegistry.standard()
         registry.registerView("Chart") { ChartView(node: $0) }
-        registry.registerContent("BarMark") { node, _ in
+        registry.registerContent("BarMark") { node, page in
             guard let y = node.finiteDouble(for: "y") else { throw Missing(name: "y") }
-            return AnyChartContent(BarMark(x: .value("x", node.attributeValue(for: "x") ?? ""), y: .value("y", y)))
+            let width = node.attributeValue(for: "width", expected: "a share such as \"50%\"", session: page.session) { text in
+                text.hasSuffix("%") ? Double(text.dropLast()).map { MarkDimension.ratio($0 / 100) } : nil
+            }
+            return AnyChartContent(BarMark(x: .value("x", node.attributeValue(for: "x") ?? ""), y: .value("y", y), width: width ?? .automatic))
         }
         registry.registerContent("RuleMark") { node, _ in
             AnyChartContent(RuleMark(y: .value("y", node.finiteDouble(for: "y") ?? 0)))
@@ -109,6 +112,26 @@ struct ContentTests {
                 BarMark(x: .value("x", "2025"), y: .value("y", 2.0)).foregroundStyle(by: .value("City", "Paris"))
             }
         }
+    }
+
+    @Test("An element reads an attribute in its own way, and the author of the page reads what a wrong one should be", arguments: [
+        ("50%", MarkDimension.ratio(0.5), []),
+        (" 20% ", .ratio(0.2), []),
+        ("", .automatic, []),
+        (".ratio(0.5)", .automatic, [#"Ignored invalid attribute width=".ratio(0.5)" (expected a share such as "50%")."#]),
+    ])
+    func ownAttribute(width: String, dimension: MarkDimension, messages: [String]) async throws {
+        let page = "<Chart><BarMark x='a' y='1' width='\(width)'/><BarMark x='b' y='2'/></Chart>"
+        let reports = try await captureDiagnostics {
+            try await expectMatch(page, registry: registry) {
+                Chart {
+                    BarMark(x: .value("x", "a"), y: .value("y", 1.0), width: dimension)
+                    BarMark(x: .value("x", "b"), y: .value("y", 2.0))
+                }
+            }
+        }
+        #expect(reports.map(\.message) == messages)
+        #expect(reports.allSatisfy { $0.code == "FYRE-ATTR-001" })
     }
 
     @Test("The chart follows what a script changes: an attribute, a style, a mark that comes, and one that goes")
