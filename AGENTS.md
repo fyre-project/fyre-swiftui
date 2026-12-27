@@ -134,9 +134,9 @@ An app needs a few dozen types, and everything else can change at any time. So a
 
 ### Modifiers (`style="..."`)
 - SwiftUI modifiers are written in the `style` attribute using SwiftUI dot-chain syntax and parsed at runtime by the zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`.
-- Do **not** invent ad-hoc XML attributes for view modifiers.
+- Do **not** invent attributes of your own for view modifiers.
 
-```xml
+```vml
 <!-- Correct -->
 <Text style="font(.largeTitle).bold().foregroundStyle(.secondary)">
     Hello World
@@ -205,7 +205,7 @@ struct Toggle: View {
 
 A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
 
-Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
+An attribute without a value means true. Read one that is false when it is missing (`disabled`) with `presenceBool(for:)`, and one with a default of its own (`showsIndicators`) with `explicitBool(for:)`. The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 `<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
 
@@ -308,7 +308,7 @@ SwiftUI builds a view again when the modifiers around it are of other types than
 
 Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the `Shape` elements `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`, `Path`, `ConcentricRectangle`, `ButtonBorderShape` and `TextInputBorderShape`) handle their own `style`: the modifiers of their type run first, wherever they are written, and then all others. Each group keeps its order (VSS 11):
 
-```xml
+```vml
 <!-- The same as font(.title).bold().padding(10).background(.blue) -->
 <Text style="font(.title).padding(10).bold().background(.blue)">
     Hello World
@@ -327,7 +327,7 @@ Fyre enforces strict unidirectional data flow (`client-spec` §7.4). Two-way `$`
 
 Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`, `searchable(text:)`) use `NodeAttributeReference<Value>` parsed from one-way `attr(name)` syntax:
 
-```xml
+```vml
 <VStack style='alert("Delete Item?", isPresented: attr(showDeleteAlert), actions: :alertActions)'>
     <Button template="alertActions" role="destructive">
         <Text>Delete</Text>
@@ -345,7 +345,7 @@ Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(is
 
 Modifiers taking SwiftUI closures (`onTapGesture(perform:)`, `onLongPressGesture(perform:)`, `onAppear(perform:)`, `onDisappear(perform:)`, `onSubmit(action:)`, `refreshable(action:)`, `task(action:)`, etc.) accept an event identifier parsed via `$0.expression.identifierName` and dispatch through `session.dispatchCustomEvent(node.id, name: eventName, detail: ...)`:
 
-```xml
+```vml
 <VStack style="onTapGesture(count: 2, perform: doubleTapped)">
     <Text>Double-tap me</Text>
 </VStack>
