@@ -69,6 +69,8 @@ struct FyreShowcaseApp: App {
                 #else
                 Color.clear
                 #endif
+            } else if ProcessInfo.processInfo.arguments.contains(PictureView.launchArgument) {
+                PictureView()
             } else {
                 #if os(iOS)
                 if ProcessInfo.processInfo.arguments.contains(ZoomTestView.launchArgument) {
