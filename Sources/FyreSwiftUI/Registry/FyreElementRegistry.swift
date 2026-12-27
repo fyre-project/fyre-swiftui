@@ -17,8 +17,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
     public let valueAttributes: [String]
-    /// Those of them that only have to be there to mean true, such as `checked`. All others of a control that is true or
-    /// false have to say `true` or `false`.
+    /// Those of them that also mean true with their own name, as in `checked="checked"`. In a control that is true or false,
+    /// each attribute means true without a value.
     public let presenceAttributes: [String]
     /// The value of an element that has none of them, as the first one would write it. So a `<Section>` without
     /// `isExpanded` is open. Without this, the value is empty or false, and a number is the lowest one of its range, or 0.
@@ -234,8 +234,8 @@ public final class FyreElementRegistry {
     /// what is typed there.
     ///
     /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
-    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
-    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
+    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute means true without a
+    /// value. If it also does with its own name, as in `checked="checked"`, name it in `presenceAttributes`, too.
     ///
     /// The names of the document itself, such as `body` and `link`, and those that no page can write are refused with `FYRE-TAG-004`.
     public func registerView<V: View>(

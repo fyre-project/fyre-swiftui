@@ -11,14 +11,15 @@ extension FyreNode {
 
     /// Reads an attribute that only has to be there, such as `disabled`.
     ///
-    /// `""`, `"true"`, `"1"` and the name of the attribute are true. Without the attribute, it is false.
+    /// It is true without a value, and with `"true"`, `"1"` or its own name. Without the attribute, it is false.
     public func presenceBool(for name: String, session: FyreTabSession? = nil) -> Bool {
         bool(for: name, isPresence: true, session: session) ?? false
     }
 
-    /// Reads an attribute that has to say `"true"`, `"1"`, `"false"` or `"0"`, such as `isOn`.
+    /// Reads an attribute of a view that has a default of its own, such as `showsIndicators`.
     ///
-    /// Returns `nil` if it is missing or says something else. Then the default of SwiftUI counts.
+    /// It is true without a value, and with `"true"` or `"1"`, and false with `"false"` or `"0"`. Returns `nil` if it is missing or says something else.
+    /// Then the default counts. An `aria-` attribute without a value also means the default, as WAI-ARIA says.
     public func explicitBool(for name: String, session: FyreTabSession? = nil) -> Bool? {
         bool(for: name, isPresence: false, session: session)
     }
@@ -45,22 +46,27 @@ extension FyreNode {
         return start...end
     }
 
-    /// The value of a boolean attribute (VML 3.4), or `nil` if it is not a known one.
+    /// The value of a boolean attribute (VML 3.4), or `nil` if it is not a known one, or if the default counts.
     nonisolated static func parseBool(_ raw: String, for name: String, isPresence: Bool) -> Bool? {
         switch raw {
         case "true", "1": true
         case "false", "0": false
-        case "", name: isPresence ? true : nil
+        case "": meansDefault(raw, for: name) ? nil : true
+        case name: isPresence ? true : nil
         default: nil
         }
+    }
+
+    /// Whether an attribute is there and says nothing: `aria-selected` without a value.
+    private nonisolated static func meansDefault(_ raw: String, for name: String) -> Bool {
+        raw.isEmpty && name.hasPrefix("aria-")
     }
 
     func bool(for name: String, isPresence: Bool, session: FyreTabSession? = nil) -> Bool? {
         guard let raw = attributeValue(for: name) else { return nil }
         if let value = Self.parseBool(raw, for: name, isPresence: isPresence) { return value }
-        let allowed = isPresence
-            ? "\"\", \"true\", \"1\", \"\(name)\", \"false\" or \"0\""
-            : "\"true\", \"1\", \"false\" or \"0\""
+        if Self.meansDefault(raw, for: name) { return nil }
+        let allowed = "\"true\", \"1\"\(isPresence ? ", \"\(name)\"" : ""), \"false\" or \"0\""
         FyreDiagnostics.emit(
             code: .attr001,
             message: "Ignored \(name)=\"\(raw)\" (expected \(allowed)).",

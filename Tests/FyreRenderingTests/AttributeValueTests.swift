@@ -19,7 +19,7 @@ struct AttributeValueTests {
 
     @Test func toggles() async throws {
         let cases = [
-            ("", false), (#"isOn="1""#, true), (#"isOn="0""#, false), (#"isOn="""#, false), (#"isOn="yes""#, false),
+            ("", false), (#"isOn="1""#, true), (#"isOn="0""#, false), ("isOn", true), (#"isOn="""#, true), (#"isOn="yes""#, false),
             (#"checked="""#, true), (#"checked="checked""#, true), (#"checked="0""#, false), (#"checked="yes""#, false),
         ]
         try await expectMatch(page(cases.map { "<Toggle \($0.0)>Switch</Toggle>" }), size: size) {

@@ -1330,7 +1330,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
     public let valueAttributes: [String]
-    /// Those of them that only have to be there to mean true, such as `checked`. All others have to say `true` or `false`.
+    /// Those of them that also mean true with their own name, as in `checked="checked"`. Without a value, each attribute means true.
     public let presenceAttributes: [String]
     /// The value of an element that has none of them, as the first one would write it. Without this, it is empty, false or
     /// the lowest number.

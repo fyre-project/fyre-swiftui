@@ -88,7 +88,7 @@ struct AttributeReferenceTests {
     }
 
     @Test("The value, the type and the fallback say whether it is open", arguments: Source.allCases, [
-        (#"open="""#, "attr(open)", false), (#"open="""#, "attr(open type(boolean))", true),
+        ("open", "attr(open)", true), (#"open="open""#, "attr(open)", false), (#"open="open""#, "attr(open type(boolean))", true),
         (#"open="0""#, "attr(open type(boolean), true)", false), (#"open="maybe""#, "attr(open, true)", true),
         ("", "attr(open)", false), ("", "attr(open, true)", true),
     ])

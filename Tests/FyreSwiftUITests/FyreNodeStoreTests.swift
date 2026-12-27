@@ -949,13 +949,28 @@ struct FyreNodeStoreTests {
             #expect(!node.isDisabled)
             node.setAttribute("aria-hidden", value: "maybe")
         }
-        #expect(events.map(\.code) == Array(repeating: "FYRE-ATTR-001", count: 4))
+        #expect(events.map(\.code) == Array(repeating: "FYRE-ATTR-001", count: 3))
         #expect(events.map(\.message) == [
-            #"Ignored disabled="no" (expected "", "true", "1", "disabled", "false" or "0")."#,
-            #"Ignored aria-hidden="" (expected "true", "1", "false" or "0")."#,
+            #"Ignored disabled="no" (expected "true", "1", "disabled", "false" or "0")."#,
             #"Ignored isOn="yes" (expected "true", "1", "false" or "0")."#,
             #"Ignored aria-hidden="maybe" (expected "true", "1", "false" or "0")."#,
         ])
+    }
+
+    @Test("Without a value, an attribute means true, and an attribute of WAI-ARIA its default")
+    @MainActor
+    func booleansWithoutValue() async {
+        let events = await captureDiagnostics {
+            let node = FyreNode(
+                id: 1, kind: .element, tagName: "Toggle", attributes: ["isOn": "", "disabled": "", "aria-hidden": "", "aria-selected": ""]
+            )
+            #expect(node.explicitBool(for: "isOn") == true)
+            #expect(node.isDisabled)
+            #expect(node.explicitBool(for: "aria-hidden") == nil)
+            let spec = FyreAccessibilitySpec.parse(from: node.attributes)
+            #expect(spec.hidden != true && spec.selected == nil)
+        }
+        #expect(events.isEmpty, "\(events)")
     }
 
     @Test("FyreNode textContent, nonTemplateChildren, childNodes(in:default:), and hasTemplate")

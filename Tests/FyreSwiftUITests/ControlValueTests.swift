@@ -33,7 +33,7 @@ struct ControlValueTests {
                 formRole: ["DisclosureGroup", "Section", "TabView"].contains(tagName) ? .none : .control,
                 controlStateSchema: schema,
                 valueAttributes: attributes,
-                // `isOn` and `isExpanded` have to say it.
+                // `isOn="isOn"` means nothing.
                 presenceAttributes: attributes.filter { $0 == "checked" },
                 // Without a value, these are open, black, and today. All others are closed, off or empty.
                 defaultValue: ["Section": "true", "ColorPicker": "#000000", "DatePicker": "now"][tagName],
@@ -512,13 +512,15 @@ struct ControlValueTests {
         ("<Stepper step='0x1p2' />", "step"),
         ("<Toggle isOn='yes' />", "isOn"),
         ("<Toggle checked='yes' />", "checked"),
-        ("<DisclosureGroup isExpanded='' />", "isExpanded"),
+        ("<DisclosureGroup isExpanded='open' />", "isExpanded"),
         ("<List><Section isExpanded='no'><Text>A</Text></Section></List>", "isExpanded"),
         ("<DatePicker selection='tomorrow' />", "selection"),
         ("<ColorPicker selection='ff5500' />", "selection"),
         ("<ColorPicker selection='system-red' />", "selection"),
         ("<Slider value='1' min='0' max='2' step='0.5' />", nil),
         ("<Toggle checked='' />", nil),
+        ("<DisclosureGroup isExpanded='' />", nil),
+        ("<Toggle isOn>News</Toggle>", nil),
         ("<Toggle isOn='false' checked='yes' />", nil),
         ("<List selection='[draft]'><Text id='[draft]'>A</Text></List>", nil),
     ])
