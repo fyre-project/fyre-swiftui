@@ -182,6 +182,9 @@ private final class StacksTab {
 
         let expectedStacks = try step.get("stacks", as: [String: [String]].self)
         #expect(stacks == expectedStacks, place)
+        // A script can lead to a page in another tab. A page without tabs shows none.
+        chosenTab = try step.string("tab")
+        #expect(tabView.flatMap(TabView.shownTab(of:)) == (tabView == nil ? nil : chosenTab), place)
         #expect(try text == step.string("text"), place)
         #expect(session.activeDialog?.kind == question, place)
         #expect(session.navigation.entryThatCanAsk == asker, place)
@@ -225,7 +228,7 @@ private final class StacksTab {
             }
         case "chooses_a_tab":
             chosenTab = try step.string("tab")
-            let tabView = try #require(page.containers.first { $0.tagName == "TabView" }, place)
+            let tabView = try #require(tabView, place)
             session.editControl(tabView.id, state: .selection(values: [chosenTab]))
             session.userHasChosen(tab: chosenTab, of: tabView)
         case "goes_back":
@@ -259,6 +262,7 @@ private final class StacksTab {
     // MARK: What the user sees
 
     private var page: FyreShownPage { session.shownPage(at: session.navigation.topPlace) }
+    private var tabView: FyreNode? { page.containers.first { $0.tagName == "TabView" } }
 
     private func stack(in tab: String) -> FyreNode? { page.navigationStacks.first { $0.explicitID == tab } }
 
