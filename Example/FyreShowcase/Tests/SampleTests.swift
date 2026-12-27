@@ -5,6 +5,7 @@ import Testing
 import FyreBridge
 import FyreCharts
 import FyreCraneMock
+import FyreMapKit
 import FyreSwiftUI
 
 /// The Swift code of the articles in `FyreSwiftUI.docc`. These tests are outside of the package, so they only see what an app sees.
@@ -148,6 +149,27 @@ struct SampleTests {
             }
             .chartYAxisLabel("Orders").frame(height: 200)
         }
+    }
+    #endif
+
+    #if !os(watchOS)
+    @Test("A map, by the library for maps")
+    func maps() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerMaps()
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <Map style="frame(height: 300); mapStyle(.standard(elevation: .realistic))">
+            <Marker title="Your order" systemImage="shippingbox" latitude="52.52" longitude="13.40" style="tint(.green)" />
+            <MapPolyline coordinates="[[52.52, 13.40], [52.51, 13.42]]" style="stroke(.blue, lineWidth: 4)" />
+        </Map>
+        """)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: page)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        window.close()
+        await engine.shutdown()
     }
     #endif
 

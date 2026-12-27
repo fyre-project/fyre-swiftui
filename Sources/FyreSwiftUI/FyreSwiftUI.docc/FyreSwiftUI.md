@@ -21,6 +21,7 @@ A ``FyreView`` shows a page that is written in VML, the View Markup Language. Th
 - <doc:Navigation>
 - <doc:Files>
 - <doc:Charts>
+- <doc:Maps>
 
 ### Showing Pages
 

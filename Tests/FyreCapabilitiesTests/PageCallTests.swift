@@ -112,6 +112,18 @@ struct PageCallTests {
         await session.engine.shutdown()
     }
 
+    @Test("What could tell a page where the user is, such as a map, follows the same rule as a call")
+    func offers() async throws {
+        let (session, _) = try await openPage()
+        let engine = session.engine
+        func mayKnow(_ page: String) -> Bool { engine.offers(FyreCapabilityID.geolocation, to: URL(string: page)) }
+        #expect(mayKnow("https://app.example/orders"))
+        #expect(!mayKnow("https://evil.example/orders") && !mayKnow("about:blank") && !engine.offers(FyreCapabilityID.geolocation, to: nil))
+        engine.registry.unregisterCapability(id: FyreCapabilityID.geolocation)
+        #expect(!mayKnow("https://app.example/orders"))
+        await engine.shutdown()
+    }
+
     @Test("A notification that nobody gets to see is not delivered")
     func unseenNotification() async throws {
         struct Unseen: FyreNotificationCapability {

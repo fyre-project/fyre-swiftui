@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import FyreCharts
 import FyreCraneMock
+import FyreMapKit
 import FyreTestSupport
 @testable import FyreSwiftUI
 
@@ -42,6 +43,7 @@ struct DocumentationTests {
         let registry = FyreElementRegistry.standard()
         for name in ["StarRating", "SalesChart"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
         registry.registerCharts()
+        registry.registerMaps()
         for page in try Self.pages(in: document) {
             let host = LocalVMLMockHost()
             host.registerRoute("/", vml: page)

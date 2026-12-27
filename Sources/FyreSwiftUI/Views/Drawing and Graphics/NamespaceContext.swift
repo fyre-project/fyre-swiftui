@@ -80,7 +80,7 @@ extension EnvironmentValues {
         static let defaultValue: [String: Namespace.ID] = [:]
     }
 
-    var namespaces: [String: Namespace.ID] {
+    package var namespaces: [String: Namespace.ID] {
         get { self[NamespacesKey.self] }
         set { self[NamespacesKey.self] = newValue }
     }
