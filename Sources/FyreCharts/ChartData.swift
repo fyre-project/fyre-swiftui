@@ -41,6 +41,8 @@ struct ChartData {
     }
 
     private(set) var kinds: Set<Kind> = []
+    /// Each text takes as much room on an axis as the number 1.
+    private var texts: Set<String> = []
     private(set) var lowest = Double.infinity
     private(set) var highest = -Double.infinity
     /// Whether a bar or an area goes from 0 to its value here.
@@ -66,6 +68,10 @@ struct ChartData {
             }
         }
         includesZero = domain?.includesZero ?? true
+        if let names = domain?.texts {
+            kinds.insert(.text)
+            texts = Set(names)
+        }
         if let bounds = domain?.bounds {
             hasDomain = true
             (lowest, highest) = (bounds.lowerBound, bounds.upperBound)
@@ -74,18 +80,28 @@ struct ChartData {
 
     private mutating func add(_ value: ChartValue) {
         kinds.insert(value.kind)
+        if let text = value.text { texts.insert(text) }
         guard let bounds = value.bounds else { return }
         (lowest, highest) = (min(lowest, bounds.lowerBound), max(highest, bounds.upperBound))
     }
 
     /// How much an axis can cover at most, in numbers or in seconds.
     var length: Double {
-        guard highest >= lowest else { return 0 }
-        return hasDomain || !includesZero || kinds == [.date] ? highest - lowest : max(highest, 0) - min(lowest, 0)
+        guard highest >= lowest else { return Double(texts.count) }
+        return Double(texts.count) + numbersLength
+    }
+
+    private var numbersLength: Double {
+        hasDomain || !includesZero || kinds == [.date] ? highest - lowest : max(highest, 0) - min(lowest, 0)
     }
 
     /// Why a scale of this type cannot show these values, or `nil`.
     func problem(with type: PageScaleType.Kind) -> String? {
+        // Version 26 ends the app over a text with any other type, and over this one if there is something else, too. Version 27 makes no use of the type then.
+        if kinds.contains(.text) {
+            guard case .category = type else { return "Texts can only have the type .category, which they also have without saying so." }
+            return kinds == [.text] ? nil : "Only texts can have the type .category, and here is something else, too."
+        }
         let lowest = goesFromZero && !hasDomain ? min(lowest, 0) : lowest
         switch type {
         case .linear:
@@ -93,7 +109,7 @@ struct ChartData {
         case .date:
             return "Swift Charts shows no chart with the type .date. An axis with dates needs no type."
         case .category:
-            return kinds.isEmpty || kinds.contains(.text) ? nil : "Only texts can have the type .category."
+            return kinds.isEmpty ? nil : "Only texts can have the type .category."
         case .log:
             guard lowest <= 0 else { return nil }
             let reason = goesFromZero && !hasDomain ? "A bar and an area begin at 0" : "There is a value that is not above 0"
