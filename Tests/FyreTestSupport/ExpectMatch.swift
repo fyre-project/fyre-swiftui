@@ -28,19 +28,20 @@ public func expectMatch(
             Issue.record("There is nothing to compare in \(mode) mode", sourceLocation: sourceLocation)
             continue
         }
-        let isMatch = actual.looksLike(expected)
-        #expect(
-            isMatch,
-            "The drawings differ by \(actual.difference(from: expected)) in \(mode) mode",
-            sourceLocation: sourceLocation
-        )
-        if !isMatch {
-            // The name of a test with arguments has colons, and GitHub saves no file with one.
-            let name = "\(Test.current?.name ?? "")-\(mode)".replacing(":", with: "")
-            attach(actual, named: "\(name)-actual.png", sourceLocation: sourceLocation)
-            attach(expected, named: "\(name)-expected.png", sourceLocation: sourceLocation)
-        }
+        expectMatch(actual, expected, mode, sourceLocation: sourceLocation)
     }
+}
+
+/// Checks that two drawings look the same. If they differ, both are attached to the test. `name` says which ones of the test they are.
+@MainActor
+public func expectMatch(_ actual: Drawing, _ expected: Drawing, _ name: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    let isMatch = actual.looksLike(expected)
+    #expect(isMatch, "The drawings differ by \(actual.difference(from: expected)) (\(name))", sourceLocation: sourceLocation)
+    guard !isMatch else { return }
+    // The name of a test with arguments has colons, and GitHub saves no file with one.
+    let file = "\(Test.current?.name ?? "")-\(name)".replacing(":", with: "")
+    attach(actual, named: "\(file)-actual.png", sourceLocation: sourceLocation)
+    attach(expected, named: "\(file)-expected.png", sourceLocation: sourceLocation)
 }
 
 /// Checks that a page looks the same as a view written in Swift, in light and in dark.

@@ -402,11 +402,11 @@ struct ChartTests {
         let longer = "\(text) and more"
         host.emitOps(tabID: session.id, ops: [.setText(nodeID: node.id, text: longer)])
         let stock = HostedWindow(viewsInChart { $0 == text ? longer : $0 }, size: Self.size)
-        let expected = try #require(await settledDrawing { stock.draw() })
+        let expected = try #require(await settledDrawing { stock.hasAppeared ? stock.draw() : nil })
         stock.close()
         #expect(expected != first)
         let actual = try #require(await settledDrawing(expected: expected) { window.draw() })
-        #expect(actual.looksLike(expected))
+        expectMatch(actual, expected, text)
         window.close()
         await engine.shutdown()
     }
