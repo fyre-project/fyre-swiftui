@@ -449,6 +449,20 @@ private struct FyreScrollContainer: ViewModifier {
         }
     }
 
+    /// Another row of the same stack, at this part of the way to the element of a command. `nil` if SwiftUI has built the row of the element.
+    private func detour(to path: [FyreNode], part: Int) -> FyreNode? {
+        guard !node.hasRows, let missing = path.first(where: { NodeContent.isMeasured($0) && !$0.lastReportedIsRendered }) else { return nil }
+        var stack = missing.parent
+        while let next = stack, next !== node, !NodeContent.isMeasured(next) { stack = next.parent }
+        // A group or a section has no view of its own, so its rows are those of the stack.
+        func rows(of node: FyreNode) -> [FyreNode] {
+            node.renderableNonTemplateChildren().flatMap { NodeContent.isMeasured($0) ? [$0] : rows(of: $0) }
+        }
+        let all = stack.map(rows) ?? []
+        guard let index = all.firstIndex(where: { $0 === missing }), index > 0 else { return nil }
+        return all[index / part]
+    }
+
     private func scroll(
         to target: FyreNode,
         anchor: UnitPoint?,
@@ -457,9 +471,10 @@ private struct FyreScrollContainer: ViewModifier {
         completion: @escaping () -> Void
     ) {
         let path = target.path(in: node) + ([.top, nil].contains(anchor) ? target.pathToFirstRow : [])
+        var animation = animation
         #if os(macOS)
         // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
-        let animation = node.tagName == "List" && !target.lastReportedIsRendered ? nil : animation
+        if node.tagName == "List", !target.lastReportedIsRendered { animation = nil }
         #endif
         let commandID = lastCommandID
         func scroll(completion: @escaping () -> Void = {}) {
@@ -474,8 +489,24 @@ private struct FyreScrollContainer: ViewModifier {
         }
         /// Once the row has been built, its height and what is inside it are known. All of this happens in one go. A scroll that
         /// comes any later would undo what the user has scrolled in the meantime.
-        func scroll(times: Int) {
-            scroll { if times > 1, commandID == lastCommandID { scroll(times: times - 1) } else { completion() } }
+        func scroll(times: Int, completion: @escaping () -> Void) {
+            scroll {
+                if times > 1, commandID == lastCommandID { scroll(times: times - 1, completion: completion) } else { completion() }
+            }
+        }
+        /// For some heights of its rows, a lazy stack stops before the last ones and never builds them, also in stock SwiftUI. It is then at the
+        /// end of what it has guessed as its length. It guesses anew when it has built other rows, so this goes to one of them first. The next
+        /// guess can be a bad one, too, but hardly several of them.
+        func scrollUntilThere(times: Int, detours: Int = 0, completion: @escaping () -> Void = {}) {
+            scroll(times: times) {
+                guard commandID == lastCommandID, detours < 4, let row = detour(to: path, part: detours + 2) else { return completion() }
+                animation = nil
+                withAnimation(nil, completionCriteria: .logicallyComplete) {
+                    proxy.scrollTo(row, anchor: anchor)
+                } completion: {
+                    scrollUntilThere(times: 3, detours: detours + 1, completion: completion)
+                }
+            }
         }
         #if os(macOS)
         if ["List", "Table"].contains(node.tagName) {
@@ -496,11 +527,11 @@ private struct FyreScrollContainer: ViewModifier {
         } completion: {
             guard commandID == lastCommandID else { return completion() }
             if animation == nil {
-                scroll(times: 3)
+                scrollUntilThere(times: 3, completion: completion)
                 scrollAgain { _ in scroll() }
             } else {
                 scroll(completion: completion)
-                correction = { scroll() }
+                correction = { scrollUntilThere(times: 1) }
             }
         }
     }
