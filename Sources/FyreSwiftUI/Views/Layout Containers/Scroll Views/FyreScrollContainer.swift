@@ -67,6 +67,8 @@ private struct FyreScrollContainer: ViewModifier {
         var rest: Task<Void, Never>?
         /// The last command, if all of its scrolls were over before the view had a size.
         var commandWithoutSize: FyreScrollCommand?
+        /// Whether a finger has been on the view since it came, or something else than the layout has moved it.
+        var hasLeftStart = false
     }
 
     /// What `<ScrollView scrollPosition="row-20" scrollPositionAnchor="top">` asks for.
@@ -133,9 +135,9 @@ private struct FyreScrollContainer: ViewModifier {
                         metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top,
                         hasSize: $0.containerSize.width > 0 && $0.containerSize.height > 0
                     )
-                } action: { _, position in
+                } action: { last, position in
                     report(position)
-                    goToStart(from: position.metrics)
+                    goToStart(from: last.metrics, to: position.metrics)
                     if position.hasSize, let command = movement.commandWithoutSize {
                         movement.commandWithoutSize = nil
                         scrollByPage()
@@ -148,6 +150,7 @@ private struct FyreScrollContainer: ViewModifier {
                 }
                 .onScrollPhaseChange { oldPhase, newPhase in
                     movement.phase = newPhase
+                    if ![.idle, .animating].contains(newPhase) { movement.hasLeftStart = true }
                     movement.rest?.cancel()
                     if newPhase == .idle {
                         rowExchange.toldRows.formIntersection([rowExchange.row].compactMap(\.self))
@@ -196,9 +199,10 @@ private struct FyreScrollContainer: ViewModifier {
         if node.tagName == "Form", !formScrolls, node.shownChildren.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
             return
         }
-        liveSession.geometry.updateScroll(
-            node.id, metrics: position.metrics, isFromUser: isMovedByUser(from: last, to: position)
-        )
+        let isFromUser = isMovedByUser(from: last, to: position)
+        // At first, the layout can look like a user.
+        if isFromUser, !isNew { movement.hasLeftStart = true }
+        liveSession.geometry.updateScroll(node.id, metrics: position.metrics, isFromUser: isFromUser)
         if let row = node.firstRow {
             liveSession.geometry.updateFirstRow(of: node.id, to: row.id)
         } else if movement.phase == .idle {
@@ -269,6 +273,7 @@ private struct FyreScrollContainer: ViewModifier {
     /// The page or the client is going to scroll.
     private func scrollByPage() {
         isNew = false
+        movement.hasLeftStart = true
         expectOwnScroll()
     }
 
@@ -284,11 +289,15 @@ private struct FyreScrollContainer: ViewModifier {
         position = rowExchange.request == nil ? ScrollPosition() : ScrollPosition(idType: FyreRenderID.self)
     }
 
-    /// On an iPad with version 26, ``StartAnchor`` alone is not enough: as soon as somebody listens to the position, in whatever way, SwiftUI goes
-    /// back to the place from before the bar had its height. So the view goes to its start by itself. Nobody sees that, because it is there before
-    /// the next frame.
-    private func goToStart(from metrics: FyreScrollMetrics) {
-        guard isNew, movement.phase == .idle, scrollsToPositions, let start = anchors.start else { return }
+    /// On version 26, SwiftUI forgets `defaultScrollAnchor(_:for: .initialOffset)` as soon as somebody listens to the position, in whatever way. When
+    /// the bar of an iPad gets its height, it even goes back to the place from before that, and ``StartAnchor`` does not help. So the view goes to
+    /// its start by itself, and that is before the next frame.
+    ///
+    /// If nobody listens, a view in SwiftUI also goes to the end of content that gets longer, such as a chat with a new message, until a finger or a
+    /// script scrolls it. So this does the same.
+    private func goToStart(from last: FyreScrollMetrics, to metrics: FyreScrollMetrics) {
+        let hasNewContent = (last.contentWidth, last.contentHeight) != (metrics.contentWidth, metrics.contentHeight)
+        guard isNew || hasNewContent, !movement.hasLeftStart, scrollsToPositions, let start = anchors.start else { return }
         let x = start.x * max(0, metrics.contentWidth - metrics.viewportWidth)
         let y = start.y * max(0, metrics.contentHeight - metrics.viewportHeight)
         guard !metrics.isScrolled(toX: x, y: y) else { return }
