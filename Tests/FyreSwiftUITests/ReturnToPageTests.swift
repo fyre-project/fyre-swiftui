@@ -46,12 +46,99 @@ struct ReturnToPageTests {
         #expect(tab.field === field)
         #expect(tab.node("field") === node)
         #expect(field.stringValue == "tea")
-        // On a Mac, SwiftUI gives no field the focus after two pages have gone at once. Then a click says where the cursor is.
-        if way == .twoSteps { tab.click(field, x: 6) }
-        #expect(await tab.keepsCursor(at: way == .twoSteps ? 0 : 2))
+        #expect(await tab.keepsCursor(at: 2))
         tab.window.press("x")
-        #expect(await waitUntil { tab.textOfEngine == (way == .twoSteps ? "xtea" : "texa") })
+        #expect(await waitUntil { tab.textOfEngine == "texa" })
         #expect(tab.session.debugDiagnostics.isEmpty)
+        await tab.close()
+    }
+
+    @Test("The field also gets the keyboard back if the page that closes had it")
+    func keyboardOfClosedPage() async throws {
+        let tab = try await EngineTab(pages: [
+            "/home": EngineTab.stack("<VStack><TextField id='field' /><Text>Form</Text></VStack>"),
+            EngineTab.help.path: EngineTab.stack("<Text>Help</Text>"),
+            EngineTab.moreHelp.path: EngineTab.stack("<TextField id='question' />"),
+        ])
+        try await tab.type("tea")
+        let field = try #require(tab.field)
+        await tab.openHelp()
+        tab.session.navigate(to: EngineTab.moreHelp, presentationHint: .push)
+        #expect(await waitUntil { tab.window.layout(); return tab.node("question") != nil && tab.field != nil && !tab.isFrozen })
+        try await tab.type("why")
+        await tab.host.goHistory(tabID: tab.session.id, delta: -2)
+        #expect(await tab.isBack())
+        #expect(tab.field === field)
+        #expect(await waitUntil { tab.fieldWithKeyboard === field })
+        await tab.close()
+    }
+
+    @Test("Every text control has the keyboard again after a step over two pages", arguments: [
+        "<TextField id='text' />", "<SecureField id='text' />", "<TextEditor id='text' />",
+    ])
+    func twoPages(control: String) async throws {
+        let tab = try await EngineTab("<VStack>\(control)<Text>Form</Text></VStack>")
+        let view: NSView = try #require(tab.field ?? tab.textView)
+        tab.window.window.makeFirstResponder(view)
+        #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node("text")?.id })
+        await tab.openHelp()
+        await tab.openHelp(at: EngineTab.moreHelp)
+        await tab.host.goHistory(tabID: tab.session.id, delta: -2)
+        #expect(await tab.isBack())
+        #expect(await waitUntil { tab.window.window.firstResponder === view || tab.fieldWithKeyboard === view })
+        tab.window.press("x")
+        #expect(await waitUntil { ((view as? NSTextField)?.stringValue ?? (view as? NSTextView)?.string) == "x" })
+        await tab.close()
+    }
+
+    /// What somebody does before the client gives the field the keyboard with AppKit (#429).
+    enum Meanwhile: CaseIterable {
+        case nothing, key, clickOnNothing, clickOnOther, script
+    }
+
+    @Test("A field that gets the keyboard late takes it from nobody", arguments: Meanwhile.allCases)
+    func lateKeyboard(meanwhile: Meanwhile) async throws {
+        let tab = try await EngineTab("<VStack><TextField id='other' /><TextField id='field' /><Text>Form</Text></VStack>")
+        let fields = tab.window.all(NSTextField.self).filter(\.isEditable)
+        #expect(fields.count == 2)
+        let field = try #require(fields.last), other = try #require(fields.first)
+        tab.window.window.makeFirstResponder(field)
+        #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node("field")?.id })
+        await tab.openHelp()
+        await tab.openHelp(at: EngineTab.moreHelp)
+
+        var isWaiting = false
+        let wait = tab.session.sleep
+        tab.session.sleep = { duration in
+            if duration == .milliseconds(300) { isWaiting = true }
+            await wait(duration)
+        }
+        await tab.host.goHistory(tabID: tab.session.id, delta: -2)
+        #expect(await waitUntil { isWaiting && other.window != nil })
+        #expect(tab.fieldWithKeyboard == nil)
+        switch meanwhile {
+        case .nothing: break
+        case .key: tab.window.send(.keyDown, typing: "x", keyCode: kVK_ANSI_X)
+        case .clickOnNothing: tab.clickNothing()
+        case .clickOnOther:
+            // The app sees each click before the window does, but one of a test goes only to the window.
+            tab.clickNothing()
+            tab.click(other, x: 6)
+        case .script:
+            let node = try #require(tab.node("other"))
+            tab.host.emitOps(tabID: tab.session.id, ops: [.setFocus(nodeID: node.id)])
+        }
+        let goal: NSTextField? = switch meanwhile {
+        case .nothing, .key: field
+        case .clickOnNothing: nil
+        case .clickOnOther, .script: other
+        }
+        #expect(await waitUntil { tab.fieldWithKeyboard === goal })
+        // Nothing moves it afterwards. SwiftUI could still answer an older request.
+        #expect(await waitUntil { !tab.isWaiting })
+        await tab.settle()
+        #expect(tab.fieldWithKeyboard === goal)
+        if let goal { #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node(goal === field ? "field" : "other")?.id }) }
         await tab.close()
     }
 
@@ -1024,6 +1111,18 @@ final class EngineTab {
         drag(in: field, from: NSPoint(x: x, y: field.bounds.midY), by: 0)
     }
 
+    /// The field that the user types into now.
+    var fieldWithKeyboard: NSTextField? { (window.window.firstResponder as? NSTextView)?.delegate as? NSTextField }
+
+    /// Clicks with the second button in a corner of the window, where nothing is. The app sees that before the window does.
+    func clickNothing() {
+        let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: NSPoint(x: 2, y: 2), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        )
+        event.map(NSApplication.shared.sendEvent)
+    }
+
     /// Whether the control that has the focus gets its cursor there, and nothing moves it afterwards.
     func keepsCursor(at position: Int) async -> Bool {
         func isThere() -> Bool {
@@ -1056,6 +1155,9 @@ final class EngineTab {
             return [all(NSScrollView.self).map(\.contentView.bounds)]
         }
     }
+
+    /// Whether the client waits for something now.
+    var isWaiting: Bool { waits > 0 }
 
     /// Waits until the client also takes the scroll views for at rest.
     func rest() async {
