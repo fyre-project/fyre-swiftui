@@ -61,7 +61,7 @@ void crane_bytes_free(crane_owned_bytes_t bytes);
 /* ---- Stateless VML 2.0, VSS 1.0, RFC 9110 Accept & Wire Helpers ------- */
 
 /*
- * Parse a VML 2.0 document or fragment (strict XML 1.0, rejects DTD/ENTITY/cycles).
+ * Parse a VML document or fragment (VML 9, rejects DTD/ENTITY/cycles). An attribute without a value is an empty text.
  * - `manifest_wire`: the `DialectManifest` (see `crane_mock_host_register_dialect_manifest`). Its
  *   `value_attributes` say where the value of a control is. With len == 0, no element has a value.
  *   A manifest that cannot be read gives `CRANE_MOCK_ERR_INVALID_ARGUMENT`.
@@ -97,7 +97,7 @@ crane_mock_status crane_vml_parse_ex(
     uint32_t *out_err_col
 );
 
-/* Iteratively serialize a `FYRE_WIRE_V2` `SubtreeNode` back to XML/VML UTF-8 bytes. */
+/* Iteratively serialize a `FYRE_WIRE_V2` `SubtreeNode` back to VML as UTF-8 bytes. */
 crane_mock_status crane_vml_serialize(
     crane_bytes_t node_wire,
     crane_owned_bytes_t *out_vml
@@ -942,6 +942,30 @@ crane_mock_status crane_mock_host_check_resources(
     crane_owned_bytes_t *out_answers
 );
 
+/* Says how a client shows a website inside of a page, as a browser does in an <iframe> (client-spec 8.2). A web view of the client loads and shows
+ * it, because this engine only knows VML. Nothing goes out for the question.
+ * - `node_id` is the element that shows the website, such as a <WebView>. If no page of the tab has it any more, there is no website, and on a
+ *   screen of the app there is none either.
+ * - `url` is the address as the page has written it.
+ *
+ * `out_web_frame_wire` is a WebFrame: { url: str, policy: str, referrer_policy: str }. It is empty if the page may not show the website, and then the
+ * console says why. The rules for the address are the same as in `crane_mock_host_load_resource`, but it is never a `data:` address. Of
+ * `Content-Security-Policy`, `frame-src` counts, or else `child-src`, or else `default-src`. With `upgrade-insecure-requests`, `http:` becomes `https:`.
+ * - `url` is the full address.
+ * - `policy` is the text of a `Content-Security-Policy` for the empty page that the client puts around the <iframe>. The web view then checks each
+ *   redirect and each link inside by itself. It only holds `frame-src`, `sandbox` and `upgrade-insecure-requests`, and nothing else that the server of the
+ *   page has written, such as a `nonce`. `'self'` in it is the origin of the page, so the empty page needs the same one.
+ * - `referrer_policy` is the one of the page, as in the header `Referrer-Policy`, or empty.
+ *
+ * In the programmatic mode, the client gets every address back as it is. */
+crane_mock_status crane_mock_host_web_frame(
+    crane_mock_host_t *host,
+    crane_tab_id tab_id,
+    crane_node_id node_id,
+    crane_bytes_t url,
+    crane_owned_bytes_t *out_web_frame_wire
+);
+
 /* Loads a file again that has broken off, with the same ID and to the same `path`, so no second CRANE_EVENT_FILE comes. The engine
  * goes on where it has stopped, if the server has sent an `ETag` or a `Last-Modified`. Otherwise it starts again. If the server
  * no longer sends such a file, it has broken off once more.
@@ -1051,9 +1075,8 @@ void crane_mock_host_set_dialect_capabilities(
  *   a script has set another value since.
  * - `value_is_secret` hides these attributes from styles and selectors. They are also hidden if the element has `hidden`.
  * - `min_attributes`, `max_attributes` and `step_attributes` list the attributes for the range of a number or a date. Here,
- *   too, the first one that the element has counts. One that is in both `min_attributes` and `max_attributes` holds the whole
- *   range, such as `in="0...100"`. `default_min` and `default_max` are the ends of the range without such an attribute, such
- *   as `0` and `1`.
+ *   too, the first one that the element has counts. `default_min` and `default_max` are the ends of the range without such an
+ *   attribute, such as `0` and `1`.
  * - `state_attributes` lists the attributes that say something about the element: { state: u8, name: str, value: opt_str }.
  *   `state` is 0 = disabled, 1 = required, 2 = multiline, 3 = checked, 4 = selected, 5 = multiple, 6 = read_only,
  *   7 = placeholder, 8 = day_only, 9 = time_only, 10 = opaque (a color that is never translucent) or 11 = seconds (a control

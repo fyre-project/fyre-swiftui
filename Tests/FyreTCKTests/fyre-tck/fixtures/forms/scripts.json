@@ -129,14 +129,10 @@
         "value"
       ],
       "min_attributes": [
-        "min",
-        "lowerBound",
-        "in"
+        "min"
       ],
       "max_attributes": [
-        "max",
-        "upperBound",
-        "in"
+        "max"
       ],
       "step_attributes": [
         "step"
@@ -152,14 +148,10 @@
         "value"
       ],
       "min_attributes": [
-        "min",
-        "lowerBound",
-        "in"
+        "min"
       ],
       "max_attributes": [
-        "max",
-        "upperBound",
-        "in"
+        "max"
       ],
       "step_attributes": [
         "step"
@@ -176,11 +168,9 @@
       ],
       "default_value": "now",
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ],
       "state_attributes": [
@@ -221,11 +211,9 @@
         "dates"
       ],
       "min_attributes": [
-        "start",
         "min"
       ],
       "max_attributes": [
-        "end",
         "max"
       ]
     },
