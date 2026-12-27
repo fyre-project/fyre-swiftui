@@ -324,11 +324,26 @@ struct NodeContent: View {
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
+        if registry.isBuiltInText(node.tagName) {
+            // A long page has thousands of texts, so this has no `AnyView`. A text applies its style itself, and puts its element into the
+            // environment only where the style can ask for it.
+            TextView(node: node, in: FyreElementSurroundings(
+                context: nodeContext, timeZone: timeZone,
+                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase)
+            )).body
+        } else {
+            registeredView(registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
+        }
+    }
+
+    @ViewBuilder
+    private func registeredView(
+        registry: FyreElementRegistry,
+        modifierCollection: ModifierCollection,
+        zOrderBase: Int
+    ) -> some View {
         let boundContext = nodeContext
-        let surroundings = FyreElementSurroundings(
-            context: boundContext, timeZone: timeZone,
-            environment: FyreElementEnvironment(node: node, context: boundContext, zOrder: zOrderBase)
-        )
+        let surroundings = FyreElementSurroundings(context: boundContext, timeZone: timeZone)
         let renderResult = registry.renderViewResult(for: node, in: surroundings, onError: { error in
             FyreDiagnostics.emit(
                 code: .view001,
@@ -359,9 +374,6 @@ struct NodeContent: View {
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
-            } else if registry.isBuiltInText(node.tagName) {
-                // It applies its style itself, too, and puts the environment only where the style needs that.
-                rendered
             } else if registry.isContextSpecificModifierView(node.tagName) {
                 // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
