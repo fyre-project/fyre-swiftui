@@ -57,6 +57,79 @@ struct UpdateTests {
         await page.close()
     }
 
+    enum Touch: CaseIterable {
+        case none
+        #if os(iOS) || os(visionOS)
+        case touched, up, aBitUp, upAndBack, held
+        #endif
+
+        @MainActor
+        func happens(in window: HostedWindow<some View>) {
+            #if os(iOS) || os(visionOS)
+            switch self {
+            case .none: break
+            case .touched: window.drag(by: [])
+            case .up: window.drag(by: [40, 60])
+            case .aBitUp: window.drag(by: [8])
+            case .upAndBack: window.drag(by: [40, 60, -60, -40])
+            case .held: window.drag(by: [], andHold: true)
+            }
+            #endif
+        }
+    }
+
+    /// On version 26, SwiftUI forgets the start of a page as soon as somebody listens to its position (#441).
+    @Test("With a new row at its end, a page does what the same view in SwiftUI does", arguments: ["", ", for: .initialOffset"], Touch.allCases)
+    func rowAtEnd(role: String, touch: Touch) async throws {
+        let model = Rows()
+        let view = HostedWindow(EndingRows(model: model, isOnlyStart: !role.isEmpty), size: CGSize(width: 200, height: 200))
+        #expect(await waitUntil { view.placeFromEnd == 0 })
+        let rows = (0..<model.count).map { "<Text id='row-\($0)'>Row \($0)</Text>" }.joined()
+        let page = try await Page("<ScrollView style='defaultScrollAnchor(.bottom\(role))'><VStack id='rows'>\(rows)</VStack></ScrollView>")
+        #expect(await waitUntil { page.window.placeFromEnd == 0 })
+        // Until then, the bar of a new page can still move it.
+        _ = await settledDrawing(patience: .milliseconds(300)) { page.window.draw() }
+
+        touch.happens(in: view)
+        touch.happens(in: page.window)
+        _ = await settledDrawing { page.window.draw() }
+        #expect(page.window.placeFromEnd == view.placeFromEnd)
+        for number in 40...41 {
+            model.count += 1
+            let last = page.node("rows")?.children.last?.id
+            let row = Page.text("Row \(number)", id: 100 + 2 * FyreNodeID(number))
+            page.update([.insertSubtree(parentID: page.id("rows"), previousSiblingID: last, node: row)], nil)
+            #expect(await waitUntil { page.node("rows")?.children.count == model.count })
+            // Both have to come to rest first.
+            _ = await settledDrawing(patience: .milliseconds(300)) { view.draw() }
+            _ = await settledDrawing(patience: .milliseconds(300)) { page.window.draw() }
+            #expect(page.window.placeFromEnd == view.placeFromEnd, "row \(number)")
+        }
+        view.close()
+        await page.close()
+    }
+
+    @Test("When a script has scrolled a page away from its end, a new row does not bring it back", arguments: [
+        "", ", for: .initialOffset",
+    ], [true, false])
+    func rowAfterCommand(role: String, scrollsToRow: Bool) async throws {
+        let rows = (0..<40).map { "<Text id='row-\($0)'>Row \($0)</Text>" }.joined()
+        let page = try await Page("<ScrollView id='view' style='defaultScrollAnchor(.bottom\(role))'><VStack id='rows'>\(rows)</VStack></ScrollView>")
+        #expect(await waitUntil { page.window.placeFromEnd == 0 })
+        page.update([
+            scrollsToRow ? .scrollIntoView(nodeID: page.id("row-20"), anchor: .top, animated: false)
+                : .scrollTo(nodeID: page.id("view"), x: 0, y: 100, animated: false),
+        ], nil)
+        #expect(await waitUntil { page.window.placeFromEnd.map { $0 < -100 } == true })
+        let before = try #require(await settledDrawing(patience: .milliseconds(300)) { page.window.draw() })
+
+        page.update([.insertSubtree(parentID: page.id("rows"), previousSiblingID: page.id("row-39"), node: Page.text("Row 40"))], nil)
+        #expect(await waitUntil { page.node("rows")?.children.count == 41 })
+        let after = try #require(await settledDrawing(expected: before, patience: .milliseconds(300)) { page.window.draw() })
+        #expect(after.looksLike(before))
+        await page.close()
+    }
+
     @Test("Ten updates move at the same time, each in its own animation")
     func tenUpdates() async throws {
         let box = "fill(Color(red: 1, green: 0, blue: 0)).frame(width: 20, height: 10)"
@@ -250,6 +323,23 @@ struct SingleUpdateTests {
     #endif
 }
 
+/// The rows of a page, written in SwiftUI.
+@MainActor
+@Observable
+private final class Rows {
+    var count = 40
+}
+
+private struct EndingRows: View {
+    let model: Rows
+    let isOnlyStart: Bool
+
+    var body: some View {
+        let rows = ScrollView { VStack { ForEach(0..<model.count, id: \.self) { Text(verbatim: "Row \($0)") } } }
+        if isOnlyStart { rows.defaultScrollAnchor(.bottom, for: .initialOffset) } else { rows.defaultScrollAnchor(.bottom) }
+    }
+}
+
 /// A page in a window. It finds its elements by their `id`.
 @MainActor
 private final class Page {
@@ -275,9 +365,9 @@ private final class Page {
         if comesToRest { _ = await settledDrawing { window.draw() } }
     }
 
-    static func text(_ text: String) -> FyreSubtreeNode {
-        FyreSubtreeNode(id: 100, kind: .element, tagName: "Text", children: [
-            FyreSubtreeNode(id: 101, kind: .text, textValue: text),
+    static func text(_ text: String, id: FyreNodeID = 100) -> FyreSubtreeNode {
+        FyreSubtreeNode(id: id, kind: .element, tagName: "Text", children: [
+            FyreSubtreeNode(id: id + 1, kind: .text, textValue: text),
         ])
     }
 
