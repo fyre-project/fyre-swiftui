@@ -133,9 +133,17 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
         // Read here, so that SwiftUI follows it.
         let _ = shown.path
         @Bindable var shown = shown
-        // A `navigationDestination` asks its binding whether it slides, and a `NavigationStack` asks the update.
-        var path = $shown[shown.refusals]
-        let _ = path.transaction.disablesAnimations = shown.isInPlace
-        content(path, shown.stack)
+        // A `navigationDestination` asks its binding whether it slides, and a `NavigationStack` asks the update. Any other binding stays as it is:
+        // with a transaction of its own, a page would lose its views when it keeps the user who wants to go back.
+        let path = $shown[shown.refusals]
+        content(shown.isInPlace ? path.withoutAnimation : path, shown.stack)
+    }
+}
+
+private extension Binding {
+    var withoutAnimation: Self {
+        var binding = self
+        binding.transaction.disablesAnimations = true
+        return binding
     }
 }
