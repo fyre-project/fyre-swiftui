@@ -23,6 +23,9 @@ extension FyreTabSession {
         openLink(.init(of: link, template: "destination"), in: .client(from: 0))
     }
 
+    /// The user agrees to a question of the page.
+    func agree() { respondToDialog(.accepted(text: nil)) }
+
     /// Forgets the pages behind the one in front, as when memory is short.
     func loseCoveredPages() { navigation.dropCoveredPages() }
 

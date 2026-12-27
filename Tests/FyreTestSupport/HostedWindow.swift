@@ -430,8 +430,26 @@ public final class HostedWindow<Content: View> {
     /// Whether a page, a sheet or an alert still opens or closes.
     public var isMoving: Bool { controllers.contains { $0.transitionCoordinator != nil } }
 
+    /// Whether a page of a native stack slides. While an alert closes, a stack names the transition of the alert, and never its own. So this
+    /// also looks whether a page is somewhere else on the screen than where it belongs.
+    public var isSliding: Bool {
+        controllers.contains { controller in
+            guard let stack = controller as? UINavigationController else { return false }
+            if let transition = stack.transitionCoordinator, transition.isAnimated, transition.containerView.isDescendant(of: stack.view) { return true }
+            guard let page = stack.topViewController?.viewIfLoaded, page.window === window, let shown = page.layer.presentation(),
+                  let screen = window.layer.presentation() else { return false }
+            return abs(shown.convert(CGPoint.zero, to: screen).x - page.convert(CGPoint.zero, to: window).x) > 1
+        }
+    }
+
+    /// Whether tabs are on the screen, or behind something else.
+    public var hasTabs: Bool { controllers.contains { $0 is UITabBarController } }
+
     /// How many pages the first native stack has. While the last one still slides away, it does not count any more.
     public var pagesInStack: Int? { controllers.lazy.compactMap { $0 as? UINavigationController }.first?.viewControllers.count }
+
+    /// The same for the stack that has the most. A split view has one for each column.
+    public var mostPagesInStack: Int { controllers.compactMap { ($0 as? UINavigationController)?.viewControllers.count }.max() ?? 0 }
 
     /// All controllers in the window, from the outside to the inside.
     private var controllers: [UIViewController] {
