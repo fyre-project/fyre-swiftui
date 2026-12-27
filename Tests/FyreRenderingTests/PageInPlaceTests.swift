@@ -296,6 +296,72 @@ struct PageInPlaceTests {
     ])
     func startsAtEnd(contents: [Content]) async throws { try await oneStep(contents: contents, place: .firstPage) }
 
+    #if os(macOS)
+    /// SwiftUI alone first lays such a page out as if it had no scroll bar. In a test, it moves the page to the side only in the next turn of the run
+    /// loop. In an app, that happens in about one of eight cases.
+    @Test(
+        "On a Mac, a page that is longer than the window has room for its scroll bar from the start",
+        arguments: Place.allCases, [NSScroller.Style.legacy, .overlay]
+    )
+    func roomForScrollBar(place: Place, scrollBars: NSScroller.Style) async throws {
+        for contents in [[Content.stack, .scrollViewAtEnd], [.list, .stackAtEnd]] {
+            try await withScrollBars(scrollBars) {
+                let (window, session, _) = try await open("one", contents, at: place)
+                let places = PlacesOfPage(in: window.hosting)
+                session.navigate(to: Self.url("two"))
+                #expect(await waitUntil { !places.all.isEmpty })
+                _ = await waitUntilStill { places.all.count }
+                places.stop()
+                #expect(places.all.count == 1, "\(contents[1]): \(places.all)")
+
+                let scrollView = try #require(places.scrollView), page = try #require(scrollView.documentView)
+                let visible = scrollView.contentView.bounds
+                #expect(page.frame.width <= visible.width, "The scroll bar covers a part of \(contents[1])")
+                #expect(abs(page.frame.height - visible.maxY) < 1, "\(contents[1]) is not at its end")
+                window.close()
+                await session.engine.shutdown()
+            }
+        }
+    }
+
+    /// Where the page in the next scroll view stands in the window, at the end of each turn of the run loop. That is what the user sees.
+    ///
+    /// This only looks. A drawing would lay out the window, and so bring forward what SwiftUI does in the next turn.
+    @MainActor
+    private final class PlacesOfPage {
+        private(set) var all: [NSRect] = []
+        private let window: NSView
+        private var old: NSScrollView?
+        private var observer: CFRunLoopObserver?
+
+        init(in window: NSView) {
+            self.window = window
+            old = scrollView
+            observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.look() }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+
+        var scrollView: NSScrollView? {
+            var views = [window]
+            while let view = views.popLast() {
+                if let scrollView = view as? NSScrollView, scrollView !== old { return scrollView }
+                views += view.subviews
+            }
+            return nil
+        }
+
+        private func look() {
+            guard let page = scrollView?.documentView else { return }
+            let place = page.convert(page.bounds, to: nil)
+            if place != all.last { all.append(place) }
+        }
+
+        func stop() { observer.map(CFRunLoopObserverInvalidate) }
+    }
+    #endif
+
     @Test("A page that starts at its end stands exactly there when it is opened alone", arguments: [
         Content.scrollViewAtEnd, .stackAtEnd,
     ], Place.allCases)
