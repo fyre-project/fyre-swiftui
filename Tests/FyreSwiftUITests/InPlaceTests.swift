@@ -192,6 +192,33 @@ struct InPlaceTests {
         await tab.close()
     }
 
+    /// On an iPhone, it could stand a whole pixel too high.
+    @Test("A page stands exactly where it would stand without the last one", arguments: [
+        "<List><Text>Text</Text></List>", "<VStack><Text>Text</Text><TextField name='text' /></VStack>",
+        "<HStack><VStack><TextField name='text' /></VStack><Text>Text</Text></HStack>", "<VStack><Text>Text</Text></VStack>",
+    ])
+    func exactPlace(last: String) async throws {
+        let page = TestTab.Markup.plain("<HStack><VStack style='frame(height: 100.1)'><Text>Text</Text></VStack></HStack>")
+        func top(in tab: TestTab) async throws -> Double {
+            let stack = try #require(tab.node { $0.tagName == "VStack" })
+            tab.host.emitMeasurement(tabID: tab.session.id, mode: .once)
+            #expect(await waitUntil { tab.session.geometry.layoutBox(for: stack.id) != nil })
+            return try #require(tab.session.geometry.layoutBox(for: stack.id)).y
+        }
+        let fresh = try await TestTab(page)
+        let expected = try await top(in: fresh)
+        // Otherwise, this could not show the difference.
+        #expect(expected * 2 != (expected * 2).rounded())
+        await fresh.close()
+
+        let tab = try await TestTab(.plain(last))
+        try tab.show(page, key: "two", index: 1, hint: nil)
+        #expect(await waitUntil { tab.shows("two") })
+        await tab.settle()
+        #expect(try await top(in: tab) == expected)
+        await tab.close()
+    }
+
     // MARK: - Sheets and Tabs
 
     @Test("On a sheet, the next page comes on the sheet, and closing it leaves both")
