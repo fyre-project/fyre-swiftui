@@ -8,7 +8,13 @@ enum CustomizationIDModifier: Sendable {
 
 extension CustomizationIDModifier: RuntimeViewModifier, FyreElementModifier {
     static var baseName: String { "customizationID" }
-    static var tagNames: [String] { ["TableColumn", "Tab", "TabSection"] }
+    static var tagNames: [String] {
+        #if os(tvOS) || os(watchOS)
+        ["Tab", "TabSection"]
+        #else
+        ["TableColumn", "Tab", "TabSection"]
+        #endif
+    }
 
     init(syntax: ModifierCall) throws {
         let modifier = "CustomizationIDModifier"
