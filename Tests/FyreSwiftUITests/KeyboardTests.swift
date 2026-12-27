@@ -456,7 +456,7 @@ struct KeyboardTests {
         page.navigate(.committed, to: "second", index: 2, hint: .sheet)
         #expect(await waitUntil { sheet.attachedSheet != nil })
         page.window.send(.keyDown, typing: "c", keyCode: kVK_ANSI_C, to: sheet)
-        page.window.send(.keyDown, typing: "d", keyCode: kVK_ANSI_D, to: try #require(sheet.attachedSheet))
+        page.window.send(.keyDown, typing: "d", keyCode: kVK_ANSI_D, to: sheet.attachedSheet)
         #expect(await page.keys().last == .key(nodeID: nil, key: "d", code: "KeyD", isDown: true, modifiers: []))
         #expect(await page.keys().count == 2)
         await page.close()
