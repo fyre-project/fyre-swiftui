@@ -57,6 +57,23 @@ struct ImageSizeTests {
         await app.close()
     }
 
+    /// Until the photo is there, the view only knows that it is 400 points wide. The spinner is square, but the photo is not.
+    @Test("The first image does not have more pixels than its view needs, whatever shape the photo has", arguments: [
+        "<ScrollView><AsyncImage url='photo.png' style='resizable().scaledToFit()'/></ScrollView>",
+        "<AsyncImage url='photo.png' style='resizable().scaledToFill().frame(width: 400, height: 90).clipped()'/>",
+    ], [(4, 3), (3, 4)])
+    func shapeOfPhoto(page: String, shape: (width: Int, height: Int)) async throws {
+        // With 1.6 pixels for each one of the view, the client can halve their number once.
+        let width = Int(400 * PhotoApp.neededPerPoint * 1.6 * 2.squareRoot())
+        let app = try await PhotoApp(page, photos: [
+            "photo.png": photoFile(width: width, height: width * shape.height / shape.width, type: .png),
+        ])
+        #expect(await waitUntil { app.image("photo.png") != nil })
+        let first = try #require(app.image("photo.png")).pixelWidth
+        #expect(CGFloat(first) >= 400 * PhotoApp.neededPerPoint && first < width, "\(first) of \(width) pixels in a row")
+        await app.close()
+    }
+
     @Test("When a view gets larger, its image gets more pixels, and the server does not hear of it", arguments: [
         large, "\(small).scaleEffect(4)",
     ])
@@ -225,6 +242,17 @@ private final class PhotoApp {
 
     /// How many times the page has shown something in place of a photo.
     var loadings: Int { loading.count }
+
+    /// How many pixels of the screen there are for each point. On a Vision Pro, people can come close to a window.
+    static var neededPerPoint: CGFloat {
+        #if os(macOS)
+        2
+        #elseif os(visionOS)
+        2 * sceneOfApp.traitCollection.displayScale
+        #else
+        sceneOfApp.traitCollection.displayScale
+        #endif
+    }
 
     #if os(macOS)
     let pixelsPerPoint: CGFloat = 2
