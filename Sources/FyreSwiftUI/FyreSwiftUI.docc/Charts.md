@@ -30,7 +30,7 @@ A value has a name, which VoiceOver reads, and what the chart shows:
 | Value | What it is |
 | --- | --- |
 | `.value("Day", "Monday")` | A text |
-| `.value("Orders", 12)` | A number. As in Swift, `12` is a whole number and `12.5` is not, and the axis of whole numbers has only whole ones |
+| `.value("Orders", 12)` | A number. As in Swift, `12` is a whole number and `12.5` is not, and the axis of whole numbers has only whole ones. In a chart with both, version 26 goes by the first number of the axis |
 | `.value("Hours", 8..<17)` | Everything between two numbers |
 | `.value("Day", "2026-12-26", unit: .day)` | A whole day, or with another `unit` an hour, a month and so on |
 | `.value("Time", Date("2026-12-26T18:30", strategy: .iso8601))` | A moment |
