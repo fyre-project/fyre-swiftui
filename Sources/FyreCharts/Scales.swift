@@ -8,7 +8,6 @@ extension FyreElementRegistry {
         registerChartSetup("chartYScale", \.y.scale) { try PositionScale(axis: .vertical, $0) }
         registerChartSetup("chartForegroundStyleScale", \.color) { try ForegroundStyleScale($0) }
         registerChartSetup("chartSymbolSizeScale", \.size) { try SymbolSizeScale($0) }
-        // Nothing in these two can end the app.
         registerViewModifier("chartLineStyleScale") { try LineStyleScale($0) }
         registerViewModifier("chartSymbolScale") { try SymbolScale($0) }
     }
@@ -61,7 +60,7 @@ struct ForegroundStyleScale {
 
     @MainActor
     init(_ arguments: FyreArguments) throws {
-        domain = try arguments.valueIfPresent("domain")
+        domain = try arguments.domainWithoutDoubles()
         gradient = try? arguments.valueIfPresent("range")
         styles = gradient == nil ? try arguments.valueIfPresent("range") : nil
         guard styles?.isEmpty != true else { throw ChartError("The range has no color.") }
@@ -88,7 +87,7 @@ struct SymbolSizeScale {
 
     @MainActor
     init(_ arguments: FyreArguments) throws {
-        domain = try arguments.valueIfPresent("domain")
+        domain = try arguments.domainWithoutDoubles()
         range = try arguments.valueIfPresent("range")
         type = try arguments.valueIfPresent("type")
     }
@@ -113,8 +112,9 @@ private struct LineStyleScale: ViewModifier {
     let styles: [StrokeStyle]?
 
     init(_ arguments: FyreArguments) throws {
-        domain = try arguments.valueIfPresent("domain")
+        domain = try arguments.domainWithoutDoubles()
         styles = domain == nil ? try arguments.value("range") : try arguments.valueIfPresent("range")
+        guard styles?.isEmpty != true else { throw ChartError("The range has no line style.") }
     }
 
     func body(content: Content) -> some View {
@@ -131,9 +131,10 @@ private struct SymbolScale: ViewModifier {
     let symbols: [any ChartSymbolShape]?
 
     init(_ arguments: FyreArguments) throws {
-        domain = try arguments.valueIfPresent("domain")
+        domain = try arguments.domainWithoutDoubles()
         let symbols: [SymbolShape]? = domain == nil ? try arguments.value("range") : try arguments.valueIfPresent("range")
         self.symbols = symbols?.map(\.shape)
+        guard symbols?.isEmpty != true else { throw ChartError("The range has no symbol.") }
     }
 
     func body(content: Content) -> some View {
@@ -152,6 +153,8 @@ struct ScaleValues: AddOnValue {
     let domain: any ScaleDomain
     /// The first and the last number, or date in seconds. There are none for texts, and if the chart finds them itself.
     let bounds: ClosedRange<Double>?
+    /// The texts, if these are some.
+    var texts: [String]?
     /// What an automatic domain says about 0.
     var includesZero: Bool?
 
@@ -174,7 +177,9 @@ struct ScaleValues: AddOnValue {
                 return min(values[0], values[1])...max(values[0], values[1])
             }
             switch list {
-            case .texts(let texts): (domain, bounds) = (texts, nil)
+            case .texts(let names):
+                (domain, bounds) = (names, nil)
+                texts = names
             case .wholes(let numbers): (domain, bounds) = (numbers, try ends(numbers.map(Double.init)))
             case .numbers(let numbers): (domain, bounds) = (numbers, try ends(numbers))
             case .dates(let dates): (domain, bounds) = (dates, try ends(dates.map(\.timeIntervalSinceReferenceDate)))
@@ -187,6 +192,17 @@ struct ScaleValues: AddOnValue {
         } else {
             return nil
         }
+    }
+}
+
+extension FyreArguments {
+    /// The domain of a scale that gives each value something, such as a color. Version 26 ends the app if a text is in there twice.
+    @MainActor
+    fileprivate func domainWithoutDoubles() throws -> ScaleValues? {
+        let domain: ScaleValues? = try valueIfPresent("domain")
+        var known: Set<String> = []
+        if let double = domain?.texts?.first(where: { !known.insert($0).inserted }) { throw ChartError("'\(double)' is in the domain twice.") }
+        return domain
     }
 }
 

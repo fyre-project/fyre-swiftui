@@ -60,7 +60,8 @@ struct AxisSetup {
             })
         }
         if let visibleLength {
-            if let length = data?.length, length / visibleLength > Self.maxScreens {
+            // A chart with a single value has no length by itself, and version 26 ends the app if a page only wants to see almost nothing of it.
+            if let length = data?.length, (length > 0 ? length : 1) / visibleLength > Self.maxScreens {
                 page.leaveOut(
                     "chart\(letter)VisibleDomain",
                     because: "The chart would be more than \(Int(Self.maxScreens)) times as long as what one can see of it."

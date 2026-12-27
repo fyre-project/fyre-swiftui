@@ -20,6 +20,7 @@ struct ChartValue: AddOnValue {
     /// The number or the date in seconds, or both ends of a range. A text has none.
     let bounds: ClosedRange<Double>?
     let isRange: Bool
+    let text: String?
     private let label: Text
 
     /// The same value for a mark whose other end is not a whole number.
@@ -32,12 +33,13 @@ struct ChartValue: AddOnValue {
         box = value.box(label)
         (kind, isRange) = (value.kind, value.isRange)
         bounds = value.bounds
+        text = if case .text(let text) = value { text } else { nil }
     }
 
     private init(_ label: Text, _ day: Date, unit: Calendar.Component) {
         self.label = label
         box = PlottableValue.value(label, day, unit: unit)
-        (kind, isRange) = (.date, false)
+        (kind, isRange, text) = (.date, false, nil)
         bounds = day.timeIntervalSinceReferenceDate...day.timeIntervalSinceReferenceDate
     }
 

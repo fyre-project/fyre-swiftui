@@ -560,6 +560,23 @@ struct ChartTests {
         #expect(events.contains { $0.message.contains(message) }, "\(events.map(\.message))")
     }
 
+    /// macOS 26 ends the app over each of these, and 27.3 over none. So these tests ask for the message, which has to come on every system.
+    @Test("What only version 26 does not survive is refused everywhere", arguments: [
+        ("chartXScale(type: .linear)", "", "Texts can only have the type .category"),
+        ("chartXScale(type: .log)", "", "Texts can only have the type .category"),
+        ("chartXScale(type: .power(exponent: 2))", "", "Texts can only have the type .category"),
+        ("chartXScale(type: .category)", "<BarMark x='.value(\"Day\", 5)' y='.value(\"Sales\", 1)'/>", "Only texts can have the type .category"),
+        ("chartForegroundStyleScale(domain: [\"a\", \"a\"], range: [.red, .blue])", "", "is in the domain twice"),
+        ("chartSymbolScale(range: [])", "", "The range has no symbol"),
+        ("chartSymbolScale(domain: [\"a\"], range: [])", "", "The range has no symbol"),
+        ("chartLineStyleScale(range: [])", "", "The range has no line style"),
+        ("chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 5e-324)", "", "times as long as what one can see of it"),
+    ])
+    func version26(style: String, mark: String, message: String) async throws {
+        let events = try await events(of: "<Chart style='\(style)'>\(Self.twoBars)\(mark)</Chart>")
+        #expect(events.contains { $0.message.localizedCaseInsensitiveContains(message) }, "\(events.map(\.message))")
+    }
+
     private func events(of page: String) async throws -> [FyreDiagnosticEvent] {
         var events: [FyreDiagnosticEvent] = []
         let observer = FyreDiagnostics.addObserver { if $0.severity != .info { events.append($0) } }
