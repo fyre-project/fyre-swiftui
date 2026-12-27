@@ -112,6 +112,26 @@ extension FyreTabSession {
     }
 }
 
+/// How a native page has opened. SwiftUI chooses its transition at that moment, and what comes into it later cannot change it.
+@MainActor
+final class FyreOpening {
+    /// Whether it was there before its page.
+    var isEarly = false
+    /// Whether what it has shown until then has named a transition.
+    var hasTransition = false
+}
+
+extension EnvironmentValues {
+    @Entry var fyreOpening: FyreOpening?
+}
+
+/// Remembers how a native page has opened, from its next screen to its page.
+struct RemembersOpening: ViewModifier {
+    @State private var opening = FyreOpening()
+
+    func body(content: Content) -> some View { content.environment(\.fyreOpening, opening) }
+}
+
 /// What a native page shows without a page: what the link has for that, or else the `connecting` screen of the site. If the page does not
 /// come, it is the `error` screen. A page of the history that only loads now, for example after a restart, has the `connecting` screen, too.
 struct NextScreenView: View {
@@ -119,6 +139,7 @@ struct NextScreenView: View {
     let entry: NavigationCoordinator.StackEntry?
 
     @State private var last = Last()
+    @Environment(\.fyreOpening) private var opening
 
     private final class Last {
         var screen: FyreNextScreen?
@@ -146,6 +167,7 @@ struct NextScreenView: View {
                     waiting(for: next.entry.url).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .onAppear { opening?.isEarly = true }
         } else {
             SwiftUI.ZStack {
                 if let title = entry?.title {

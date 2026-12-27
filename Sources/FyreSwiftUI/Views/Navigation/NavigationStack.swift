@@ -139,6 +139,7 @@ private struct InnerPageView: View {
         .toolbar { FyreBackButton(entry: entry == nil ? entryToLeave : nil, session: session) }
         .modifier(FrozenPage(isFrozen: page?.isFrozen ?? isFrozenSnapshot))
         .modifier(ChangesInPlace(session: session))
+        .modifier(RemembersOpening())
         .modifier(ComesBackWhenTapped(isLeft: isLeft, stackID: stackID, session: session))
     }
 
@@ -189,6 +190,7 @@ struct ClientPageView: View {
         .environment(\.fyreClientStack, page.clientStack?.viewID)
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks().isEmpty))
         .modifier(ChangesInPlace(session: session))
+        .modifier(RemembersOpening())
         #if os(macOS)
         .modifier(PageWindowTitle(title: (entry ?? session.navigation.rootEntry).map(session.navigation.current)?.title))
         #endif
@@ -261,6 +263,7 @@ struct FyreNavigationModalContentView: View {
         }
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks(isOnSheet: true).isEmpty))
         .modifier(ChangesInPlace(session: session))
+        .modifier(RemembersOpening())
         .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
         .onAppear {
             session.noteModalMounted(entryID: entry.id)

@@ -42,6 +42,15 @@ After a push, and with a sheet or a cover, the next screen is there at once, and
 </NavigationLink>
 ```
 
+A page grows out of a picture with `navigationTransition(.zoom(sourceID:in:))`. SwiftUI chooses that when the screen opens, before the page is there. So it belongs on the view that the link has for that time. Then the page also goes back into its picture:
+
+```xml
+<NavigationLink destination="/photos/1">
+    <Image name="p1" style='matchedTransitionSource(id: "p1", in: photos)' />
+    <ProgressView template="destination" style='navigationTransition(.zoom(sourceID: "p1", in: photos))' />
+</NavigationLink>
+```
+
 If the page cannot load, the screen says why, and has a button to try it again. Going back stops the page.
 
 For a page in place, the last one stays until the next is there, and the user can still use it. The client shows nothing then, because every app does that in its own way. ``FyreTabSession/isLoading`` says when it is time for it, and ``FyreTabSession/stopLoading()`` ends the wait:
