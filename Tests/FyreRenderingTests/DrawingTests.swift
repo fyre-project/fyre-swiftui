@@ -147,8 +147,8 @@ struct DrawingTests {
         }
         let found = issues.withLock(\.self)
         #expect(found.count == 2)
-        #expect(found.first?.hasSuffix("in light mode") == true)
-        #expect(found.last?.hasSuffix("in dark mode") == true)
+        #expect(found.first?.hasSuffix("(light)") == true)
+        #expect(found.last?.hasSuffix("(dark)") == true)
     }
 
     #if os(macOS)

@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 #if os(iOS) || os(macOS) || os(visionOS)
@@ -46,7 +47,8 @@ enum WebsiteArea {
 @MainActor
 struct WebsiteTouch {
     private weak var touch: UITouch?
-    private let start = ProcessInfo.processInfo.systemUptime
+    /// The clock of the touches. For the one in `ProcessInfo`, each app would have to tell Apple a reason.
+    private let start = CACurrentMediaTime()
 
     init?(_ touch: UITouch) {
         guard WebsiteArea.contains(touch.view) else { return nil }
@@ -56,7 +58,7 @@ struct WebsiteTouch {
     /// Whether what SwiftUI tells now can come from this touch. A tap can wait for a second one first. After that, a gesture has another cause, such
     /// as VoiceOver, which does not touch.
     var isRecent: Bool {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = CACurrentMediaTime()
         guard let touch else { return now - start < 1.5 }
         return ![.ended, .cancelled].contains(touch.phase) || now - touch.timestamp < 1
     }
