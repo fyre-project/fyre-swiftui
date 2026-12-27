@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for disabling hover effects.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="hoverEffectDisabled()">No hover</button>
 /// <button modifiers="hoverEffectDisabled(true)">No hover</button>
 /// <button modifiers="hoverEffectDisabled(false)">Has hover</button>

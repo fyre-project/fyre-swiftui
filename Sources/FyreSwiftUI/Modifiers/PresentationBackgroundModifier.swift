@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting presentation background.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="presentationBackground(.blue)">...</vstack>
 /// <vstack modifiers="presentationBackground(.ultraThinMaterial)">...</vstack>
 /// <vstack modifiers="presentationBackground(content: bgView)">...</vstack>

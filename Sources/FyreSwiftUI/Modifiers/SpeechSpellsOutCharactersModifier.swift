@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for configuring VoiceOver to spell out characters.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="speechSpellsOutCharacters()">ABC</text>
 /// <text modifiers="speechSpellsOutCharacters(true)">ABC</text>
 /// <text modifiers="speechSpellsOutCharacters(false)">ABC</text>

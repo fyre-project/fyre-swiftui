@@ -7,7 +7,7 @@ import SwiftUI
 /// in the accessibility hierarchy.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- First, create a namespace context -->
 /// <namespacecontext id="linkedGroup">
 ///     <!-- Then use accessibilityLinkedGroup on views that should be linked -->

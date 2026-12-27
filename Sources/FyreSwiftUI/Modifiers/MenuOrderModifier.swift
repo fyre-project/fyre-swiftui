@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting menu order behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <menu modifiers="menuOrder(.automatic)">...</menu>
 /// <menu modifiers="menuOrder(.priority)">...</menu>
 /// <menu modifiers="menuOrder(.fixed)">...</menu>

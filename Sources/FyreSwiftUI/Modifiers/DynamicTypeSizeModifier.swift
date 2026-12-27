@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the dynamic type size.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="dynamicTypeSize(.large)">Large Text</text>
 /// <text modifiers="dynamicTypeSize(.accessibility1)">Accessibility Text</text>
 /// ```

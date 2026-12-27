@@ -6,7 +6,7 @@ What a page looks like, and where it comes from.
 
 A page is a text in VML, the View Markup Language. Each element is the SwiftUI view with the same name, and its attributes are the arguments of the view:
 
-```xml
+```vml
 <VStack alignment="leading" spacing="12">
     <Text>Three tasks are left.</Text>
     <Toggle isOn="true">Show All</Toggle>
@@ -17,13 +17,13 @@ An attribute holds data, and never Swift, so any server or script can write it: 
 
 `style` holds modifiers, written as in Swift:
 
-```xml
+```vml
 <Text style="font(.title2).bold().foregroundStyle(.secondary)">Three tasks are left.</Text>
 ```
 
 Where a view or a modifier takes more than one view, `template` says which child is which:
 
-```xml
+```vml
 <List>
     <Section>
         <Text template="header">Today</Text>
@@ -70,7 +70,7 @@ host.registerStylesheet("/styles/app.vss", vss: """
 
 A page with a `<head>` names it there:
 
-```xml
+```vml
 <vml>
     <head>
         <title>Tasks</title>
@@ -92,7 +92,7 @@ An image comes through the engine, too, and so do a web font, a 3D model and a v
 host.registerDynamicRoute("/logo.png") { _ in FyreRouteResponse(contentType: "image/png", body: logo) }
 ```
 
-```xml
+```vml
 <AsyncImage src="/logo.png" />
 ```
 

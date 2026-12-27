@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for adding keyboard shortcuts to buttons and controls.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="keyboardShortcut(.defaultAction)">
 /// <button modifiers="keyboardShortcut(.cancelAction)">
 /// <button modifiers='keyboardShortcut("s", modifiers: .command)'>

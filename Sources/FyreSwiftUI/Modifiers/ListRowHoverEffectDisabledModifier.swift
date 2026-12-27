@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for disabling the hover effect on a list row.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="listRowHoverEffectDisabled()">
 /// <text modifiers="listRowHoverEffectDisabled(true)">
 /// <text modifiers="listRowHoverEffectDisabled(false)">

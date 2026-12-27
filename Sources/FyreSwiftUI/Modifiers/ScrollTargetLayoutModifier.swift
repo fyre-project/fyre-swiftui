@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for enabling scroll target layout behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <lazyvstack modifiers="scrollTargetLayout()">...</lazyvstack>
 /// <lazyvstack modifiers="scrollTargetLayout(isEnabled: true)">...</lazyvstack>
 /// <lazyvstack modifiers="scrollTargetLayout(isEnabled: false)">...</lazyvstack>

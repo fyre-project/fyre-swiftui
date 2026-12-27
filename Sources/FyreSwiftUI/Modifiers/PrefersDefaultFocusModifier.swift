@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for indicating a view should receive default focus within a scope.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Mark a view as preferring default focus within a scope -->
 /// <vstack modifiers="focusScope(loginForm)">
 ///     <textfield modifiers="prefersDefaultFocus(in: loginForm)">

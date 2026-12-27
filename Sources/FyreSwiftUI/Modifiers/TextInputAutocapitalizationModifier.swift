@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting text input autocapitalization behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <textfield modifiers="textInputAutocapitalization(.never)">
 /// <textfield modifiers="textInputAutocapitalization(.words)">
 /// <textfield modifiers="textInputAutocapitalization(.sentences)">

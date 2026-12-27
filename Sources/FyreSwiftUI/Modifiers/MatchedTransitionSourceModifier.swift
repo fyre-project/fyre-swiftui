@@ -6,7 +6,7 @@ import SwiftUI
 /// Used with `navigationTransition(.zoom(sourceID:in:))` on the destination.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- First, create a namespace context -->
 /// <namespacecontext id="zoomTransition">
 ///     <!-- Then use matchedTransitionSource on the source view -->

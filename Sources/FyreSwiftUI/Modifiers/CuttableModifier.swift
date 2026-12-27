@@ -4,7 +4,7 @@ import SwiftUI
 /// The payload is a string array that can be cut via the system Cut command.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Simple cuttable with single string -->
 /// <text modifiers='cuttable("text to cut")'>Cut me</text>
 ///

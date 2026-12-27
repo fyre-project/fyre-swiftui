@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for tagging views for interaction activity tracking.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers='interactionActivityTrackingTag("myButton")'>Click me</button>
 /// ```
 enum InteractionActivityTrackingTagModifier: @unchecked Sendable {

@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting symbol rendering mode.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <image systemname="star.fill" modifiers="symbolRenderingMode(.hierarchical)">
 /// <image systemname="star.fill" modifiers="symbolRenderingMode(.multicolor)">
 /// ```

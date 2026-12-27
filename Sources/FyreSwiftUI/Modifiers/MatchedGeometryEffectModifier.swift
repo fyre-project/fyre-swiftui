@@ -5,7 +5,7 @@ import SwiftUI
 /// Creates a synchronized animation between views that share the same ID and namespace.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- First, create a namespace context -->
 /// <namespacecontext id="heroAnimation">
 ///     <!-- Then use matchedGeometryEffect on views that should animate together -->

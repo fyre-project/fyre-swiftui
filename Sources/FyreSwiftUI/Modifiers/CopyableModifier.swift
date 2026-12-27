@@ -4,7 +4,7 @@ import SwiftUI
 /// The payload is a string array that can be copied via the system Copy command.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Simple copyable with single string -->
 /// <text modifiers='copyable("text to copy")'>Copy me</text>
 ///

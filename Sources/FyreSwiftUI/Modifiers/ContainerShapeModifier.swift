@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the container shape.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="containerShape(.rect(cornerRadius: 10))">...</vstack>
 /// <vstack modifiers="containerShape(.capsule)">...</vstack>
 /// ```

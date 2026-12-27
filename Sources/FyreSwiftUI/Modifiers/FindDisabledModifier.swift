@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for disabling find/replace functionality.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <texteditor modifiers="findDisabled()">...</texteditor>
 /// <texteditor modifiers="findDisabled(true)">...</texteditor>
 /// ```

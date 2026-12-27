@@ -4,7 +4,7 @@ import FyreBridge
 /// Modifier for playing haptic/audio feedback when a trigger value changes.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Play success feedback when "count" attribute changes -->
 /// <button modifiers="sensoryFeedback(.success, trigger: count)">
 ///     <text template="label">Tap me</text>

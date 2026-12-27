@@ -7,7 +7,7 @@ import UIKit
 /// Note: This modifier is deprecated. Use textInputAutocapitalization() instead.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <textfield modifiers="autocapitalization(.none)">
 /// <textfield modifiers="autocapitalization(.words)">
 /// <textfield modifiers="autocapitalization(.sentences)">

@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for controlling scroll bounce behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <scrollview modifiers="scrollBounceBehavior(.always)">...</scrollview>
 /// <scrollview modifiers="scrollBounceBehavior(.basedOnSize)">...</scrollview>
 /// <scrollview modifiers="scrollBounceBehavior(.automatic, axes: .horizontal)">...</scrollview>

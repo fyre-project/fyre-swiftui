@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting container background.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="containerBackground(.blue, for: .automatic)">...</vstack>
 /// <vstack modifiers="containerBackground(for: .automatic, content: bgContent)">...</vstack>
 /// ```

@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for adding badges to views.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <tabitem modifiers="badge(5)">
 /// <tabitem modifiers='badge("New")'>
 /// ```

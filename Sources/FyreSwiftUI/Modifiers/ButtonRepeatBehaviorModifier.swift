@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the button repeat behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="buttonRepeatBehavior(.enabled)">Hold to repeat</button>
 /// <button modifiers="buttonRepeatBehavior(.disabled)">Single tap only</button>
 /// <button modifiers="buttonRepeatBehavior(.automatic)">Auto</button>

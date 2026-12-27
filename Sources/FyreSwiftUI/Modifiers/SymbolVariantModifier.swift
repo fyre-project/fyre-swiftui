@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting symbol variant.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <image systemname="star" modifiers="symbolVariant(.fill)">
 /// <image systemname="star" modifiers="symbolVariant(.circle)">
 /// ```

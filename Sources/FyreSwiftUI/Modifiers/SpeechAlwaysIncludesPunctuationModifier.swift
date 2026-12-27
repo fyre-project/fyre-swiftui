@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for configuring VoiceOver to always include punctuation.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="speechAlwaysIncludesPunctuation()">Hello, World!</text>
 /// <text modifiers="speechAlwaysIncludesPunctuation(true)">Hello, World!</text>
 /// <text modifiers="speechAlwaysIncludesPunctuation(false)">Hello, World!</text>

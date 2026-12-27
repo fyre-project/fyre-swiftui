@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for applying hover effects on supported platforms.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="hoverEffect()">...</button>
 /// <button modifiers="hoverEffect(.highlight)">...</button>
 /// <button modifiers="hoverEffect(.lift, isEnabled: true)">...</button>

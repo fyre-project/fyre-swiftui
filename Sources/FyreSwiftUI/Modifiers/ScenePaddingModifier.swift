@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for adding scene-aware padding.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="scenePadding()">...</vstack>
 /// <vstack modifiers="scenePadding(.horizontal)">...</vstack>
 /// <vstack modifiers="scenePadding(.all)">...</vstack>

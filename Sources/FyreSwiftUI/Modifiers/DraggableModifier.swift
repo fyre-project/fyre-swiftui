@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Lets people drag an element. What they drag is a text, an address or a picture.
 ///
-/// ```html
+/// ```vml
 /// <Text style='draggable("item-1")'>A text</Text>
 /// <Text style='draggable(URL(string: "https://fyre.dev"))'>An address</Text>
 /// <Text style='draggable(Image("map"))'>A picture of the app</Text>

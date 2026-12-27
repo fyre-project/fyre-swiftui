@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for configuring VoiceOver to queue announcements.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="speechAnnouncementsQueued()">Queued</text>
 /// <text modifiers="speechAnnouncementsQueued(true)">Queued</text>
 /// <text modifiers="speechAnnouncementsQueued(false)">Not Queued</text>

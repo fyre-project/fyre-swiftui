@@ -5,7 +5,7 @@ import FyreBridge
 /// Modifier for adding symbol effect animations to SF Symbol images.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Indefinite effect (continuous animation) -->
 /// <image systemname="wifi" modifiers="symbolEffect(.variableColor, isActive: attr(animating))" />
 /// <image systemname="bell" modifiers="symbolEffect(.bounce, options: .repeating, isActive: attr(active))" />

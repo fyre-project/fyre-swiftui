@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting Touch Bar item presence on macOS.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers='touchBarItemPresence(.default("myButton"))'>
 /// <button modifiers='touchBarItemPresence(.optional("optionalItem"))'>
 /// <button modifiers='touchBarItemPresence(.required("requiredItem"))'>

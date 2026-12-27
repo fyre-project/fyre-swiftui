@@ -6,7 +6,7 @@ Which addresses open in the app, how pages stand in front of each other, and wha
 
 A `<NavigationLink>` opens the next page. It slides in over the one before, with the back button and the swipe of the system, and the page below stays as it was. A page needs nothing for that:
 
-```xml
+```vml
 <List>
     <NavigationLink destination="/orders/42">Order 42</NavigationLink>
 </List>
@@ -35,7 +35,7 @@ document.startViewTransition({
 
 After a push, and with a sheet or a cover, the next screen is there at once, and the page comes into it. Until then, it shows the `connecting` screen of the site, or what the link has for that. A title there does not change when the page comes:
 
-```xml
+```vml
 <NavigationLink destination="/orders/42">
     Order 42
     <ProgressView template="destination" style='navigationTitle("Order 42")' />
@@ -44,7 +44,7 @@ After a push, and with a sheet or a cover, the next screen is there at once, and
 
 A page grows out of a picture with `navigationTransition(.zoom(sourceID:in:))`. SwiftUI chooses that when the screen opens, before the page is there. So it belongs on the view that the link has for that time. Then the page also goes back into its picture:
 
-```xml
+```vml
 <NavigationLink destination="/photos/1">
     <Image name="p1" style='matchedTransitionSource(id: "p1", in: photos)' />
     <ProgressView template="destination" style='navigationTransition(.zoom(sourceID: "p1", in: photos))' />
@@ -90,7 +90,7 @@ session.navigate(to: order, presentationHint: .push)
 
 The client has one stack around all pages. If a page has a `<NavigationStack>` as its outermost element, that stands for this one, and gives the page a bar with a title. What shows nothing itself, such as a `<WebForm>`, can be around it. A page can have more stacks inside, for example one in each tab:
 
-```xml
+```vml
 <TabView>
     <Tab title="Inbox" value="inbox"><NavigationStack><List><Text>Mail</Text></List></NavigationStack></Tab>
     <Tab title="Settings" value="settings"><NavigationStack><List><Text>Sound</Text></List></NavigationStack></Tab>
@@ -132,7 +132,7 @@ WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
 
 With `target="_blank"`, each answer gets a new window. A name means one window:
 
-```xml
+```vml
 <WebForm action="/orders/print" target="print">
     <TextField name="number">Order</TextField>
     <Button type="submit">Show</Button>

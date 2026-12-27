@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting badge prominence.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <tabview modifiers="badgeProminence(.increased)">
 /// <tabview modifiers="badgeProminence(.decreased)">
 /// ```

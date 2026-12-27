@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for flipping views for right-to-left layout direction.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <image systemname="arrow.right" modifiers="flipsForRightToLeftLayoutDirection(true)"/>
 /// <image systemname="arrow.right" modifiers="flipsForRightToLeftLayoutDirection(false)"/>
 /// ```

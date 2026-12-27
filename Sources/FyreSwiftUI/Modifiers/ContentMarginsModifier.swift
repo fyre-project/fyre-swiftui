@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting content margins on scroll views.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <scrollview modifiers="contentMargins(20)">...</scrollview>
 /// <scrollview modifiers="contentMargins(.horizontal, 16)">...</scrollview>
 /// <scrollview modifiers="contentMargins(10, for: .scrollContent)">...</scrollview>

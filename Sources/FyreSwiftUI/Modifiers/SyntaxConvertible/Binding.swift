@@ -73,7 +73,7 @@ private enum UnidirectionalEventJSON {
 /// dispatches a standard upward DOM `CustomEvent` (`"dismiss"`, `"input"`, or `"change"`).
 ///
 /// ## Usage in Markup
-/// ```html
+/// ```vml
 /// <VStack style='alert("Delete?", isPresented: attr(showAlert), actions: :deleteActions)' />
 /// ```
 struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {

@@ -4,7 +4,7 @@ import SwiftUI
 /// Modifier for setting the default hover effect.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="defaultHoverEffect(.automatic)">
 /// <button modifiers="defaultHoverEffect(.highlight)">
 /// <button modifiers="defaultHoverEffect(.lift)">

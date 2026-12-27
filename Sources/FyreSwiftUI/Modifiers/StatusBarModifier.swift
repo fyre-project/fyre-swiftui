@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for controlling the status bar visibility using statusBar(hidden:).
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="statusBar(hidden: true)">
 /// <vstack modifiers="statusBar(hidden: false)">
 /// ```

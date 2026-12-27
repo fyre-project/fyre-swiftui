@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the button border shape.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="buttonBorderShape(.capsule)">Capsule</button>
 /// <button modifiers="buttonBorderShape(.roundedRectangle)">Rounded</button>
 /// <button modifiers="buttonBorderShape(.automatic)">Auto</button>

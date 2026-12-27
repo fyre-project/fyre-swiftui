@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for controlling menu indicator visibility.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <menu modifiers="menuIndicator(.hidden)">...</menu>
 /// <menu modifiers="menuIndicator(.visible)">...</menu>
 /// <menu modifiers="menuIndicator(.automatic)">...</menu>

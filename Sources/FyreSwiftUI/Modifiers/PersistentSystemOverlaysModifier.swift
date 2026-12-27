@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for controlling persistent system overlay visibility.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="persistentSystemOverlays(.hidden)">...</vstack>
 /// <vstack modifiers="persistentSystemOverlays(.visible)">...</vstack>
 /// <vstack modifiers="persistentSystemOverlays(.automatic)">...</vstack>

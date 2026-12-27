@@ -4,7 +4,7 @@ import SwiftUI
 /// Modifier for the colors of a `<SignInWithAppleButton>`.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <SignInWithAppleButton style="signInWithAppleButtonStyle(.whiteOutline)" />
 /// ```
 enum SignInWithAppleButtonStyleModifier: @unchecked Sendable {

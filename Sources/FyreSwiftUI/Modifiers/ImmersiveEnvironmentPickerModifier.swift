@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for displaying an immersive environment picker on visionOS.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="immersiveEnvironmentPicker(content: environmentOptions)">
 ///     <button template="environmentOptions">
 ///         <text template="label">Option 1</text>

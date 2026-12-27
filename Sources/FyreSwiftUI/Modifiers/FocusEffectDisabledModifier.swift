@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for disabling the focus effect.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="focusEffectDisabled()">No Focus Effect</button>
 /// <button modifiers="focusEffectDisabled(true)">No Focus Effect</button>
 /// <button modifiers="focusEffectDisabled(false)">Has Focus Effect</button>

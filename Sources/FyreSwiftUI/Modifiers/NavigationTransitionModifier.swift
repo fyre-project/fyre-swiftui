@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Chooses how a view comes in when it is pushed or presented. It belongs on the outermost view.
 ///
-/// ```xml
+/// ```vml
 /// <ScrollView style='navigationTransition(.zoom(sourceID: "p1", in: photos))'>
 /// ```
 ///

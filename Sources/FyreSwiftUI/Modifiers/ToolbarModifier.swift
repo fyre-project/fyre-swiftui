@@ -3,7 +3,7 @@ import SwiftUI
 /// and plain view children via ``FyreToolbarContent`` / ``FyreCustomizableToolbarContent``.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <NavigationStack style="toolbar(content: toolbarContent)">
 ///     <ToolbarItem template="toolbarContent" placement="primaryAction">
 ///         <Button><Text>Action</Text></Button>
