@@ -34,7 +34,8 @@ struct SheetOnSheetTests {
 
     /// Goes through the same steps with a page and with an app in SwiftUI. Each step returns what the user sees after it.
     private func run(_ app: some AppWithPages, first: Kind, second: Kind) async throws -> [Drawing?] {
-        #expect(await app.shows([[0]]))
+        // If this never comes, no other step can be right, and each of them would wait half a minute for that.
+        try #require(await app.shows([[0]]))
         app.open([first])
         #expect(await app.shows([[0], [1]]))
         let page = try #require(app.places.view(of: 1)), before = await app.draw()
@@ -68,7 +69,11 @@ struct SheetOnSheetTests {
         for (step, (picture, expected)) in zip(pictures, expected).enumerated() {
             guard let expected else { continue }
             let picture = try #require(picture)
-            #expect(picture.looksLike(expected), "Step \(step + 1) differs by \(picture.difference(from: expected))")
+            guard !picture.looksLike(expected) else { continue }
+            Issue.record("Step \(step + 1) differs by \(picture.difference(from: expected))")
+            for (drawing, name) in [(picture, "client"), (expected, "swiftui")] {
+                if let png = drawing.png { Attachment.record(png, named: "\(first)-\(second)-\(step + 1)-\(name).png") }
+            }
         }
     }
 
@@ -204,9 +209,10 @@ extension AppWithPages {
     private var hasFocus: Bool {
         #if os(tvOS)
         guard let front = controllers.last else { return false }
+        // A page that is still on its way has no button yet.
         let hasButton = front is UIAlertController || !places.pages { $0.isDescendant(of: front.view) }.isEmpty
-        let focused = UIFocusSystem.focusSystem(for: window.window)?.focusedItem as? any UICoordinateSpace & UIFocusItem
-        return !hasButton || (focused as? UIView).map { $0.isDescendant(of: front.view) } ?? (focused != nil)
+        // A button of SwiftUI is no view. What has the focus only says around what it is.
+        return !hasButton || UIFocusSystem.focusSystem(for: window.window)?.focusedItem.map(front.contains) == true
         #else
         true
         #endif
@@ -241,6 +247,7 @@ private final class StockApp: AppWithPages {
                 SwiftUI.Button("Save") {}
                 Place(number: number, places: places)
             }
+            .frame(width: Places.pageSize.width, height: Places.pageSize.height)
             .sheet(isPresented: isOpen(.sheet)) { Page(number: number + 1, model: model, places: places) }
             #if !os(macOS)
             .fullScreenCover(isPresented: isOpen(.cover)) { Page(number: number + 1, model: model, places: places) }
@@ -288,7 +295,11 @@ private final class PagesOfEngine: AppWithPages {
 
     private static func url(_ page: Int) -> URL { URL(string: "https://app.example/\(page)")! }
     private static func page(_ number: Int) -> String {
-        "<VStack><Text>Page \(number)</Text><Button>Save</Button><Place number=\"\(number)\" /></VStack>"
+        """
+        <VStack style="frame(width: \(Int(Places.pageSize.width)), height: \(Int(Places.pageSize.height)))">
+            <Text>Page \(number)</Text><Button>Save</Button><Place number="\(number)" />
+        </VStack>
+        """
     }
 
     /// The page that the engine has now.
@@ -348,6 +359,9 @@ private final class Places {
         CGSize(width: 400, height: 400)
         #endif
     }
+
+    /// On an Apple TV, a sheet is as large as its page. So a page is larger than its content, and has no half points, which nobody rounds alike.
+    static let pageSize = CGSize(width: 300, height: 300)
 
     private final class Weak {
         weak var view: PlatformView?
