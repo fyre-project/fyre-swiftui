@@ -22,7 +22,7 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 | Check | Command |
 | --- | --- |
 | Tests on macOS | `./scripts/test-simulators.sh macos` |
-| Tests on macOS 26 | `swift test` on a Mac with macOS 26.6 or later and Xcode 27. Without Xcode 27: `./scripts/test-old-macos.sh pack` on another Mac, then `./scripts/test-old-macos.sh run` there |
+| Tests on macOS 26 | `swift test` on a Mac with macOS 26.6 or later and Xcode 27. Without Xcode 27: `./scripts/test-package.sh pack` on another Mac, then `./scripts/test-package.sh unpack` and `./scripts/test-package.sh run` there |
 | Tests with the oldest Swift | `swift test`, with the oldest Xcode that the README names |
 | Tests in a simulator | `./scripts/test-simulators.sh ios` (or `tvos`, `watchos`, `visionos`) |
 | The conformance kit | `./scripts/tck.sh run` |
@@ -35,8 +35,9 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
 - **The conformance tests** use the fixtures in `Tests/FyreTCKTests/fyre-tck`. To try some that you are still writing, point `FYRE_TCK_DIR` at your checkout of the kit.
 - **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first, with the Xcode of its year: `DEVELOPER_DIR=/Applications/Xcode_26.app/Contents/Developer xcodebuild -downloadPlatform iOS -buildVersion 26.5`.
-- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. GitHub attaches that folder to the run. Xcode opens the `.xcresult` files in it.
-- **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
+- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`, and those of the package in `.build/package-test-logs`. GitHub attaches both to the run. Xcode opens the `.xcresult` files in them.
+- **"Not run"** is what the time was too short for. It says nothing about the code. The page of a run on GitHub lists each part, with the time that it took. `./scripts/limit.sh` ends a part that hangs, so that the next ones still run.
+- **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A job that failed is not run again by itself.
 - **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
 - **Speed is not checked on GitHub,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
