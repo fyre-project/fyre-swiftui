@@ -91,7 +91,7 @@ enum ModifierSyntaxParser {
             case integer(Int?, raw: String)
             case float(Double?, raw: String)
             case angleDegrees(Double, raw: String)
-            case cssHexColor(String)
+            case cssColor(String)
             case string(String, raw: String)
             case interpolatedString(raw: String)
             case unknown(String)
@@ -450,7 +450,32 @@ enum ModifierSyntaxParser {
             while isIdentifierContinueAtCursor() {
                 advanceScalar()
             }
-            return .identifier(sliceString(start..<cursor), escaped: false)
+            let name = sliceString(start..<cursor)
+            return lexColorFunction(named: name, start: start) ?? .identifier(name, escaped: false)
+        }
+
+        private static let colorFunctions: Set<String> = ["rgb", "rgba", "hsl", "hsla", "color"]
+
+        /// CSS also writes a color with spaces, as in `rgb(255 0 0 / 50%)`, which is no Swift. Such a function is one token, which
+        /// ``FyreCSSColor`` reads, as in an attribute. With commas, it stays a call.
+        private mutating func lexColorFunction(named name: String, start: String.Index) -> Token.Kind? {
+            guard Self.colorFunctions.contains(name.lowercased()), peekByte() == 0x28 else { return nil } // '('
+            var close = utf8.index(after: cursor)
+            var hasComma = false
+            // The numbers of a color have no parentheses of their own.
+            while close < end, utf8[close] != 0x29, utf8[close] != 0x28 {
+                hasComma = hasComma || utf8[close] == 0x2C // ','
+                close = utf8.index(after: close)
+            }
+            guard close < end, utf8[close] == 0x29 else { return nil }
+            let after = utf8.index(after: close)
+            let color = sliceString(start..<after)
+            // A call knows no hue in turns or radians, so these have to be read here with commas, too.
+            guard !hasComma || color.contains("turn") || color.contains("rad"), FyreCSSColor.parseRGBA(from: color) != nil else {
+                return nil
+            }
+            cursor = after
+            return .cssColor(color)
         }
 
         private mutating func lexDollarIdentifier(start: String.Index) -> Token.Kind {
@@ -732,7 +757,7 @@ enum ModifierSyntaxParser {
                 }
                 if validLength && !followedByIdentContinue {
                     cursor = scan
-                    return .cssHexColor(sliceString(start..<cursor))
+                    return .cssColor(sliceString(start..<cursor))
                 }
             }
             return .unknown(sliceString(start..<cursor))
@@ -1601,7 +1626,7 @@ enum ModifierSyntaxParser {
 
         private func canStartUnaryExpression(_ kind: Token.Kind) -> Bool {
             switch kind {
-            case .dot, .colon, .identifier, .integer, .float, .angleDegrees, .cssHexColor,
+            case .dot, .colon, .identifier, .integer, .float, .angleDegrees, .cssColor,
                  .string, .interpolatedString, .leftParen, .leftBracket, .backslash:
                 return true
             case .op("+"), .op("-"):
@@ -1789,10 +1814,10 @@ enum ModifierSyntaxParser {
                 guard consumeASTNode() else { return nil }
                 return ParsedExpr(expr: .angleDegrees(value, raw: raw), height: 1)
 
-            case .cssHexColor(let hex):
+            case .cssColor(let color):
                 advance()
                 guard consumeASTNode() else { return nil }
-                return ParsedExpr(expr: .cssColor(hex), height: 1)
+                return ParsedExpr(expr: .cssColor(color), height: 1)
 
             case .string(let value, let raw):
                 advance()

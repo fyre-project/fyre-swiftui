@@ -72,7 +72,7 @@ indirect enum ModifierExpr: Sendable, Equatable {
     /// A dynamic attribute lookup expression (e.g. `attr(padding type(<length>), 16)`).
     case attr(name: String, typeHint: ModifierAttrType?, fallback: ModifierExpr?)
 
-    /// A CSS hex color literal (e.g. `#f00`, `#ff0000`, `#ff000080`).
+    /// A color as CSS writes it, such as `#ff000080` or `rgb(255 0 0 / 50%)`. With commas, `rgb()` and `hsl()` are calls.
     case cssColor(String)
 
     /// A degree-suffixed angle literal (e.g. `45deg`, `12.5deg`).
