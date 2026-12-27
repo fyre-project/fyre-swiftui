@@ -11,7 +11,11 @@ import UIKit
 /// Uses `DispatchSource.makeMemoryPressureSource`, and on iOS/tvOS/visionOS also
 /// `UIApplication.didReceiveMemoryWarningNotification`, releasing all observers on `stop()`/`deinit`.
 @MainActor
-final class FyreMemoryPressureMonitor {
+package final class FyreMemoryPressureMonitor {
+    /// Whether the engines of this process hear that the system is short of memory. The tests turn this off. Otherwise the pages that nobody sees
+    /// would go in the middle of a test, because something else on this computer needs a lot of memory.
+    package static var listensToSystem = true
+
     private struct Storage: @unchecked Sendable {
         var notificationObserver: (any NSObjectProtocol)?
         var dispatchSource: (any DispatchSourceMemoryPressure)?
@@ -34,8 +38,11 @@ final class FyreMemoryPressureMonitor {
         source?.cancel()
     }
 
+    var isListening: Bool { storage.withLock { $0.dispatchSource != nil } }
+
     func start(handler: @escaping @MainActor (FyreMemoryPressureLevel) -> Void) {
         stop()
+        guard Self.listensToSystem else { return }
 
         #if os(iOS) || os(tvOS) || os(visionOS)
         let observer: (any NSObjectProtocol)? = NotificationCenter.default.addObserver(

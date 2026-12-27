@@ -44,6 +44,7 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         #elseif os(iOS) || os(visionOS)
         OwnPasteboards.use()
         #endif
+        FyreMemoryPressureMonitor.listensToSystem = false
         _ = Self.hasEngine
         // A test takes part in the turn of its suite.
         let needsTurn = !Self.hasTurn
@@ -108,6 +109,7 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     @MainActor
     public static func inOwnProcess(_ body: () async throws -> Void) async rethrows {
         BackgroundApp.start()
+        FyreMemoryPressureMonitor.listensToSystem = false
         try await $hasTurn.withValue(true) { try await body() }
     }
     #endif
