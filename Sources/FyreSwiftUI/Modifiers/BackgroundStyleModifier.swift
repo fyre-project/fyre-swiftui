@@ -8,12 +8,10 @@ import SwiftUI
 /// <vstack modifiers="backgroundStyle(.ultraThinMaterial)">...</vstack>
 /// <vstack modifiers="backgroundStyle(.linearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">...</vstack>
 /// ```
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum BackgroundStyleModifier: @unchecked Sendable {
     case backgroundStyle(AnyShapeStyle)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension BackgroundStyleModifier: RuntimeViewModifier {
     static var baseName: String { "backgroundStyle" }
 

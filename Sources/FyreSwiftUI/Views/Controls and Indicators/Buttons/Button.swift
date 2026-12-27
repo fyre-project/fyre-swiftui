@@ -9,7 +9,8 @@ import FyreBridge
 /// `<Button>`, activates the bound Fyre element when tapped.
 ///
 /// ## Attributes
-/// * `role` - Optional semantic role (`destructive`, `cancel`, `close`, `confirm`).
+/// * `role` - Optional semantic role (`destructive`, `cancel`, `close`, `confirm`). Without children, the button has the
+///   label that the system gives the role.
 struct Button: View {
     private let node: FyreNode
     private let role: ButtonRole?
@@ -57,19 +58,26 @@ private struct StableButton: View {
     }
 
     var body: some View {
-        SwiftUI.Button(role: role) {
-            guard !isDisabled else { return }
-            if let lifecycleActionHandler,
-               let rawAction = node.attributeValue(for: "action")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-               let localAction = FyreLifecycleLocalAction(rawValue: rawAction)
-            {
-                lifecycleActionHandler(localAction)
-                return
+        // SwiftUI has a label for each role, for a button without one.
+        if let role, children.isEmpty {
+            SwiftUI.Button(role: role, action: act)
+        } else {
+            SwiftUI.Button(role: role, action: act) {
+                ControlLabel(children: children)
             }
-            FyreControlHelpers.activate(node, session: session, isFrozenSnapshot: isFrozenSnapshot)
-        } label: {
-            ControlLabel(children: children)
         }
+    }
+
+    private func act() {
+        guard !isDisabled else { return }
+        if let lifecycleActionHandler,
+           let rawAction = node.attributeValue(for: "action")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           let localAction = FyreLifecycleLocalAction(rawValue: rawAction)
+        {
+            lifecycleActionHandler(localAction)
+            return
+        }
+        FyreControlHelpers.activate(node, session: session, isFrozenSnapshot: isFrozenSnapshot)
     }
 }
 
@@ -91,15 +99,9 @@ struct ButtonRoleParseStrategy: ParseStrategy, Sendable {
         case "destructive":
             return .destructive
         case "close":
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .close
-            }
-            throw FyreControlParseError()
+            return .close
         case "confirm":
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-                return .confirm
-            }
-            throw FyreControlParseError()
+            return .confirm
         default:
             throw FyreControlParseError()
         }

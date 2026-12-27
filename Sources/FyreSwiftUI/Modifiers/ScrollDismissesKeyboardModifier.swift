@@ -14,16 +14,14 @@ extension ScrollDismissesKeyboardModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ScrollDismissesKeyboardModifier")
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.ScrollDismissesKeyboardMode(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ScrollDismissesKeyboardModifier", argument: "mode")
-                }
-                self = .scrollDismissesKeyboard(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.ScrollDismissesKeyboardMode(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ScrollDismissesKeyboardModifier", argument: "mode")
             }
+            self = .scrollDismissesKeyboard(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ScrollDismissesKeyboardModifier", errors: errors)
@@ -33,12 +31,8 @@ extension ScrollDismissesKeyboardModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         switch self {
         case .scrollDismissesKeyboard(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? SwiftUI.ScrollDismissesKeyboardMode {
-                    _content.scrollDismissesKeyboard(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUI.ScrollDismissesKeyboardMode {
+                _content.scrollDismissesKeyboard(value0)
             } else {
                 _content
             }

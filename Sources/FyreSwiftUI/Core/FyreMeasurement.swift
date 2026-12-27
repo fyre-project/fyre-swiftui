@@ -6,8 +6,8 @@ import SwiftUI
 /// SwiftUI computes the position of a view again at every step of a scroll, for each view that has read its position.
 /// So no element reads it while nobody asks.
 ///
-/// SwiftUI does not follow this object. With one view more to follow for each element, a long page would take much longer on macOS 15 and
-/// iOS 18. So the views hear of a new question from here.
+/// SwiftUI does not follow this object. With one view more to follow for each element, a long page would take longer to open and close. So
+/// the views hear of a new question from here.
 @MainActor
 final class FyreMeasurement {
     /// What each view on the screen has to say.

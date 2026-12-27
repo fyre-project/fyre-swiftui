@@ -44,11 +44,7 @@ extension TransitionModifier: RuntimeViewModifier {
         case .transition(let transition):
             _content.transition(transition)
         case .blurReplace:
-            if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *) {
-                _content.transition(.blurReplace)
-            } else {
-                _content.transition(.opacity)
-            }
+            _content.transition(.blurReplace)
         }
     }
 }

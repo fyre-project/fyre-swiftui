@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML (`text/swiftui+vml`) and VSS (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML (`text/swiftui+vml`) and VSS (`text/swiftui+vss`) across iOS, macOS, tvOS, watchOS and visionOS. It supports the current version of each and the one before it: **26 and later** ([README](README.md#versions-and-compatibility)).
 
 ## Package Architecture
 
@@ -46,15 +46,15 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
 ./scripts/test-simulators.sh simulators          # iOS + tvOS + watchOS + visionOS simulators
-./scripts/test-simulators.sh ios                 # iOS 18+ Simulator (FyreShowcaseTests + FyreShowcaseUITests)
-./scripts/test-simulators.sh tvos                # tvOS 18+ Simulator (FyreShowcaseTests)
-./scripts/test-simulators.sh watchos             # watchOS 11+ Simulator (FyreShowcaseWatchTests)
-./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh ios                 # iOS Simulator (FyreShowcaseTests + FyreShowcaseUITests)
+./scripts/test-simulators.sh tvos                # tvOS Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh watchos             # watchOS Simulator (FyreShowcaseWatchTests)
+./scripts/test-simulators.sh visionos            # visionOS Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
-# Run the tests of the package on macOS 15, which Xcode 27 does not run on
-./scripts/test-old-macos.sh pack                 # On a Mac with Xcode: build them, and pack them into .build/old-macos-tests.tgz
-./scripts/test-old-macos.sh run                  # On a Mac with macOS 15 and that file, in a clone at the same path
+# Run the tests of the package on a Mac with macOS 26 that has no Xcode 27, like those of GitHub
+./scripts/test-old-macos.sh pack                 # On a Mac with Xcode 27: build them, and pack them into .build/old-macos-tests.tgz
+./scripts/test-old-macos.sh run                  # On the Mac with macOS 26 and that file, in a clone at the same path
 
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
@@ -64,11 +64,11 @@ swift run FyrePreviewApp --route=/benchmark
 # Build & launch the multiplatform Xcode app across Apple Simulators & macOS
 ./scripts/run-showcase.sh list                   # List available simulators & min OS compatibility
 ./scripts/run-showcase.sh macos                  # Native macOS .app bundle
-./scripts/run-showcase.sh iphone                 # iPhone Simulator (iOS 18.0+)
-./scripts/run-showcase.sh ipad                   # iPad Simulator (iOS 18.0+)
-./scripts/run-showcase.sh vision                 # Apple Vision Pro Simulator (visionOS 2.0+)
-./scripts/run-showcase.sh watch                  # Apple Watch Simulator (watchOS 11.0+)
-./scripts/run-showcase.sh tv                     # Apple TV Simulator (tvOS 18.0+)
+./scripts/run-showcase.sh iphone                 # iPhone Simulator
+./scripts/run-showcase.sh ipad                   # iPad Simulator
+./scripts/run-showcase.sh vision                 # Apple Vision Pro Simulator
+./scripts/run-showcase.sh watch                  # Apple Watch Simulator
+./scripts/run-showcase.sh tv                     # Apple TV Simulator
 ./scripts/run-showcase.sh multi                  # Side-by-side multi-simulator launch
 ./scripts/run-showcase.sh all                    # Launch across all 5 Apple simulator families
 ./scripts/run-showcase.sh xcode                  # Open Example/FyreShowcase/FyreShowcase.xcodeproj
@@ -86,7 +86,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy. The process also has a home folder of its own, so an engine in a test does not find what the user or another test has saved. It also has pasteboards of its own, on an iPhone, an iPad and a Vision Pro as well, so what the user has copied stays there. To see what a test copies, use `Clipboard`. The trait takes away the mark for files from the internet, because macOS writes each one into a list of the user, and a `HostedWindow` opens no preview of a file. It refuses every dialog for files, too, unless the test answers it with `answerPanels`.
 - **Never show a test the photos of whoever runs it.** With an `EmptyPhotoPicker`, SwiftUI's photo picker opens without them, and the test says what the user chooses.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
-- **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
+- **They also run on macOS 26**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 27, *)` for what came later, and say in a comment what SwiftUI does wrong there.
 - **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of, and no window of a test hears of the real one. On an Apple TV, its `moveFocus` does what the remote does. On a Mac, a test calls `waitUntilPressCanLast()` before it holds the mouse down: two seconds after a list, a scroll bar or a text view has had a click, AppKit ends every press in the app. `write`, `slide`, `pick` and the others in `SystemControls.swift` use a control as a user does, on every system. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
@@ -117,9 +117,9 @@ An app needs a few dozen types, and everything else can change at any time. So a
   - Keep `FyreBridge` types actor-agnostic `Sendable`, using `Synchronization.Mutex` for cross-thread shared state (`GeometrySnapshot`, mock hosts). Never invoke caller closures or release caller-owned objects while holding a `Mutex`.
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
   - Start each `@Observable` class of `FyreSwiftUI` with a `FyreObservationRegistrar`. Without it, a view can miss a change that comes right after one with another animation, and shows the old value for good.
-  - Let only `NodeContent` read an element. SwiftUI follows an object for every `body` that reads it, and on macOS 15 and iOS 18 a page with twice as many of these bodies takes four times as long. So a modifier or a view gets what it needs of the element in its `init`, and a view without a state of its own is registered with `registerPlainView`. `FollowerTests` counts them.
+  - Let only `NodeContent` read an element. SwiftUI follows an object for every `body` that reads it, and each of them costs time when a page opens and closes. So a modifier or a view gets what it needs of the element in its `init`, and a view without a state of its own is registered with `registerPlainView`. `FollowerTests` counts them.
   - Listen to a value with `onEveryChange(of:)` or `task(every:)`, not with `onChange(of:)` or `task(id:)`. When a value changes several times in one frame, SwiftUI's own only run for the first two or three, and never for the last one.
-  - Do not use `isolated deinit` unless gated to macOS 15.4+ / iOS 18.4+ (deployment targets are iOS 18.0 / macOS 15.0 / tvOS 18.0 / watchOS 11.0 / visionOS 2.0).
+  - Ask with `#available` only for what is newer than the oldest version in `Package.swift`. `SupportedVersionsTests` finds the questions that are always true.
   - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:
   - `FyreSwiftUI` defines internal view structs sharing SwiftUI names (`Text`, `Button`, `Toggle`, `Group`, `List`, `VStack`, etc.).
@@ -293,7 +293,7 @@ The mark of a chart or the pin on a map is no view. A package registers those wi
 
 SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view, an animation without an end or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
 
-- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
+- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this.
 - **A scale or a rotation moves its view to a whole pixel**, also one that changes nothing. So only two kinds of elements have a `StyleEffect` from the start: those with slots, and those that a rule can scale or rotate, for example under the pointer. The engine names the second kind (`FyreNode.preparedModifiers`, client-spec 3.4). In SwiftUI, `rotation3DEffect`, `transformEffect`, `projectionEffect` and `geometryGroup` move a view in the same way.
 - **When an update scales or rotates any other element**, `FyreNodeStore` first gives it a `StyleEffect` that changes nothing, without an animation. SwiftUI builds the view again for that, and nobody sees it. Then the element can move. It keeps the `StyleEffect` for the way back. What is still moving inside it at that moment jumps to its end once.
 - **A modifier without a slot** builds the view again when it comes or goes, as in an app.

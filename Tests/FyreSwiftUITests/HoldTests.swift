@@ -184,7 +184,7 @@ private final class HeldPage {
         session = try await engine.openTab(url: Self.start)
         window = HostedWindow(
             isInSheetOfApp ? AnyView(SheetOfApp(session: session)) : AnyView(FyreView(session: session)),
-            size: UIScreen.main.bounds.size
+            size: sceneOfApp.screen.bounds.size
         )
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })
         try await openForm(isListening: isListening, isTouched: isTouched, hint: hint)

@@ -7,12 +7,10 @@ import SwiftUI
 /// <texteditor modifiers="replaceDisabled(true)">...</texteditor>
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
-@available(iOS 16.0, macOS 26.0, *)
 enum ReplaceDisabledModifier: @unchecked Sendable {
     case replaceDisabled(Bool)
 }
 
-@available(iOS 16.0, macOS 26.0, *)
 extension ReplaceDisabledModifier: RuntimeViewModifier {
     static var baseName: String { "replaceDisabled" }
 

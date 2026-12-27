@@ -14,15 +14,13 @@ extension ItalicModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ItalicModifier")
-                let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "ItalicModifier")
-                self = .italic(value0)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ItalicModifier")
+            let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "ItalicModifier")
+            self = .italic(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ItalicModifier", errors: errors)
@@ -32,12 +30,8 @@ extension ItalicModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .italic(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-        _content.italic(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Swift.Bool {
+                _content.italic(value0)
             } else {
                 _content
             }
@@ -51,10 +45,8 @@ extension ItalicModifier: RuntimeTextModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .italic(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-                    return content.italic(value0)
-                }
+            if let value0 = value0Any as? Swift.Bool {
+                return content.italic(value0)
             }
         #endif
         }

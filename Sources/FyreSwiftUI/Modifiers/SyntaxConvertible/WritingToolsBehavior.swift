@@ -1,7 +1,6 @@
 import SwiftUI
 
 #if os(iOS) || os(macOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, visionOS 2.4, *)
 extension WritingToolsBehavior: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "WritingToolsBehavior") else {

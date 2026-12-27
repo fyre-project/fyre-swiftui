@@ -332,15 +332,15 @@ struct LeavingTests {
         await engine.shutdown()
     }
 
-    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI on macOS 15 lets both keys press that, and nothing closes.
-    /// Later systems do so only with Escape, while the cursor is in no text.
+    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI lets Escape press that while the cursor is in no text, and
+    /// nothing closes.
     @Test("Escape and Command-Period do what SwiftUI does on a sheet of the app, but it only closes after the user has answered", arguments: [
         ("\u{1b}", true), ("\u{1b}", false), (".", true),
     ], [(true, true), (true, false), (false, true)])
     func sheetOfApp(press: (key: String, isInField: Bool), sheet: (isAsking: Bool, hasButton: Bool)) async throws {
         let ((key, isInField), (isAsking, hasButton)) = (press, sheet)
         let tab = try await AskingTab(isTouched: isAsking, around: .sheet, hasCancelButton: hasButton, startsWithForm: true)
-        if hasButton, isMacOS15 || key == "\u{1b}" && !isInField {
+        if hasButton, key == "\u{1b}", !isInField {
             try await tab.pressToClose(key, isInField: isInField)
             #expect(await waitUntil { tab.app.cancels == 1 })
             await tab.settle()

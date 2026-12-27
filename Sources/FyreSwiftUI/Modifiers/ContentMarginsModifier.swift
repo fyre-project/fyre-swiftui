@@ -11,7 +11,6 @@ import SwiftUI
 /// <scrollview modifiers="contentMargins(for: .container, edges: .horizontal)">...</scrollview>
 /// ```
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
 enum ContentMarginsModifier: @unchecked Sendable {
     case contentMarginsLength(CGFloat, for: ContentMarginPlacement)
     case contentMarginsEdges(Edge.Set, CGFloat?, for: ContentMarginPlacement)
@@ -20,7 +19,6 @@ enum ContentMarginsModifier: @unchecked Sendable {
     case containerGuide(Edge.Set, alignment: Alignment?)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
 extension ContentMarginsModifier: RuntimeViewModifier {
     static var baseName: String { "contentMargins" }
 

@@ -334,7 +334,7 @@ extension ShowcaseFixtures {
                             <Spacer />
                             <Text class="vss-pill">Progressive</Text>
                         </HStack>
-                        <Text class="vss-caption">Applies Liquid Glass via @supports (glassEffect()) on OS 26+ and falls back to .regularMaterial on earlier OS releases via @supports not (glassEffect()), while /styles/tokens.vss adapts tokens for dark mode, watchOS, and tvOS.</Text>
+                        <Text class="vss-caption">Applies Liquid Glass via @supports (glassEffect()), and .regularMaterial on Apple Vision Pro via @supports not (glassEffect()), while /styles/tokens.vss adapts tokens for dark mode, watchOS, and tvOS.</Text>
                     </VStack>
 
                     <VStack alignment="leading" spacing="10" class="vss-card">
@@ -468,7 +468,7 @@ extension ShowcaseFixtures {
                             <Spacer />
                             <Text class="vss-pill">Progressive</Text>
                         </HStack>
-                        <Text style="font(.callout).foregroundStyle(.secondary)">Automatically enables Liquid Glass on tvOS 26+ via @supports (glassEffect()) with a .regularMaterial fallback, while tokens.vss elevates --card-pad (32) and --card-radius (28) for living-room viewing.</Text>
+                        <Text style="font(.callout).foregroundStyle(.secondary)">Enables Liquid Glass via @supports (glassEffect()), while tokens.vss elevates --card-pad (32) and --card-radius (28) for living-room viewing.</Text>
                     </VStack>
                 </VStack>
             </ScrollView>
@@ -534,7 +534,7 @@ extension ShowcaseFixtures {
 
                     <VStack id="vss-glass-card" alignment="leading" spacing="6" class="vss-glass-bar">
                         <Text class="vss-pill">@supports &amp; @media</Text>
-                        <Text class="vss-caption">Liquid Glass on watchOS 26+ with .regularMaterial fallback and watchOS token scale.</Text>
+                        <Text class="vss-caption">Liquid Glass and the watchOS token scale.</Text>
                     </VStack>
                 </VStack>
             </ScrollView>

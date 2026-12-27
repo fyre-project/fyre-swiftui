@@ -14,16 +14,14 @@ extension NavigationBarHiddenModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "NavigationBarHiddenModifier")
         var errors: [Error] = []
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Swift.Bool(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "NavigationBarHiddenModifier", argument: "hidden")
-                }
-                self = .navigationBarHidden(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Swift.Bool(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "NavigationBarHiddenModifier", argument: "hidden")
             }
+            self = .navigationBarHidden(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "NavigationBarHiddenModifier", errors: errors)
@@ -33,12 +31,8 @@ extension NavigationBarHiddenModifier: RuntimeViewModifier {
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         switch self {
         case .navigationBarHidden(let value0Any):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-                    _content.navigationBarHidden(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? Swift.Bool {
+                _content.navigationBarHidden(value0)
             } else {
                 _content
             }

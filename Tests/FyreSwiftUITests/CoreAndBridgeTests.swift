@@ -829,11 +829,7 @@ struct CoreAndBridgeTests {
         #expect(recoveredAfterRetry == true)
 
         state2.isMounted = false
-        let isClosed = await waitUntil {
-            // Before macOS 26, SwiftUI keeps a view with the button that was clicked last until the next click in the window.
-            if #unavailable(macOS 26) { window2.click(content: CGRect(x: 10, y: 10, width: 1, height: 1)) }
-            return wrapper2.openTabs.isEmpty
-        }
+        let isClosed = await waitUntil { wrapper2.openTabs.isEmpty }
         #expect(isClosed)
         await engine2.shutdown()
     }
@@ -1066,12 +1062,7 @@ struct CoreAndBridgeTests {
 
         let widthBefore = measuredWidth
         window.window.setContentSize(NSSize(width: 620, height: 440))
-        if #available(macOS 26, *) {
-            #expect(await waitUntil { measuredWidth > widthBefore })
-        } else {
-            // There, SwiftUI only measures the tab that shows.
-            window.layout()
-        }
+        #expect(await waitUntil { measuredWidth > widthBefore })
         #expect(session.store.node(for: 10)?.lastReportedIsRendered == false)
         #expect(session.geometry.isRendered(10) == false)
 

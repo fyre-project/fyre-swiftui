@@ -5,7 +5,6 @@ import Spatial
 
 /// What `manipulable` and `manipulationGesture` both take: `coordinateSpace:`, `operations:`, `inertia:`,
 /// `isEnabled:` and `onChanged:`, the name of an event.
-@available(visionOS 26.0, *)
 struct ManipulationOptions: Sendable {
     static let labels: Set<String> = ["coordinateSpace", "operations", "inertia", "isEnabled", "onChanged"]
 
@@ -67,7 +66,6 @@ final class FyreManipulations {
 
     private var states: [String: any Sendable] = [:]
 
-    @available(visionOS 26.0, *)
     subscript(name: String) -> Manipulable.GestureState {
         get { states[name] as? Manipulable.GestureState ?? Manipulable.GestureState() }
         set { states[name] = newValue }

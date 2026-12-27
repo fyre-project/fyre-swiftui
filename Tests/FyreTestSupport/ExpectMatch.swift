@@ -78,7 +78,7 @@ public func settledDrawing(
     #if os(tvOS)
     // For some seconds after the start of an app, an Apple TV leaves room for colors that are brighter than any it can show.
     // White is darker until then.
-    _ = await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom }
+    _ = await waitUntil { sceneOfApp.screen.currentEDRHeadroom <= sceneOfApp.screen.potentialEDRHeadroom }
     #endif
     var last: Drawing?
     var unchanged = 0
@@ -144,15 +144,11 @@ private func drawing(
 }
 
 extension View {
-    /// Since iOS 26 and tvOS 26 a list blurs what is close to the edge of the window.
+    /// On iOS and tvOS, a list blurs what is close to the edge of the window.
     @ViewBuilder
     fileprivate func withSharpEdges() -> some View {
         #if os(iOS) || os(tvOS)
-        if #available(iOS 26, tvOS 26, *) {
-            scrollEdgeEffectHidden()
-        } else {
-            self
-        }
+        scrollEdgeEffectHidden()
         #else
         self
         #endif

@@ -8,12 +8,10 @@ import SwiftUI
 /// <menu modifiers="menuOrder(.priority)">...</menu>
 /// <menu modifiers="menuOrder(.fixed)">...</menu>
 /// ```
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum MenuOrderModifier: @unchecked Sendable {
     case menuOrder(MenuOrder)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension MenuOrderModifier: RuntimeViewModifier {
     static var baseName: String { "menuOrder" }
 

@@ -100,7 +100,6 @@ extension ModifierExpr {
     }
 }
 
-@available(visionOS 26.0, *)
 extension BreakthroughEffect: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "BreakthroughEffect") {
@@ -136,7 +135,6 @@ extension Edge3D.Set: SyntaxConvertible {
     }
 }
 
-@available(visionOS 26.0, *)
 extension Alignment3D: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Alignment3D"), let alignment = Self.names[name] else {
@@ -161,7 +159,6 @@ extension Alignment3D: SyntaxConvertible {
     }
 }
 
-@available(visionOS 26.0, *)
 extension Manipulable.Operation.Set: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
@@ -181,7 +178,6 @@ extension Manipulable.Operation.Set: SyntaxConvertible {
     }
 }
 
-@available(visionOS 26.0, *)
 extension Manipulable.Inertia: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "Manipulable.Inertia") {

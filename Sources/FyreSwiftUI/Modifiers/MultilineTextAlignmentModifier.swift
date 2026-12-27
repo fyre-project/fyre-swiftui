@@ -15,15 +15,12 @@ extension MultilineTextAlignmentModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         if syntax.argument(named: "strategy") != nil {
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                try syntax.validateArguments(allowedLabels: ["strategy"], maxUnlabeled: 0, modifier: "MultilineTextAlignmentModifier")
-                guard let strategy = syntax.argument(named: "strategy").flatMap({ SwiftUICore.Text.AlignmentStrategy(syntax: $0.expression) }) else {
-                    throw ModifierParseError.invalidArgumentValue(modifier: "MultilineTextAlignmentModifier", argument: "strategy", reason: "expected Text.AlignmentStrategy")
-                }
-                self = .multilineTextAlignmentWithSwiftUICoreTextAlignmentStrategy(strategy: strategy)
-                return
+            try syntax.validateArguments(allowedLabels: ["strategy"], maxUnlabeled: 0, modifier: "MultilineTextAlignmentModifier")
+            guard let strategy = syntax.argument(named: "strategy").flatMap({ SwiftUICore.Text.AlignmentStrategy(syntax: $0.expression) }) else {
+                throw ModifierParseError.invalidArgumentValue(modifier: "MultilineTextAlignmentModifier", argument: "strategy", reason: "expected Text.AlignmentStrategy")
             }
-            throw ModifierParseError.noMatchingVariant(modifier: "MultilineTextAlignmentModifier", errors: [])
+            self = .multilineTextAlignmentWithSwiftUICoreTextAlignmentStrategy(strategy: strategy)
+            return
         }
         #endif
 
@@ -40,12 +37,8 @@ extension MultilineTextAlignmentModifier: RuntimeViewModifier {
             _content.multilineTextAlignment(value0)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .multilineTextAlignmentWithSwiftUICoreTextAlignmentStrategy(strategy: let strategyAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let strategy = strategyAny as? SwiftUICore.Text.AlignmentStrategy {
-        _content.multilineTextAlignment(strategy: strategy)
-    } else {
-        _content
-    }
+            if let strategy = strategyAny as? SwiftUICore.Text.AlignmentStrategy {
+                _content.multilineTextAlignment(strategy: strategy)
             } else {
                 _content
             }

@@ -35,16 +35,14 @@ extension NavigationSubtitleModifier: RuntimeViewModifier {
             errors.append(error)
         }
         #if os(macOS) || os(macCatalyst)
-        if #available(macCatalyst 16.0, macOS 13.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Foundation.LocalizedStringResource(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "NavigationSubtitleModifier", argument: "subtitleKey")
-                }
-                self = .navigationSubtitleWithFoundationLocalizedStringResource(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Foundation.LocalizedStringResource(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "NavigationSubtitleModifier", argument: "subtitleKey")
             }
+            self = .navigationSubtitleWithFoundationLocalizedStringResource(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         do {
@@ -61,29 +59,21 @@ extension NavigationSubtitleModifier: RuntimeViewModifier {
     @ViewBuilder
     func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS)
-        if #available(iOS 26.0, macOS 11.0, *) {
-            switch self {
-            case .navigationSubtitleWithSwiftUICoreText(let value0):
+        switch self {
+        case .navigationSubtitleWithSwiftUICoreText(let value0):
+            _content.navigationSubtitle(value0)
+        case .navigationSubtitleWithSwiftUICoreLocalizedStringKey(let value0):
+            _content.navigationSubtitle(value0)
+        #if os(macOS) || os(macCatalyst)
+        case .navigationSubtitleWithFoundationLocalizedStringResource(let value0Any):
+            if let value0 = value0Any as? Foundation.LocalizedStringResource {
                 _content.navigationSubtitle(value0)
-            case .navigationSubtitleWithSwiftUICoreLocalizedStringKey(let value0):
-                _content.navigationSubtitle(value0)
-            #if os(macOS) || os(macCatalyst)
-            case .navigationSubtitleWithFoundationLocalizedStringResource(let value0Any):
-                if #available(macCatalyst 16.0, macOS 13.0, *) {
-                    if let value0 = value0Any as? Foundation.LocalizedStringResource {
-                        _content.navigationSubtitle(value0)
-                    } else {
-                        _content
-                    }
-                } else {
-                    _content
-                }
-            #endif
-            case .navigationSubtitleWithString(let value0):
-                _content.navigationSubtitle(value0)
+            } else {
+                _content
             }
-        } else {
-            _content
+        #endif
+        case .navigationSubtitleWithString(let value0):
+            _content.navigationSubtitle(value0)
         }
         #else
         _content

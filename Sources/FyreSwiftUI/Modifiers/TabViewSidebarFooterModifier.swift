@@ -16,7 +16,7 @@ extension TabViewSidebarFooterModifier: RuntimeViewModifier {
             modifier: "TabViewSidebarFooterModifier"
         )
         var errors: [Error] = []
-        if #available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *) {
+        if #available(tvOS 27.0, *) {
             do {
                 guard let contentArg = syntax.argument(named: "content") else {
                     throw ModifierParseError.missingRequiredArgument(modifier: "TabViewSidebarFooterModifier", argument: "content")
@@ -44,7 +44,7 @@ extension TabViewSidebarFooterModifier: RuntimeViewModifier {
         #if !os(watchOS)
         switch self {
         case .tabViewSidebarFooter(content: let content):
-            if #available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *) {
+            if #available(tvOS 27.0, *) {
                 TabViewSidebarFooterHost(footerContent: content, content: _content)
             } else {
                 _content
@@ -57,7 +57,7 @@ extension TabViewSidebarFooterModifier: RuntimeViewModifier {
 }
 
 #if !os(watchOS)
-@available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *)
+@available(tvOS 27.0, *)
 private struct TabViewSidebarFooterHost<Content: View>: View {
     let footerContent: ViewReference
     let content: Content

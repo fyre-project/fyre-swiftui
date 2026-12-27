@@ -9,13 +9,11 @@ import SwiftUI
 /// <scrollview modifiers="defaultScrollAnchor(.bottom)">...</scrollview>
 /// <scrollview modifiers="defaultScrollAnchor(.bottom, for: .sizeChanges)">...</scrollview>
 /// ```
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum DefaultScrollAnchorModifier: @unchecked Sendable {
     case defaultScrollAnchor(UnitPoint?)
     case anchorForRole(UnitPoint?, ScrollAnchorRole)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension DefaultScrollAnchorModifier: RuntimeViewModifier {
     static var baseName: String { "defaultScrollAnchor" }
 

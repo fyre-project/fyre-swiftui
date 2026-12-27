@@ -72,8 +72,7 @@ extension AccessibilityLabelModifier: RuntimeViewModifier {
                 return
             }
             #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-               let value0 = Foundation.LocalizedStringResource(syntax: expr) {
+            if let value0 = Foundation.LocalizedStringResource(syntax: expr) {
                 self = .accessibilityLabelWithFoundationLocalizedStringResource(value0)
                 return
             }
@@ -105,12 +104,8 @@ extension AccessibilityLabelModifier: RuntimeViewModifier {
             _content.accessibilityLabel(value0)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityLabelWithFoundationLocalizedStringResource(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Foundation.LocalizedStringResource {
-        _content.accessibilityLabel(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Foundation.LocalizedStringResource {
+                _content.accessibilityLabel(value0)
             } else {
                 _content
             }

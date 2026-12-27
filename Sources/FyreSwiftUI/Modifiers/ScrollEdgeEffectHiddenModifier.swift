@@ -13,25 +13,23 @@ extension ScrollEdgeEffectHiddenModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ScrollEdgeEffectHiddenModifier")
-                let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(
-                    at: 0,
-                    name: "hidden",
-                    default: true,
-                    modifier: "ScrollEdgeEffectHiddenModifier"
-                )
-                let `for`: SwiftUICore.Edge.Set = try syntax.parseDefaultArgument(
-                    named: "for",
-                    default: .all,
-                    modifier: "ScrollEdgeEffectHiddenModifier"
-                )
-                self = .scrollEdgeEffectHidden(value0, for: `for`)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ScrollEdgeEffectHiddenModifier")
+            let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(
+                at: 0,
+                name: "hidden",
+                default: true,
+                modifier: "ScrollEdgeEffectHiddenModifier"
+            )
+            let `for`: SwiftUICore.Edge.Set = try syntax.parseDefaultArgument(
+                named: "for",
+                default: .all,
+                modifier: "ScrollEdgeEffectHiddenModifier"
+            )
+            self = .scrollEdgeEffectHidden(value0, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ScrollEdgeEffectHiddenModifier", errors: errors)
@@ -41,12 +39,8 @@ extension ScrollEdgeEffectHiddenModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         switch self {
         case .scrollEdgeEffectHidden(let value0Any, for: let forAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? Swift.Bool, let `for` = forAny as? SwiftUICore.Edge.Set {
-                    _content.scrollEdgeEffectHidden(value0, for: `for`)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? Swift.Bool, let `for` = forAny as? SwiftUICore.Edge.Set {
+                _content.scrollEdgeEffectHidden(value0, for: `for`)
             } else {
                 _content
             }

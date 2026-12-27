@@ -742,8 +742,6 @@ struct FontsOfSitesTests {
         "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "KefaIII.ttf", "Rockwell.ttc",
     ])
     func otherNames(file: String) throws {
-        // Before macOS 26, the system does not have this font.
-        if #unavailable(macOS 26), file == "KefaIII.ttf" { return }
         let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
         let marked = try #require(FyreFontNames.adding("Kram", to: font))
         let faces = try [font, FyreFontNames.replacing("Kram", with: "Mark", in: marked)].map { data in

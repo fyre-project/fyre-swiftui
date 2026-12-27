@@ -44,6 +44,19 @@ struct ButtonTests {
         }
     }
 
+    @Test("A button with a role and nothing in it has the label that the system gives the role", arguments: [
+        "close", "confirm", "cancel", "destructive",
+    ])
+    func buttonWithOnlyARole(role: String) async throws {
+        let roles: [String: ButtonRole] = [
+            "close": .close, "confirm": .confirm, "cancel": .cancel, "destructive": .destructive,
+        ]
+        let expected = try #require(roles[role])
+        try await expectMatch("<Button role='\(role)' />") {
+            Button(role: expected) {}
+        }
+    }
+
     @Test func buttonStyles() async throws {
         try await expectMatch("""
         <VStack>
@@ -159,7 +172,7 @@ struct ButtonTests {
         """,
     ])
     func menu(vml: String) async throws {
-        // On tvOS 18, a label that has to wrap moves the button, and by how much depends on the type of the label.
+        // On tvOS, a label that has to wrap can move the button, and by how much depends on the type of the label.
         try await expectMatch(vml, size: CGSize(width: 480, height: 240)) {
             Menu {
                 Text("Menu Content")

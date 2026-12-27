@@ -27,11 +27,7 @@ extension PresentationPreventsAppTerminationModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .presentationPreventsAppTermination(let value0):
-            if #available(macOS 15.4, *) {
-                _content.presentationPreventsAppTermination(value0)
-            } else {
-                _content
-            }
+            _content.presentationPreventsAppTermination(value0)
         }
     }
 }

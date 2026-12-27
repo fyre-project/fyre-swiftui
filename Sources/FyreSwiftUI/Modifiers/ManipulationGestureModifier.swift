@@ -5,7 +5,6 @@ import SwiftUI
 /// A view that moves another one, which has `manipulable(using:)` with the same name:
 /// `manipulationGesture(updating: handle)`. It takes `coordinateSpace:`, `operations:`, `inertia:`,
 /// `isEnabled:` and `onChanged:` as `manipulable` does.
-@available(visionOS 26.0, *)
 enum ManipulationGestureModifier: Sendable {
     case manipulationGesture(
         updating: String, coordinateSpace: ParsedCoordinateSpace, operations: Manipulable.Operation.Set,
@@ -13,7 +12,6 @@ enum ManipulationGestureModifier: Sendable {
     )
 }
 
-@available(visionOS 26.0, *)
 extension ManipulationGestureModifier: RuntimeViewModifier {
     static var baseName: String { "manipulationGesture" }
 
@@ -41,7 +39,6 @@ extension ManipulationGestureModifier: RuntimeViewModifier {
     }
 }
 
-@available(visionOS 26.0, *)
 private struct ManipulationGestureBody<Content: View>: View {
     let name: String
     let coordinateSpace: ParsedCoordinateSpace

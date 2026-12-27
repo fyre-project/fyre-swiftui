@@ -14,19 +14,17 @@ extension ToolbarVisibilityModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ToolbarVisibilityModifier")
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarVisibilityModifier", argument: "visibility")
-                }
-                guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarVisibilityModifier", argument: "bars")
-                }
-                self = .toolbarVisibility(value0, for: `for`)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUICore.Visibility(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarVisibilityModifier", argument: "visibility")
             }
+            guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarVisibilityModifier", argument: "bars")
+            }
+            self = .toolbarVisibility(value0, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ToolbarVisibilityModifier", errors: errors)
@@ -36,12 +34,8 @@ extension ToolbarVisibilityModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .toolbarVisibility(let value0Any, for: let forAny):
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Visibility, let `for` = forAny as? SwiftUI.ToolbarPlacement {
-        _content.toolbarVisibility(value0, for: `for`)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.Visibility, let `for` = forAny as? SwiftUI.ToolbarPlacement {
+                _content.toolbarVisibility(value0, for: `for`)
             } else {
                 _content
             }

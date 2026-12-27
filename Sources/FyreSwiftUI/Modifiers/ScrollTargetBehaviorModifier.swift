@@ -1,12 +1,10 @@
 import SwiftUI
 /// Modifier for controlling scroll target/snapping behavior.
 /// Usage: .scrollTargetBehavior(.paging) or .scrollTargetBehavior(.viewAligned)
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum ScrollTargetBehaviorModifier: @unchecked Sendable {
     case scrollTargetBehavior(AnyScrollTargetBehavior)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollTargetBehaviorModifier: RuntimeViewModifier {
     static var baseName: String { "scrollTargetBehavior" }
 

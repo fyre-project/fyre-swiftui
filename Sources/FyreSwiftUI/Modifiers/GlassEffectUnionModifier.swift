@@ -3,8 +3,7 @@ import SwiftUI
 /// Modifier for glass effect unions.
 ///
 /// Associates any Liquid Glass effects defined within this view to a union with the
-/// provided identifier on OS 26+. On pre-26 OS versions and visionOS, renders content
-/// transparently without the effect.
+/// provided identifier. visionOS has none.
 ///
 /// Usage:
 /// ```xml
@@ -68,13 +67,9 @@ extension GlassEffectUnionModifier: RuntimeViewModifier {
     @ViewBuilder
     func body(content _content: Content) -> some View {
         #if !os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            switch self {
-            case .glassEffectUnion(let id, let namespaceId):
-                GlassEffectUnionModifierBody(id: id, namespaceId: namespaceId, content: _content)
-            }
-        } else {
-            _content
+        switch self {
+        case .glassEffectUnion(let id, let namespaceId):
+            GlassEffectUnionModifierBody(id: id, namespaceId: namespaceId, content: _content)
         }
         #else
         _content
@@ -83,7 +78,6 @@ extension GlassEffectUnionModifier: RuntimeViewModifier {
 }
 
 #if !os(visionOS)
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 private struct GlassEffectUnionModifierBody<Content: View>: View {
     let id: AnyHashableSendable?
     let namespaceId: String

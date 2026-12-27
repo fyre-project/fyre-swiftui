@@ -205,7 +205,6 @@ struct KeptPageTests {
         "sheet(isPresented: attr(open), content: :actions)",
     ])
     func modifiers(style: String) async throws {
-        if #unavailable(macOS 26), style.hasPrefix("findNavigator") { return }
         let rows = (0..<300).map { "<Text>Row \($0)</Text>" }.joined()
         let page = TestTab.Markup.stack("""
         <VStack style='\(style)'>
@@ -748,7 +747,7 @@ struct KeptPageTests {
     @Test("What a script changes on the page that the user has come back to is animated")
     func animatedReturn() async throws {
         let tab = try await TestTab(.stack("<Rectangle style='fill(.red).frame(width: 40, height: 40).offset(x: 0)' />"))
-        tab.engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "15.0", reducedMotion: false))
+        tab.engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", reducedMotion: false))
         tab.event(.sameDocumentPush, key: "detail", index: 1)
         #expect(await waitUntil { tab.isTopOfStack("detail") && tab.session.hasMountedDestination })
         // The second in which the script has to answer never ends.

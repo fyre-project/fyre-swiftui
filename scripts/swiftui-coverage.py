@@ -25,13 +25,14 @@ import pathlib
 import re
 import subprocess
 
-LIST = pathlib.Path(__file__).resolve().parent.parent / "Tests/FyreSwiftUITests/SwiftUICoverage.txt"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LIST = ROOT / "Tests/FyreSwiftUITests/SwiftUICoverage.txt"
 FORMS = LIST.with_name("SwiftUIForms.txt")
 
 PLATFORMS = {"ios": "iphoneos", "macos": "macosx", "tvos": "appletvos", "watchos": "watchos", "visionos": "xros"}
 AVAILABILITY_NAMES = {"ios": "iOS", "macos": "macOS", "tvos": "tvOS", "watchos": "watchOS", "visionos": "visionOS"}
-# The versions that the package asks for. The list leaves out what every supported version has.
-DEPLOYMENT = {"ios": (18, 0), "macos": (15, 0), "tvos": (18, 0), "watchos": (11, 0), "visionos": (2, 0)}
+# The version that the package asks for on every system. The list leaves out what every supported version has.
+OLDEST = (int(re.search(r"\.iOS\(\.v(\d+)\)", (ROOT / "Package.swift").read_text())[1]), 0)
 
 # SwiftUI, and the frameworks that add their own modifiers to SwiftUI's views.
 FRAMEWORKS = [
@@ -294,7 +295,7 @@ def platform_words(found):
     for platform in PLATFORMS:
         if platform in found:
             introduced = found[platform][0]
-            newer = introduced > DEPLOYMENT[platform]
+            newer = introduced > OLDEST
             number = f":{introduced[0]}.{introduced[1]}".removesuffix(".0")
             words.append(platform + (number if newer else ""))
     return " ".join(words)

@@ -14,17 +14,15 @@ extension MenuActionDismissBehaviorModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "MenuActionDismissBehaviorModifier")
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.MenuActionDismissBehavior(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "MenuActionDismissBehaviorModifier", argument: "behavior")
-                }
-                self = .menuActionDismissBehavior(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "MenuActionDismissBehaviorModifier")
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ SwiftUI.MenuActionDismissBehavior(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "MenuActionDismissBehaviorModifier", argument: "behavior")
             }
+            self = .menuActionDismissBehavior(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "MenuActionDismissBehaviorModifier", errors: errors)
@@ -34,12 +32,8 @@ extension MenuActionDismissBehaviorModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .menuActionDismissBehavior(let value0Any):
-            if #available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *) {
-                if let value0 = value0Any as? SwiftUI.MenuActionDismissBehavior {
-        _content.menuActionDismissBehavior(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUI.MenuActionDismissBehavior {
+                _content.menuActionDismissBehavior(value0)
             } else {
                 _content
             }

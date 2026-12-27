@@ -86,7 +86,7 @@ struct ScrollBackchannelTests {
         #expect(await waitUntil { session.store.node(for: 2) != nil } == true)
 
         // With Reduce Motion on this Mac, no scroll would be animated.
-        engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "15.0", reducedMotion: false))
+        engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", reducedMotion: false))
         // Negative offsets clamp to 0; non-finite offsets are ignored.
         host.emitOps(tabID: session.id, ops: [.scrollTo(nodeID: 2, x: -25, y: 180, animated: true)])
         #expect(await waitUntil { session.latestScrollCommand != nil } == true)

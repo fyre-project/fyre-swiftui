@@ -3,12 +3,10 @@ import FyreBridge
 
 /// Modifier for handling scroll phase changes on scroll views.
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 enum OnScrollPhaseChangeModifier: @unchecked Sendable {
     case onScrollPhaseChange(action: String)
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension OnScrollPhaseChangeModifier: RuntimeViewModifier {
     static var baseName: String { "onScrollPhaseChange" }
 
@@ -42,7 +40,6 @@ extension OnScrollPhaseChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 private struct OnScrollPhaseChangeModifierBody<Content: View>: View {
     let eventName: String
     let content: Content

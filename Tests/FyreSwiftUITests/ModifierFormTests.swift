@@ -56,7 +56,7 @@ struct ModifierFormTests {
     ])
     func draggingSeveral(style: String) {
         #if os(iOS) || os(macOS) || os(visionOS)
-        guard #available(iOS 27, macOS 26, visionOS 27, *) else { return }
+        guard #available(iOS 27, visionOS 27, *) else { return }
         expectParses(style)
         #endif
     }
@@ -69,7 +69,7 @@ struct ModifierFormTests {
     ])
     func wrongDraggingSeveral(style: String, argument: String) {
         #if os(iOS) || os(macOS) || os(visionOS)
-        guard #available(iOS 27, macOS 26, visionOS 27, *) else { return }
+        guard #available(iOS 27, visionOS 27, *) else { return }
         expectIssue(style, naming: argument)
         #endif
     }
@@ -77,7 +77,6 @@ struct ModifierFormTests {
     @Test("A drag that may delete")
     func draggingToDelete() {
         #if os(macOS)
-        guard #available(macOS 26, *) else { return }
         expectParses("dragConfiguration(allowMove: true, allowDelete: true)")
         #endif
     }
@@ -85,7 +84,6 @@ struct ModifierFormTests {
     @Test("Previews of a drag", arguments: ["dragPreviewsFormation(.pile)", "dropPreviewsFormation(.none)"])
     func previews(style: String) {
         #if os(macOS)
-        guard #available(macOS 26, *) else { return }
         expectParses(style)
         expectIssue(style.replacing(/\(.*\)/, with: "(.fan)"), naming: "formation")
         #endif
@@ -178,7 +176,6 @@ struct ModifierFormTests {
         "textInputFormattingControlVisibility(.visible, for: [.all, .default])",
     ])
     func lines(style: String) {
-        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
         expectParses(style)
     }
 
@@ -189,14 +186,12 @@ struct ModifierFormTests {
         ("textInputFormattingControlVisibility(.hidden)", "for"),
     ])
     func wrongLines(style: String, argument: String) {
-        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
         expectIssue(style, naming: argument)
     }
 
     @Test("The layout of a reality view")
     func realityViewLayout() {
         #if !os(watchOS)
-        guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
         expectParses("realityViewLayoutBehavior(.fixedSize)")
         expectIssue("realityViewLayoutBehavior(.wide)", naming: "layoutOption")
         #endif
@@ -216,7 +211,6 @@ struct ModifierFormTests {
     @Test("Views in three dimensions")
     func spatial() {
         #if os(visionOS)
-        guard #available(visionOS 26, *) else { return }
         for style in [
             "aspectRatio3D(contentMode: .fit)", "aspectRatio3D(Size3D(width: 2, height: 1, depth: 1), contentMode: .fill)",
             "scaledToFit3D()", "scaledToFill3D()", "rotation3DLayout(.degrees(45), axis: .y)",
@@ -356,7 +350,6 @@ struct ModifierFormTests {
     @Test("A search selection", arguments: ["searchSelection(attr(picked))"])
     func searchSelection(style: String) {
         #if os(iOS) || os(macOS) || os(visionOS)
-        guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
         expectParses(style)
         expectIssue("searchSelection(3)", naming: "selection")
         #endif
@@ -381,7 +374,6 @@ struct ModifierFormTests {
 
     @Test("Where VoiceOver starts")
     func defaultVoiceOverFocus() {
-        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
         expectParses(#"accessibilityDefaultFocus(attr(focus), "error")"#)
         expectParses("accessibilityDefaultFocus(attr(focus), .error)")
         expectIssue("accessibilityDefaultFocus(attr(focus))", naming: "value")
@@ -590,7 +582,7 @@ struct ModifierFormTests {
         expectParses("toolbar(removing: nil)")
         #if !os(tvOS) && !os(watchOS)
         expectParses("toolbar(removing: .title)")
-        if #available(iOS 26, macOS 26, visionOS 26, *) { expectParses("toolbar(removing: .search)") }
+        expectParses("toolbar(removing: .search)")
         #endif
         expectIssue("toolbar(removing: .bottomBar)", naming: "removing")
         #if os(visionOS)
@@ -647,12 +639,10 @@ struct ModifierFormTests {
         }
         expectIssue("navigationDocument(\(address), preview: 3)", naming: "preview")
         #endif
-        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
-            expectParses("listRowInsets(.horizontal, 20)")
-            expectParses("listRowInsets(.all, nil)")
-            expectIssue("listRowInsets(.middle, 4)", naming: "edges")
-            expectIssue("listRowInsets(.leading, .infinity)", naming: "length")
-        }
+        expectParses("listRowInsets(.horizontal, 20)")
+        expectParses("listRowInsets(.all, nil)")
+        expectIssue("listRowInsets(.middle, 4)", naming: "edges")
+        expectIssue("listRowInsets(.leading, .infinity)", naming: "length")
     }
 
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {

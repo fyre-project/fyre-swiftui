@@ -59,8 +59,7 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
                 return
             }
             #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-               let value1 = Foundation.LocalizedStringResource(syntax: arg1.expression) {
+            if let value1 = Foundation.LocalizedStringResource(syntax: arg1.expression) {
                 self = .accessibilityCustomContentWithSwiftUICoreAccessibilityCustomContentKeyFoundationLocalizedStringResourceAccessibilityAXCustomContentImportance(key, value1, importance: importance)
                 return
             }
@@ -101,8 +100,7 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
             }
         }
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *),
-           let value0 = Foundation.LocalizedStringResource(syntax: arg0.expression) {
+        if let value0 = Foundation.LocalizedStringResource(syntax: arg0.expression) {
             if let value1 = SwiftUICore.Text(syntax: arg1.expression) {
                 self = .accessibilityCustomContentWithFoundationLocalizedStringResourceSwiftUICoreTextAccessibilityAXCustomContentImportance(value0, value1, importance: importance)
                 return
@@ -129,12 +127,8 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
             _content.accessibilityCustomContent(value0, value1, importance: importance)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityCustomContentWithSwiftUICoreAccessibilityCustomContentKeyFoundationLocalizedStringResourceAccessibilityAXCustomContentImportance(let value0Any, let value1Any, importance: let importanceAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? SwiftUICore.AccessibilityCustomContentKey, let value1 = value1Any as? Foundation.LocalizedStringResource, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
-        _content.accessibilityCustomContent(value0, value1, importance: importance)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? SwiftUICore.AccessibilityCustomContentKey, let value1 = value1Any as? Foundation.LocalizedStringResource, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
+                _content.accessibilityCustomContent(value0, value1, importance: importance)
             } else {
                 _content
             }
@@ -147,12 +141,8 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
             _content.accessibilityCustomContent(value0, value1, importance: importance)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityCustomContentWithFoundationLocalizedStringResourceSwiftUICoreTextAccessibilityAXCustomContentImportance(let value0Any, let value1Any, importance: let importanceAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? SwiftUICore.Text, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
-        _content.accessibilityCustomContent(value0, value1, importance: importance)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? SwiftUICore.Text, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
+                _content.accessibilityCustomContent(value0, value1, importance: importance)
             } else {
                 _content
             }
@@ -161,12 +151,8 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
             _content.accessibilityCustomContent(value0, value1, importance: importance)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityCustomContentWithFoundationLocalizedStringResourceFoundationLocalizedStringResourceAccessibilityAXCustomContentImportance(let value0Any, let value1Any, importance: let importanceAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? Foundation.LocalizedStringResource, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
-        _content.accessibilityCustomContent(value0, value1, importance: importance)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? Foundation.LocalizedStringResource, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
+                _content.accessibilityCustomContent(value0, value1, importance: importance)
             } else {
                 _content
             }
@@ -175,12 +161,8 @@ extension AccessibilityCustomContentModifier: RuntimeViewModifier {
             _content.accessibilityCustomContent(value0, value1, importance: importance)
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         case .accessibilityCustomContentWithFoundationLocalizedStringResourceStringAccessibilityAXCustomContentImportance(let value0Any, let value1Any, importance: let importanceAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? String, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
-        _content.accessibilityCustomContent(value0, value1, importance: importance)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Foundation.LocalizedStringResource, let value1 = value1Any as? String, let importance = importanceAny as? Accessibility.AXCustomContent.Importance {
+                _content.accessibilityCustomContent(value0, value1, importance: importance)
             } else {
                 _content
             }

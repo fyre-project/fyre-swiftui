@@ -33,18 +33,16 @@ extension BackgroundModifier: RuntimeViewModifier {
             errors.append(error)
         }
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["alignment"], maxUnlabeled: 1, modifier: "BackgroundModifier")
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ ViewReference(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "BackgroundModifier", argument: "background")
-                }
-                let alignment: SwiftUICore.Alignment = try syntax.parseDefaultArgument(named: "alignment", default: .center, modifier: "BackgroundModifier")
-                self = .backgroundWithViewSwiftUICoreAlignment(value0, alignment: alignment)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["alignment"], maxUnlabeled: 1, modifier: "BackgroundModifier")
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ ViewReference(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "BackgroundModifier", argument: "background")
             }
+            let alignment: SwiftUICore.Alignment = try syntax.parseDefaultArgument(named: "alignment", default: .center, modifier: "BackgroundModifier")
+            self = .backgroundWithViewSwiftUICoreAlignment(value0, alignment: alignment)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         do {
@@ -96,13 +94,9 @@ extension BackgroundModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .backgroundWithViewSwiftUICoreAlignment(let value0Any, alignment: let alignmentAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? ViewReference, let alignment = alignmentAny as? SwiftUICore.Alignment {
-                    _content.background(alignment: alignment) {
-                        BackgroundSlotView(viewRef: value0)
-                    }
-                } else {
-                    _content
+            if let value0 = value0Any as? ViewReference, let alignment = alignmentAny as? SwiftUICore.Alignment {
+                _content.background(alignment: alignment) {
+                    BackgroundSlotView(viewRef: value0)
                 }
             } else {
                 _content

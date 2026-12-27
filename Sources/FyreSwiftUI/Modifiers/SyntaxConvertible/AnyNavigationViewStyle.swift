@@ -93,14 +93,12 @@ struct AnyNavigationViewStyle: SyntaxConvertible, Sendable {
 }
 
 @MainActor
-@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 7.0, visionOS 1.0, *)
 private func _unboxNavigationViewStyle(style: some NavigationViewStyle, on view: some View) -> AnyView {
     AnyView(view.navigationViewStyle(style))
 }
 
 extension View {
     @MainActor
-    @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 7.0, visionOS 1.0, *)
     func navigationViewStyle(_ style: AnyNavigationViewStyle) -> AnyView {
         switch style.style {
         case .automatic:

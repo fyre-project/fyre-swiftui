@@ -885,7 +885,7 @@ private final class Site {
     private var tabBar: NSSegmentedControl? {
         var views = (window.window.toolbar?.items ?? []).compactMap(\.view)
         while let view = views.popLast() {
-            // Before macOS 26, the back button is one, too, but it has no text.
+            // The back button can be one, too, but it has no text.
             if let tabBar = view as? NSSegmentedControl, tabBar.segmentCount > 1 { return tabBar }
             views += view.subviews
         }

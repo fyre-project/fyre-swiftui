@@ -192,7 +192,6 @@ struct ShapeTests {
         }
     }
 
-    @available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *)
     @Test(arguments: [
         ("", ConcentricRectangle()),
         (#"corners="8""#, ConcentricRectangle(corners: 8)),
@@ -216,7 +215,6 @@ struct ShapeTests {
     }
 
     /// Initializers of SwiftUI don't take these together, so the corners stay concentric.
-    @available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *)
     @Test(arguments: [
         #"corners="round""#,
         #"isUniform="true""#,

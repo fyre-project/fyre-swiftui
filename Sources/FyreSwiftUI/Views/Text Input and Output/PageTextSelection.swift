@@ -33,7 +33,7 @@ struct PageTextSelection: DynamicProperty {
     ) {
         guard node.hasNewSelection || node.typedText != oldText else { return }
         node.hasNewSelection = false
-        // A field selects everything when it gets the focus. Before version 26, SwiftUI then forgets what the page has selected.
+        // A field selects everything when it gets the focus, and SwiftUI can then forget what the page has selected.
         if !isFocused, node.selectedPositions != nil { node.isWaitingForFocus = true }
         // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
         let end = node.typedText.utf16.count

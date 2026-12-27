@@ -14,18 +14,16 @@ extension FontDesignModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.1, macOS 13.0, tvOS 16.1, watchOS 9.1, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontDesignModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "FontDesignModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: SwiftUICore.Font.Design? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "design", modifier: "FontDesignModifier")
-                self = .fontDesign(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontDesignModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "FontDesignModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: SwiftUICore.Font.Design? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "design", modifier: "FontDesignModifier")
+            self = .fontDesign(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "FontDesignModifier", errors: errors)
@@ -36,12 +34,8 @@ extension FontDesignModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .fontDesign(let value0Any):
-            if #available(iOS 16.1, macOS 13.0, tvOS 16.1, watchOS 9.1, *) {
-                if let value0 = value0Any as? SwiftUICore.Font.Design? {
-                    _content.fontDesign(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Font.Design? {
+                _content.fontDesign(value0)
             } else {
                 _content
             }

@@ -14,7 +14,7 @@ import FyreBridge
 /// </vstack>
 /// ```
 ///
-/// Note: This modifier is only available on watchOS 9.0+
+/// Note: This modifier is only available on watchOS
 @MainActor
 enum AccessibilityQuickActionModifier: @unchecked Sendable {
     enum Style: Sendable {

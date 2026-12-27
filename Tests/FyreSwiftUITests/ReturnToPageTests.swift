@@ -59,11 +59,6 @@ struct ReturnToPageTests {
         case field = "<TextField id='text' value='tea ime' />"
         case editor = "<TextEditor id='text' value='tea ime' />"
         case markdownEditor = "<TextEditor id='text' value='**tea** ime' format='markdown' />"
-
-        static var allCases: [Self] {
-            // Before macOS 26, a text editor shows the Markdown as it is written.
-            if #available(macOS 26, *) { [.field, .editor, .markdownEditor] } else { [.field, .editor] }
-        }
     }
 
     @Test("The cursor is where it was, and the engine hears what the user does next", arguments: TextControl.allCases, [Loss.nothing, .views])
@@ -172,7 +167,7 @@ struct ReturnToPageTests {
     func position(container: Container, loss: Loss) async throws {
         let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
         let scrollView = try #require(tab.scrollView)
-        // A row begins here. After a jump, a lazy stack on macOS 15 lacks a row that is only partly on the screen.
+        // A row begins here.
         await tab.scroll(by: 1504)
         let row = await tab.firstRow()
         let position = scrollView.contentView.bounds.minY
@@ -459,8 +454,8 @@ struct ScrollReportTests {
 
     /// AppKit keeps the rows on the screen where they are, so it moves the table. A list only does that for a row that it has laid out.
     ///
-    /// AppKit also throws the view of the row away at some time, macOS 15 sooner than others. Then nothing moves until the row comes back, and
-    /// there is nothing to check. A `Table` of SwiftUI does the same (#370).
+    /// AppKit also throws the view of the row away at some time. Then nothing moves until the row comes back, and there is nothing to check. A
+    /// `Table` of SwiftUI does the same (#370).
     @Test("When a row above the screen gets higher, nobody has scrolled", arguments: [Container.table])
     func higherRow(container: Container) async throws {
         let tab = try await EngineTab(container.unevenPage(0..<200))
@@ -647,13 +642,9 @@ struct ScrollReportTests {
                 await tab.userScrolls(scrollView, with: mover)
             }
             tab.host.emitOps(tabID: tab.session.id, ops: [command])
-            await withKnownIssue("#276", isIntermittent: true) {
-                #expect(await waitUntil { start.map { abs(position() - $0) > 100 } == true })
-                await tab.settle()
-                #expect(start.map { abs(position() - $0) > 100 } == true)
-            } when: {
-                isMacOS15 && ![.wheel, .trackpad].contains(mover)
-            }
+            #expect(await waitUntil { start.map { abs(position() - $0) > 100 } == true })
+            await tab.settle()
+            #expect(start.map { abs(position() - $0) > 100 } == true)
             user.stop()
         }
         await tab.close()
@@ -819,8 +810,6 @@ final class EngineTab {
     }
 
     private func watch() async {
-        // Before macOS 26, the window grows when the second page brings a toolbar, and stays like that.
-        if #unavailable(macOS 26) { window.hosting.sceneBridgingOptions = [] }
         let wait = session.sleep
         session.sleep = { [weak self] in
             self?.waits += 1

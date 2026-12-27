@@ -261,14 +261,12 @@ extension FyreElementRegistry {
             )
         ) { _ in EmptyView() }
         #if !os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            registerPlainView(
-                "GlassEffectContainer",
-                descriptor: FyreElementDescriptor(
-                    observedAttributes: ["spacing"]
-                )
-            ) { node, _ in GlassEffectContainer(node: node) }
-        }
+        registerPlainView(
+            "GlassEffectContainer",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["spacing"]
+            )
+        ) { node, _ in GlassEffectContainer(node: node) }
         #endif
         registerView(
             "ToolbarItem",
@@ -285,14 +283,12 @@ extension FyreElementRegistry {
             )
         ) { _ in EmptyView() }
         #if os(iOS) || os(macOS)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            registerView(
-                "ToolbarSpacer",
-                descriptor: FyreElementDescriptor(
-                    observedAttributes: ["placement", "sizing"]
-                )
-            ) { _ in EmptyView() }
-        }
+        registerView(
+            "ToolbarSpacer",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["placement", "sizing"]
+            )
+        ) { _ in EmptyView() }
         #endif
         registerView(
             "ToolbarTitleMenu",
@@ -423,20 +419,18 @@ extension FyreElementRegistry {
                 descriptor: FyreElementDescriptor(defaultAriaRole: "img")
             ) { ShapeView(node: $0, context: $1.context) }
         }
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            registerPlainView(
-                "ConcentricRectangle",
-                contextSpecificModifiers: true,
-                descriptor: FyreElementDescriptor(
-                    observedAttributes: [
-                        "corners", "isUniform", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner",
-                        "bottomTrailingCorner", "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners",
-                        "uniformTrailingCorners",
-                    ],
-                    defaultAriaRole: "img"
-                )
-            ) { ShapeView(node: $0, context: $1.context) }
-        }
+        registerPlainView(
+            "ConcentricRectangle",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(
+                observedAttributes: [
+                    "corners", "isUniform", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner",
+                    "bottomTrailingCorner", "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners",
+                    "uniformTrailingCorners",
+                ],
+                defaultAriaRole: "img"
+            )
+        ) { ShapeView(node: $0, context: $1.context) }
         registerPlainView(
             "LinearGradient",
             descriptor: FyreElementDescriptor(
@@ -468,20 +462,18 @@ extension FyreElementRegistry {
             )
         ) { MeshGradientView(node: $0, session: $1.context.session) }
         #if !os(watchOS)
-        if #available(tvOS 26.0, *) {
-            registerView(
-                "RealityView",
-                descriptor: FyreElementDescriptor(templateSlots: ["phase.empty"])
-            ) { RealityView(node: $0) }
-            // An Apple TV has no way to point at one of them.
-            #if os(tvOS)
-            let events: [String] = []
-            #else
-            let events = ["click"]
-            #endif
-            for shape in ["Box", "Sphere", "Cylinder", "Cone", "Text3D"] {
-                registerView(shape, descriptor: FyreElementDescriptor(dispatchedEvents: events)) { _ in EmptyView() }
-            }
+        registerView(
+            "RealityView",
+            descriptor: FyreElementDescriptor(templateSlots: ["phase.empty"])
+        ) { RealityView(node: $0) }
+        // An Apple TV has no way to point at one of them.
+        #if os(tvOS)
+        let events: [String] = []
+        #else
+        let events = ["click"]
+        #endif
+        for shape in ["Box", "Sphere", "Cylinder", "Cone", "Text3D"] {
+            registerView(shape, descriptor: FyreElementDescriptor(dispatchedEvents: events)) { _ in EmptyView() }
         }
         #endif
         #if os(visionOS)

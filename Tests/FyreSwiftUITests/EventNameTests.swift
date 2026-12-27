@@ -13,9 +13,7 @@ struct EventNameTests {
     /// Every modifier of this system that takes the name of an event. `§` stands for the name.
     static var styles: [String] {
         var styles = mostSystems
-        if #available(macOS 26, *) {
-            styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]
-        }
+        styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]
         if #available(macOS 27, *) {
             styles.append("reorderContainer(move: §)")
         }
@@ -40,12 +38,10 @@ struct EventNameTests {
         ]
         #elseif os(visionOS)
         styles += ["onImmersionChange(§)", "onVolumeViewpointChange(§)"]
-        if #available(visionOS 26, *) {
-            styles += [
-                "manipulable(onChanged: §)", "manipulationGesture(updating: handle, onChanged: §)",
-                "onWorldRecenter(action: §)"
-            ]
-        }
+        styles += [
+            "manipulable(onChanged: §)", "manipulationGesture(updating: handle, onChanged: §)",
+            "onWorldRecenter(action: §)"
+        ]
         #endif
         let registry = FyreElementRegistry.standard()
         return styles.filter { registry.hasAnyModifier(named: name(of: $0)) }

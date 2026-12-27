@@ -12,7 +12,6 @@ import SwiftUI
 ///
 /// Only Apple Vision Pro has the form with a group, where `cards` is the id of a `<NamespaceContext>`.
 #if os(iOS) || os(tvOS) || os(visionOS)
-@available(iOS 13.4, tvOS 16.0, *)
 enum HoverEffectModifier: @unchecked Sendable {
     case hoverEffect(HoverEffect, isEnabled: Bool)
     #if os(visionOS)
@@ -25,7 +24,6 @@ enum HoverEffectModifier: @unchecked Sendable {
     #endif
 }
 
-@available(iOS 13.4, tvOS 16.0, *)
 extension HoverEffectModifier: RuntimeViewModifier {
     static var baseName: String { "hoverEffect" }
 
@@ -108,8 +106,9 @@ private struct GroupedHoverEffectBody<Content: View>: View {
 #endif
 
 /// Disambiguates `View.hoverEffect(_ effect: HoverEffect)` from the newer
-/// 2-parameter `hoverEffect(_: some CustomHoverEffect, isEnabled:)` overload
-/// so binaries built with Xcode 27 SDK run cleanly on iOS 18 runtimes.
+/// 2-parameter `hoverEffect(_: some CustomHoverEffect, isEnabled:)` overload.
+/// That one needs `HoverEffect : CustomHoverEffect`, which SwiftUI only has since version 27.
+/// So an app that is built with Xcode 27 would not even start on iOS 26.
 @MainActor
 private func applyConcreteHoverEffect<R: View>(_ apply: (HoverEffect) -> R, _ effect: HoverEffect) -> R {
     apply(effect)

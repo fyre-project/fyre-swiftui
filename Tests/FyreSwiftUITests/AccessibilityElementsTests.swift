@@ -114,7 +114,6 @@ struct AccessibilityElementsTests {
 
     @Test("An element that a page can move VoiceOver to is the same as in SwiftUI")
     func focused() async throws {
-        guard #available(macOS 26, *) else { return }
         struct Expected: SwiftUI.View {
             @AccessibilityFocusState private var focus: String?
             @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
@@ -371,7 +370,6 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
-    @available(macOS 15.4, *)
     @Test("A tab has its label, and disabled turns off the tab and not what it shows")
     func tab() async throws {
         let page = try await Page("""

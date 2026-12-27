@@ -468,7 +468,7 @@ private final class FontRows {
         window.ignoreSafeArea()
         #if os(tvOS)
         // All colors are darker for some seconds after the start of an app.
-        #expect(await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom })
+        #expect(await waitUntil { sceneOfApp.screen.currentEDRHeadroom <= sceneOfApp.screen.potentialEDRHeadroom })
         #endif
     }
 

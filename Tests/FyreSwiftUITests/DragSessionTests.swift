@@ -12,7 +12,6 @@ import FyreTestSupport
 struct DragSessionTests {
     @Test("The page hears how a drop goes on")
     func dropSession() async throws {
-        guard #available(macOS 26, *) else { return }
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()

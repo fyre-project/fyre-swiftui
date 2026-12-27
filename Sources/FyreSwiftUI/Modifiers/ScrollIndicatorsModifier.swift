@@ -2,12 +2,10 @@ import SwiftUI
 
 /// Modifier for controlling scroll indicator visibility.
 /// Usage: `.scrollIndicators(.hidden)` or `.scrollIndicators(.visible, axes: [.horizontal, .vertical])`
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum ScrollIndicatorsModifier: @unchecked Sendable {
     case scrollIndicators(ScrollIndicatorVisibility, axes: Axis.Set)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ScrollIndicatorsModifier: RuntimeViewModifier {
     static var baseName: String { "scrollIndicators" }
 

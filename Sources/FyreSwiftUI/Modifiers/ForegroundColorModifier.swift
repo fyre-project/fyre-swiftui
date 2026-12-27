@@ -14,18 +14,16 @@ extension ForegroundColorModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ForegroundColorModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "ForegroundColorModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: SwiftUICore.Color? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "color", modifier: "ForegroundColorModifier")
-                self = .foregroundColor(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ForegroundColorModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "ForegroundColorModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: SwiftUICore.Color? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "color", modifier: "ForegroundColorModifier")
+            self = .foregroundColor(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ForegroundColorModifier", errors: errors)
@@ -36,12 +34,8 @@ extension ForegroundColorModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .foregroundColor(let value0Any):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Color? {
-                    _content.foregroundColor(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Color? {
+                _content.foregroundColor(value0)
             } else {
                 _content
             }

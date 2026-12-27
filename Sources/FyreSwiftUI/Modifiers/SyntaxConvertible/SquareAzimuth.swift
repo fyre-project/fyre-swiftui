@@ -1,7 +1,6 @@
 #if os(visionOS)
 import SwiftUI
 
-@available(visionOS 2.0, *)
 extension SquareAzimuth.Set: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {

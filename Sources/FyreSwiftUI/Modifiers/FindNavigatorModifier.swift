@@ -4,13 +4,11 @@ import FyreBridge
 /// Modifier for programmatically presenting the find and replace interface
 /// using unidirectional `attr(name)` reads and standard upward `"dismiss"`/`"change"` events.
 #if os(iOS) || os(macOS) || os(visionOS)
-@available(iOS 16.0, macOS 26.0, *)
 @MainActor
 enum FindNavigatorModifier: @unchecked Sendable {
     case findNavigator(isPresented: NodeAttributeReference<Bool>)
 }
 
-@available(iOS 16.0, macOS 26.0, *)
 extension FindNavigatorModifier: RuntimeViewModifier {
     static var baseName: String { "findNavigator" }
     static var attributeReferences: [String] { ["isPresented"] }
@@ -29,7 +27,6 @@ extension FindNavigatorModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 26.0, *)
 private struct FindNavigatorModifierBody: View {
     let modifier: FindNavigatorModifier
     let content: FindNavigatorModifier.Content

@@ -19,7 +19,6 @@ import FyreBridge
 /// <image systemname="arrow.up" modifiers="symbolEffect(.bounce.up)" />
 /// <image systemname="star" modifiers="symbolEffect(.scale.up, isActive: attr(highlighted))" />
 /// ```
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum SymbolEffectModifier: @unchecked Sendable {
     /// Indefinite effect controlled by a reactive `attr(name)` attribute read
     case effectOptionsIsActive(AnySymbolEffect, options: SymbolEffectOptions, isActive: NodeAttributeReference<Bool>)
@@ -31,7 +30,6 @@ enum SymbolEffectModifier: @unchecked Sendable {
     case effectOptions(AnySymbolEffect, options: SymbolEffectOptions)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SymbolEffectModifier: RuntimeViewModifier {
     static var baseName: String { "symbolEffect" }
     static var attributeReferences: [String] { ["isActive", "value"] }
@@ -128,7 +126,6 @@ extension SymbolEffectModifier: RuntimeViewModifier {
 }
 
 /// Helper view for isActive-based symbol effects
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct SymbolEffectIsActiveBody<Content: View>: View {
     let effect: AnySymbolEffect
     let options: SymbolEffectOptions
@@ -149,7 +146,6 @@ private struct SymbolEffectIsActiveBody<Content: View>: View {
 }
 
 /// An effect that is on or off. With Reduce Motion the symbol stays still, and gets a new size at once.
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct SymbolEffectActiveBody<Content: View>: View {
     let effect: AnySymbolEffect
     let options: SymbolEffectOptions
@@ -168,7 +164,6 @@ private struct SymbolEffectActiveBody<Content: View>: View {
 }
 
 /// Helper view for value-triggered symbol effects
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct SymbolEffectValueBody<Content: View>: View {
     let effect: AnySymbolEffect
     let options: SymbolEffectOptions

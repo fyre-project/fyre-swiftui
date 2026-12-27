@@ -8,12 +8,14 @@ SCHEME_WATCH="FyreShowcaseWatch"
 BUNDLE_ID_MAIN="dev.fyre.showcase"
 BUNDLE_ID_WATCH="dev.fyre.showcase.watch"
 DERIVED_DATA="${FYRE_SHOWCASE_DERIVED_DATA:-$ROOT_DIR/.build/showcase-derived-data}"
+# The oldest version of every system that we support.
+OLDEST="$(sed -nE 's/.*\.iOS\(\.v([0-9]+)\).*/\1/p' "$ROOT_DIR/Package.swift")"
 
 usage() {
-  cat <<'EOF'
+  cat <<EOF
 Fyre SwiftUI Showcase Multi-Device Launcher
 Supports iPhone, iPad, Mac, Apple Vision Pro, Apple Watch, and Apple TV.
-Minimum Simulator OS versions: iOS 18.0+, tvOS 18.0+, watchOS 11.0+, visionOS 2.0+.
+The oldest Simulator OS version is $OLDEST.0, on every platform.
 
 Usage:
   ./scripts/run-showcase.sh list                       List available Simulators across iOS, visionOS, watchOS & tvOS
@@ -31,7 +33,7 @@ Usage:
 Device selectors accept:
   - Exact Simulator UDID (e.g. 066A9919-B673-4A3D-8517-E2664F7C8890)
   - Device name substring (e.g. "iPhone 18 Pro", "iPad mini", "Apple Watch Ultra 4", "Apple Vision Pro", "Apple TV 4K")
-  - Name + OS hint (e.g. "iPhone 16 Pro@18.6", "Apple Watch Series 12@27.0")
+  - Name + OS hint (e.g. "iPhone 17 Pro@26.5", "Apple Watch Series 12@27.0")
 
 Environment variables:
   FYRE_SHOWCASE_NO_BUILD=1   Skip xcodebuild and reuse existing .app builds
@@ -69,23 +71,14 @@ PY
 }
 
 list_simulators() {
-  python3 - <<'PY'
-import json, subprocess
+  python3 - "$OLDEST" <<'PY'
+import json, subprocess, sys
 
 raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
 data = json.loads(raw)
 
 platform_order = {"iOS": 0, "visionOS": 1, "watchOS": 2, "tvOS": 3}
-min_versions = {
-    "iOS": (18, 0),
-    "visionOS": (2, 0),
-    "watchOS": (11, 0),
-    "tvOS": (18, 0),
-}
-
-def meets_min_version(ver_tuple, min_ver):
-    padded = ver_tuple + (0,) * max(0, len(min_ver) - len(ver_tuple))
-    return padded[:len(min_ver)] >= min_ver
+oldest = int(sys.argv[1])
 
 grouped = []
 for rt, devices in data.get("devices", {}).items():
@@ -108,13 +101,12 @@ for rt, devices in data.get("devices", {}).items():
         continue
 
     ver_tuple = tuple(int(p) for p in version.split(".") if p.isdigit())
-    supported = meets_min_version(ver_tuple, min_versions[plat])
+    supported = ver_tuple[0] >= oldest
     grouped.append((platform_order[plat], tuple(-x for x in ver_tuple), plat, version, supported, avail))
 
 grouped.sort()
 for _, _, plat, version, supported, devices in grouped:
-    min_ver = ".".join(str(x) for x in min_versions[plat])
-    suffix = "" if supported else f" [unsupported: requires {plat} {min_ver}+]"
+    suffix = "" if supported else f" [unsupported: requires {plat} {oldest}+]"
     print(f"=== {plat} {version}{suffix} ===")
     for d in devices:
         state = f" [{d['state']}]" if d.get("state") == "Booted" else ""
@@ -128,11 +120,12 @@ PY
 resolve_simulator() {
   local sim_query="$1"
   local kind="$2" # iphone | ipad | vision | watch | tv | any
-  python3 - "$sim_query" "$kind" <<'PY'
+  python3 - "$sim_query" "$kind" "$OLDEST" <<'PY'
 import json, subprocess, sys
 
 query = sys.argv[1].strip()
 kind = sys.argv[2].strip()
+oldest = int(sys.argv[3])
 
 os_filter = None
 name_filter = query
@@ -141,24 +134,12 @@ if "@" in query:
     name_filter = name_filter.strip()
     os_filter = os_filter.strip()
 
-min_versions = {
-    "ios": (18, 0),
-    "tvos": (18, 0),
-    "watchos": (11, 0),
-    "visionos": (2, 0),
-}
 platform_labels = {
     "ios": "iOS",
     "tvos": "tvOS",
     "watchos": "watchOS",
     "visionos": "visionOS",
 }
-
-def meets_min_version(ver_tuple, min_ver):
-    if not ver_tuple:
-        return False
-    padded = ver_tuple + (0,) * max(0, len(min_ver) - len(ver_tuple))
-    return padded[:len(min_ver)] >= min_ver
 
 raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
 data = json.loads(raw)
@@ -185,7 +166,7 @@ for rt, devices in data.get("devices", {}).items():
     if os_filter and not (version == os_filter or version.startswith(os_filter + ".")):
         continue
 
-    is_supported_runtime = meets_min_version(ver_tuple, min_versions[plat])
+    is_supported_runtime = ver_tuple >= (oldest,)
 
     for d in devices:
         if not d.get("isAvailable", True):
@@ -236,16 +217,15 @@ if not candidates:
     if incompatible_matches:
         incompatible_matches.sort(key=lambda item: (item[0], item[2], item[1]), reverse=True)
         _, _, _, plat, udid, name, version = incompatible_matches[0]
-        min_ver = ".".join(str(x) for x in min_versions[plat])
         label = platform_labels[plat]
         sys.stderr.write(
-            f"error: Matched Simulator '{name}' ({label} {version}) [{udid}] is below the minimum deployment target ({label} {min_ver}+). "
+            f"error: Matched Simulator '{name}' ({label} {version}) [{udid}] is below the minimum deployment target ({label} {oldest}+). "
             "Run './scripts/run-showcase.sh list' to inspect supported devices.\n"
         )
     else:
         sys.stderr.write(
             f"error: No supported available Simulator matched '{query or kind}' "
-            "(minimums: iOS 18.0+, tvOS 18.0+, watchOS 11.0+, visionOS 2.0+). "
+            f"with version {oldest} or later. "
             "Run './scripts/run-showcase.sh list' to inspect devices.\n"
         )
     sys.exit(1)

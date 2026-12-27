@@ -66,7 +66,6 @@ struct LayoutFormTests {
     #if !os(visionOS)
     @Test("`listRowInsets` on some edges of a row")
     func rowInsets() async throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         try await expectMatch(#"<List><Text style="listRowInsets(.leading, 40)">A</Text><Text>B</Text></List>"#) {
             List {
                 Text("A").listRowInsets(.leading, 40)
@@ -77,7 +76,6 @@ struct LayoutFormTests {
 
     @Test("Of the insets of a row, the innermost counts for each edge")
     func rowInsetsTogether() async throws {
-        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         let insets = EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
         let whole = "listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))"
         let edge = "listRowInsets(.leading, 40)"

@@ -3,8 +3,7 @@ import SwiftUI
 /// Modifier for glass effect IDs.
 ///
 /// Associates an identity value to Liquid Glass effects defined within a view,
-/// enabling fluid morphing transitions between glass elements on OS 26+.
-/// On pre-26 OS versions and visionOS, renders content transparently without the effect.
+/// enabling fluid morphing transitions between glass elements. visionOS has none.
 ///
 /// Usage:
 /// ```xml
@@ -72,13 +71,9 @@ extension GlassEffectIDModifier: RuntimeViewModifier {
     @ViewBuilder
     func body(content _content: Content) -> some View {
         #if !os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            switch self {
-            case .glassEffectID(let id, let namespaceId):
-                GlassEffectIDBody(id: id, namespaceId: namespaceId, content: _content)
-            }
-        } else {
-            _content
+        switch self {
+        case .glassEffectID(let id, let namespaceId):
+            GlassEffectIDBody(id: id, namespaceId: namespaceId, content: _content)
         }
         #else
         _content
@@ -87,7 +82,6 @@ extension GlassEffectIDModifier: RuntimeViewModifier {
 }
 
 #if !os(visionOS)
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 private struct GlassEffectIDBody<Content: View>: View {
     let id: AnyHashableSendable?
     let namespaceId: String

@@ -23,7 +23,7 @@ extension OnPencilSqueezeModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .onPencilSqueeze(perform: let perform):
-            if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {
+            if #available(visionOS 26.2, *) {
                 OnPencilSqueezeBody(content: _content, eventName: perform)
             } else {
                 _content
@@ -37,7 +37,7 @@ private enum OnPencilSqueezeCodec {
     static let jsonEncoder = JSONEncoder()
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct OnPencilSqueezeBody<Content: View>: View {
     private static var throttleInterval: Duration { .milliseconds(33) }
     @MainActor
@@ -131,7 +131,7 @@ private struct OnPencilSqueezeBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct PencilSqueezeGesturePhaseValue: Encodable, Equatable, Sendable {
     let phase: String
     let hoverPose: PencilHoverPoseValue?
@@ -151,7 +151,7 @@ private struct PencilSqueezeGesturePhaseValue: Encodable, Equatable, Sendable {
     }
 }
 
-@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
+@available(visionOS 26.2, *)
 private struct PencilHoverPoseValue: Encodable, Equatable, Sendable {
     let location: [String: Double]
     let anchor: [String: Double]

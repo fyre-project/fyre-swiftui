@@ -69,9 +69,9 @@ struct ChildViews: View {
 /// applies `style="..."` SwiftUI modifiers, and says where it is in
 /// ``FyreTabSession/geometry`` when somebody asks.
 ///
-/// SwiftUI follows whatever a `body` reads. On macOS 15 and iOS 18, it goes through all of these bodies whenever one of them comes, runs again
-/// or goes. So a page with twice as many of them takes four times as long. Therefore only this view reads the element, and hands on what
-/// the views and modifiers inside of it need. An element with a state of its own, such as a text field, reads it once more.
+/// SwiftUI follows whatever a `body` reads, and each of these bodies costs time when a page opens and closes. So only this view reads the
+/// element, and hands on what the views and modifiers inside of it need. An element with a state of its own, such as a text field, reads it
+/// once more.
 @MainActor
 struct NodeContent: View {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeView")

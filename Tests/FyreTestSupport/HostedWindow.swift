@@ -17,16 +17,14 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    private let size: CGSize
     private var areasBelowPointer: [NSTrackingArea] = []
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         _ = isSilent
-        self.size = size
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
-        // The content does not change the size of the window. Before macOS 26, a `NavigationStack` makes it as small as itself.
+        // The content does not change the size of the window.
         hosting.sizingOptions = []
         window = InvisibleWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
@@ -46,12 +44,6 @@ public final class HostedWindow<Content: View> {
 
     /// Lays out and draws whatever has changed.
     public func layout() {
-        if #unavailable(macOS 26) {
-            // The window grows for its toolbar there, and stays that high without it.
-            if hosting.frame.size != size { window.setContentSize(size) }
-            // SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
-            hosting.needsLayout = true
-        }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
     }
@@ -264,19 +256,6 @@ public func waitUntilPressCanLast() async {
     _ = await waitUntil { ProcessInfo.processInfo.systemUptime > BackgroundApp.lastRelease + 2.5 }
 }
 
-/// Waits until AppKit has laid out all windows. It does that once in each frame, and never for a view that nobody can see.
-@MainActor
-func endOfFrame() async {
-    func needsLayout(_ view: NSView) -> Bool {
-        !view.isHidden && (view.needsLayout || view.subviews.contains(where: needsLayout))
-    }
-    for _ in 1...10 {
-        let views = (NSApp?.windows ?? []).filter(\.isVisible).compactMap { $0.contentView?.superview }
-        guard views.contains(where: needsLayout) else { return }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-}
-
 /// AppKit plays the alert sound for each key that no view uses, or that comes while no window really has the keyboard
 /// focus. So this process has no access to the sound service of the system.
 private let isSilent: Void = {
@@ -337,6 +316,15 @@ private final class InvisibleWindow: NSWindow {
 import SwiftUI
 import UIKit
 
+/// The scene of the app that runs the tests.
+@MainActor
+public var sceneOfApp: UIWindowScene {
+    guard let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first else {
+        preconditionFailure("The app that runs the tests has no scene")
+    }
+    return scene
+}
+
 /// A SwiftUI view in a real window.
 ///
 /// Windows compete for the keyboard focus and for the main run loop, so the test's suite needs the
@@ -354,11 +342,10 @@ public final class HostedWindow<Content: View> {
         // Nobody touches the device while tests run. After some minutes it would lock itself, and the system ends the app.
         UIApplication.shared.isIdleTimerDisabled = true
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
-        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         #if os(tvOS)
-        window = scene.map(RemoteWindow.init(windowScene:)) ?? RemoteWindow()
+        window = RemoteWindow(windowScene: sceneOfApp)
         #else
-        window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+        window = UIWindow(windowScene: sceneOfApp)
         #endif
         window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light

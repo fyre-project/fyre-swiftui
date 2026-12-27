@@ -67,17 +67,9 @@ extension AccessibilityTraits: SyntaxConvertible {
         case "isModal":
             return .isModal
         case "isToggle":
-            if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
-                return .isToggle
-            } else {
-                return nil
-            }
+            return .isToggle
         case "isTabBar":
-            if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
-                return .isTabBar
-            } else {
-                return nil
-            }
+            return .isTabBar
         default:
             return nil
         }

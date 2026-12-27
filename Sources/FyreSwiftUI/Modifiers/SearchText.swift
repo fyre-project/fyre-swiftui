@@ -61,7 +61,7 @@ struct SearchText<Field: View>: View {
     @ViewBuilder
     private func selecting(_ searchable: Field) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *), let selectionSource {
+        if let selectionSource {
             searchable.modifier(SearchSelectionField(
                 source: selectionSource, session: session, isFrozen: isFrozen,
                 text: { draft.text ?? pageText }, hasTyped: { draft.hasTyped($0) }
@@ -168,7 +168,6 @@ extension EnvironmentValues {
 
 #if os(iOS) || os(macOS) || os(visionOS)
 /// Selects what the attribute says, and tells the page what else the user selects.
-@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 private struct SearchSelectionField: ViewModifier {
     let source: SearchSelectionSource
     let session: FyreTabSession

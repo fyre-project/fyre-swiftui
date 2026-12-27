@@ -9,12 +9,10 @@ import SwiftUI
 /// <button modifiers="defaultHoverEffect(.highlight)">
 /// <button modifiers="defaultHoverEffect(.lift)">
 /// ```
-@available(iOS 13.4, tvOS 16.0, *)
 enum DefaultHoverEffectModifier: @unchecked Sendable {
     case defaultHoverEffect(SwiftUI.HoverEffect?)
 }
 
-@available(iOS 13.4, tvOS 16.0, *)
 extension DefaultHoverEffectModifier: RuntimeViewModifier {
     static var baseName: String { "defaultHoverEffect" }
 

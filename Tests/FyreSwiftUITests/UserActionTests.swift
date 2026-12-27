@@ -672,8 +672,7 @@ private final class Page {
     private let engine: FyreEngine
     private var changes = 0
 
-    /// In a narrower window, a search field on macOS 15 is only an icon. It grows when the user goes there, and loses keys until
-    /// then.
+    /// In a narrower window, a search field can be only an icon. It grows when the user goes there, and loses keys until then.
     static let widthForSearch: CGFloat = 700
 
     /// An ordinary button in place of the one of Apple. The user cancels at once.

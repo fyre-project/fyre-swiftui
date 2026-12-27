@@ -3,7 +3,6 @@ import SwiftUI
 // MARK: - ScrollInputBehavior
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension ScrollInputBehavior: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
@@ -23,7 +22,6 @@ extension ScrollInputBehavior: SyntaxConvertible {
 // MARK: - ScrollInputKind
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension ScrollInputKind: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         #if os(watchOS) || os(visionOS)
@@ -38,11 +36,8 @@ extension ScrollInputKind: SyntaxConvertible {
             #endif
             #if os(visionOS)
             case "look":
-                if #available(visionOS 26.0, *) {
-                    self = .look
-                    return
-                }
-                return nil
+                self = .look
+                return
             #endif
             default:
                 return nil
@@ -57,12 +52,9 @@ extension ScrollInputKind: SyntaxConvertible {
            base == nil {
             switch name {
             case "look":
-                if #available(visionOS 26.0, *) {
-                    let axes: Axis.Set = funcCall.argument(named: "axes", default: [.vertical])
-                    self = .look(axes: axes)
-                    return
-                }
-                return nil
+                let axes: Axis.Set = funcCall.argument(named: "axes", default: [.vertical])
+                self = .look(axes: axes)
+                return
             default:
                 return nil
             }

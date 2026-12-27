@@ -2,7 +2,6 @@ import SwiftUI
 
 // MARK: - ScrollIndicatorVisibility
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ScrollIndicatorVisibility: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ScrollIndicatorVisibility") else {
@@ -27,7 +26,6 @@ extension ScrollIndicatorVisibility: SyntaxConvertible {
 // MARK: - ScrollDismissesKeyboardMode
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ScrollDismissesKeyboardMode: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ScrollDismissesKeyboardMode") else {
@@ -53,7 +51,6 @@ extension ScrollDismissesKeyboardMode: SyntaxConvertible {
 // MARK: - ScrollTargetBehavior wrapper
 
 /// A type-erased scroll target behavior for use in modifiers
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 struct AnyScrollTargetBehavior: ScrollTargetBehavior, SyntaxConvertible {
     private let _updateTarget: (inout ScrollTarget, ScrollTargetBehaviorContext) -> Void
 
@@ -84,7 +81,6 @@ struct AnyScrollTargetBehavior: ScrollTargetBehavior, SyntaxConvertible {
 
 // MARK: - ScrollEdgeEffectStyle
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension ScrollEdgeEffectStyle: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ScrollEdgeEffectStyle") else {

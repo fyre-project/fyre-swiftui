@@ -7,7 +7,7 @@ import AVKit
 /// `onCameraCaptureEvent(action: shot)`, or `onCameraCaptureEvent(primaryAction: shot, secondaryAction: other)`.
 ///
 /// The event has the `phase`: `began`, `ended` or `cancelled`. With `defaultSoundDisabled: true`, the system does not
-/// play its sound, from iOS 26 on.
+/// play its sound.
 enum OnCameraCaptureEventModifier: Sendable {
     case onCameraCaptureEvent(isEnabled: Bool, defaultSoundDisabled: Bool, action: String, secondaryAction: String?)
 }
@@ -59,50 +59,19 @@ private struct OnCameraCaptureEventBody<Content: View>: View {
 
     private let events = FyreEventSender(isFromUser: true, isPress: false)
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
     var body: some View {
         let action = report(eventName, with: events.send)
         let secondaryAction = secondaryName.map { report($0, with: events.send) }
-        if #available(iOS 26.0, *) {
-            if let secondaryAction {
-                content.onCameraCaptureEvent(
-                    isEnabled: isEnabled, defaultSoundDisabled: defaultSoundDisabled,
-                    primaryAction: action, secondaryAction: secondaryAction
-                )
-            } else {
-                content.onCameraCaptureEvent(
-                    isEnabled: isEnabled, defaultSoundDisabled: defaultSoundDisabled, action: action
-                )
-            }
+        if let secondaryAction {
+            content.onCameraCaptureEvent(
+                isEnabled: isEnabled, defaultSoundDisabled: defaultSoundDisabled,
+                primaryAction: action, secondaryAction: secondaryAction
+            )
         } else {
-            SwiftUI.Group {
-                if let secondaryAction {
-                    content.onCameraCaptureEvent(
-                        isEnabled: isEnabled, primaryAction: action, secondaryAction: secondaryAction
-                    )
-                } else {
-                    content.onCameraCaptureEvent(isEnabled: isEnabled, action: action)
-                }
-            }
-            .onAppear {
-                if defaultSoundDisabled { warnAboutSound() }
-            }
+            content.onCameraCaptureEvent(
+                isEnabled: isEnabled, defaultSoundDisabled: defaultSoundDisabled, action: action
+            )
         }
-    }
-
-    private func warnAboutSound() {
-        FyreDiagnostics.emit(
-            code: .mod002,
-            message: "onCameraCaptureEvent: 'defaultSoundDisabled' has no effect before iOS 26.",
-            hint: "The system plays its sound there, so play none of your own.",
-            node: node ?? fyreContext.node,
-            session: session ?? fyreContext.session,
-            dedupeKey: "camera-sound",
-            deferSessionRecord: true
-        )
     }
 
     private func report(

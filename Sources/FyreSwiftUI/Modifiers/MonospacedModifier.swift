@@ -14,15 +14,13 @@ extension MonospacedModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "MonospacedModifier")
-                let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "MonospacedModifier")
-                self = .monospaced(value0)
-                return
-            } catch {
-                errors.append(error)
-            }
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "MonospacedModifier")
+            let value0: Swift.Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "isActive", default: true, modifier: "MonospacedModifier")
+            self = .monospaced(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "MonospacedModifier", errors: errors)
@@ -32,12 +30,8 @@ extension MonospacedModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .monospaced(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-        _content.monospaced(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Swift.Bool {
+                _content.monospaced(value0)
             } else {
                 _content
             }
@@ -51,10 +45,8 @@ extension MonospacedModifier: RuntimeTextModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .monospaced(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-                    return content.monospaced(value0)
-                }
+            if let value0 = value0Any as? Swift.Bool {
+                return content.monospaced(value0)
             }
         #endif
         }

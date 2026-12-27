@@ -143,7 +143,7 @@ struct PageHolder: UIViewRepresentable {
             didSet { if isHeld != oldValue { update() } }
         }
         private weak var page: UIViewController?
-        /// What would move the page: a swipe from the edge, and from iOS 26 on also one anywhere on the page.
+        /// What would move the page: a swipe from the edge, or one anywhere on the page.
         private var swipes: [UIGestureRecognizer] = []
         /// Follows the finger after such a swipe has begun, because the page does not.
         private let finger = UIPanGestureRecognizer()
@@ -177,8 +177,7 @@ struct PageHolder: UIViewRepresentable {
             else { return }
             self.page = page
             page.navigationItem.backAction = UIAction { [weak self] _ in self?.goBack() }
-            swipes = [stack.interactivePopGestureRecognizer].compactMap(\.self)
-            if #available(iOS 26, visionOS 26, *), let swipe = stack.interactiveContentPopGestureRecognizer { swipes.append(swipe) }
+            swipes = [stack.interactivePopGestureRecognizer, stack.interactiveContentPopGestureRecognizer].compactMap(\.self)
             for swipe in swipes { swipe.addTarget(self, action: #selector(swiped)) }
             stack.view.addGestureRecognizer(finger)
         }

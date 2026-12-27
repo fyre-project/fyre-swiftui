@@ -31,8 +31,8 @@ struct NavigationSplitView: View {
     @State private var chosenVisibility: NavigationSplitViewVisibility?
     @State private var stack = NativeStack()
 
-    /// SwiftUI gets the value of the page itself. If it only got a copy that follows, it could end with the wrong columns on
-    /// macOS 15 when the page changes them several times in a frame.
+    /// SwiftUI gets the value of the page itself. If it only got a copy that follows, it could end with the wrong columns when the
+    /// page changes them several times in a frame.
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(get: { chosenVisibility ?? requestedVisibility ?? .automatic }, set: { chosenVisibility = $0 })
     }

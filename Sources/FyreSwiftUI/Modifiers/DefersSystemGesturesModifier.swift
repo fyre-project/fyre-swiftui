@@ -12,17 +12,15 @@ extension DefersSystemGesturesModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
-        if #available(iOS 16.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["on"], maxUnlabeled: 0, modifier: "DefersSystemGesturesModifier")
-                guard let on = syntax.argument(named: "on").flatMap({ SwiftUICore.Edge.Set(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "DefersSystemGesturesModifier", argument: "edges")
-                }
-                self = .defersSystemGestures(on: on)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["on"], maxUnlabeled: 0, modifier: "DefersSystemGesturesModifier")
+            guard let on = syntax.argument(named: "on").flatMap({ SwiftUICore.Edge.Set(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "DefersSystemGesturesModifier", argument: "edges")
             }
+            self = .defersSystemGestures(on: on)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "DefersSystemGesturesModifier", errors: errors)
     }
@@ -30,12 +28,8 @@ extension DefersSystemGesturesModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .defersSystemGestures(on: let onAny):
-            if #available(iOS 16.0, *) {
-                if let on = onAny as? SwiftUICore.Edge.Set {
-                    _content.defersSystemGestures(on: on)
-                } else {
-                    _content
-                }
+            if let on = onAny as? SwiftUICore.Edge.Set {
+                _content.defersSystemGestures(on: on)
             } else {
                 _content
             }

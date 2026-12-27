@@ -22,7 +22,7 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 | Check | Command |
 | --- | --- |
 | Tests on macOS | `./scripts/test-simulators.sh macos` |
-| Tests on macOS 15 | `./scripts/test-old-macos.sh pack` on a Mac with Xcode, then `./scripts/test-old-macos.sh run` on one with macOS 15 |
+| Tests on macOS 26 | `swift test` on a Mac with macOS 26.6 or later and Xcode 27. Without Xcode 27: `./scripts/test-old-macos.sh pack` on another Mac, then `./scripts/test-old-macos.sh run` there |
 | Tests with the oldest Swift | `swift test`, with the oldest Xcode that the README names |
 | Tests in a simulator | `./scripts/test-simulators.sh ios` (or `tvos`, `watchos`, `visionos`) |
 | The conformance kit | `./scripts/tck.sh run` |
@@ -34,7 +34,7 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
 - **The conformance tests** use the fixtures in `Tests/FyreTCKTests/fyre-tck`. To try some that you are still writing, point `FYRE_TCK_DIR` at your checkout of the kit.
-- **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first. Xcode 27 no longer offers it, but Xcode 26 does: `DEVELOPER_DIR=/Applications/Xcode_26.app/Contents/Developer xcodebuild -downloadPlatform iOS -buildVersion 18.6`.
+- **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first, with the Xcode of its year: `DEVELOPER_DIR=/Applications/Xcode_26.app/Contents/Developer xcodebuild -downloadPlatform iOS -buildVersion 26.5`.
 - **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. GitHub attaches that folder to the run. Xcode opens the `.xcresult` files in it.
 - **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
 - **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
@@ -45,9 +45,9 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 | System | Tests | When |
 | --- | --- | --- |
 | macOS 27 | Those of the package and of the showcase app | Once a day |
-| macOS 15 | Those of the package | Once a day |
+| macOS 26 | Those of the package | Once a day |
 | iOS, tvOS, watchOS and visionOS 27, in simulators | Those of the showcase app, and on an iPhone also its UI tests | Once a day |
-| iOS 18, tvOS 18, watchOS 11 and visionOS 2, in simulators | The same | Before a release, on your own Mac |
+| iOS, tvOS, watchOS and visionOS 26, in simulators | The same | Before a release, on your own Mac |
 
 ## Files you should not edit by hand
 
@@ -60,6 +60,6 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 ## Release a version
 
 1. Run `./scripts/benchmark.sh` on a Mac that has nothing else to do.
-2. Run `./scripts/test-simulators.sh ios@oldest tvos@oldest watchos@oldest visionos@oldest` on your own Mac. GitHub's Macs cannot get these systems.
+2. Run `./scripts/test-simulators.sh ios@oldest tvos@oldest watchos@oldest visionos@oldest` on your own Mac. GitHub's Macs with Xcode 27 do not have these systems.
 3. In `CHANGELOG.md`, give the `Unreleased` section the version and the date: `## 0.1.0 (2027-01-31)`. Its notes are grouped as New, Breaking, Performance, Correctness and Fixes. In the README, name the version in the quick start, in place of the branch, and choose **Up to Next Minor Version**. Merge both into `main`.
 4. Run `gh workflow run release.yml -f version=0.1.0`. This runs every check on `main` again. If they pass, it makes the tag and a GitHub release with that section of the changelog.

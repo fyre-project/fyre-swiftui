@@ -293,7 +293,7 @@ extension ShowcaseFixtures {
             ("Phase Loops", "Zero-traffic 120Hz cycles", "arrow.triangle.2.circlepath", "mint", "teal"),
             ("3D Perspective", "Y-axis card flip depth", "cube.fill", "orange", "red"),
             ("Matched Hero", "Shared Namespace morph", "wand.and.stars", "cyan", "blue"),
-            ("SF Symbols", "iOS 18 wiggle &amp; breathe", "bell.badge.fill", "yellow", "orange"),
+            ("SF Symbols", "Wiggle &amp; breathe", "bell.badge.fill", "yellow", "orange"),
             ("Numeric Roll", "Odometer digit transitions", "number.circle.fill", "green", "mint"),
         ]
 
@@ -313,7 +313,7 @@ extension ShowcaseFixtures {
           <VStack alignment="leading" spacing="22" style="padding(18).frame(maxWidth: 740).frame(maxWidth: .infinity)">
             <VStack alignment="leading" spacing="6">
               <Text style="font(.title2).bold()">Animations &amp; Motion</Text>
-              <Text style="font(.subheadline).foregroundStyle(.secondary)">Matched geometry morphing, spring physics races, multi-track KeyframeAnimator, continuous PhaseAnimator loops, rolling numericText, 3D flips, iOS 18 symbol effects, and scroll transitions — all declarative VML.</Text>
+              <Text style="font(.subheadline).foregroundStyle(.secondary)">Matched geometry morphing, spring physics races, multi-track KeyframeAnimator, continuous PhaseAnimator loops, rolling numericText, 3D flips, symbol effects, and scroll transitions — all declarative VML.</Text>
             </VStack>
 
             <NamespaceContext id="animHero">
@@ -499,7 +499,7 @@ extension ShowcaseFixtures {
             <VStack alignment="leading" spacing="14" style="padding(16).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 18))">
               <HStack>
                 <Label systemImage="rectangle.portrait.rotate" style="font(.headline).foregroundStyle(.orange)">
-                  <Text>5. 3D Perspective Card Flip &amp; iOS 18 SF Symbols</Text>
+                  <Text>5. 3D Perspective Card Flip &amp; SF Symbols</Text>
                 </Label>
                 <Spacer />
                 <Button id="btn-anim-flip-card" style="buttonStyle(.borderedProminent).controlSize(.small)">
@@ -536,7 +536,7 @@ extension ShowcaseFixtures {
               <Divider />
 
               <HStack>
-                <Text style="font(.caption).bold()">iOS 18+ Discrete Symbol Effects</Text>
+                <Text style="font(.caption).bold()">Discrete Symbol Effects</Text>
                 <Spacer />
                 <Button id="btn-anim-sym-pulse" style="buttonStyle(.bordered).controlSize(.small)">
                   <Text>Trigger Symbols</Text>
@@ -630,7 +630,7 @@ extension ShowcaseFixtures {
       <VStack alignment="leading" spacing="36" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
         <VStack alignment="leading" spacing="10">
           <Text style="font(.title2).bold()">Animations &amp; Motion</Text>
-          <Text style="font(.callout).foregroundStyle(.secondary)">Real SwiftUI KeyframeAnimator, PhaseAnimator loops, numericText odometer, 3D card flips, and iOS 18 symbol effects driven by atomic VML diffs.</Text>
+          <Text style="font(.callout).foregroundStyle(.secondary)">Real SwiftUI KeyframeAnimator, PhaseAnimator loops, numericText odometer, 3D card flips, and symbol effects driven by atomic VML diffs.</Text>
         </VStack>
 
         <HStack alignment="top" spacing="32">

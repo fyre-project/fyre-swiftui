@@ -1,5 +1,5 @@
 import SwiftUI
-/// Modifier for `tabViewBottomAccessory` (iOS 26.0+, with `isEnabled` 26.1+).
+/// Modifier for `tabViewBottomAccessory` (iOS, with `isEnabled` from 26.1 on).
 #if os(iOS)
 enum TabViewBottomAccessoryModifier: @unchecked Sendable {
     case tabViewBottomAccessory(isEnabled: Bool?, content: ViewReference)
@@ -45,16 +45,11 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .tabViewBottomAccessory(let isEnabled, let content):
-            if #available(iOS 26.0, *) {
-                TabViewBottomAccessoryHost(isEnabled: isEnabled, accessoryContent: content, content: _content)
-            } else {
-                _content
-            }
+            TabViewBottomAccessoryHost(isEnabled: isEnabled, accessoryContent: content, content: _content)
         }
     }
 }
 
-@available(iOS 26.0, *)
 private struct TabViewBottomAccessoryHost<Content: View>: View {
     let isEnabled: Bool?
     let accessoryContent: ViewReference

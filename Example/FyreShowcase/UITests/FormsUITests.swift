@@ -20,18 +20,12 @@ final class FormsUITests: ShowcaseUITestCase {
             field.typeKey(.leftArrow, modifierFlags: [])
         }
         type("77", into: field)
-        var text = "Fyre 77SwiftUI 20"
-        // In a busy app, iOS 18 ignores some arrow keys, also in a plain SwiftUI field. So the cursor stops further right.
-        if #unavailable(iOS 26.0), let shown = field.text, shown.contains("77"), !shown.hasSuffix("77"),
-           shown.replacing("77", with: "") == "Fyre SwiftUI 20" {
-            text = shown
-        }
-        expectField(field, and: "Display Name", toShow: text, in: app)
+        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
 
         focusAtEnd(field)
         field.typeText("\n")
         expect(field, \.hasKeyboardFocus, false)
-        expectField(field, and: "Display Name", toShow: text, in: app)
+        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
     }
 
     func testTwoBackspacesAtOnce() {
@@ -223,8 +217,7 @@ final class FormsUITests: ShowcaseUITestCase {
         }
     }
 
-    /// A tap on the right puts the cursor after the last character. On iOS 18, XCTest takes the whole row for the field,
-    /// but at its very edge a tap does nothing.
+    /// A tap on the right puts the cursor after the last character. At the very edge of the field, a tap can do nothing.
     private func focusAtEnd(_ field: XCUIElement) {
         expectToExist(field)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()

@@ -21,11 +21,7 @@ extension DialogIconModifier: RuntimeViewModifier {
         #if !os(visionOS)
         switch self {
         case .dialogIcon(let value0):
-            if #available(iOS 17.0, macOS 13.0, tvOS 17.0, watchOS 10.0, *) {
-                _content.dialogIcon(value0)
-            } else {
-                _content
-            }
+            _content.dialogIcon(value0)
         }
         #else
         _content

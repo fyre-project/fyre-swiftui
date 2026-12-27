@@ -46,7 +46,6 @@ struct TabModifierTests {
 
     @Test("A tab and a section in a sidebar have the context menus of their styles")
     func contextMenu() async throws {
-        guard #available(macOS 15.1, *) else { return }
         let stock = try await StockSidebar()
         let page = try await SidebarPage()
         let (stockList, pageList) = (try stock.list(), try page.list())
@@ -69,7 +68,6 @@ struct TabModifierTests {
 
     @Test("A tab can be dragged and takes what is dropped on it, and no other row does")
     func dragAndDrop() async throws {
-        guard #available(macOS 15.1, *) else { return }
         let stock = try await StockSidebar()
         let page = try await SidebarPage()
         let (stockList, pageList) = (try stock.list(), try page.list())
@@ -91,7 +89,6 @@ struct TabModifierTests {
 
     @Test("A tab has the swipe actions of its style")
     func swipeActions() async throws {
-        guard #available(macOS 15.1, *) else { return }
         let stock = try await StockSidebar()
         let page = try await SidebarPage()
         let expected = try #require(await waitUntilStill { stock.actions.isEmpty ? nil : stock.actions })
@@ -104,7 +101,6 @@ struct TabModifierTests {
 
     @Test("A tab has a popover, where SwiftUI has it, and the page hears when the user closes it")
     func popover() async throws {
-        guard #available(macOS 15.1, *) else { return }
         let stock = try await StockSidebar()
         let page = try await SidebarPage()
         stock.model.showsHint = true
@@ -123,7 +119,6 @@ struct TabModifierTests {
 
     @Test("A tab says what SwiftUI cannot do with a tab, and does not do it")
     func unsupported() async throws {
-        guard #available(macOS 15.1, *) else { return }
         let diagnostics = try await captureDiagnostics {
             let page = try await SidebarPage(summer: """
             contextMenu(menuItems: :menu, preview: :menu); draggable('x', preview: :menu); \
@@ -282,7 +277,6 @@ private struct SameTabs: View {
 }
 
 /// The sidebar of `SidebarPage`, written in Swift.
-@available(macOS 15.1, *)
 @MainActor
 private final class StockSidebar {
     final class Log { var entries: [String] = [] }

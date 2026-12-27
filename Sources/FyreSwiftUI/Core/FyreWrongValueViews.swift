@@ -171,20 +171,12 @@ private struct FyreBubbleBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            material(content)
-        }
+        content.glassEffect(.regular, in: shape)
         #else
-        material(content)
-        #endif
-    }
-
-    private func material(_ content: Content) -> some View {
         content.background {
             shape.fill(.regularMaterial).shadow(color: .black.opacity(0.2), radius: 16, y: 4)
         }
+        #endif
     }
 }
 

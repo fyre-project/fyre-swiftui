@@ -7,8 +7,8 @@ import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-/// SwiftUI follows every object that the `body` of a view or a modifier has read. On macOS 15 and iOS 18, it goes through all of these
-/// bodies whenever one of them comes, runs again or goes. So on a long page, each element may only have one that reads something (#275).
+/// SwiftUI follows every object that the `body` of a view or a modifier has read, and each of these bodies costs time when a page opens and
+/// closes. So each element may only have one that reads something (#275).
 @MainActor
 @Suite("Followers", .oneAtATime)
 struct FollowerTests {

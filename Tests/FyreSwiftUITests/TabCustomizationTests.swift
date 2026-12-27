@@ -14,7 +14,6 @@ import Testing
 struct TabCustomizationTests {
     @Test("A sidebar starts with its tabs where SwiftUI has them")
     func start() async throws {
-        guard #available(macOS 15.4, *) else { return }
         let stock = try await StockTabs(TabViewCustomization())
         let page = try await CustomizedPage()
         let expected = try #require(await waitUntilStill { stock.rows })
@@ -46,7 +45,6 @@ struct TabCustomizationTests {
 
     @Test("The sidebar shows what the value of the page says, as in SwiftUI")
     func restores() async throws {
-        guard #available(macOS 15.4, *) else { return }
         var saved = TabViewCustomization()
         saved[tab: "tasks"].sidebarVisibility = .hidden
         let stock = try await StockTabs(saved)
@@ -68,7 +66,6 @@ struct TabCustomizationTests {
 
     @Test("The page hears how the user has moved the tabs of a section, and can bring that back")
     func move() async throws {
-        guard #available(macOS 15.4, *) else { return }
         let stock = try await StockTabs(TabViewCustomization())
         let page = try await CustomizedPage()
         let start = try #require(await waitUntilStill { stock.rows })
@@ -122,7 +119,6 @@ struct TabCustomizationTests {
 }
 
 /// The sidebar of `CustomizedPage`, written in Swift.
-@available(macOS 15.4, *)
 @MainActor
 private final class StockTabs {
     struct Content: View {

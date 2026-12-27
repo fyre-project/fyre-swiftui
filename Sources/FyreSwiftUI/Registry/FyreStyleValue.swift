@@ -67,7 +67,6 @@ extension Visibility: FyreStyleValue {}
 
 extension Animation: FyreStyleValue {}
 extension AnyTransition: FyreStyleValue {}
-@available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 26.0, *)
 extension SensoryFeedback: FyreStyleValue {}
 
 // MARK: - What a Page Has

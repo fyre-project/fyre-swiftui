@@ -7,8 +7,6 @@ import SwiftUI
 ///
 /// Usage: `searchCompletion("completionText")`
 ///
-/// Available on iOS 15.0+, macOS 12.0+, tvOS 15.0+, watchOS 8.0+
-///
 /// Note: The token-based overload (`searchCompletion(_:)` with `SearchToken`) is not supported
 /// because it requires compile-time type information that cannot be parsed from syntax.
 enum SearchCompletionModifier: @unchecked Sendable {

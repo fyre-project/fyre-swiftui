@@ -8,12 +8,12 @@ import FyreBridge
 
 #if os(iOS) || os(macOS) || os(visionOS)
 
-/// A multi-line, long-form text editor with optional rich Markdown editing on OS 26+.
+/// A multi-line, long-form text editor with optional rich Markdown editing.
 ///
 /// ## Attributes
 /// * `value` / `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
-/// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
-/// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
+/// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing
+/// * `format` — set `format="markdown"` to opt in to rich Markdown editing
 ///
 /// A rich text has the formats of Markdown: bold, italics, strikethrough, code and links. What the user types never turns into one.
 /// Of a picture, the editor only shows the words that describe it. The picture stays in the text for as long as they do.
@@ -114,7 +114,6 @@ struct TextEditor: View {
         richDraft.markdown == displayedText ? richDraft.text : Self.attributedString(fromMarkdown: displayedText)
     }
 
-    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richTextBinding: Binding<AttributedString> {
         Binding(
             get: { shownRichText },
@@ -152,7 +151,7 @@ struct TextEditor: View {
 
     @ViewBuilder
     private var editorView: some View {
-        if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+        if isRichTextMode {
             steady(richTextBinding.wrappedValue) {
                 SwiftUI.TextEditor(text: richTextBinding, selection: richSelectionBinding)
             }
@@ -167,7 +166,6 @@ struct TextEditor: View {
         }
     }
 
-    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richSelectionBinding: Binding<AttributedTextSelection> {
         let binding = selection.binding(AttributedTextSelection.self, needsSelection: true) { reportSelection() }
         return Binding(
@@ -179,7 +177,7 @@ struct TextEditor: View {
     private var isRichEditor: Bool { Self.isRichEditor(node) }
 
     static func isRichEditor(_ node: FyreNode) -> Bool {
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode(for: node) } else { false }
+        isRichTextMode(for: node)
     }
 
     /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so
@@ -195,8 +193,7 @@ struct TextEditor: View {
         if isRichTextMode, richDraft.markdown != currentText { richDraft.show(currentText) }
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
             guard isRichEditor else { return TextSelection(positions, in: currentText) }
-            guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
-                  let shown = richMarkdown?.characters(at: positions),
+            guard let shown = richMarkdown?.characters(at: positions),
                   let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft.text) else { return nil }
             return range.isEmpty
                 ? AttributedTextSelection(insertionPoint: range.lowerBound)
@@ -257,9 +254,8 @@ struct TextEditor: View {
             .focused($isFocused)
             .onAppear {
                 showPageText()
-                KeyboardFocus.moveToNewControl(
-                    $isFocused, to: !isDisabled && activeSession?.store.focusRequest?.nodeID == node.id, in: activeSession
-                )
+                let shouldFocus = !isDisabled && activeSession?.store.focusRequest?.nodeID == node.id
+                if isFocused != shouldFocus { isFocused = shouldFocus }
             }
             .onEveryChange(of: isRichTextMode) { _, nowRich in
                 selection.reset()

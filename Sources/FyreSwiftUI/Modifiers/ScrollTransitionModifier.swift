@@ -12,7 +12,6 @@ import SwiftUI
 /// * `scrollTransition(opacity: 0.2, scale: 0.9)`
 /// * `scrollTransition(.interactive, axis: .horizontal, opacity: 0.3, scale: 0.85, offsetY: 24, rotation: 8, blur: 4)`
 /// * `scrollTransition(.interactive, topLeading: phase(opacity: 0.2, offsetY: -20), bottomTrailing: phase(opacity: 0.4, offsetY: 20, scale: 0.9))`
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum ScrollTransitionModifier: @unchecked Sendable {
     /// Visual effect values applied to a view in a scroll transition phase.
     struct EffectValues: Sendable, Equatable {
@@ -63,7 +62,6 @@ enum ScrollTransitionModifier: @unchecked Sendable {
     )
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollTransitionModifier: RuntimeViewModifier {
     static var baseName: String { "scrollTransition" }
 
@@ -359,7 +357,6 @@ extension ScrollTransitionModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct ScrollTransitionBody: View {
     let configuration: ScrollTransitionConfiguration
     let axis: Axis?
@@ -391,7 +388,6 @@ private struct ScrollTransitionBody: View {
 
 // MARK: - ScrollTransitionConfiguration SyntaxConvertible
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollTransitionConfiguration: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "ScrollTransitionConfiguration") {

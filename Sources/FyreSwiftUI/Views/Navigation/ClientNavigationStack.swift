@@ -47,7 +47,7 @@ struct ClientNavigationStack: View {
         #if os(macOS)
         // A new stack brings its back button a moment later. If the toolbar was empty until then, SwiftUI would replace it, and the
         // window would change its size. Nobody sees a spacer.
-        .toolbar { if hasBackButton, #available(macOS 26, *) { SwiftUI.ToolbarSpacer(.fixed) } }
+        .toolbar { if hasBackButton { SwiftUI.ToolbarSpacer(.fixed) } }
         #endif
         #endif
     }

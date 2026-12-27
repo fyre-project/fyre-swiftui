@@ -11,7 +11,6 @@ import FyreBridge
 /// * `phaseAnimator(.tilt3D)` — subtle 3D perspective float
 /// * `phaseAnimator(.pulse, trigger: step)` — trigger multi-phase sequence when `step` attribute changes
 /// * `phaseAnimator(phases: [phase(scale: 1.0, opacity: 0.7), phase(scale: 1.08, opacity: 1.0, offsetY: -8, animation: .spring(duration: 0.4, bounce: 0.35))], trigger: step)`
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum PhaseAnimatorModifier: @unchecked Sendable {
     /// Minimum number of custom phases required for a declarative phase animation.
     static let minCustomPhases = 2
@@ -72,7 +71,6 @@ enum PhaseAnimatorModifier: @unchecked Sendable {
     case customTriggered([PhaseStep], trigger: NodeAttributeReference<String>)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension PhaseAnimatorModifier: RuntimeViewModifier {
     static var baseName: String { "phaseAnimator" }
     static var attributeReferences: [String] { ["trigger"] }
@@ -310,7 +308,6 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomPhaseAnimatorContinuousBody<Content: View>: View {
     let phases: [PhaseAnimatorModifier.PhaseStep]
     let content: Content
@@ -335,7 +332,6 @@ private struct CustomPhaseAnimatorContinuousBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomPhaseAnimatorTriggeredBody<Content: View>: View {
     let phases: [PhaseAnimatorModifier.PhaseStep]
     let trigger: NodeAttributeReference<String>
@@ -365,7 +361,6 @@ private struct CustomPhaseAnimatorTriggeredBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private enum CustomPhaseStyleApplier {
     @MainActor @ViewBuilder
     static func apply<V: View>(
@@ -407,7 +402,6 @@ private enum CustomPhaseStyleApplier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct PhaseAnimatorContinuousBody<Content: View>: View {
     let preset: PhaseAnimatorModifier.Preset
     let content: Content
@@ -432,7 +426,6 @@ private struct PhaseAnimatorContinuousBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct PhaseAnimatorTriggeredBody<Content: View>: View {
     let preset: PhaseAnimatorModifier.Preset
     let trigger: NodeAttributeReference<String>
@@ -453,7 +446,6 @@ private struct PhaseAnimatorTriggeredBody<Content: View>: View {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private enum PhaseAnimatorStyleApplier {
     @MainActor @ViewBuilder
     static func apply<V: View>(

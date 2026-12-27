@@ -18,11 +18,7 @@ extension ControlSize: SyntaxConvertible {
         case "large":
             self = .large
         case "extraLarge":
-            if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
-                self = .extraLarge
-            } else {
-                return nil
-            }
+            self = .extraLarge
         default:
             return nil
         }
@@ -82,7 +78,6 @@ extension AnyListStyle: SyntaxConvertible {
 
 #if os(iOS) || os(macOS) || os(visionOS)
 /// Type-erased table style for runtime parsing.
-@available(iOS 16.0, macOS 12.0, visionOS 1.0, *)
 struct AnyTableStyle: @unchecked Sendable {
     enum Style {
         case automatic
@@ -99,7 +94,6 @@ struct AnyTableStyle: @unchecked Sendable {
     }
 }
 
-@available(iOS 16.0, macOS 12.0, visionOS 1.0, *)
 extension AnyTableStyle: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "TableStyle") else {

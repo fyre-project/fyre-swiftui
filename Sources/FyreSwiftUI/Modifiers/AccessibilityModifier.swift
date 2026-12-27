@@ -150,134 +150,90 @@ extension AccessibilityModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreText(value: let valueAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let value = valueAny as? SwiftUICore.Text {
-        _content.accessibility(value: value)
-    } else {
-        _content
-    }
+            if let value = valueAny as? SwiftUICore.Text {
+                _content.accessibility(value: value)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftBool(hidden: let hiddenAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let hidden = hiddenAny as? Swift.Bool {
-        _content.accessibility(hidden: hidden)
-    } else {
-        _content
-    }
+            if let hidden = hiddenAny as? Swift.Bool {
+                _content.accessibility(hidden: hidden)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreText1(label: let labelAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let label = labelAny as? SwiftUICore.Text {
-        _content.accessibility(label: label)
-    } else {
-        _content
-    }
+            if let label = labelAny as? SwiftUICore.Text {
+                _content.accessibility(label: label)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreText2(hint: let hintAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let hint = hintAny as? SwiftUICore.Text {
-        _content.accessibility(hint: hint)
-    } else {
-        _content
-    }
+            if let hint = hintAny as? SwiftUICore.Text {
+                _content.accessibility(hint: hint)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithArraySwiftUICoreText(inputLabels: let inputLabelsAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let inputLabels = inputLabelsAny as? [SwiftUICore.Text] {
-        _content.accessibility(inputLabels: inputLabels)
-    } else {
-        _content
-    }
+            if let inputLabels = inputLabelsAny as? [SwiftUICore.Text] {
+                _content.accessibility(inputLabels: inputLabels)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftString(identifier: let identifierAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let identifier = identifierAny as? Swift.String {
-        _content.accessibility(identifier: identifier)
-    } else {
-        _content
-    }
+            if let identifier = identifierAny as? Swift.String {
+                _content.accessibility(identifier: identifier)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftDouble(sortPriority: let sortPriorityAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let sortPriority = sortPriorityAny as? Swift.Double, sortPriority.isFinite {
-        _content.accessibility(sortPriority: sortPriority)
-    } else {
-        _content
-    }
+            if let sortPriority = sortPriorityAny as? Swift.Double, sortPriority.isFinite {
+                _content.accessibility(sortPriority: sortPriority)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithCoreFoundationCGPoint(activationPoint: let activationPointAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let activationPoint = activationPointAny as? CoreFoundation.CGPoint,
-                   activationPoint.x.isFinite, activationPoint.y.isFinite {
-        _content.accessibility(activationPoint: activationPoint)
-    } else {
-        _content
-    }
+            if let activationPoint = activationPointAny as? CoreFoundation.CGPoint,
+            activationPoint.x.isFinite, activationPoint.y.isFinite {
+                _content.accessibility(activationPoint: activationPoint)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreUnitPoint(activationPoint: let activationPointAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let activationPoint = activationPointAny as? SwiftUICore.UnitPoint,
-                   activationPoint.x.isFinite, activationPoint.y.isFinite {
-        _content.accessibility(activationPoint: activationPoint)
-    } else {
-        _content
-    }
+            if let activationPoint = activationPointAny as? SwiftUICore.UnitPoint,
+            activationPoint.x.isFinite, activationPoint.y.isFinite {
+                _content.accessibility(activationPoint: activationPoint)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreAccessibilityTraits(addTraits: let addTraitsAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let addTraits = addTraitsAny as? SwiftUICore.AccessibilityTraits {
-        _content.accessibility(addTraits: addTraits)
-    } else {
-        _content
-    }
+            if let addTraits = addTraitsAny as? SwiftUICore.AccessibilityTraits {
+                _content.accessibility(addTraits: addTraits)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .accessibilityWithSwiftUICoreAccessibilityTraits1(removeTraits: let removeTraitsAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6, *) {
-                if let removeTraits = removeTraitsAny as? SwiftUICore.AccessibilityTraits {
-        _content.accessibility(removeTraits: removeTraits)
-    } else {
-        _content
-    }
+            if let removeTraits = removeTraitsAny as? SwiftUICore.AccessibilityTraits {
+                _content.accessibility(removeTraits: removeTraits)
             } else {
                 _content
             }

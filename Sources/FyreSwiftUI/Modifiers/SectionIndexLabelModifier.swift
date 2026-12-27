@@ -16,33 +16,29 @@ extension SectionIndexLabelModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SectionIndexLabelModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "SectionIndexLabelModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: SwiftUICore.Text? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "label", modifier: "SectionIndexLabelModifier")
-                self = .sectionIndexLabelWithSwiftUICoreTextOptional(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SectionIndexLabelModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "SectionIndexLabelModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: SwiftUICore.Text? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "label", modifier: "SectionIndexLabelModifier")
+            self = .sectionIndexLabelWithSwiftUICoreTextOptional(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SectionIndexLabelModifier")
-                guard syntax.arguments.count == 1 else {
-                    throw ModifierParseError.unexpectedArgumentCount(modifier: "SectionIndexLabelModifier", expected: [1], found: syntax.arguments.count)
-                }
-                let value0: String? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "label", modifier: "SectionIndexLabelModifier")
-                self = .sectionIndexLabelWithStringOptional(value0 as Any)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SectionIndexLabelModifier")
+            guard syntax.arguments.count == 1 else {
+                throw ModifierParseError.unexpectedArgumentCount(modifier: "SectionIndexLabelModifier", expected: [1], found: syntax.arguments.count)
             }
+            let value0: String? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "label", modifier: "SectionIndexLabelModifier")
+            self = .sectionIndexLabelWithStringOptional(value0 as Any)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "SectionIndexLabelModifier", errors: errors)
@@ -52,24 +48,16 @@ extension SectionIndexLabelModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .sectionIndexLabelWithSwiftUICoreTextOptional(let value0Any):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Text? {
-                    _content.sectionIndexLabel(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Text? {
+                _content.sectionIndexLabel(value0)
             } else {
                 _content
             }
         #endif
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .sectionIndexLabelWithStringOptional(let value0Any):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? String? {
-                    _content.sectionIndexLabel(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? String? {
+                _content.sectionIndexLabel(value0)
             } else {
                 _content
             }

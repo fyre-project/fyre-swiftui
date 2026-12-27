@@ -16,12 +16,12 @@ import SwiftUI
 /// The original SwiftUI modifier supports any Transferable type, but at runtime
 /// we can only support String payloads.
 #if os(iOS) || os(macOS)
-@available(iOS 27.0, macOS 13.0, *)
+@available(iOS 27.0, *)
 enum CopyableModifier: @unchecked Sendable {
     case copyable(payload: [String])
 }
 
-@available(iOS 27.0, macOS 13.0, *)
+@available(iOS 27.0, *)
 extension CopyableModifier: RuntimeViewModifier {
     static var baseName: String { "copyable" }
 

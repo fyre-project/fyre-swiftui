@@ -7,12 +7,10 @@ import SwiftUI
 /// <vstack modifiers="persistentSystemOverlays(.visible)">...</vstack>
 /// <vstack modifiers="persistentSystemOverlays(.automatic)">...</vstack>
 /// ```
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum PersistentSystemOverlaysModifier: @unchecked Sendable {
     case persistentSystemOverlays(Visibility)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension PersistentSystemOverlaysModifier: RuntimeViewModifier {
     static var baseName: String { "persistentSystemOverlays" }
 

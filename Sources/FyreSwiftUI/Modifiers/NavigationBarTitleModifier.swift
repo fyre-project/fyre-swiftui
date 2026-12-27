@@ -47,18 +47,15 @@ extension NavigationBarTitleModifier: RuntimeViewModifier {
                     reason: "could not parse displayMode as NavigationBarItem.TitleDisplayMode"
                 )
             }
-            if #available(iOS 13.0, visionOS 1.0, *),
-               let value0 = SwiftUICore.Text(syntax: titleArg.expression) {
+            if let value0 = SwiftUICore.Text(syntax: titleArg.expression) {
                 self = .navigationBarTitleWithSwiftUICoreTextSwiftUINavigationBarItemTitleDisplayMode(value0, displayMode: displayMode)
                 return
             }
-            if #available(iOS 14.0, visionOS 1.0, *),
-               let value0 = String(syntax: titleArg.expression) {
+            if let value0 = String(syntax: titleArg.expression) {
                 self = .navigationBarTitleWithStringSwiftUINavigationBarItemTitleDisplayMode(value0, displayMode: displayMode)
                 return
             }
-            if #available(iOS 13.0, visionOS 1.0, *),
-               let value0 = SwiftUICore.LocalizedStringKey(syntax: titleArg.expression) {
+            if let value0 = SwiftUICore.LocalizedStringKey(syntax: titleArg.expression) {
                 self = .navigationBarTitleWithSwiftUICoreLocalizedStringKeySwiftUINavigationBarItemTitleDisplayMode(value0, displayMode: displayMode)
                 return
             }
@@ -75,27 +72,25 @@ extension NavigationBarTitleModifier: RuntimeViewModifier {
         guard let titleArg = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "NavigationBarTitleModifier", argument: "title")
         }
-        if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-            if let value0 = SwiftUICore.Text(syntax: titleArg.expression) {
-                self = .navigationBarTitleWithSwiftUICoreText(value0)
-                return
-            }
-            if let value0 = String(syntax: titleArg.expression) {
-                self = .navigationBarTitleWithString(value0)
-                return
-            }
-            if let value0 = SwiftUICore.LocalizedStringKey(syntax: titleArg.expression) {
-                self = .navigationBarTitleWithSwiftUICoreLocalizedStringKey(value0)
-                return
-            }
-            errors.append(
-                ModifierParseError.invalidArgumentValue(
-                    modifier: "NavigationBarTitleModifier",
-                    argument: "title",
-                    reason: "could not parse '\(titleArg.expression.boundedDescription())' as title"
-                )
-            )
+        if let value0 = SwiftUICore.Text(syntax: titleArg.expression) {
+            self = .navigationBarTitleWithSwiftUICoreText(value0)
+            return
         }
+        if let value0 = String(syntax: titleArg.expression) {
+            self = .navigationBarTitleWithString(value0)
+            return
+        }
+        if let value0 = SwiftUICore.LocalizedStringKey(syntax: titleArg.expression) {
+            self = .navigationBarTitleWithSwiftUICoreLocalizedStringKey(value0)
+            return
+        }
+        errors.append(
+            ModifierParseError.invalidArgumentValue(
+                modifier: "NavigationBarTitleModifier",
+                argument: "title",
+                reason: "could not parse '\(titleArg.expression.boundedDescription())' as title"
+            )
+        )
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "NavigationBarTitleModifier", errors: errors)
     }
@@ -104,63 +99,39 @@ extension NavigationBarTitleModifier: RuntimeViewModifier {
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         switch self {
         case .navigationBarTitleWithSwiftUICoreText(let value0Any):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Text {
-                    _content.navigationBarTitle(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Text {
+                _content.navigationBarTitle(value0)
             } else {
                 _content
             }
         case .navigationBarTitleWithSwiftUICoreLocalizedStringKey(let value0Any):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? SwiftUICore.LocalizedStringKey {
-                    _content.navigationBarTitle(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.LocalizedStringKey {
+                _content.navigationBarTitle(value0)
             } else {
                 _content
             }
         case .navigationBarTitleWithString(let value0Any):
-            if #available(iOS 13.0, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? String {
-                    _content.navigationBarTitle(value0)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? String {
+                _content.navigationBarTitle(value0)
             } else {
                 _content
             }
         #if os(iOS) || os(visionOS)
         case .navigationBarTitleWithSwiftUICoreTextSwiftUINavigationBarItemTitleDisplayMode(let value0Any, displayMode: let displayModeAny):
-            if #available(iOS 13.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? SwiftUICore.Text, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
-                    _content.navigationBarTitle(value0, displayMode: displayMode)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.Text, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
+                _content.navigationBarTitle(value0, displayMode: displayMode)
             } else {
                 _content
             }
         case .navigationBarTitleWithSwiftUICoreLocalizedStringKeySwiftUINavigationBarItemTitleDisplayMode(let value0Any, displayMode: let displayModeAny):
-            if #available(iOS 13.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? SwiftUICore.LocalizedStringKey, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
-                    _content.navigationBarTitle(value0, displayMode: displayMode)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUICore.LocalizedStringKey, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
+                _content.navigationBarTitle(value0, displayMode: displayMode)
             } else {
                 _content
             }
         case .navigationBarTitleWithStringSwiftUINavigationBarItemTitleDisplayMode(let value0Any, displayMode: let displayModeAny):
-            if #available(iOS 14.0, visionOS 1.0, *) {
-                if let value0 = value0Any as? String, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
-                    _content.navigationBarTitle(value0, displayMode: displayMode)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? String, let displayMode = displayModeAny as? SwiftUI.NavigationBarItem.TitleDisplayMode {
+                _content.navigationBarTitle(value0, displayMode: displayMode)
             } else {
                 _content
             }

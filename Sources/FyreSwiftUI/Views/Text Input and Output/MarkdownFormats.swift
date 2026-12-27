@@ -6,7 +6,6 @@
 import SwiftUI
 
 /// The formats that Markdown can hold. SwiftUI takes all others out of a text as soon as the user pastes it or chooses one.
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 struct MarkdownFormats: AttributedTextFormattingDefinition {
     struct Scope: AttributeScope {
         let font: AttributeScopes.SwiftUIAttributes.FontAttribute
@@ -44,7 +43,6 @@ struct MarkdownFormats: AttributedTextFormattingDefinition {
 
 extension InlinePresentationIntent {
     /// What a font says that the font of the page does not say, too.
-    @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
     init(_ font: Font, in context: Font.Context) {
         let (font, page) = (font.resolve(in: context), Font.default.resolve(in: context))
         self = []

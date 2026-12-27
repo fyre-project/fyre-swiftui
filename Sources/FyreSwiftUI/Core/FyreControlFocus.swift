@@ -95,7 +95,7 @@ struct FyreControlFocus: ViewModifier {
         if request.nodeID == node.id {
             takeFocus()
         } else if isFocused {
-            KeyboardFocus.move($isFocused, to: false, in: session)
+            isFocused = false
         }
     }
 
@@ -108,7 +108,7 @@ struct FyreControlFocus: ViewModifier {
 
     private func takeFocus() {
         guard !node.choosesWithFocus, !node.isDisabled else { return }
-        KeyboardFocus.move($isFocused, to: true, in: session)
+        isFocused = true
     }
 
     // MARK: - What the User Does

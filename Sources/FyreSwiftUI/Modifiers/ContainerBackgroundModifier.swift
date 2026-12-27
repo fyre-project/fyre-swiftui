@@ -7,13 +7,11 @@ import SwiftUI
 /// <vstack modifiers="containerBackground(.blue, for: .automatic)">...</vstack>
 /// <vstack modifiers="containerBackground(for: .automatic, content: bgContent)">...</vstack>
 /// ```
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum ContainerBackgroundModifier: @unchecked Sendable {
     case containerBackgroundStyle(AnyShapeStyle, for: ContainerBackgroundPlacement)
     case containerBackgroundContent(for: ContainerBackgroundPlacement, alignment: Alignment, content: ViewReference)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ContainerBackgroundModifier: RuntimeViewModifier {
     static var baseName: String { "containerBackground" }
 
@@ -54,7 +52,6 @@ extension ContainerBackgroundModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct ContainerBackgroundSlotBody<Content: View>: View {
     let content: Content
     let placement: ContainerBackgroundPlacement

@@ -2,12 +2,10 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for adding rename action functionality.
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 enum RenameActionModifier: @unchecked Sendable {
     case renameAction(action: String)
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension RenameActionModifier: RuntimeViewModifier {
     static var baseName: String { "renameAction" }
 
@@ -32,7 +30,6 @@ extension RenameActionModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct RenameActionModifierBody<Content: View>: View {
     let eventName: String
     let content: Content

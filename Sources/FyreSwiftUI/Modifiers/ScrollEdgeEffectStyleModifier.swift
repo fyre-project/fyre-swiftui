@@ -13,28 +13,26 @@ extension ScrollEdgeEffectStyleModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         var errors: [Error] = []
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ScrollEdgeEffectStyleModifier")
-                guard syntax.unlabeledArgument(at: 0) != nil else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ScrollEdgeEffectStyleModifier", argument: "style")
-                }
-                let value0: SwiftUI.ScrollEdgeEffectStyle? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "style", modifier: "ScrollEdgeEffectStyleModifier")
-                guard let forArg = syntax.argument(named: "for") else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ScrollEdgeEffectStyleModifier", argument: "for")
-                }
-                guard let `for` = SwiftUICore.Edge.Set(syntax: forArg.expression) else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "ScrollEdgeEffectStyleModifier",
-                        argument: "for",
-                        reason: "could not parse '\(forArg.expression.boundedDescription())' as Edge.Set"
-                    )
-                }
-                self = .scrollEdgeEffectStyle(value0 as Any, for: `for`)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ScrollEdgeEffectStyleModifier")
+            guard syntax.unlabeledArgument(at: 0) != nil else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ScrollEdgeEffectStyleModifier", argument: "style")
             }
+            let value0: SwiftUI.ScrollEdgeEffectStyle? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "style", modifier: "ScrollEdgeEffectStyleModifier")
+            guard let forArg = syntax.argument(named: "for") else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ScrollEdgeEffectStyleModifier", argument: "for")
+            }
+            guard let `for` = SwiftUICore.Edge.Set(syntax: forArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "ScrollEdgeEffectStyleModifier",
+                    argument: "for",
+                    reason: "could not parse '\(forArg.expression.boundedDescription())' as Edge.Set"
+                )
+            }
+            self = .scrollEdgeEffectStyle(value0 as Any, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         throw ModifierParseError.noMatchingVariant(modifier: "ScrollEdgeEffectStyleModifier", errors: errors)
         #else
@@ -46,12 +44,8 @@ extension ScrollEdgeEffectStyleModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
         switch self {
         case .scrollEdgeEffectStyle(let value0Any, for: let forAny):
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                if let value0 = value0Any as? SwiftUI.ScrollEdgeEffectStyle?, let `for` = forAny as? SwiftUICore.Edge.Set {
-                    _content.scrollEdgeEffectStyle(value0, for: `for`)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? SwiftUI.ScrollEdgeEffectStyle?, let `for` = forAny as? SwiftUICore.Edge.Set {
+                _content.scrollEdgeEffectStyle(value0, for: `for`)
             } else {
                 _content
             }

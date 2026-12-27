@@ -79,8 +79,6 @@ struct InputTests {
     /// SwiftUI often does that by itself. So the row may only get as high as that of SwiftUI's own editor on the same page.
     @Test(arguments: [false, true])
     func heightOfATextEditorAfterAnotherPage(isRich: Bool) async throws {
-        // Before version 26, SwiftUI also measures it again when a page comes back.
-        guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
         let page = try await EditorPage(EditorPage.longText, isRich: isRich, in: "Form")
         let before = try #require(await waitUntilStill(page.heights))
         page.session.navigate(to: try #require(URL(string: "https://fyre.local/next")), presentationHint: .push)
@@ -175,7 +173,7 @@ private final class EditorPage {
 
     @ViewBuilder
     private static func stockEditor(_ text: String, isRich: Bool) -> some View {
-        if isRich, #available(iOS 26, macOS 26, visionOS 26, *) {
+        if isRich {
             TextEditor(text: .constant(AttributedString(text)))
         } else {
             TextEditor(text: .constant(text))

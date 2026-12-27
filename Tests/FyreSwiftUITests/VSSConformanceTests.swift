@@ -12,6 +12,12 @@ import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
+#if os(visionOS)
+private let hasGlass = false
+#else
+private let hasGlass = true
+#endif
+
 // MARK: - Deterministic Test Doubles & Spy Modifiers
 
 private final class VSSObservationFlag: Sendable {
@@ -224,7 +230,7 @@ struct VSSConformanceTests {
         #expect(caps.supportedModifiers.contains("italic"))
         #expect(caps.supportedModifiers.contains("resizable"))
         #expect(caps.supportedModifiers.contains("fill"))
-        #expect(caps.supportedModifiers.contains("glassEffect") == FyreElementRegistry.isNativeLiquidGlassAvailable)
+        #expect(caps.supportedModifiers.contains("glassEffect") == hasGlass)
         #expect(caps.supportedModifiers.contains("tabViewStyle"))
         #expect(caps.supportedModifiers.contains("vssCacheProbe"))
 
@@ -237,7 +243,7 @@ struct VSSConformanceTests {
         #expect(probe("foregroundStyle()") == false)
         #expect(probe("fileExporter()") == false)
         #expect(!caps.supportedModifiers.contains("anchorPreference"))
-        #expect(probe("glassEffect()") == FyreElementRegistry.isNativeLiquidGlassAvailable)
+        #expect(probe("glassEffect()") == hasGlass)
         #expect(probe("tabViewStyle(.automatic)") == true)
         #expect(probe("vssCacheProbe()") == true)
         #expect(probe("doesNotExistModifier()") == false)
@@ -316,29 +322,10 @@ struct VSSConformanceTests {
         #else
         #expect(offMainResults.tabViewSidebar == true)
         #endif
-        #expect(offMainResults.glassRegular == FyreElementRegistry.isNativeLiquidGlassAvailable)
+        #expect(offMainResults.glassRegular == hasGlass)
         #expect(offMainResults.glassInvalidLabel == false)
         #expect(offMainResults.unknownModifier == false)
         #expect(offMainResults.resolvedVStackStatements == ["padding(12)"])
-
-        // Verify @supports (glassEffect()) / @supports not (glassEffect()) honestly tracks native OS availability.
-        let pre26Caps = registry.makeDialectCapabilities(nativeLiquidGlassAvailable: false)
-        let pre26Probe = try #require(pre26Caps.supportsModifierSignature)
-        #expect(pre26Probe("glassEffect()") == false)
-        #expect(pre26Probe("glassEffect(.regular)") == false)
-        let pre26OffMain = try await Task.detached {
-            let vss = """
-            @supports (glassEffect()) {
-              VStack { glassEffect(.regular); }
-            }
-            @supports not (glassEffect()) {
-              VStack { background(.regularMaterial); }
-            }
-            """
-            return (pre26Probe("glassEffect()"), try await Self.stylesOfVStack(vss, capabilities: pre26Caps))
-        }.value
-        #expect(pre26OffMain.0 == false)
-        #expect(pre26OffMain.1 == ["background(.regularMaterial)"])
 
         await engine.shutdown()
     }

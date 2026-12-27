@@ -3,7 +3,6 @@ import Symbols
 
 // MARK: - SymbolEffectOptions
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SymbolEffectOptions: SyntaxConvertible {
     private static let allowedBaseTypes = ["SymbolEffectOptions", "Symbols.SymbolEffectOptions"]
 
@@ -136,7 +135,6 @@ extension SymbolEffectOptions: SyntaxConvertible {
 /// A type-erased symbol effect that can store any discrete or indefinite symbol effect,
 /// including multi-step modifier chains such as `.bounce.up.byLayer` or
 /// `.variableColor.iterative.reversing.hideInactiveLayers`.
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum AnySymbolEffect: Sendable, Equatable {
     enum BaseEffect: String, Sendable, Equatable {
         case bounce
@@ -186,7 +184,7 @@ enum AnySymbolEffect: Sendable, Equatable {
     case variableColorHideInactiveLayers
     case variableColorDimInactiveLayers
 
-    // Indefinite / iOS 18+ discrete+indefinite effects
+    // Indefinite / discrete+indefinite effects
     case scale
     case scaleUp
     case scaleDown
@@ -261,103 +259,39 @@ enum AnySymbolEffect: Sendable, Equatable {
         // Scale is indefinite-only (`ScaleSymbolEffect` does not conform to `DiscreteSymbolEffect`).
         case .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer:
             view
-        // iOS 18+ / macOS 15+ / tvOS 18+ / watchOS 11+ / visionOS 2+ discrete effects
+        // Discrete and indefinite effects
         case .breathe:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe, options: options, value: value)
         case .breathePlain:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe.plain, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe.plain, options: options, value: value)
         case .breathePulse:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe.pulse, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe.pulse, options: options, value: value)
         case .rotate:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate, options: options, value: value)
         case .rotateClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.clockwise, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.clockwise, options: options, value: value)
         case .rotateCounterClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.counterClockwise, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.counterClockwise, options: options, value: value)
         case .rotateWholeSymbol:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.wholeSymbol, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.wholeSymbol, options: options, value: value)
         case .rotateByLayer:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.byLayer, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.byLayer, options: options, value: value)
         case .wiggle:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle, options: options, value: value)
         case .wiggleClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.clockwise, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.clockwise, options: options, value: value)
         case .wiggleCounterClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.counterClockwise, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.counterClockwise, options: options, value: value)
         case .wiggleForward:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.forward, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.forward, options: options, value: value)
         case .wiggleBackward:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.backward, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.backward, options: options, value: value)
         case .wiggleUp:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.up, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.up, options: options, value: value)
         case .wiggleDown:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.down, options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.down, options: options, value: value)
         case .wiggleCustom(let angle):
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.custom(angle: .degrees(angle)), options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.custom(angle: .degrees(angle)), options: options, value: value)
         case .composed(let base, let modifiers):
             applyComposedDiscrete(base: base, modifiers: modifiers, to: view, options: options, value: value)
         }
@@ -406,101 +340,37 @@ enum AnySymbolEffect: Sendable, Equatable {
         case .scaleByLayer:
             view.symbolEffect(.scale.byLayer, options: options, isActive: isActive)
         case .breathe:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe, options: options, isActive: isActive)
         case .breathePlain:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe.plain, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe.plain, options: options, isActive: isActive)
         case .breathePulse:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.breathe.pulse, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.breathe.pulse, options: options, isActive: isActive)
         case .rotate:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate, options: options, isActive: isActive)
         case .rotateClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.clockwise, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.clockwise, options: options, isActive: isActive)
         case .rotateCounterClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.counterClockwise, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.counterClockwise, options: options, isActive: isActive)
         case .rotateWholeSymbol:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.wholeSymbol, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.wholeSymbol, options: options, isActive: isActive)
         case .rotateByLayer:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.rotate.byLayer, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.rotate.byLayer, options: options, isActive: isActive)
         case .wiggle:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle, options: options, isActive: isActive)
         case .wiggleClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.clockwise, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.clockwise, options: options, isActive: isActive)
         case .wiggleCounterClockwise:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.counterClockwise, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.counterClockwise, options: options, isActive: isActive)
         case .wiggleForward:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.forward, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.forward, options: options, isActive: isActive)
         case .wiggleBackward:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.backward, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.backward, options: options, isActive: isActive)
         case .wiggleUp:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.up, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.up, options: options, isActive: isActive)
         case .wiggleDown:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.down, options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.down, options: options, isActive: isActive)
         case .wiggleCustom(let angle):
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(.wiggle.custom(angle: .degrees(angle)), options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(.wiggle.custom(angle: .degrees(angle)), options: options, isActive: isActive)
         case .composed(let base, let modifiers):
             applyComposedIndefinite(base: base, modifiers: modifiers, to: view, options: options, isActive: isActive)
         }
@@ -564,7 +434,6 @@ enum AnySymbolEffect: Sendable, Equatable {
         return effect
     }
 
-    @available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
     private static func buildBreathe(_ modifiers: [EffectModifier]) -> BreatheSymbolEffect {
         var effect: BreatheSymbolEffect = .breathe
         for modifier in modifiers {
@@ -579,7 +448,6 @@ enum AnySymbolEffect: Sendable, Equatable {
         return effect
     }
 
-    @available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
     private static func buildRotate(_ modifiers: [EffectModifier]) -> RotateSymbolEffect {
         var effect: RotateSymbolEffect = .rotate
         for modifier in modifiers {
@@ -594,7 +462,6 @@ enum AnySymbolEffect: Sendable, Equatable {
         return effect
     }
 
-    @available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
     private static func buildWiggle(_ modifiers: [EffectModifier]) -> WiggleSymbolEffect {
         var effect: WiggleSymbolEffect = .wiggle
         for modifier in modifiers {
@@ -634,23 +501,11 @@ enum AnySymbolEffect: Sendable, Equatable {
         case .scale:
             view
         case .breathe:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildBreathe(modifiers), options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildBreathe(modifiers), options: options, value: value)
         case .rotate:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildRotate(modifiers), options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildRotate(modifiers), options: options, value: value)
         case .wiggle:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildWiggle(modifiers), options: options, value: value)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildWiggle(modifiers), options: options, value: value)
         }
     }
 
@@ -672,28 +527,15 @@ enum AnySymbolEffect: Sendable, Equatable {
         case .scale:
             view.symbolEffect(Self.buildScale(modifiers), options: options, isActive: isActive)
         case .breathe:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildBreathe(modifiers), options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildBreathe(modifiers), options: options, isActive: isActive)
         case .rotate:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildRotate(modifiers), options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildRotate(modifiers), options: options, isActive: isActive)
         case .wiggle:
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-                view.symbolEffect(Self.buildWiggle(modifiers), options: options, isActive: isActive)
-            } else {
-                view
-            }
+            view.symbolEffect(Self.buildWiggle(modifiers), options: options, isActive: isActive)
         }
     }
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension AnySymbolEffect: SyntaxConvertible {
     private static let allowedTypeForBase: [BaseEffect: [String]] = [
         .bounce: ["BounceSymbolEffect", "Symbols.BounceSymbolEffect"],

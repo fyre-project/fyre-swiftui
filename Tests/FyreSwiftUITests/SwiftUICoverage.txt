@@ -36,7 +36,7 @@ accessibilityAdjustableAction                 ios macos tvos watchos visionos
 accessibilityChartDescriptor                  ios macos tvos watchos visionos                 | takes code
 accessibilityChildren                         ios macos tvos watchos visionos
 accessibilityCustomContent                    ios macos tvos watchos visionos
-accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+accessibilityDefaultFocus                     ios macos tvos watchos visionos
 accessibilityDirectTouch                      ios macos tvos watchos visionos
 accessibilityDragPoint                        ios macos visionos
 accessibilityDropPoint                        ios macos visionos
@@ -58,7 +58,7 @@ accessibilityRespondsToUserInteraction        ios macos tvos watchos visionos
 accessibilityRotor                            ios macos tvos watchos visionos
 accessibilityRotorEntry                       ios macos tvos watchos visionos
 accessibilityScrollAction                     ios macos tvos watchos visionos
-accessibilityScrollStatus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+accessibilityScrollStatus                     ios macos tvos watchos visionos
 accessibilityShowsLargeContentViewer          ios macos tvos watchos visionos
 accessibilitySortPriority                     ios macos tvos watchos visionos
 accessibilityTextContentType                  ios macos tvos watchos visionos
@@ -78,15 +78,15 @@ animation                                     ios macos tvos watchos visionos
 antialiased                                   ios macos tvos watchos visionos
 arrangementViewStyle                          ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 aspectRatio                                   ios macos tvos watchos visionos
-aspectRatio3D                                 visionos:26
-assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
+aspectRatio3D                                 visionos
+assistiveAccessNavigationIcon                 ios macos tvos watchos visionos
 asyncImageURLSession                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | takes code
-attributedTextFormattingDefinition            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | takes code
+attributedTextFormattingDefinition            ios macos tvos watchos visionos                 | takes code
 autocapitalization                            ios tvos visionos                               | old name
 autocorrectionDisabled                        ios macos tvos watchos visionos
 axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 background                                    ios macos tvos watchos visionos
-backgroundExtensionEffect                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+backgroundExtensionEffect                     ios macos tvos watchos visionos
 backgroundPreferenceValue                     ios macos tvos watchos visionos                 | takes code
 backgroundStyle                               ios macos tvos watchos visionos
 badge                                         ios macos visionos
@@ -96,11 +96,11 @@ blendMode                                     ios macos tvos watchos visionos
 blur                                          ios macos tvos watchos visionos
 bold                                          ios macos tvos watchos visionos
 border                                        ios macos tvos watchos visionos
-breakthroughEffect                            visionos:26
+breakthroughEffect                            visionos
 brightness                                    ios macos tvos watchos visionos
 buttonBorderShape                             ios macos tvos watchos visionos
 buttonRepeatBehavior                          ios macos tvos watchos visionos
-buttonSizing                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+buttonSizing                                  ios macos tvos watchos visionos
 buttonStyle                                   ios macos tvos watchos visionos
 cameraAnchor                                  visionos
 clipped                                       ios macos tvos watchos visionos
@@ -112,15 +112,15 @@ colorScheme                                   ios macos tvos watchos visionos   
 compositingGroup                              ios macos tvos watchos visionos
 confirmationDialog                            ios macos tvos watchos visionos
 containerBackground                           ios macos tvos watchos visionos
-containerCornerOffset                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
+containerCornerOffset                         ios macos tvos watchos visionos
 containerRelativeFrame                        ios macos tvos watchos visionos
 containerShape                                ios macos tvos watchos visionos
 containerValue                                ios macos tvos watchos visionos                 | takes code
-contentCaptureProtected                       visionos:26
+contentCaptureProtected                       visionos
 contentMargins                                ios macos tvos watchos visionos
 contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
 contentShape                                  ios macos tvos watchos visionos
-contentToolbar                                ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
+contentToolbar                                ios macos tvos watchos visionos
 contentTransition                             ios macos tvos watchos visionos
 contextMenu                                   ios macos tvos watchos visionos                 | watchos: old name
 continuityDevicePicker                        tvos
@@ -147,7 +147,7 @@ defaultWheelPickerItemHeight                  watchos
 defersSystemGestures                          ios
 deleteDisabled                                ios macos tvos watchos visionos
 dialogIcon                                    ios macos tvos watchos
-dialogPreventsAppTermination                  macos:15.4
+dialogPreventsAppTermination                  macos
 dialogSeverity                                macos watchos
 dialogSuppressionToggle                       ios macos tvos watchos visionos
 digitalCrownAccessory                         watchos
@@ -159,18 +159,18 @@ disabledCustomizationBehavior                 ios macos visionos
 disclosureGroupStyle                          ios macos visionos
 dismissalConfirmationDialog                   ios:27 macos
 distortionEffect                              ios macos tvos visionos
-documentBrowserContextMenu                    ios:18.1 visionos:2.1
+documentBrowserContextMenu                    ios visionos
 documentLaunchSubtitle                        ios:27
 documentLaunchTitle                           ios:27
-dragConfiguration                             ios:27 macos:26 visionos:27
-dragContainer                                 ios:27 macos:26 visionos:27
-dragContainerSelection                        ios:27 macos:26 visionos:27
+dragConfiguration                             ios:27 macos visionos:27
+dragContainer                                 ios:27 macos visionos:27
+dragContainerSelection                        ios:27 macos visionos:27
 draggable                                     ios macos visionos
-dragPreviewsFormation                         macos:26
+dragPreviewsFormation                         macos
 drawingGroup                                  ios macos tvos watchos visionos
-dropConfiguration                             ios:27 macos:26 visionos:27
+dropConfiguration                             ios:27 macos visionos:27
 dropDestination                               ios macos visionos
-dropPreviewsFormation                         macos:26
+dropPreviewsFormation                         macos
 dynamicTypeSize                               ios macos tvos watchos visionos
 edgesIgnoringSafeArea                         ios macos tvos watchos visionos                 | old name
 environment                                   ios macos tvos watchos visionos
@@ -190,8 +190,8 @@ fileExporterFilenameLabel                     ios macos visionos
 fileImporter                                  ios macos visionos
 fileMover                                     ios macos visionos
 fill                                          ios macos tvos watchos visionos
-findDisabled                                  ios macos:26 visionos
-findNavigator                                 ios macos:26 visionos
+findDisabled                                  ios macos visionos
+findNavigator                                 ios macos visionos
 fixedSize                                     ios macos tvos watchos visionos
 flipsForRightToLeftLayoutDirection            ios macos tvos watchos visionos
 focusable                                     ios macos tvos watchos visionos
@@ -216,10 +216,10 @@ gaugeStyle                                    ios macos watchos visionos
 geometryGroup                                 ios macos tvos watchos visionos
 gesture                                       ios macos tvos watchos visionos
 glassBackgroundEffect                         visionos
-glassEffect                                   ios:26 macos:26 tvos:26 watchos:26
-glassEffectID                                 ios:26 macos:26 tvos:26 watchos:26
-glassEffectTransition                         ios:26 macos:26 tvos:26 watchos:26
-glassEffectUnion                              ios:26 macos:26 tvos:26 watchos:26
+glassEffect                                   ios macos tvos watchos
+glassEffectID                                 ios macos tvos watchos
+glassEffectTransition                         ios macos tvos watchos
+glassEffectUnion                              ios macos tvos watchos
 grayscale                                     ios macos tvos watchos visionos
 gridCellAnchor                                ios macos tvos watchos visionos
 gridCellColumns                               ios macos tvos watchos visionos
@@ -259,8 +259,8 @@ keyboardShortcut                              ios macos visionos
 keyboardType                                  ios tvos visionos
 keyframeAnimator                              ios macos tvos watchos visionos
 labeledContentStyle                           ios macos tvos watchos visionos
-labelIconToTitleSpacing                       ios:26 macos:26 tvos:26 watchos:26 visionos:26
-labelReservedIconWidth                        ios:26 macos:26 tvos:26 watchos:26 visionos:26
+labelIconToTitleSpacing                       ios macos tvos watchos visionos
+labelReservedIconWidth                        ios macos tvos watchos visionos
 labelsHidden                                  ios macos tvos watchos visionos
 labelStyle                                    ios macos tvos watchos visionos
 labelsVisibility                              ios macos tvos watchos visionos
@@ -268,7 +268,7 @@ layerEffect                                   ios macos tvos visionos
 layoutDirectionBehavior                       ios macos tvos watchos visionos
 layoutPriority                                ios macos tvos watchos visionos
 layoutValue                                   ios macos tvos watchos visionos                 | takes code
-lineHeight                                    ios:26 macos:26 tvos:26 watchos:26 visionos:26
+lineHeight                                    ios macos tvos watchos visionos
 lineIntersection                              ios macos tvos watchos visionos
 lineLimit                                     ios macos tvos watchos visionos
 lineSpacing                                   ios macos tvos watchos visionos
@@ -282,15 +282,15 @@ listRowPlatterColor                           watchos                           
 listRowSeparator                              ios macos visionos
 listRowSeparatorTint                          ios macos visionos
 listRowSpacing                                ios tvos:27 visionos
-listSectionIndexVisibility                    ios:26 watchos:26 visionos:26
-listSectionMargins                            ios:26 visionos:26
+listSectionIndexVisibility                    ios watchos visionos
+listSectionMargins                            ios visionos
 listSectionSeparator                          ios macos visionos
 listSectionSeparatorTint                      ios macos visionos
 listSectionSpacing                            ios watchos visionos
 listStyle                                     ios macos tvos watchos visionos
 luminanceToAlpha                              ios macos tvos watchos visionos
-manipulable                                   visionos:26
-manipulationGesture                           visionos:26
+manipulable                                   visionos
+manipulationGesture                           visionos
 mask                                          ios macos tvos watchos visionos
 matchedGeometryEffect                         ios macos tvos watchos visionos
 matchedTransitionSource                       ios macos tvos watchos visionos
@@ -317,7 +317,7 @@ navigationDocument                            ios macos tvos watchos visionos
 navigationLinkIndicatorVisibility             ios macos tvos watchos visionos
 navigationSplitViewColumnWidth                ios macos tvos watchos visionos
 navigationSplitViewStyle                      ios macos tvos watchos visionos
-navigationSubtitle                            ios:26 macos
+navigationSubtitle                            ios macos
 navigationTitle                               ios macos tvos watchos visionos
 navigationTransition                          ios macos tvos watchos visionos
 navigationViewStyle                           ios macos tvos watchos visionos                 | old name
@@ -334,9 +334,9 @@ onDelete                                      ios macos tvos watchos visionos
 onDeleteCommand                               macos
 onDisappear                                   ios macos tvos watchos visionos
 onDrag                                        ios macos visionos
-onDragSessionUpdated                          ios:27 macos:26 visionos:27
+onDragSessionUpdated                          ios:27 macos visionos:27
 onDrop                                        ios macos visionos
-onDropSessionUpdated                          ios:27 macos:26 visionos:27
+onDropSessionUpdated                          ios:27 macos visionos:27
 onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
 onGeometryChange3D                            visionos
@@ -344,7 +344,7 @@ onHingeChange                                 ios:27.1 macos:27.1 tvos:27.1 watc
 onHover                                       ios macos visionos
 onImmersionChange                             visionos
 onInsert                                      ios macos tvos watchos visionos
-onInteractiveResizeChange                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+onInteractiveResizeChange                     ios macos tvos watchos visionos
 onKeyPress                                    ios macos tvos visionos
 onLongPressGesture                            ios macos tvos watchos visionos
 onLongTouchGesture                            tvos
@@ -365,7 +365,7 @@ onScrollVisibilityChange                      ios macos tvos watchos visionos
 onSubmit                                      ios macos tvos watchos visionos
 onTapGesture                                  ios macos tvos watchos visionos
 onVolumeViewpointChange                       visionos
-onWorldRecenter                               visionos:26
+onWorldRecenter                               visionos
 opacity                                       ios macos tvos watchos visionos
 ornament                                      visionos
 overlay                                       ios macos tvos watchos visionos
@@ -402,22 +402,22 @@ pointerStyle                                  macos visionos
 pointerVisibility                             macos
 popover                                       ios macos visionos
 position                                      ios macos tvos watchos visionos
-postToPhotosSharedAlbumSheet                  ios:26                                          | old name
+postToPhotosSharedAlbumSheet                  ios                                             | old name
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
 preferredSurroundingsEffect                   visionos
-preferredWindowClippingMargins                visionos:26
+preferredWindowClippingMargins                visionos
 prefersDefaultFocus                           macos tvos watchos
 presentationBackground                        ios macos tvos watchos visionos
 presentationBackgroundInteraction             ios macos tvos watchos visionos
-presentationBreakthroughEffect                visionos:26
+presentationBreakthroughEffect                visionos
 presentationCompactAdaptation                 ios macos tvos watchos visionos
 presentationContentInteraction                ios macos tvos watchos visionos
 presentationCornerRadius                      ios macos tvos watchos visionos
 presentationDetents                           ios macos tvos watchos visionos
 presentationDragIndicator                     ios macos tvos watchos visionos
 presentationPlacement                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
-presentationPreventsAppTermination            macos:15.4
+presentationPreventsAppTermination            macos
 presentationSizing                            ios macos tvos watchos visionos
 presentedWindowStyle                          macos
 presentedWindowToolbarStyle                   macos
@@ -430,28 +430,28 @@ privacySensitive                              ios macos tvos watchos visionos
 progressViewStyle                             ios macos tvos watchos visionos
 projectionEffect                              ios macos tvos watchos visionos
 realityViewCameraControls                     ios macos
-realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26
+realityViewLayoutBehavior                     ios macos tvos visionos
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
 renderingMode                                 ios macos tvos watchos visionos
 reorderable                                   ios:27 macos:27 watchos:27 visionos:27
 reorderContainer                              ios:27 macos:27 watchos:27 visionos:27
-replaceDisabled                               ios macos:26 visionos
+replaceDisabled                               ios macos visionos
 resizable                                     ios macos tvos watchos visionos
 rotation                                      ios macos tvos watchos visionos
 rotation3DEffect                              ios macos tvos watchos visionos
-rotation3DLayout                              visionos:26
+rotation3DLayout                              visionos
 rotationEffect                                ios macos tvos watchos visionos
-safeAreaBar                                   ios:26 macos:26 tvos:26 watchos:26 visionos:26
+safeAreaBar                                   ios macos tvos watchos visionos
 safeAreaInset                                 ios macos tvos watchos visionos
 safeAreaPadding                               ios macos tvos watchos visionos
 saturation                                    ios macos tvos watchos visionos
 scale                                         ios macos tvos watchos visionos
 scaledToFill                                  ios macos tvos watchos visionos
-scaledToFill3D                                visionos:26
+scaledToFill3D                                visionos
 scaledToFit                                   ios macos tvos watchos visionos
-scaledToFit3D                                 visionos:26
+scaledToFit3D                                 visionos
 scaleEffect                                   ios macos tvos watchos visionos
 sceneAccessory                                ios:27
 scenePadding                                  ios macos tvos watchos visionos
@@ -460,8 +460,8 @@ scrollClipDisabled                            ios macos tvos watchos visionos
 scrollContentBackground                       ios macos watchos visionos
 scrollDisabled                                ios macos tvos watchos visionos
 scrollDismissesKeyboard                       ios macos tvos watchos
-scrollEdgeEffectHidden                        ios:26 macos:26 tvos:26 watchos:26
-scrollEdgeEffectStyle                         ios:26 macos:26 tvos:26 watchos:26
+scrollEdgeEffectHidden                        ios macos tvos watchos
+scrollEdgeEffectStyle                         ios macos tvos watchos
 scrollGestureAxisLock                         ios:27.3 macos:27.3 watchos:27.3 visionos:27.3
 scrollIndicators                              ios macos tvos watchos visionos
 scrollIndicatorsFlash                         ios macos tvos watchos visionos
@@ -477,23 +477,23 @@ searchDictationBehavior                       ios visionos
 searchFocused                                 ios macos visionos
 searchPresentationToolbarBehavior             ios macos tvos watchos visionos
 searchScopes                                  ios macos tvos visionos
-searchSelection                               ios:26 macos:26 visionos:26
+searchSelection                               ios macos visionos
 searchSuggestions                             ios macos tvos watchos visionos
-searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
+searchToolbarBehavior                         ios macos tvos watchos visionos
 sectionActions                                ios macos tvos visionos
-sectionIndexLabel                             ios:26 macos:26 tvos:26 watchos:26 visionos:26
+sectionIndexLabel                             ios macos tvos watchos visionos
 selectionDisabled                             ios macos tvos watchos visionos
-sensoryFeedback                               ios macos tvos watchos visionos:26
+sensoryFeedback                               ios macos tvos watchos visionos
 shadow                                        ios macos tvos watchos visionos
-sharedBackgroundVisibility                    ios:26 macos:26
+sharedBackgroundVisibility                    ios macos
 sheet                                         ios macos tvos watchos visionos
 signInWithAppleButtonStyle                    ios macos tvos watchos visionos
 simultaneousGesture                           ios macos tvos watchos visionos
 size                                          ios macos tvos watchos visionos
 sizeThatFits                                  ios macos tvos watchos visionos                 | takes code
-sliderThumbVisibility                         ios:26 macos:26 watchos:26 visionos:26
-spatialOverlay                                visionos:26
-spatialOverlayPreferenceValue                 visionos:26                                     | takes code
+sliderThumbVisibility                         ios macos watchos visionos
+spatialOverlay                                visionos
+spatialOverlayPreferenceValue                 visionos                                        | takes code
 speechAdjustedPitch                           ios macos tvos watchos visionos
 speechAlwaysIncludesPunctuation               ios macos tvos watchos visionos
 speechAnnouncementsQueued                     ios macos tvos watchos visionos
@@ -513,21 +513,21 @@ subtracting                                   ios macos tvos watchos visionos
 supportedVolumeViewpoints                     visionos
 swipeActions                                  ios macos watchos visionos
 swipeActionsContainer                         ios:27 macos:27 watchos:27 visionos:27
-symbolColorRenderingMode                      ios:26 macos:26 tvos:26 watchos:26 visionos:26
+symbolColorRenderingMode                      ios macos tvos watchos visionos
 symbolEffect                                  ios macos tvos watchos visionos
 symbolEffectsRemoved                          ios macos tvos watchos visionos
 symbolRenderingMode                           ios macos tvos watchos visionos
-symbolVariableValueMode                       ios:26 macos:26 tvos:26 watchos:26 visionos:26
+symbolVariableValueMode                       ios macos tvos watchos visionos
 symbolVariant                                 ios macos tvos watchos visionos
 symmetricDifference                           ios macos tvos watchos visionos
-tabBarMinimizeBehavior                        ios:26 macos:26 tvos:26 watchos:26 visionos:26
+tabBarMinimizeBehavior                        ios macos tvos watchos visionos
 tabItem                                       ios macos tvos watchos visionos
 tableColumnHeaders                            ios macos visionos
 tableStyle                                    ios macos visionos
 tabPlacement                                  ios macos tvos watchos visionos
-tabViewBottomAccessory                        ios:26
+tabViewBottomAccessory                        ios
 tabViewCustomization                          ios macos visionos
-tabViewSearchActivation                       ios:26 macos:26
+tabViewSearchActivation                       ios macos
 tabViewSidebarBottomBar                       ios macos visionos
 tabViewSidebarFooter                          ios macos tvos:27 visionos
 tabViewSidebarHeader                          ios macos tvos:27 visionos
@@ -541,7 +541,7 @@ textFieldStyle                                ios macos tvos watchos visionos
 textInputAutocapitalization                   ios tvos watchos visionos
 textInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 textInputCompletion                           macos
-textInputFormattingControlVisibility          ios:26 macos:26 tvos:26 watchos:26 visionos:26
+textInputFormattingControlVisibility          ios macos tvos watchos visionos
 textInputSuggestions                          macos
 textRenderer                                  ios macos tvos watchos visionos                 | takes code
 textScale                                     ios macos tvos watchos visionos
@@ -597,12 +597,12 @@ volumeBaseplateVisibility                     visionos
 windowDismissBehavior                         macos
 windowFullScreenBehavior                      macos
 windowMinimizeBehavior                        macos
-windowResizeAnchor                            macos:26
+windowResizeAnchor                            macos
 windowResizeBehavior                          macos
 windowToolbarFullScreenVisibility             ios macos tvos watchos visionos
-writingDirection                              ios:26 macos:26 tvos:26 watchos:26 visionos:26
-writingToolsAffordanceVisibility              ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
-writingToolsBehavior                          ios macos visionos:2.4
+writingDirection                              ios macos tvos watchos visionos
+writingToolsAffordanceVisibility              ios macos tvos watchos visionos
+writingToolsBehavior                          ios macos visionos
 zIndex                                        ios macos tvos watchos visionos
 
 [elements]
@@ -619,18 +619,18 @@ Capsule                                       ios macos tvos watchos visionos
 Circle                                        ios macos tvos watchos visionos
 Color                                         ios macos tvos watchos visionos
 ColorPicker                                   ios macos visionos
-ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26
+ConcentricRectangle                           ios macos tvos watchos visionos
 Cone                                          ios macos tvos:26 visionos                      | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
 ControlGroup                                  ios macos tvos visionos
 Cylinder                                      ios macos tvos:26 visionos                      | own name of the client
 DatePicker                                    ios macos watchos visionos
-DebugReplaceableView                          ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
-DefaultButtonLabel                            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+DebugReplaceableView                          ios macos tvos watchos visionos                 | SwiftUI makes it
+DefaultButtonLabel                            ios macos tvos watchos visionos                 | SwiftUI makes it
 DefaultDateProgressLabel                      ios macos tvos watchos visionos                 | SwiftUI makes it
 DefaultDocumentGroupLaunchActions             ios macos visionos                              | SwiftUI makes it
-DefaultGlassEffectShape                       ios:26 macos:26 tvos:26 watchos:26              | SwiftUI makes it
+DefaultGlassEffectShape                       ios macos tvos watchos                          | SwiftUI makes it
 DefaultNewDocumentButtonLabel                 ios:27 macos:27 visionos:27                     | SwiftUI makes it
 DefaultSettingsLinkLabel                      macos                                           | SwiftUI makes it
 DefaultShareLinkLabel                         ios macos watchos visionos                      | SwiftUI makes it
@@ -652,7 +652,7 @@ Form                                          ios macos tvos watchos visionos
 Gauge                                         ios macos watchos visionos
 GeometryReader                                ios macos tvos watchos visionos                 | takes code
 GeometryReader3D                              visionos                                        | takes code
-GlassEffectContainer                          ios:26 macos:26 tvos:26 watchos:26
+GlassEffectContainer                          ios macos tvos watchos
 Grid                                          ios macos tvos watchos visionos
 GridRow                                       ios macos tvos watchos visionos
 Group                                         ios macos tvos watchos visionos
@@ -703,9 +703,9 @@ PresentedWindowContent                        ios macos visionos                
 PreviewModifierContent                        ios macos tvos watchos visionos                 | SwiftUI makes it
 ProgressView                                  ios macos tvos watchos visionos
 RadialGradient                                ios macos tvos watchos visionos
-RealityView                                   ios macos tvos:26 visionos
+RealityView                                   ios macos tvos visionos
 RealityViewAttachmentBuilderContent           visionos                                        | SwiftUI makes it
-RealityViewDefaultPlaceholder                 ios macos tvos:26 visionos                      | SwiftUI makes it
+RealityViewDefaultPlaceholder                 ios macos tvos visionos                         | SwiftUI makes it
 Rectangle                                     ios macos tvos watchos visionos
 RenameButton                                  ios macos tvos watchos visionos
 ResolvedModel3D                               visionos                                        | SwiftUI makes it
@@ -746,10 +746,10 @@ TimelineView                                  ios macos tvos watchos visionos   
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos
 ToolbarItemGroup                              ios macos tvos watchos visionos
-ToolbarSpacer                                 ios:26 macos:26
+ToolbarSpacer                                 ios macos
 ToolbarTitleMenu                              ios macos tvos watchos visionos
 TransformedShape                              ios macos tvos watchos visionos                 | SwiftUI makes it
-TupleContent                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+TupleContent                                  ios macos tvos watchos visionos                 | SwiftUI makes it
 TupleView                                     ios macos tvos watchos visionos                 | SwiftUI makes it
 UnevenRoundedRectangle                        ios macos tvos watchos visionos
 VideoPlayer                                   ios macos tvos watchos visionos
@@ -773,8 +773,8 @@ customizationBehavior                         ios macos visionos
 customizationID                               ios macos tvos watchos visionos
 defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultVisibility                             ios macos visionos
-disabled                                      ios:18.4 macos:15.4 tvos:18.4 visionos:2.4      | an attribute
-draggable                                     ios:18.1 macos:15.1 visionos:2.1
+disabled                                      ios macos tvos visionos                         | an attribute
+draggable                                     ios macos visionos
 dropDestination                               ios macos visionos
 help                                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 hidden                                        ios macos visionos                              | an attribute
@@ -788,8 +788,8 @@ tabPlacement                                  ios macos tvos watchos visionos
 axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
 hidden                                        ios:26.4 macos tvos:27.2 watchos:27.2 visionos:26.4 | an attribute
-matchedTransitionSource                       ios:26
-sharedBackgroundVisibility                    ios:26 macos:26
+matchedTransitionSource                       ios
+sharedBackgroundVisibility                    ios macos
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 
 [CustomizableToolbarContent]
@@ -798,8 +798,8 @@ contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27
 customizationBehavior                         ios macos tvos watchos visionos                 | an attribute
 defaultCustomization                          ios macos tvos watchos visionos                 | an attribute
 hidden                                        ios:26.4 macos tvos:27.2 watchos:27.2 visionos:26.4 | an attribute
-matchedTransitionSource                       ios:26
-sharedBackgroundVisibility                    ios:26 macos:26
+matchedTransitionSource                       ios
+sharedBackgroundVisibility                    ios macos
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 
 [TableRowContent]
@@ -834,16 +834,16 @@ confirmationDialog(_:isPresented:titleVisibility:presenting:actions:message:)  i
 confirmationDialog(_:item:titleVisibility:actions:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 confirmationDialog(_:item:titleVisibility:actions:message:)  ios macos tvos watchos visionos                 | takes code: an item of the app
 cuttable(for:)                                ios:27 macos                                    | takes code: a type
-dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
-dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
-dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
-draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27                     | takes code: a type
+dragConfiguration(_:)                         ios:27 macos visionos:27                        | takes code: a value whose parts the client takes, such as allowMove
+dragContainer(for:in:)                        ios:27 macos visionos:27                        | takes code: a type
+dragContainer(for:itemID:in:)                 ios:27 macos visionos:27                        | takes code: a type and a key path
+draggable(_:containerNamespace:)              ios:27 macos visionos:27                        | takes code: a type
 draggable(_:containerNamespace:preview:)      ios:27.3 macos:27.3 visionos:27.3               | takes code: a type
-draggable(_:id:containerNamespace:)           ios:27 macos:26 visionos:27                     | takes code: a type and a key path
-draggable(_:id:item:containerNamespace:)      ios:27 macos:26 visionos:27                     | takes code: a type and a key path
-draggable(_:item:containerNamespace:)         ios:27 macos:26 visionos:27                     | takes code: a type
+draggable(_:id:containerNamespace:)           ios:27 macos visionos:27                        | takes code: a type and a key path
+draggable(_:id:item:containerNamespace:)      ios:27 macos visionos:27                        | takes code: a type and a key path
+draggable(_:item:containerNamespace:)         ios:27 macos visionos:27                        | takes code: a type
 dropDestination(for:)                         ios macos tvos watchos visionos                 | takes code: a type
-dropDestination(for:isEnabled:)               ios:26 macos:26 visionos:26                     | takes code: a type
+dropDestination(for:isEnabled:)               ios macos visionos                              | takes code: a type
 fileExporter(isPresented:document:contentType:defaultFilename:)  ios macos visionos                              | takes code: a document of the app
 fileExporter(isPresented:documents:contentTypes:)  ios macos visionos                              | takes code: documents of the app
 fullScreenCover(item:content:)                ios tvos watchos visionos                       | takes code: an item of the app
@@ -854,7 +854,7 @@ hoverEffectGroup(_:)                          visionos                          
 importableFromServices(for:)                  macos                                           | takes code: a type
 keyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
-manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a transform of the app
+manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos                                        | takes code: a transform of the app
 navigationDestination(for:destination:)       ios macos tvos watchos visionos                 | takes code: a type
 navigationDestination(item:destination:)      ios macos tvos watchos visionos                 | takes code: an item of the app
 onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
@@ -916,7 +916,7 @@ Button(_:role:)                               ios macos tvos watchos visionos   
 Button(_:systemImage:)                        ios macos tvos watchos visionos                 | <Label systemImage>
 Button(_:systemImage:role:)                   ios macos tvos watchos visionos                 | role, <Label systemImage>
 Button(label:)                                ios macos tvos watchos visionos                 | children
-Button(role:)                                 ios:26 macos:26 tvos:26 watchos:26 visionos:26  | missing: the label that SwiftUI gives a role, for a button without content
+Button(role:)                                 ios macos tvos watchos visionos                 | role
 Button(role:label:)                           ios macos tvos watchos visionos                 | role, children
 Canvas(opaque:colorMode:rendersAsynchronously:)  ios macos tvos watchos visionos                 | takes code
 Canvas(opaque:colorMode:rendersAsynchronously:symbols:)  ios macos tvos watchos visionos                 | takes code
@@ -932,15 +932,15 @@ Color(nsColor:)                               macos                             
 Color(uiColor:)                               ios tvos watchos visionos                       | missing: colors that only UIKit and AppKit name, such as systemGray6
 ColorPicker(_:selection:supportsOpacity:)     ios macos visionos                              | selection, supportsOpacity, children
 ColorPicker(selection:supportsOpacity:label:)  ios macos visionos                              | selection, supportsOpacity, children
-ConcentricRectangle()                         ios:26 macos:26 tvos:26 watchos:26 visionos:26  | empty element
-ConcentricRectangle(corners:isUniform:)       ios:26 macos:26 tvos:26 watchos:26 visionos:26  | corners, isUniform
-ConcentricRectangle(topLeadingCorner:topTrailingCorner:bottomLeadingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | topLeadingCorner, topTrailingCorner, bottomLeadingCorner, bottomTrailingCorner
-ConcentricRectangle(uniformBottomCorners:topLeadingCorner:topTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformBottomCorners, topLeadingCorner, topTrailingCorner
-ConcentricRectangle(uniformLeadingCorners:topTrailingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformLeadingCorners, topTrailingCorner, bottomTrailingCorner
-ConcentricRectangle(uniformLeadingCorners:uniformTrailingCorners:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformLeadingCorners, uniformTrailingCorners
-ConcentricRectangle(uniformTopCorners:bottomLeadingCorner:bottomTrailingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformTopCorners, bottomLeadingCorner, bottomTrailingCorner
-ConcentricRectangle(uniformTopCorners:uniformBottomCorners:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformTopCorners, uniformBottomCorners
-ConcentricRectangle(uniformTrailingCorners:topLeadingCorner:bottomLeadingCorner:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | uniformTrailingCorners, topLeadingCorner, bottomLeadingCorner
+ConcentricRectangle()                         ios macos tvos watchos visionos                 | empty element
+ConcentricRectangle(corners:isUniform:)       ios macos tvos watchos visionos                 | corners, isUniform
+ConcentricRectangle(topLeadingCorner:topTrailingCorner:bottomLeadingCorner:bottomTrailingCorner:)  ios macos tvos watchos visionos                 | topLeadingCorner, topTrailingCorner, bottomLeadingCorner, bottomTrailingCorner
+ConcentricRectangle(uniformBottomCorners:topLeadingCorner:topTrailingCorner:)  ios macos tvos watchos visionos                 | uniformBottomCorners, topLeadingCorner, topTrailingCorner
+ConcentricRectangle(uniformLeadingCorners:topTrailingCorner:bottomTrailingCorner:)  ios macos tvos watchos visionos                 | uniformLeadingCorners, topTrailingCorner, bottomTrailingCorner
+ConcentricRectangle(uniformLeadingCorners:uniformTrailingCorners:)  ios macos tvos watchos visionos                 | uniformLeadingCorners, uniformTrailingCorners
+ConcentricRectangle(uniformTopCorners:bottomLeadingCorner:bottomTrailingCorner:)  ios macos tvos watchos visionos                 | uniformTopCorners, bottomLeadingCorner, bottomTrailingCorner
+ConcentricRectangle(uniformTopCorners:uniformBottomCorners:)  ios macos tvos watchos visionos                 | uniformTopCorners, uniformBottomCorners
+ConcentricRectangle(uniformTrailingCorners:topLeadingCorner:bottomLeadingCorner:)  ios macos tvos watchos visionos                 | uniformTrailingCorners, topLeadingCorner, bottomLeadingCorner
 ContainerRelativeShape()                      ios macos tvos watchos visionos                 | empty element
 ContentUnavailableView(_:image:description:)  ios macos tvos watchos visionos                 | image, description, children
 ContentUnavailableView(_:systemImage:description:)  ios macos tvos watchos visionos                 | systemImage, description, children
@@ -955,9 +955,9 @@ DatePicker(_:selection:displayedComponents:)  ios macos watchos visionos        
 DatePicker(_:selection:in:displayedComponents:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children
 DatePicker(selection:displayedComponents:label:)  ios macos watchos visionos                      | value, displayedComponents, children
 DatePicker(selection:in:displayedComponents:label:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children
-DebugReplaceableView(erasing:)                ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+DebugReplaceableView(erasing:)                ios macos tvos watchos visionos                 | SwiftUI makes it
 DefaultDocumentGroupLaunchActions()           ios macos visionos                              | SwiftUI makes it
-DefaultGlassEffectShape()                     ios:26 macos:26 tvos:26 watchos:26              | SwiftUI makes it
+DefaultGlassEffectShape()                     ios macos tvos watchos                          | SwiftUI makes it
 DisclosureGroup(_:content:)                   ios macos visionos                              | children, :label
 DisclosureGroup(_:isExpanded:content:)        ios macos visionos                              | isExpanded, children, :label
 DisclosureGroup(content:label:)               ios macos visionos                              | children, :label
@@ -999,7 +999,7 @@ Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  io
 Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)  ios macos watchos visionos                      | missing: markedValueLabels
 GeometryReader(content:)                      ios macos tvos watchos visionos                 | takes code
 GeometryReader3D(content:)                    visionos                                        | takes code
-GlassEffectContainer(spacing:content:)        ios:26 macos:26 tvos:26 watchos:26              | spacing, children
+GlassEffectContainer(spacing:content:)        ios macos tvos watchos                          | spacing, children
 Grid(alignment:horizontalSpacing:verticalSpacing:content:)  ios macos tvos watchos visionos                 | alignment, horizontalSpacing, verticalSpacing, children
 GridRow(alignment:content:)                   ios macos tvos watchos visionos                 | alignment, children
 Group(content:)                               ios macos tvos watchos visionos                 | children
@@ -1073,11 +1073,11 @@ MeshGradient(width:height:bezierPoints:resolvedColors:background:smoothsColors:c
 MeshGradient(width:height:locations:colors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos                 | width, height, points, bezierPoints, colors, background, smoothsColors, colorSpace
 MeshGradient(width:height:points:colors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos                 | width, height, points, colors, background, smoothsColors, colorSpace
 MeshGradient(width:height:points:resolvedColors:background:smoothsColors:colorSpace:)  ios macos tvos watchos visionos                 | width, height, points, colors, background, smoothsColors, colorSpace
-Model3D(asset:)                               visionos:26                                     | takes code
-Model3D(asset:content:)                       visionos:26                                     | takes code
-Model3D(from:configurations:)                 visionos:26                                     | takes code
-Model3D(from:configurations:content:placeholder:)  visionos:26                                     | takes code
-Model3D(from:configurations:transaction:content:)  visionos:26                                     | takes code
+Model3D(asset:)                               visionos                                        | takes code
+Model3D(asset:content:)                       visionos                                        | takes code
+Model3D(from:configurations:)                 visionos                                        | takes code
+Model3D(from:configurations:content:placeholder:)  visionos                                        | takes code
+Model3D(from:configurations:transaction:content:)  visionos                                        | takes code
 Model3D(named:bundle:)                        visionos                                        | named
 Model3D(named:bundle:content:placeholder:)    visionos                                        | named, :placeholder; missing: modifiers for the loaded model, which is always resizable and fits
 Model3D(named:bundle:transaction:content:)    visionos                                        | named, :phase.empty, :phase.failure; missing: modifiers for the loaded model, which is always resizable and fits
@@ -1164,9 +1164,9 @@ ProgressView(value:total:label:currentValueLabel:)  ios macos tvos watchos visio
 RadialGradient(colors:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | colors, center, startRadius, endRadius
 RadialGradient(gradient:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | gradient, center, startRadius, endRadius
 RadialGradient(stops:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | stops, center, startRadius, endRadius
-RealityView()                                 ios macos tvos:26 visionos                      | <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; takes code: any other content of the scene
+RealityView()                                 ios macos tvos visionos                         | <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; takes code: any other content of the scene
 RealityView(attachments:)                     visionos                                        | <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; missing: attachments, views that stand in the scene
-RealityView(placeholder:)                     ios macos tvos:26 visionos                      | :phase.empty, <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; takes code: any other content of the scene
+RealityView(placeholder:)                     ios macos tvos visionos                         | :phase.empty, <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; takes code: any other content of the scene
 RealityView(placeholder:attachments:)         visionos                                        | :phase.empty, <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; missing: attachments, views that stand in the scene
 Rectangle()                                   ios macos tvos watchos visionos                 | empty element
 RenameButton()                                ios macos tvos watchos visionos                 | empty element
@@ -1206,12 +1206,12 @@ SignInWithAppleButton(_:)                     ios macos tvos watchos visionos   
 Slider(value:in:)                             ios macos watchos visionos                      | value, in
 Slider(value:in:label:)                       ios macos watchos visionos                      | value, in, children
 Slider(value:in:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, in, children, :minimumValueLabel, :maximumValueLabel
-Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios:26 macos:26 watchos:26 visionos:26          | missing: neutralValue, enabledBounds and currentValueLabel
-Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:ticks:)  ios:26 macos:26 watchos:26 visionos:26          | missing: ticks, neutralValue, enabledBounds and currentValueLabel
+Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | missing: neutralValue, enabledBounds and currentValueLabel
+Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:ticks:)  ios macos watchos visionos                      | missing: ticks, neutralValue, enabledBounds and currentValueLabel
 Slider(value:in:step:)                        ios macos watchos visionos                      | value, in, step
 Slider(value:in:step:label:)                  ios macos watchos visionos                      | value, in, step, children
 Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, in, step, children, :minimumValueLabel, :maximumValueLabel
-Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios:26 macos:26 watchos:26 visionos:26          | missing: neutralValue, enabledBounds and currentValueLabel
+Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | missing: neutralValue, enabledBounds and currentValueLabel
 Spacer(minLength:)                            ios macos tvos watchos visionos                 | minLength
 Stepper(_:)                                   ios macos watchos visionos                      | value, children
 Stepper(_:value:in:step:)                     ios macos watchos visionos                      | value, in, step, children
@@ -1315,11 +1315,11 @@ ToolbarItem(id:placement:showsByDefault:content:)  visionos                     
 ToolbarItem(placement:content:)               ios macos tvos watchos visionos                 | placement, children
 ToolbarItemGroup(placement:content:)          ios macos tvos watchos visionos                 | placement, children
 ToolbarItemGroup(placement:content:label:)    ios macos tvos watchos visionos                 | placement, children, :label
-ToolbarSpacer(_:placement:)                   ios:26 macos:26                                 | sizing, placement
+ToolbarSpacer(_:placement:)                   ios macos                                       | sizing, placement
 ToolbarTitleMenu()                            ios macos tvos watchos visionos                 | empty element
 ToolbarTitleMenu(content:)                    ios macos tvos watchos visionos                 | children
 TransformedShape(shape:transform:)            ios macos tvos watchos visionos                 | SwiftUI makes it
-TupleContent(_:)                              ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+TupleContent(_:)                              ios macos tvos watchos visionos                 | SwiftUI makes it
 TupleView(_:)                                 ios macos tvos watchos visionos                 | SwiftUI makes it
 UnevenRoundedRectangle(cornerRadii:style:)    ios macos tvos watchos visionos                 | topLeadingRadius, bottomLeadingRadius, bottomTrailingRadius, topTrailingRadius, cornerStyle
 UnevenRoundedRectangle(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)  ios macos tvos watchos visionos                 | topLeadingRadius, bottomLeadingRadius, bottomTrailingRadius, topTrailingRadius, cornerStyle

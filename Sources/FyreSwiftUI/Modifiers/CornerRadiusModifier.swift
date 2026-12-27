@@ -14,19 +14,17 @@ extension CornerRadiusModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-            do {
-                try syntax.validateArguments(allowedLabels: ["antialiased"], maxUnlabeled: 1, modifier: "CornerRadiusModifier")
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ CoreFoundation.CGFloat(syntax: $0.expression) }),
-                      value0.isFinite else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "CornerRadiusModifier", argument: "radius")
-                }
-                let antialiased: Swift.Bool = try syntax.parseDefaultArgument(named: "antialiased", default: true, modifier: "CornerRadiusModifier")
-                self = .cornerRadius(Self.sanitizeRadius(value0), antialiased: antialiased)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            try syntax.validateArguments(allowedLabels: ["antialiased"], maxUnlabeled: 1, modifier: "CornerRadiusModifier")
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ CoreFoundation.CGFloat(syntax: $0.expression) }),
+                  value0.isFinite else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "CornerRadiusModifier", argument: "radius")
             }
+            let antialiased: Swift.Bool = try syntax.parseDefaultArgument(named: "antialiased", default: true, modifier: "CornerRadiusModifier")
+            self = .cornerRadius(Self.sanitizeRadius(value0), antialiased: antialiased)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "CornerRadiusModifier", errors: errors)
@@ -41,12 +39,8 @@ extension CornerRadiusModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .cornerRadius(let value0Any, antialiased: let antialiasedAny):
-            if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 6.0, *) {
-                if let value0 = value0Any as? CoreFoundation.CGFloat, let antialiased = antialiasedAny as? Swift.Bool {
-                    _content.cornerRadius(Self.sanitizeRadius(value0), antialiased: antialiased)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? CoreFoundation.CGFloat, let antialiased = antialiasedAny as? Swift.Bool {
+                _content.cornerRadius(Self.sanitizeRadius(value0), antialiased: antialiased)
             } else {
                 _content
             }

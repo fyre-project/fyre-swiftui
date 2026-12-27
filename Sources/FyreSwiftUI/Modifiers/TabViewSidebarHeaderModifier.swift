@@ -16,7 +16,7 @@ extension TabViewSidebarHeaderModifier: RuntimeViewModifier {
             modifier: "TabViewSidebarHeaderModifier"
         )
         var errors: [Error] = []
-        if #available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *) {
+        if #available(tvOS 27.0, *) {
             do {
                 guard let contentArg = syntax.argument(named: "content") else {
                     throw ModifierParseError.missingRequiredArgument(modifier: "TabViewSidebarHeaderModifier", argument: "content")
@@ -44,7 +44,7 @@ extension TabViewSidebarHeaderModifier: RuntimeViewModifier {
         #if !os(watchOS)
         switch self {
         case .tabViewSidebarHeader(content: let content):
-            if #available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *) {
+            if #available(tvOS 27.0, *) {
                 TabViewSidebarHeaderHost(headerContent: content, content: _content)
             } else {
                 _content
@@ -57,7 +57,7 @@ extension TabViewSidebarHeaderModifier: RuntimeViewModifier {
 }
 
 #if !os(watchOS)
-@available(iOS 18.0, macOS 15.0, tvOS 27.0, visionOS 2.0, *)
+@available(tvOS 27.0, *)
 private struct TabViewSidebarHeaderHost<Content: View>: View {
     let headerContent: ViewReference
     let content: Content

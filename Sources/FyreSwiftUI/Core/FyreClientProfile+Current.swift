@@ -116,7 +116,7 @@ extension FyreClientProfile {
 
 /// What the screen of a window can show.
 struct FyreDisplay: Equatable {
-    // Every Apple Watch that runs watchOS 11 shows P3.
+    // Every Apple Watch that we support shows P3.
     var gamut = FyreDisplayGamut.p3
     var refreshRateHz = 60.0
 

@@ -7,12 +7,10 @@ import SwiftUI
 /// <scrollview modifiers="scrollClipDisabled(true)">...</scrollview>
 /// <scrollview modifiers="scrollClipDisabled(false)">...</scrollview>
 /// ```
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 enum ScrollClipDisabledModifier: @unchecked Sendable {
     case scrollClipDisabled(Bool)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollClipDisabledModifier: RuntimeViewModifier {
     static var baseName: String { "scrollClipDisabled" }
 

@@ -15,19 +15,17 @@ extension ToolbarForegroundStyleModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ToolbarForegroundStyleModifier")
         var errors: [Error] = []
         #if os(watchOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyShapeStyle(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarForegroundStyleModifier", argument: "style")
-                }
-                guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarForegroundStyleModifier", argument: "bars")
-                }
-                self = .toolbarForegroundStyle(value0, for: `for`)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ AnyShapeStyle(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarForegroundStyleModifier", argument: "style")
             }
+            guard let `for` = syntax.argument(named: "for").flatMap({ SwiftUI.ToolbarPlacement(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarForegroundStyleModifier", argument: "bars")
+            }
+            self = .toolbarForegroundStyle(value0, for: `for`)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ToolbarForegroundStyleModifier", errors: errors)
@@ -37,12 +35,8 @@ extension ToolbarForegroundStyleModifier: RuntimeViewModifier {
         switch self {
 #if os(watchOS)
         case .toolbarForegroundStyle(let value0Any, for: let forAny):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? AnyShapeStyle, let `for` = forAny as? SwiftUI.ToolbarPlacement {
-                    _content.toolbarForegroundStyle(value0, for: `for`)
-                } else {
-                    _content
-                }
+            if let value0 = value0Any as? AnyShapeStyle, let `for` = forAny as? SwiftUI.ToolbarPlacement {
+                _content.toolbarForegroundStyle(value0, for: `for`)
             } else {
                 _content
             }

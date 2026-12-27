@@ -66,7 +66,7 @@ struct ArrangementViewTests {
         guard #available(iOS 27.1, *) else { return }
         try await expectMatch(
             "<ArrangementView style='arrangementViewStyle(.\(name))'>\(Self.parts)</ArrangementView>",
-            size: UIScreen.main.bounds.size
+            size: sceneOfApp.screen.bounds.size
         ) {
             switch name {
             case "split": arrangement.arrangementViewStyle(.split)

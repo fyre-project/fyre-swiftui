@@ -584,24 +584,12 @@ private struct NativeState: View {
 
     var body: some View {
         if let state = spec.toggleState {
-            if hearsOfRepresentedToggle {
-                SwiftUI.Color.clear.allowsHitTesting(false).accessibilityRepresentation { toggle(state) }
-            } else {
-                toggle(state).frame(width: 0, height: 0).clipped()
-            }
+            SwiftUI.Color.clear.allowsHitTesting(false).accessibilityRepresentation { toggle(state) }
         } else if spec.role == "progressbar", let fraction = spec.valueFraction {
             SwiftUI.Color.clear
                 .allowsHitTesting(false)
                 .accessibilityRepresentation { SwiftUI.ProgressView(value: fraction) }
         }
-    }
-
-    /// Before macOS 26, VoiceOver does not hear of a toggle that is only in a representation.
-    private var hearsOfRepresentedToggle: Bool {
-        #if os(macOS)
-        if #unavailable(macOS 26) { return false }
-        #endif
-        return true
     }
 
     @ViewBuilder

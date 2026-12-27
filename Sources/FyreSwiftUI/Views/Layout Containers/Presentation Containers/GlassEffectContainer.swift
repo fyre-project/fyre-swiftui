@@ -2,16 +2,14 @@
 //  GlassEffectContainer.swift
 //  FyreSwiftUI
 //
-//  Created for iOS 26 / macOS 26 Liquid Glass container support.
-//
 
 import SwiftUI
 
 #if !os(visionOS)
 
-/// Container that combines and morphs sibling Liquid Glass effects on OS 26+.
+/// Container that combines and morphs sibling Liquid Glass effects.
 ///
-/// Renders `SwiftUI.GlassEffectContainer(spacing:)`. Only on iOS/macOS/tvOS/watchOS 26+.
+/// Renders `SwiftUI.GlassEffectContainer(spacing:)`. visionOS has none.
 ///
 /// ## Attributes
 /// * `spacing` — optional non-negative finite `CGFloat` distance at which sibling glass shapes begin merging.
@@ -28,11 +26,7 @@ struct GlassEffectContainer: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            SwiftUI.GlassEffectContainer(spacing: spacing) {
-                node.childrenViews()
-            }
-        } else {
+        SwiftUI.GlassEffectContainer(spacing: spacing) {
             node.childrenViews()
         }
     }

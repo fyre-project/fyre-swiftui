@@ -14,16 +14,14 @@ extension ScrollDisabledModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ScrollDisabledModifier")
         var errors: [Error] = []
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            do {
-                guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Swift.Bool(syntax: $0.expression) }) else {
-                    throw ModifierParseError.missingRequiredArgument(modifier: "ScrollDisabledModifier", argument: "disabled")
-                }
-                self = .scrollDisabled(value0)
-                return
-            } catch {
-                errors.append(error)
+        do {
+            guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Swift.Bool(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ScrollDisabledModifier", argument: "disabled")
             }
+            self = .scrollDisabled(value0)
+            return
+        } catch {
+            errors.append(error)
         }
         #endif
         throw ModifierParseError.noMatchingVariant(modifier: "ScrollDisabledModifier", errors: errors)
@@ -33,12 +31,8 @@ extension ScrollDisabledModifier: RuntimeViewModifier {
         switch self {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .scrollDisabled(let value0Any):
-            if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-                if let value0 = value0Any as? Swift.Bool {
-        _content.scrollDisabled(value0)
-    } else {
-        _content
-    }
+            if let value0 = value0Any as? Swift.Bool {
+                _content.scrollDisabled(value0)
             } else {
                 _content
             }
