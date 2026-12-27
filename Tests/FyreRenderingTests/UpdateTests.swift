@@ -57,6 +57,21 @@ struct UpdateTests {
         await page.close()
     }
 
+    /// A rule for `:focus` or `:target` can begin or stop to apply while somebody types. If SwiftUI built the field again, it would lose its cursor, and
+    /// on macOS 26 also the keyboard (#445).
+    @Test("The style of a text comes and goes, and the field stays the same view", arguments: TextStyle.allCases)
+    func fieldStays(style: TextStyle) async throws {
+        let page = try await Page(#"<VStack id="stack"><TextField id="field" value="Ada" /></VStack>"#)
+        let field = try #require(page.field)
+        for (name, value) in [("field", style.rawValue), ("field", ""), ("stack", style.rawValue), ("stack", "")] {
+            page.update([.setAttribute(nodeID: page.id(name), name: "style", value: value)], nil)
+            _ = await settledDrawing { page.window.draw() }
+            #expect(page.node(name)?.attributes["style"] == value)
+            #expect(page.field === field, "After '\(value)' on the \(name)")
+        }
+        await page.close()
+    }
+
     enum Touch: CaseIterable {
         case none
         #if os(iOS) || os(visionOS)
@@ -381,6 +396,22 @@ private final class Page {
     }
 
     func id(_ name: String) -> FyreNodeID { node(name)?.id ?? 0 }
+
+    /// The view of the system for the first field.
+    var field: AnyObject? {
+        #if os(macOS)
+        var views: [NSView] = [window.hosting]
+        func isField(_ view: NSView) -> Bool { view is NSTextField }
+        #else
+        var views: [UIView] = [window.window]
+        func isField(_ view: UIView) -> Bool { view is UITextField }
+        #endif
+        while let view = views.popLast() {
+            if isField(view) { return view }
+            views += view.subviews
+        }
+        return nil
+    }
 
     func update(_ ops: [RenderOp], _ animation: String?) {
         host.emitOps(tabID: session.id, ops: ops, animation: animation)

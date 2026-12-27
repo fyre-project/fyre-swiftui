@@ -6,6 +6,49 @@ import FyreSwiftUI
 import FyreTestSupport
 #endif
 
+/// What SwiftUI sets for all texts in a view.
+enum TextStyle: String, CaseIterable, ViewModifier {
+    case bold = "bold()"
+    case notBold = "bold(false)"
+    case italic = "italic()"
+    case notItalic = "italic(false)"
+    case weight = "fontWeight(.heavy)"
+    case width = "fontWidth(.expanded)"
+    case design = "fontDesign(.serif)"
+    case underline = "underline(true, pattern: .dot, color: .red)"
+    case notUnderlined = "underline(false)"
+    case strikethrough = "strikethrough()"
+    case kerning = "kerning(3)"
+    case tracking = "tracking(3)"
+    case baseline = "baselineOffset(3)"
+    case monospaced = "monospaced()"
+    case digits = "monospacedDigit()"
+    case letters = "textCase(.uppercase)"
+    case scale = "textScale(.secondary)"
+
+    func body(content: Content) -> some View {
+        switch self {
+        case .bold: content.bold()
+        case .notBold: content.bold(false)
+        case .italic: content.italic()
+        case .notItalic: content.italic(false)
+        case .weight: content.fontWeight(.heavy)
+        case .width: content.fontWidth(.expanded)
+        case .design: content.fontDesign(.serif)
+        case .underline: content.underline(true, pattern: .dot, color: .red)
+        case .notUnderlined: content.underline(false)
+        case .strikethrough: content.strikethrough()
+        case .kerning: content.kerning(3)
+        case .tracking: content.tracking(3)
+        case .baseline: content.baselineOffset(3)
+        case .monospaced: content.monospaced()
+        case .digits: content.monospacedDigit()
+        case .letters: content.textCase(.uppercase)
+        case .scale: content.textScale(.secondary)
+        }
+    }
+}
+
 @MainActor
 @Suite("Text fields and value inputs", .oneAtATime)
 struct InputTests {
@@ -18,6 +61,34 @@ struct InputTests {
         }
         try await expectMatch(#"<TextField value="Ada Lovelace">Name</TextField>"#) {
             TextField("Name", text: .constant("Ada Lovelace"))
+        }
+    }
+
+    /// The style of a text that is on a field, around it, or on it inside of another one.
+    @Test(arguments: TextStyle.allCases)
+    func styledTextField(style: TextStyle) async throws {
+        try await expectMatch("""
+        <VStack>
+            <TextField value="Ada 12" style="\(style.rawValue)" />
+            <VStack style="\(style.rawValue)"><TextField value="Ada 12" /><Text markdown="**Name** 12" /></VStack>
+            <VStack style="bold().italic().fontWidth(.expanded).kerning(2).underline()">
+                <TextField value="Ada 12" style="\(style.rawValue)" /><Text>Name 12</Text>
+            </VStack>
+        </VStack>
+        """) {
+            VStack {
+                TextField("", text: .constant("Ada 12")).modifier(style)
+                VStack {
+                    TextField("", text: .constant("Ada 12"))
+                    Text("**Name** 12")
+                }
+                .modifier(style)
+                VStack {
+                    TextField("", text: .constant("Ada 12")).modifier(style)
+                    Text("Name 12")
+                }
+                .bold().italic().fontWidth(.expanded).kerning(2).underline()
+            }
         }
     }
 
