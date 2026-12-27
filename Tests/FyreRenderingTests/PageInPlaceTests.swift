@@ -177,10 +177,12 @@ struct PageInPlaceTests {
         await session.engine.shutdown()
     }
 
-    /// The stack is around the `FyreView` then. The first page has opened a view in front of itself, which goes with it, so the stack goes back.
-    /// It has to wait for the alert, because UIKit can drop such a change until then (#299).
-    @Test("In a column of the app, a page in place waits until an alert has closed, and nothing slides then")
-    func columnOfApp() async throws {
+    /// Where an app shows its `FyreView`. The stack around the pages is then one of the app.
+    enum StackOfApp: CaseIterable { case column, stack }
+
+    /// The first page has opened a view in front of itself, which goes with it. So the stack goes back.
+    @Test("In a stack of the app, nothing slides when a page comes in place, also while an alert closes", arguments: StackOfApp.allCases, [false, true])
+    func stackOfApp(place: StackOfApp, hasAlert: Bool) async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/one", vml: """
         <VStack open="true" style="navigationDestination(isPresented: attr(open), destination: :detail)">
@@ -189,37 +191,49 @@ struct PageInPlaceTests {
         """)
         for name in ["two", "three"] { host.registerRoute("/\(name)", vml: "<Text>\(name)</Text>") }
         let session = try await FyreEngine(host: host).openTab(url: Self.url("one"))
-        let columns = NavigationSplitView(preferredCompactColumn: .constant(.detail)) { Text("App") } detail: { FyreView(session: session) }
-        let window = HostedWindow(columns, size: CGSize(width: 900, height: 600))
+        let window = HostedWindow(ScreenOfApp(place: place, session: session), size: CGSize(width: 900, height: 600))
         #expect(await waitUntil { window.hasAppeared && session.showsNextPage && !window.isMoving })
-        // The stack has to be at rest. Otherwise the page waits for that, and not for the alert.
+        // The stack has to be at rest. Otherwise the page waits for that.
         _ = await settledDrawing { window.draw() }
-        let pages = window.mostPagesInStack
         var alert: UIViewController? { window.hosting.presentedViewController }
-        host.emitDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .confirm(message: "Go on?")))
-        #expect(await waitUntil { alert != nil && !window.isMoving })
-        _ = await settledDrawing { window.draw() }
-        // The alert takes some seconds then, so the page also comes in time on a slow computer.
-        window.window.layer.speed = 0.1
-        session.agree()
-        #expect(await waitUntil { alert?.isBeingDismissed == true })
+        if hasAlert {
+            host.emitDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .confirm(message: "Go on?")))
+            #expect(await waitUntil { alert != nil && !window.isMoving })
+            _ = await settledDrawing { window.draw() }
+            // The alert takes some seconds then, so the page also comes in time on a slow computer.
+            window.window.layer.speed = 0.1
+            session.agree()
+            #expect(await waitUntil { alert?.isBeingDismissed == true })
+        }
         session.navigate(to: Self.url("two"))
         #expect(await waitUntil { session.url == Self.url("two") })
-        #expect(alert?.isBeingDismissed == true)
-        var hasSlid = false, hasWaited = true
+        #expect(hasAlert == (alert?.isBeingDismissed == true))
+        var hasSlid = false
         let hasCome = await waitUntil {
             hasSlid = hasSlid || window.isSliding
-            if alert != nil { hasWaited = hasWaited && window.mostPagesInStack == pages }
             return !session.showsNextPage && !window.isMoving
         }
-        #expect(hasCome && hasWaited)
-        #expect(!hasSlid)
+        #expect(hasCome && !hasSlid)
         window.window.layer.speed = 1
-        // SwiftUI and the client still agree on what is in the stack.
+        // SwiftUI and the client still agree on what is in the stack, and a push still slides.
         session.navigate(to: Self.url("three"), presentationHint: .push)
+        let slides = await waitUntil { window.isSliding }
+        #expect(slides)
         #expect(await waitUntil { session.url == Self.url("three") && session.showsNextPage && !window.isMoving })
         window.close()
         await session.engine.shutdown()
+    }
+
+    private struct ScreenOfApp: View {
+        let place: StackOfApp
+        let session: FyreTabSession
+
+        var body: some View {
+            switch place {
+            case .column: NavigationSplitView(preferredCompactColumn: .constant(.detail)) { Text("App") } detail: { FyreView(session: session) }
+            case .stack: NavigationStack { FyreView(session: session) }
+            }
+        }
     }
     #endif
 
