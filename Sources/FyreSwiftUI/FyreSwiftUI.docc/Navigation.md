@@ -28,7 +28,7 @@ document.startViewTransition({
 ```
 
 - `push` lets the page slide in, as after a `<NavigationLink>`.
-- `sheet` and `fullScreenCover` open it in front of the page. Closing it goes back in the history.
+- `sheet` and `fullScreenCover` open it in front of the page. Closing it goes back in the history. A page on a sheet can open the next one in the same way, and is still there, as the user has left it, when that one closes.
 - `popToRoot` makes it the first page. All others go, for example after a login.
 
 ## While a Page Loads
@@ -105,7 +105,7 @@ A ``FyreView`` can be anywhere in your app: in a window, on a sheet, in a tab, o
 
 ## Deep Links, and Pages After a Restart
 
-A deep link opens in a ``FyreView`` that has a ``FyreDeepLinkConfiguration``. With this one, `planets://mars` opens `https://app.example/mars`. The system often ends an app that waits in the background. With `fyreStateRestoration`, the user then finds everything as before: the page, all pages behind it with a sheet or a cover, what they have typed, and where they have scrolled to:
+A deep link opens in a ``FyreView`` that has a ``FyreDeepLinkConfiguration``. With this one, `planets://mars` opens `https://app.example/mars`. The system often ends an app that waits in the background. With `fyreStateRestoration`, the user then finds everything as before: the page, all pages behind it with their sheets and covers, what they have typed, and where they have scrolled to:
 
 ```swift
 FyreView(session: session, deepLinkConfiguration: FyreDeepLinkConfiguration(

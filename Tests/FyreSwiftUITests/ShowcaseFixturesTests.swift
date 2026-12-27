@@ -528,13 +528,13 @@ struct ShowcaseFixturesTests {
         let rootAfterPop = try #require(controller.host.currentRoot(for: navSession.id))
         let sheetBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-nav-sheet", in: rootAfterPop))
         navSession.activate(sheetBtn.id)
-        try await waitUntil { navSession.navigation.activeSheet != nil }
+        try await waitUntil { !navSession.navigation.modals.isEmpty }
 
         let sheetRoot = try #require(controller.host.currentRoot(for: navSession.id))
         let dismissBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-nav-dismiss-sheet", in: sheetRoot))
         navSession.activate(dismissBtn.id)
         try await waitUntil {
-            navSession.navigation.activeSheet == nil
+            navSession.navigation.modals.isEmpty
                 && navSession.store.root.flatMap { Self.findNode(elementID: "btn-dialog-prompt", in: $0) } != nil
         }
 
@@ -585,10 +585,12 @@ struct ShowcaseFixturesTests {
 
         try await press("btn-nav-open-push") { path() == [page, next] }
         try await press("btn-nav-back") { path() == [page] && session.url?.path == page }
-        try await press("btn-nav-open-sheet") { navigation.activeSheet?.url.path == next && session.url?.path == next }
-        try await press("btn-nav-back") { navigation.activeSheet == nil && session.url?.path == page }
-        try await press("btn-nav-open-fullScreenCover") { navigation.activeFullScreenCover?.url.path == next && session.url?.path == next }
-        try await press("btn-nav-back") { navigation.activeFullScreenCover == nil && session.url?.path == page }
+        try await press("btn-nav-open-sheet") { navigation.modals.last?.url.path == next && session.url?.path == next }
+        #expect(navigation.modals.map(\.presentationHint) == [.sheet])
+        try await press("btn-nav-back") { navigation.modals.isEmpty && session.url?.path == page }
+        try await press("btn-nav-open-fullScreenCover") { navigation.modals.last?.url.path == next && session.url?.path == next }
+        #expect(navigation.modals.map(\.presentationHint) == [.fullScreenCover])
+        try await press("btn-nav-back") { navigation.modals.isEmpty && session.url?.path == page }
         try await press("btn-nav-open-in-place") { path() == [next] }
         try await press("btn-nav-back") { path() == [page] && session.url?.path == page }
         try await press("btn-nav-open-popToRoot") { path().isEmpty && session.url?.path == ShowcaseRoute.navigation.rawValue }

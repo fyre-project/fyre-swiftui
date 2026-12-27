@@ -129,7 +129,7 @@ private final class App {
 
         func url(_ entry: NavigationCoordinator.StackEntry) -> String { session.navigation.current(entry).url.absoluteString }
         #expect(try session.pages.compactMap(\.self).map(url) == step.strings("stack"), place)
-        #expect(try session.navigation.activeSheet.map(url) == step.optional("sheet"), place)
+        #expect(try session.navigation.modals.map(url) == step.optional("sheet").map { [$0] } ?? [], place)
 
         let typed = try step.object("typed")
         for name in Self.fields { #expect(try node(name)?.typedText ?? "" == typed.optional(name) ?? "", "\(place): \(name)") }
@@ -145,7 +145,7 @@ private final class App {
         let messages = try expected.filter { $0.has("client_gets") }.map { try $0.object("client_gets") }
         guard let command = try messages.last(where: { $0.has("commands") })?.objects("commands").last else { return }
         let goal = FyreScrollCommand.Target.offset(containerNodeID: try #require(node("main"), place).id, x: 0, y: try command.double("y"))
-        if session.navigation.activeSheet == nil { #expect(session.latestScrollCommand?.target == goal, place) }
+        if session.navigation.modals.isEmpty { #expect(session.latestScrollCommand?.target == goal, place) }
     }
 
     private func node(_ id: String) -> FyreNode? { session.store.root?.descendant(withID: id) }

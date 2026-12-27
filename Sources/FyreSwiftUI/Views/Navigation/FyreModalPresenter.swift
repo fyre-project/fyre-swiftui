@@ -1,85 +1,81 @@
 import SwiftUI
 import FyreBridge
 
-/// Shows the pages of sheets and covers in front of a `FyreView`.
+/// Shows the pages of sheets and covers in front of a `FyreView`. Each of them presents the next one itself, as in SwiftUI.
 struct FyreModalPresenter: ViewModifier {
     let session: FyreTabSession
     /// What the view shows in a stack of the app. There, only the one in front can show a sheet.
     let item: FyreStackItem?
+    /// The sheet or cover whose page this belongs to, and what has opened it. Nothing for the page below all of them.
+    var below: (entry: NavigationCoordinator.StackEntry, opener: OpenedPage)?
+    /// How many sheets and covers are below the one that this presents.
+    var position = 0
 
     @Environment(\.fyreNamespace) private var fyreNamespace
-    @State private var opened = OpenedPages()
+    @State private var opened = OpenedPage()
 
-    private final class OpenedPages {
-        var openings: [NavigationCoordinator.StackEntry.ID: FyreAlerts.Opening] = [:]
+    final class OpenedPage {
+        var opening: (id: NavigationCoordinator.StackEntry.ID, FyreAlerts.Opening)?
         /// Whether the view has not appeared yet. The page can then bring an alert in the same step.
         var isNew = true
+        /// The same for the page of the sheet that this one shows now.
+        weak var next: OpenedPage?
+        /// Whether what has opened this page knows of it.
+        var isKnown = false
     }
-
-    private var navigation: NavigationCoordinator { session.navigation }
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: sheet, onDismiss: session.removeClosedDialogHosts) { entry in
-                modal(entry, isTop: session.shownCover == nil, zOrder: 1_800_000_000) { session.shownSheet == entry }
-                .modifier(Cover(entry: cover(isOnSheet: true), onDismiss: session.removeClosedDialogHosts) { entry in
-                    coverContent(entry, zOrder: 1_950_000_000)
-                })
+            .sheet(item: modal(isCover: false), onDismiss: session.removeClosedDialogHosts) { page(of: $0) }
+            .modifier(Cover(entry: modal(isCover: true), onDismiss: session.removeClosedDialogHosts) { page(of: $0) })
+            .onAppear {
+                opened.isNew = false
+                below?.opener.next = opened
             }
-            .modifier(Cover(entry: cover(isOnSheet: false), onDismiss: session.removeClosedDialogHosts) { entry in
-                coverContent(entry, zOrder: 1_800_000_000)
-            })
-            .onAppear { opened.isNew = false }
     }
 
-    private var sheet: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: { session.showsModals(item) ? unlessAlertOpens(session.shownSheet) : nil },
-            set: { if session.showsModals(item) { session.shownSheet = $0 } }
-        )
+    private var entry: NavigationCoordinator.StackEntry? {
+        let isInOpenSheet = isInOpenSheet, shown = session.shownModals
+        let next = below.map { below in shown.drop { $0 != below.entry }.dropFirst().first } ?? shown.first
+        guard let next, isInOpenSheet, session.showsModals(item) else {
+            opened.next = nil
+            return nil
+        }
+        return next
     }
 
-    /// The system shows no cover next to a sheet, only on top of it.
-    private func cover(isOnSheet: Bool) -> Binding<NavigationCoordinator.StackEntry?> {
-        func isHere() -> Bool { session.showsModals(item) && (session.shownSheet != nil) == isOnSheet }
-        return Binding(
-            get: { isHere() ? unlessAlertOpens(session.shownCover) : nil },
-            set: { if isHere() { session.shownCover = $0 } }
-        )
+    /// On a Mac, the views of a sheet that has closed stay for good. SwiftUI still updates them, and does not tell them that they are gone. They
+    /// must not show the next page a second time, in a window that nobody sees.
+    private var isInOpenSheet: Bool {
+        guard let opener = below?.opener else { return true }
+        if !opened.isKnown { (opened.isKnown, opener.next) = (true, opened) }
+        return opener.next === opened
+    }
+
+    private func modal(isCover: Bool) -> Binding<NavigationCoordinator.StackEntry?> {
+        func shown() -> NavigationCoordinator.StackEntry? { entry.flatMap { ($0.presentationHint == .fullScreenCover) == isCover ? $0 : nil } }
+        return Binding(get: { shown().flatMap(unlessAlertOpens) }, set: { if $0 == nil { shown().map(session.close) } })
     }
 
     /// While an alert opens, no other page can, see ``FyreAlerts``.
-    private func unlessAlertOpens(_ entry: NavigationCoordinator.StackEntry?) -> NavigationCoordinator.StackEntry? {
-        let open = [session.shownSheet?.id, session.shownCover?.id]
-        opened.openings = opened.openings.filter { open.contains($0.key) }
-        guard let entry else { return nil }
-        let opening = opened.openings[entry.id] ?? FyreAlerts.Opening()
-        opened.openings[entry.id] = opening
+    private func unlessAlertOpens(_ entry: NavigationCoordinator.StackEntry) -> NavigationCoordinator.StackEntry? {
+        let opening = opened.opening.flatMap { $0.id == entry.id ? $0.1 : nil } ?? FyreAlerts.Opening()
+        opened.opening = (entry.id, opening)
         return session.alerts.allows(opening, as: .modal, isSecond: opened.isNew || session.alerts.isOneWanted) ? entry : nil
     }
 
-    private func coverContent(_ entry: NavigationCoordinator.StackEntry, zOrder: Int) -> some View {
-        modal(entry, isTop: true, zOrder: zOrder) { session.shownCover == entry }
-    }
-
-    /// `isOpen` asks the coordinator: a `Binding` still has its old value while SwiftUI builds a view.
-    private func modal(
-        _ entry: NavigationCoordinator.StackEntry, isTop: Bool, zOrder: Int, isOpen: @escaping () -> Bool
-    ) -> some View {
-        FyreNavigationModalContentView(session: session, entry: entry, isTop: isTop)
+    private func page(of entry: NavigationCoordinator.StackEntry) -> some View {
+        FyreNavigationModalContentView(session: session, entry: entry, isTop: entry == session.shownModals.last)
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
-            .environment(\.fyreZOrder, zOrder)
-            .modifier(FyreDialogPresenter(session: session, isOpen: isOpen))
-            .holdsSheet(isHeld(entry)) {
-                if entry == navigation.activeFullScreenCover {
-                    navigation.activeFullScreenCover = nil
-                } else {
-                    navigation.activeSheet = nil
-                }
-            }
+            .environment(\.fyreZOrder, 1_800_000_000 + 20_000_000 * min(position, 16))
+            // It asks the session: a `Binding` still has its old value while SwiftUI builds a view.
+            .modifier(FyreDialogPresenter(session: session, isOpen: { session.shownModals.contains(entry) }))
+            .holdsSheet(isHeld(entry)) { session.close(entry) }
+            .modifier(FyreModalPresenter(session: session, item: item, below: (entry, opened), position: position + 1))
     }
 
     private func isHeld(_ entry: NavigationCoordinator.StackEntry) -> Bool {
+        let navigation = session.navigation
         guard entry != navigation.nextScreen?.entry else { return false }
         #if os(tvOS)
         // The same button also goes back in a stack on the sheet.

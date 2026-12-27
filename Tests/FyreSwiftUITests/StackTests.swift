@@ -579,7 +579,7 @@ struct StackTests {
         site.host.registerRoute("/2", vml: "<NavigationStack>\(Self.screen("Second"))</NavigationStack>")
         try site.tap("/2")
         #expect(await waitUntil { site.sheetFields == ["Second"] && site.path == "/2" })
-        site.session.navigation.activeSheet = nil
+        site.session.navigation.modals.removeLast()
         #expect(await waitUntil { site.window.window.sheets.isEmpty && site.path == "/" && !site.isFrozen })
         #expect(site.fields == ["Behind"])
         await site.close()
@@ -708,7 +708,7 @@ struct StackTests {
 
         try tab.show(.plain("<Text>Sheet</Text>"), key: "sheet", index: 2, hint: .sheet)
         #expect(await waitUntil { tab.window.window.sheets.count == 1 })
-        tab.session.navigation.activeSheet = nil
+        tab.session.navigation.modals.removeLast()
         try tab.show(.plain("<TextField prompt='Detail'/>"), key: "detail", index: 1)
         #expect(await waitUntil { tab.window.window.sheets.isEmpty && fields() == ["Detail"] })
 

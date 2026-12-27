@@ -87,28 +87,18 @@ extension FyreTabSession {
         return isHere ? next : nil
     }
 
-    /// The sheet that the user sees. Its page can still be on its way.
-    var shownSheet: NavigationCoordinator.StackEntry? {
-        get {
-            guard let next = navigation.nextScreen, next.coversPage, next.hint != .fullScreenCover else { return navigation.activeSheet }
-            return next.hint == .sheet ? next.entry : nil
-        }
-        set { if newValue == nil, navigation.nextScreen?.hint == .sheet { leaveNextScreen() } else { navigation.activeSheet = newValue } }
+    /// The sheets and covers that the user sees, each one in front of the one before. The page of the last one can still be on its way.
+    var shownModals: [NavigationCoordinator.StackEntry] {
+        guard let next = navigation.nextScreen, next.coversPage else { return navigation.modals }
+        // A push that covers the whole page closes them.
+        return next.hint == .push ? [] : navigation.modals + [next.entry]
     }
 
-    /// The same for the cover.
-    var shownCover: NavigationCoordinator.StackEntry? {
-        get {
-            guard let next = navigation.nextScreen, next.coversPage else { return navigation.activeFullScreenCover }
-            return next.hint == .fullScreenCover ? next.entry : nil
-        }
-        set {
-            if newValue == nil, navigation.nextScreen?.hint == .fullScreenCover {
-                leaveNextScreen()
-            } else {
-                navigation.activeFullScreenCover = newValue
-            }
-        }
+    /// The user closes a sheet or a cover, and with it all in front of it.
+    func close(_ modal: NavigationCoordinator.StackEntry) {
+        if modal == navigation.nextScreen?.entry { return leaveNextScreen() }
+        guard let index = navigation.modals.firstIndex(of: modal) else { return }
+        navigation.modals.removeSubrange(index...)
     }
 }
 

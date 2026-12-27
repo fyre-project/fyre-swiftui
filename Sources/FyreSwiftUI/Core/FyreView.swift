@@ -600,7 +600,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
 
     @AccessibilityFocusState private var accessibilityFocusedNodeID: FyreNodeID?
 
-    private var hasModalOverlay: Bool { session.shownSheet != nil || session.shownCover != nil || session.activeDialog != nil }
+    private var hasModalOverlay: Bool { !session.shownModals.isEmpty || session.activeDialog != nil }
 
     func body(content: Content) -> some View {
         content

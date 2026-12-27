@@ -516,8 +516,8 @@ struct CoreAndBridgeTests {
             url: url1,
             presentationHint: .sheet
         )
-        #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
-        let sheetKey = try #require(session.navigation.activeSheet?.id)
+        #expect(await waitUntil { !session.navigation.modals.isEmpty } == true)
+        let sheetKey = try #require(session.navigation.modals.last?.id)
 
         _ = wrapper.inner.loadVML(
             "<VStack><Text>Detail Screen</Text></VStack>",
@@ -525,7 +525,7 @@ struct CoreAndBridgeTests {
             url: url2,
             presentationHint: .push
         )
-        #expect(await waitUntil { session.navigation.path.count == 1 && session.navigation.activeSheet == nil } == true)
+        #expect(await waitUntil { session.navigation.path.count == 1 && session.navigation.modals.isEmpty } == true)
         let detailKey = try #require(session.navigation.path.last?.id)
 
         // User pops Detail back to Root via SwiftUI path binding, and leaves the page on the sheet, too.
@@ -533,7 +533,7 @@ struct CoreAndBridgeTests {
         let returnedToLiveRoot = await waitUntil {
             session.navigation.activeCommittedEntryKey == rootKey
                 && session.navigation.path.isEmpty
-                && session.navigation.activeSheet == nil
+                && session.navigation.modals.isEmpty
                 && session.store.root?.textContent.contains("Live Root Screen") == true
         }
         #expect(returnedToLiveRoot == true)
@@ -1367,14 +1367,14 @@ struct CoreAndBridgeTests {
             currentRoot: nil
         )
         #expect(modalCoord.path.map(\.id) == ["k2"])
-        #expect(modalCoord.activeSheet == nil)
+        #expect(modalCoord.modals.isEmpty)
 
         modalCoord.handleNavigationEvent(
             FyreNavigationEvent(tabID: 1, kind: .committed, url: urlB, entryIndex: 1, entryKey: "k1", presentationHint: .sheet),
             currentRoot: nil
         )
         #expect(modalCoord.path.isEmpty)
-        #expect(modalCoord.activeSheet?.id == "k1")
+        #expect(modalCoord.modals.last?.id == "k1")
         #expect(modalCoord.currentEntryIndex == 1)
     }
 

@@ -285,7 +285,7 @@ struct KeptPageTests {
         #expect(isUnchanged())
         #expect(tab.session.page(for: tab.session.navigation.rootEntry).root === page)
 
-        tab.session.navigation.activeSheet = nil
+        tab.session.navigation.modals.removeLast()
         #expect(await waitUntil { tab.window.window.sheets.isEmpty && !tab.host.recordedNavigations.isEmpty })
         #expect(isUnchanged())
         try tab.show(home, key: "home", index: 0)
@@ -794,7 +794,7 @@ struct KeptPageTests {
         try tab.show(.plain("<Text>Done</Text>"), key: "done", index: 1, hint: .popToRoot)
         #expect(await waitUntil { root.children.isEmpty })
         #expect(!isVisible())
-        #expect(tab.session.navigation.activeSheet == nil)
+        #expect(tab.session.navigation.modals.isEmpty)
         await tab.close()
     }
 
@@ -833,11 +833,7 @@ struct KeptPageTests {
         #expect(await waitUntil { tab.window.window.sheets.count == 1 })
         await tab.settle()
 
-        if hint == .sheet {
-            tab.session.navigation.activeSheet = nil
-        } else {
-            tab.session.navigation.activeFullScreenCover = nil
-        }
+        tab.session.navigation.modals.removeLast()
         if !isImmediate {
             #expect(await waitUntil { tab.window.window.sheets.isEmpty })
         }

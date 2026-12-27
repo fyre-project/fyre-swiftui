@@ -76,12 +76,10 @@ final class NavigationCoordinator {
     private var nextEntry: StackEntry?
 
     /// What is in front of everything else: the first page of a cover, of a sheet or of the client's own stack.
-    var topPlace: StackEntry? { activeFullScreenCover ?? activeSheet ?? path.last ?? rootEntry }
+    var topPlace: StackEntry? { modals.last ?? path.last ?? rootEntry }
 
     /// Everything that is in front of each other, from the top.
-    var places: [StackEntry] {
-        [activeFullScreenCover, activeSheet].compactMap(\.self) + path.reversed() + [rootEntry].compactMap(\.self)
-    }
+    var places: [StackEntry] { modals.reversed() + path.reversed() + [rootEntry].compactMap(\.self) }
 
     /// The page that the user can use.
     var topEntry: StackEntry? {
@@ -108,19 +106,12 @@ final class NavigationCoordinator {
     /// The address of the page on top.
     var activeURL: URL? { topEntry?.url }
 
-    /// Currently presented modal sheet entry, if any.
-    var activeSheet: StackEntry? {
+    /// The sheets and covers that navigations have opened, each one in front of the one before. ``StackEntry/presentationHint`` says which of
+    /// the two it is.
+    var modals: [StackEntry] = [] {
         didSet {
-            guard !isApplyingEngineNavigation, oldValue != nil, activeSheet == nil else { return }
-            userHasLeftPlace { $0.sheet = oldValue }
-        }
-    }
-
-    /// Currently presented full-screen cover entry, if any.
-    var activeFullScreenCover: StackEntry? {
-        didSet {
-            guard !isApplyingEngineNavigation, oldValue != nil, activeFullScreenCover == nil else { return }
-            userHasLeftPlace { $0.cover = oldValue }
+            guard !isApplyingEngineNavigation, modals.count < oldValue.count else { return }
+            userHasLeftPlace { $0.modals = oldValue }
         }
     }
 
@@ -186,13 +177,12 @@ final class NavigationCoordinator {
     fileprivate struct Stack: Codable {
         var root: StackEntry?
         var path: [StackEntry]
-        var sheet: StackEntry?
-        var cover: StackEntry?
+        var modals: [StackEntry]
         var innerStacks: [FyreInnerStack]
         var frontEntries: [StackEntry.ID: StackEntry]
         var nextEntry: StackEntry?
 
-        var places: [StackEntry] { [cover, sheet].compactMap(\.self) + path.reversed() + [root].compactMap(\.self) }
+        var places: [StackEntry] { modals.reversed() + path.reversed() + [root].compactMap(\.self) }
 
         /// The page that the user can use.
         var top: StackEntry? { nextEntry ?? places.first.map { frontEntries[$0.id] ?? $0 } }
@@ -210,9 +200,19 @@ final class NavigationCoordinator {
         mutating func close(_ place: StackEntry) {
             nextEntry = nil
             for one in places {
-                if one == cover { cover = nil } else if one == sheet { sheet = nil } else { _ = path.popLast() }
+                if modals.popLast() == nil { _ = path.popLast() }
                 if one == place { return }
             }
+        }
+
+        /// The same without its sheets and covers.
+        var belowModals: Stack {
+            var stack = self
+            stack.modals.removeAll()
+            let places = Set(stack.places.map(\.id))
+            stack.innerStacks.removeAll { !places.contains($0.placeID) }
+            stack.frontEntries = stack.frontEntries.filter { places.contains($0.key) }
+            return stack
         }
 
         /// Takes away all but `count` pages in front of the first one of an inner stack.
@@ -227,8 +227,7 @@ final class NavigationCoordinator {
             func updated(_ old: StackEntry) -> StackEntry { old == entry ? entry : old }
             root = root.map(updated)
             path = path.map(updated)
-            sheet = sheet.map(updated)
-            cover = cover.map(updated)
+            modals = modals.map(updated)
             nextEntry = nextEntry.map(updated)
             innerStacks = innerStacks.map { $0.updating(entry) }
             frontEntries = frontEntries.mapValues(updated)
@@ -246,8 +245,7 @@ final class NavigationCoordinator {
 
     private var stack: Stack {
         Stack(
-            root: rootEntry, path: path, sheet: activeSheet, cover: activeFullScreenCover, innerStacks: innerStacks,
-            frontEntries: frontEntries, nextEntry: nextEntry
+            root: rootEntry, path: path, modals: modals, innerStacks: innerStacks, frontEntries: frontEntries, nextEntry: nextEntry
         )
     }
 
@@ -257,8 +255,7 @@ final class NavigationCoordinator {
         defer { isApplyingEngineNavigation = wasApplying }
         // A view that follows one of these does not have to run again for the others.
         if path != stack.path { path = stack.path }
-        if activeSheet != stack.sheet { activeSheet = stack.sheet }
-        if activeFullScreenCover != stack.cover { activeFullScreenCover = stack.cover }
+        if modals != stack.modals { modals = stack.modals }
         if innerStacks != stack.innerStacks { innerStacks = stack.innerStacks }
         if frontEntries != stack.frontEntries { frontEntries = stack.frontEntries }
         if nextEntry != stack.nextEntry { nextEntry = stack.nextEntry }
@@ -343,9 +340,9 @@ final class NavigationCoordinator {
     @ObservationIgnored
     private var committedEntryIndex: Int = 0
 
-    /// The sheet and the cover of a restored tab. They wait until the page below is there.
+    /// What a restored tab has shown. Each of its sheets and covers waits until the page below is there.
     @ObservationIgnored
-    private var restoredModals: Stack?
+    private var restoredStack: Stack?
 
     @ObservationIgnored
     private var syntheticKeyCounter: UInt64 = 0
@@ -572,8 +569,6 @@ final class NavigationCoordinator {
         restore(&before)
         var after = stack
         after.nextEntry = nil
-        // Without this, a cover on a sheet would open again on the page when the sheet closes.
-        if before.sheet != nil, after.sheet == nil { after.cover = nil }
         go(from: before, to: after)
     }
 
@@ -597,6 +592,8 @@ final class NavigationCoordinator {
     /// agreed.
     private func go(from before: Stack, to after: Stack, isBack: Bool = true) {
         guard let entry = after.top else { return }
+        // Whoever goes elsewhere does not wait for the rest of a restored tab.
+        restoredStack = nil
         let left = isBack ? entriesLost(from: before, to: after) : []
         let isHeld = canAsk(beforeLeaving: left)
         show(isHeld ? before : after)
@@ -651,7 +648,7 @@ final class NavigationCoordinator {
     func undoSteps() {
         steps.removeAll()
         guard let stackBeforeSteps else { return }
-        self.stackBeforeSteps = nil
+        (self.stackBeforeSteps, restoredStack) = (nil, nil)
         show(stackBeforeSteps)
     }
 
@@ -716,11 +713,7 @@ final class NavigationCoordinator {
     func goBackFromNewPage() {
         if let stack = innerStacks.first(where: { !$0.path.isEmpty && $0.path.last == topEntry }) {
             goBack(inInnerStack: stack.id, to: stack.path.count - 1)
-        } else if activeFullScreenCover != nil {
-            activeFullScreenCover = nil
-        } else if activeSheet != nil {
-            activeSheet = nil
-        } else {
+        } else if modals.popLast() == nil {
             _ = path.popLast()
         }
     }
@@ -838,8 +831,7 @@ final class NavigationCoordinator {
         // For `==`, it is still the same native page.
         if rootEntry == entry { rootEntry = entry }
         if path.contains(entry) { path = stack.path }
-        if activeSheet == entry { activeSheet = entry }
-        if activeFullScreenCover == entry { activeFullScreenCover = entry }
+        if modals.contains(entry) { modals = stack.modals }
         if nextEntry == entry { nextEntry = entry }
         innerStacks = stack.innerStacks
         frontEntries = stack.frontEntries
@@ -857,8 +849,7 @@ final class NavigationCoordinator {
             show(stack)
         }
         func isLater(_ place: StackEntry) -> Bool { place.id != home && frontEntry(of: place).entryIndex > entry.entryIndex }
-        if activeFullScreenCover.map(isLater) == true { activeFullScreenCover = nil }
-        if activeSheet.map(isLater) == true { activeSheet = nil }
+        modals = modals.filter { !isLater($0) }
         path.removeAll(where: isLater)
         let left = step.map { Set($0.move.left) }
             ?? Set(history.filter { $0.value > entry.entryIndex && $0.value <= committedEntryIndex }.keys)
@@ -917,7 +908,7 @@ final class NavigationCoordinator {
 
     /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.
     func dropCoveredPages() {
-        let shown = [path.last ?? rootEntry, activeSheet, activeFullScreenCover].compactMap { $0.map(frontEntry)?.entryKey }
+        let shown = ([path.last ?? rootEntry].compactMap(\.self) + modals).map { frontEntry(of: $0).entryKey }
         coveredPages.removeAll { page in
             !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) } && !hasOpenView(page)
         }
@@ -959,8 +950,7 @@ final class NavigationCoordinator {
 
         path.removeAll()
         rootEntry = nil
-        activeSheet = nil
-        activeFullScreenCover = nil
+        modals = []
         currentEntryIndex = 0
         activeCommittedEntryKey = nil
         committedEntryIndex = 0
@@ -983,7 +973,7 @@ final class NavigationCoordinator {
         lastStacks.removeAll()
         hiddenStacks.removeAll()
         shownEntries.removeAll()
-        restoredModals = nil
+        restoredStack = nil
     }
 
     // MARK: - After a Restart
@@ -1003,11 +993,13 @@ final class NavigationCoordinator {
             return (stack.pages + hidden).map(\.url)
         }
 
-        /// The older half of the pages in the client's own stack goes. "Back" then leads to the first page. Returns `false` if there are none.
+        /// The older half of the pages in the client's own stack goes. "Back" then leads to the first page. After them, it is the older half of the
+        /// sheets and covers, but never the one in front. Returns `false` if there are none.
         mutating func dropOldPages() -> Bool {
-            let gone = stack.path.prefix((stack.path.count + 1) / 2)
+            let gone = stack.path.isEmpty ? stack.modals.prefix(stack.modals.count / 2) : stack.path.prefix((stack.path.count + 1) / 2)
             guard !gone.isEmpty else { return false }
-            stack.path.removeFirst(gone.count)
+            stack.path.removeAll(where: gone.contains)
+            stack.modals.removeAll(where: gone.contains)
             stack.innerStacks.removeAll { stack in gone.contains { $0.id == stack.placeID } }
             for page in gone { stack.frontEntries[page.id] = nil }
             for (key, page) in nativePages where gone.contains(where: { $0.id == page.id }) { (nativePages[key], history[key]) = (nil, nil) }
@@ -1017,8 +1009,8 @@ final class NavigationCoordinator {
 
     /// `nil` if there is no page yet.
     var saved: Saved? {
-        guard let top = stack.top else { return restoredModals.map(saved) }
-        return saved(restoredModals ?? stack.settled(at: top))
+        guard let top = stack.top else { return restoredStack.map(saved) }
+        return saved(restoredStack ?? stack.settled(at: top))
     }
 
     private func saved(_ stack: Stack) -> Saved {
@@ -1049,30 +1041,26 @@ final class NavigationCoordinator {
         }
         for page in stack.pages.reversed() { shownEntries[page.id] = page }
 
-        var below = stack
-        (below.sheet, below.cover) = (nil, nil)
-        let places = Set(below.places.map(\.id))
-        below.innerStacks.removeAll { !places.contains($0.placeID) }
-        below.frontEntries = below.frontEntries.filter { places.contains($0.key) }
+        let below = stack.belowModals
         guard let first = below.top else { return nil }
         rootEntry = below.root
         show(below)
         (activeCommittedEntryKey, committedEntryIndex) = (first.entryKey, currentEntryIndex)
-        if places.count < stack.places.count { restoredModals = stack }
+        if !stack.modals.isEmpty { restoredStack = stack }
         return first
     }
 
-    /// The page below is there now. So the sheet and the cover open again, and the engine follows.
-    func openRestoredModals() {
-        guard let restored = restoredModals else { return }
-        restoredModals = nil
-        guard steps.isEmpty, activeSheet == nil, activeFullScreenCover == nil else { return }
+    /// The page in front is there now. So the sheet or the cover that was in front of it opens again, and the engine follows.
+    func openRestoredModal() {
+        guard let restored = restoredStack else { return }
+        restoredStack = nil
+        guard steps.isEmpty, restored.modals.starts(with: modals), let next = restored.modals.dropFirst(modals.count).first else { return }
         var after = stack
-        (after.sheet, after.cover) = (restored.sheet, restored.cover)
-        let places = Set(after.places.map(\.id)).subtracting(stack.places.map(\.id))
-        after.innerStacks += restored.innerStacks.filter { places.contains($0.placeID) }
-        after.frontEntries.merge(restored.frontEntries.filter { places.contains($0.key) }) { $1 }
+        after.modals.append(next)
+        after.innerStacks += restored.innerStacks.filter { $0.placeID == next.id }
+        after.frontEntries[next.id] = restored.frontEntries[next.id]
         go(from: stack, to: after, isBack: false)
+        if next != restored.modals.last { restoredStack = restored }
     }
 
     // MARK: - Private Transition Helpers
@@ -1135,8 +1123,7 @@ final class NavigationCoordinator {
     }
 
     private func popToRoot(_ entry: StackEntry) {
-        activeSheet = nil
-        activeFullScreenCover = nil
+        modals = []
         path.removeAll()
         rootEntry = entry
     }
@@ -1148,14 +1135,10 @@ final class NavigationCoordinator {
             return
         }
         switch entry.presentationHint {
-        case .sheet:
-            activeFullScreenCover = nil
-            activeSheet = entry
-        case .fullScreenCover:
-            activeFullScreenCover = entry
+        case .sheet, .fullScreenCover:
+            modals = modals.prefix { $0 != entry } + [entry]
         case .push, .replace, .popToRoot, .none:
-            activeSheet = nil
-            activeFullScreenCover = nil
+            modals = []
             appendOrUpdatePath(entry)
         }
     }
