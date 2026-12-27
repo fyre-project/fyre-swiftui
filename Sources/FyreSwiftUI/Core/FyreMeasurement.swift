@@ -233,7 +233,8 @@ final class TrackedView {
 
 /// Sits behind a view, and says where that is when the client asks.
 struct ViewTracker: View {
-    let measurement: FyreMeasurement
+    /// `nil` for an element without a tab. Nobody asks there.
+    let measurement: FyreMeasurement?
     /// The row of a table that the view is in.
     var row: MeasuredRow?
     /// Runs after ``TrackedView/frame`` has changed.
@@ -265,8 +266,8 @@ struct ViewTracker: View {
 
     var body: some View {
         let _ = builds
-        let question = row?.question ?? measurement.question
-        let _ = measurement.move(view, to: row)
+        let question = row?.question ?? measurement?.question ?? FyreMeasurement.Question()
+        let _ = measurement?.move(view, to: row)
         let _ = view.note(question, builds: $builds)
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
@@ -283,17 +284,17 @@ struct ViewTracker: View {
                     view.frame = frame
                     onMove(view)
                 }
-                measurement.receiveAnswer(to: request, from: view)
+                measurement?.receiveAnswer(to: request, from: view)
             }
             .onAppear {
                 view.isShown = true
-                measurement.add(view)
+                measurement?.add(view)
                 onAppear(view)
             }
             .onDisappear {
                 view.isShown = false
                 onDisappear(view)
-                measurement.remove(view)
+                measurement?.remove(view)
             }
     }
 }

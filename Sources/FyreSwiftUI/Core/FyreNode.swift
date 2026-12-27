@@ -213,6 +213,7 @@ public final class FyreNode: Identifiable {
             if accessibilitySpec != nextAccessibilitySpec {
                 accessibilitySpec = nextAccessibilitySpec
                 hasBeenDescribed = hasBeenDescribed || nextAccessibilitySpec.describesElement
+                hasBeenLive = hasBeenLive || nextAccessibilitySpec.livePoliteness != .off
             }
             updateIsOff()
             warnAboutAriaBooleans()
@@ -285,6 +286,9 @@ public final class FyreNode: Identifiable {
 
     /// Whether an ARIA attribute describes the element, or has done so before. A wrong value describes it, too.
     var hasBeenDescribed: Bool
+
+    /// Whether the element is a live region, or was one before. Its view remembers what it has said, so that it does not say that again.
+    private(set) var hasBeenLive: Bool
 
     /// Whether the element has, or once had, the focus of the page while a screen reader was on. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
@@ -541,6 +545,7 @@ public final class FyreNode: Identifiable {
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
         self.accessibilitySpec = accessibilitySpec
         self.hasBeenDescribed = accessibilitySpec.describesElement
+        self.hasBeenLive = accessibilitySpec.livePoliteness != .off
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.rawChildren = children
@@ -1159,6 +1164,7 @@ public final class FyreNode: Identifiable {
         // harm. With the room for the state of the last page, it would stand at a whole pixel, because of its ``StyleEffect``.
         if id == previous.id || !viewState.isEmpty { viewState.formUnion(previous.viewState) }
         hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
+        hasBeenLive = hasBeenLive || previous.hasBeenLive
         hasHadFocus = hasHadFocus || previous.hasHadFocus
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }

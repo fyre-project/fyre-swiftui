@@ -224,10 +224,8 @@ struct NodeContent: View {
     }
 
     /// The `fyreGroupZIndex` for what is inside this element.
-    private func childGroupZIndex(registry: FyreElementRegistry, modifiers: ModifierCollection) -> Double {
-        if Self.groupTags.contains(node.tagName) { return Self.explicitZIndex(in: modifiers) ?? groupZIndex }
-        // These elements apply their style themselves, and it needs the value.
-        return registry.isContextSpecificModifierView(node.tagName) ? groupZIndex : 0
+    private func childGroupZIndex(modifiers: ModifierCollection) -> Double {
+        Self.groupTags.contains(node.tagName) ? Self.explicitZIndex(in: modifiers) ?? groupZIndex : 0
     }
 
     static func zIndexOffset(from explicitZIndex: Double) -> Int {
@@ -252,40 +250,29 @@ struct NodeContent: View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = fyreContext.engine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let content = resolvedElementView(
+            let view = resolvedElementView(
                 registry: registry,
                 modifierCollection: styleAndZOrder.modifierCollection,
                 zOrderBase: styleAndZOrder.zOrderBase
             )
-            .modifier(
-                FyreAccessibilityBridgeModifier(
-                    node: node,
-                    isFrozenSnapshot: isFrozenSnapshot,
-                    isStructuralContainer: isStructural
-                )
-            )
+            let content = withAccessibility(view, isStructural: isStructural)
             if isStructural {
                 content
             } else {
-                content
-                    .modifier(
+                markingWrongValue(
+                    content.modifier(
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
                             renderedText: nil,
                             zOrderBase: styleAndZOrder.zOrderBase
                         )
-                    )
+                    ),
+                    registry: registry
+                )
             }
         } else {
-            let content = unknownElementFallback(boundContext: nodeContext)
-                .modifier(
-                    FyreAccessibilityBridgeModifier(
-                        node: node,
-                        isFrozenSnapshot: isFrozenSnapshot,
-                        isStructuralContainer: isStructural
-                    )
-                )
+            let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
             if isStructural {
                 content
             } else {
@@ -302,14 +289,53 @@ struct NodeContent: View {
         }
     }
 
+    /// Most elements have nothing for VoiceOver, and a long page opens faster without an empty layer around each of them.
+    @ViewBuilder
+    private func withAccessibility(_ content: some View, isStructural: Bool) -> some View {
+        let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+        if bridge.isNeeded {
+            content.modifier(bridge)
+        } else {
+            content.disabled(node.isDisabled)
+        }
+    }
+
     /// Inside the style of the element, so that nothing else is in what has the focus.
     private func withFocus(_ control: AnyView, registry: FyreElementRegistry) -> AnyView {
         guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: buttonsTakeFocus) else { return control }
         return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
     }
 
+    /// Only what takes part in a form can have a wrong value.
+    @ViewBuilder
+    private func markingWrongValue(_ content: some View, registry: FyreElementRegistry) -> some View {
+        if registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none {
+            content.modifier(FyreWrongValueMark(node: node))
+        } else {
+            content
+        }
+    }
+
     @ViewBuilder
     private func resolvedElementView(
+        registry: FyreElementRegistry,
+        modifierCollection: ModifierCollection,
+        zOrderBase: Int
+    ) -> some View {
+        if registry.isBuiltInText(node.tagName) {
+            // A long page has thousands of texts, so this has no `AnyView`. A text applies its style itself, and puts its element into the
+            // environment only where the style can ask for it.
+            TextView(node: node, in: FyreElementSurroundings(
+                context: nodeContext, timeZone: timeZone,
+                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase), groupZIndex: groupZIndex
+            )).body
+        } else {
+            registeredView(registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
+        }
+    }
+
+    @ViewBuilder
+    private func registeredView(
         registry: FyreElementRegistry,
         modifierCollection: ModifierCollection,
         zOrderBase: Int
@@ -336,29 +362,27 @@ struct NodeContent: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
+            let innerZIndex = childGroupZIndex(modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
                 rendered
                     .modifier(FyreControlAttributes(node: node))
-                    .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(modifierCollection.on(node))
+                    .environment(\.fyreGroupZIndex, innerZIndex)
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else if registry.isContextSpecificModifierView(node.tagName) {
-                // A text, an image or a shape applies its style itself. With a second, empty layer around each text, a long page would need a
-                // tenth more time to open.
+                // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
-                    .environment(\.fyreGroupZIndex, groupZIndex)
                     .zIndex(groupZIndex)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else {
                 rendered
-                    .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(modifierCollection.on(node))
+                    .environment(\.fyreGroupZIndex, innerZIndex)
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
@@ -453,8 +477,6 @@ struct NodeContent: View {
         if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
             let content = SwiftUI.Text(text)
-                .environment(node)
-                .environment(\.fyreContext, nodeContext)
                 .modifier(
                     NodeGeometryTrackingModifier(
                         node: node,
@@ -481,20 +503,17 @@ struct NodeContent: View {
 struct NodeGeometryTrackingModifier: ViewModifier {
     private let node: FyreNode
     private let session: FyreTabSession?
-    private let wrongValue: FyreWrongValue?
+    /// Only a text node has one.
     private let renderedText: String?
     private let zOrderBase: Int
 
     @Environment(\.fyrePointer) private var pointer
 
-    /// Reads what is wrong with the element here. If `body` did, SwiftUI would follow the element once more. Only a text node has a
-    /// `renderedText`.
     init(node: FyreNode, session: FyreTabSession?, renderedText: String?, zOrderBase: Int) {
         self.node = node
         self.session = session
         self.renderedText = renderedText
         self.zOrderBase = zOrderBase
-        wrongValue = node.wrongValue
     }
 
     /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
@@ -541,21 +560,17 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if let wrongValue {
-                FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue))
-            }
-            if let session {
-                ViewTracker(
-                    measurement: session.measurement,
-                    row: node.enclosingMeasuredRow,
-                    onMove: { report($0, to: session) },
-                    onAppear: { report($0, to: session) },
-                    onDisappear: { _ in viewDisappeared(from: session) }
-                )
-                // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
-                // tell of the same values again.
-                .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged(in: session) }
-            }
+            // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
+            ViewTracker(
+                measurement: session?.measurement,
+                row: node.enclosingMeasuredRow,
+                onMove: report,
+                onAppear: report,
+                onDisappear: { _ in viewDisappeared() }
+            )
+            // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
+            // tell of the same values again.
+            .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged() }
         }
     }
 
@@ -563,7 +578,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         pointer.map { PagePointer.Element(node: node, pointer: $0) }
     }
 
-    private func report(_ view: TrackedView, to session: FyreTabSession) {
+    private func report(_ view: TrackedView) {
+        guard let session else { return }
         resolvedStateBox().add(view)
         view.element = element
         report(to: session)
@@ -589,7 +605,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         )
     }
 
-    private func viewDisappeared(from session: FyreTabSession) {
+    private func viewDisappeared() {
+        guard let session else { return }
         if resolvedStateBox().isShown {
             report(to: session)
         } else {
@@ -597,7 +614,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         }
     }
 
-    private func elementChanged(in session: FyreTabSession) {
+    private func elementChanged() {
+        guard let session else { return }
         if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
             reportGone(previousNode, to: session)
         }

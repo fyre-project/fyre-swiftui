@@ -761,8 +761,15 @@ struct ModifierCollection: ViewModifier, Sendable {
     /// What the view would lose if a change of its modifiers made SwiftUI build it again.
     private var viewState: FyreViewState = []
 
+    /// The `zIndex` of the group around the element, for one that has none itself. Without this, the view reads it from the environment,
+    /// which takes longer.
+    private var groupZIndex: Double?
+
     /// Whether the view has room for a scale and a rotation, also while it has none.
     var hasEffect: Bool { !viewState.isEmpty }
+
+    /// Whether something in it can ask for its element or for the page. When that changes, SwiftUI builds the view again anyway.
+    var needsEnvironment: Bool { hasEffect || !Self.decompose(modifiers, hasEffect: false).dynamic.isEmpty }
 
     nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
@@ -783,10 +790,12 @@ struct ModifierCollection: ViewModifier, Sendable {
 
     /// The same modifiers for the view of `node`, which also gets room for a scale and a rotation if it needs that.
     @MainActor
-    func on(_ node: FyreNode) -> ModifierCollection {
+    func on(_ node: FyreNode, groupZIndex: Double? = nil) -> ModifierCollection {
         let needsEffect = node.canGetEffect || modifiers.contains { StyleEffect.takes($0.modifier) }
         let motion: FyreViewState = needsEffect && node.depth.allowsKeepingState ? .motion : []
-        return keeping(node.stateToKeep.union(motion))
+        var collection = keeping(node.stateToKeep.union(motion))
+        collection.groupZIndex = groupZIndex
+        return collection
     }
 
     @ViewBuilder
@@ -802,6 +811,13 @@ struct ModifierCollection: ViewModifier, Sendable {
         } else if !dynamic.isEmpty {
             Self.applyDynamic(dynamic, to: content)
                 .modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
+        } else if let groupZIndex {
+            // The same as the layer.
+            content
+                .opacity(fast.opacity)
+                .blur(radius: fast.blurRadius, opaque: fast.blurOpaque)
+                .offset(fast.offset)
+                .zIndex(fast.zIndex ?? groupZIndex)
         } else {
             content.modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
         }
@@ -1330,6 +1346,6 @@ struct ParsedModifierCollection: @unchecked Sendable {
             return baseView
         }
         let collection = ModifierCollection(modifiers: viewModifiers)
-        return AnyView(baseView.modifier(node.map(collection.on) ?? collection))
+        return AnyView(baseView.modifier(node.map { collection.on($0) } ?? collection))
     }
 }

@@ -503,7 +503,11 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
         livePoliteness = spec.livePoliteness
         liveText = isFrozenSnapshot || spec.livePoliteness == .off ? "" : node.liveRegionAnnouncementText
         keepsState = !node.stateToKeep.isEmpty
+        isNeeded = attributes != nil || canHaveFocus || node.hasBeenLive || keepsState
     }
+
+    /// Whether this is more than `disabled`. When that changes, one of the parts of `body` comes, and SwiftUI builds the view again anyway.
+    let isNeeded: Bool
 
     func body(content: Content) -> some View {
         // An element that joins its children does not know that they are disabled.

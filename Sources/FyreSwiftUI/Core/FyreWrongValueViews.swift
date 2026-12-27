@@ -52,6 +52,24 @@ struct FyreWrongValueMarker: View {
     }
 }
 
+/// Puts a ``FyreWrongValueMarker`` behind a control while its value is wrong.
+struct FyreWrongValueMark: ViewModifier {
+    private let node: FyreNode
+    private let wrongValue: FyreWrongValue?
+
+    /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
+    init(node: FyreNode) {
+        self.node = node
+        wrongValue = node.wrongValue
+    }
+
+    func body(content: Content) -> some View {
+        content.background {
+            if let wrongValue { FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue)) }
+        }
+    }
+}
+
 /// The message at a wrong control. However large the text is, all of it is there.
 private struct FyreWrongValueText: View {
     static let width: CGFloat = 300
