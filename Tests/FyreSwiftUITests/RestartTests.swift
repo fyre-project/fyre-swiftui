@@ -159,8 +159,6 @@ struct RestartTests {
         #expect(await waitUntil { tab.session.pageURL == Self.url("/orders") })
         tab.session.goBack()
         #expect(await waitUntil { tab.session.pageURL == Self.url("/home") })
-        // SwiftUI crashes if a window closes just as its toolbar gets a button.
-        await tab.settle()
         await tab.close()
     }
 
