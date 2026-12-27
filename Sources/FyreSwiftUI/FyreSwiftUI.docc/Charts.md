@@ -97,6 +97,10 @@ An attribute of the `<Chart>` says what is chosen. When the user touches the cha
 - `chartXSelection`, `chartYSelection` and `chartAngleSelection` do that. The first two also have `range`, whose value is a list with the first and the last one, such as `["Monday", "Friday"]`.
 - With `chartScrollableAxes(.horizontal)` and `chartXVisibleDomain(length: 7)`, the user can scroll. `chartScrollPosition(x: attr(day))` works the same way, but the chart does not wait for the page. `chartScrollPosition(initialX: 20)` only says where it begins.
 
+## Many Marks
+
+When one mark changes, the chart makes all its marks anew, and so does Swift Charts. With 1000 marks, that takes about 50 ms on a Mac, and 20 ms for the same chart in Swift. A hundred changes at once take no longer than one. So let a script change all marks in one go, and not one after the other, and show only as many as people can tell apart.
+
 ## What a Chart Refuses
 
 Swift Charts ends the app over some values, for example a logarithmic scale for a chart with a 0 in it. A page must not do that to your app, so `FyreCharts` looks at the values first. If a scale, an axis or a scroll view cannot show them, the chart stays without it, and the console says why. An axis has 1000 values at most, and a chart that scrolls is 200 times as long as its visible part at most.
