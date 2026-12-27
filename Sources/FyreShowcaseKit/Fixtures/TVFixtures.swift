@@ -664,7 +664,7 @@ extension ShowcaseFixtures {
                     </GridRow>
                     <GridRow>
                         <Text style="font(.callout).bold()">Parse</Text>
-                        <Text style="font(.callout).foregroundStyle(.secondary)">Strict XML parsed into FyreNode tree</Text>
+                        <Text style="font(.callout).foregroundStyle(.secondary)">Strict VML parsed into FyreNode tree</Text>
                     </GridRow>
                     <Divider />
                     <GridRow>
@@ -921,13 +921,13 @@ extension ShowcaseFixtures {
 
         let cleanSelectedRow = selectedRow?.trimmingCharacters(in: .whitespacesAndNewlines)
         let activeSelection = (cleanSelectedRow?.isEmpty == false) ? cleanSelectedRow : nil
-        let selectionReadout = activeSelection.map { "Selected: \(tvXMLEscape($0))" } ?? "Selected: None"
+        let selectionReadout = activeSelection.map { "Selected: \(tvVMLEscape($0))" } ?? "Selected: None"
 
-        let catalogCardsXML = filteredItems.map { item in
-            let title = tvXMLEscape(item.component)
-            let platform = tvXMLEscape(item.platform)
-            let status = tvXMLEscape(item.status)
-            let badge = tvXMLEscape(item.badge)
+        let catalogCardsVML = filteredItems.map { item in
+            let title = tvVMLEscape(item.component)
+            let platform = tvVMLEscape(item.platform)
+            let status = tvVMLEscape(item.status)
+            let badge = tvVMLEscape(item.badge)
             let cardStyle = tvCollectionCardStyle(isSelected: item.id == activeSelection)
             return """
                                 <Button id="btn-tv-col-select-\(item.id)" style="buttonStyle(.plain)">
@@ -973,13 +973,13 @@ extension ShowcaseFixtures {
                 <HStack alignment="top" spacing="36" style="frame(maxWidth: .infinity, alignment: .topLeading)">
                     <VStack alignment="leading" spacing="24" style="frame(maxWidth: .infinity, alignment: .topLeading)">
                         <HStack>
-                            <Text style="font(.headline)">\(tvXMLEscape(sectionHeader))</Text>
+                            <Text style="font(.headline)">\(tvVMLEscape(sectionHeader))</Text>
                             <Spacer />
                             <Text id="col-table-selection" style="font(.caption).monospaced().foregroundStyle(.blue).padding(.horizontal, 16).padding(.vertical, 6).background(.blue.opacity(0.16), in: .capsule)">\(selectionReadout)</Text>
                         </HStack>
 
                         <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' spacing="28">
-        \(catalogCardsXML)
+        \(catalogCardsVML)
                         </LazyVGrid>
                     </VStack>
 
@@ -1949,7 +1949,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Private Helpers
 
-    private static func tvXMLEscape(_ value: String) -> String {
+    private static func tvVMLEscape(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

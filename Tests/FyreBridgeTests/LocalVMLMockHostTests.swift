@@ -378,8 +378,8 @@ struct LocalVMLMockHostTests {
         #expect(resyncedButton.attributes["saved"] == "true")
     }
 
-    @Test("Malformed XML and missing routes report errors cleanly without mutating node ID cursor")
-    func malformedXMLAndMissingRouteErrors() async throws {
+    @Test("Malformed VML and missing routes report errors cleanly without mutating node ID cursor")
+    func malformedVMLAndMissingRouteErrors() async throws {
         var nodeID: FyreNodeID = 50
         #expect(throws: LocalVMLParseError.emptyInput) {
             _ = try LocalVMLParser.parse("   \n  ", startingNodeID: &nodeID)
@@ -388,12 +388,12 @@ struct LocalVMLMockHostTests {
 
         do {
             _ = try LocalVMLParser.parse("<VStack><Text>Unclosed</VStack>", startingNodeID: &nodeID)
-            Issue.record("Expected XML parse error for mismatched tags")
+            Issue.record("Expected a parse error for mismatched tags")
         } catch let error as LocalVMLParseError {
-            if case .xmlParseError = error {
+            if case .parseError = error {
                 #expect(!error.description.isEmpty)
             } else {
-                Issue.record("Expected .xmlParseError, got \(error)")
+                Issue.record("Expected .parseError, got \(error)")
             }
         }
         #expect(nodeID == 50)
@@ -986,10 +986,10 @@ struct LocalVMLMockHostTests {
                 _ = try LocalVMLParser.parse(payload, startingNodeID: &cursorID)
                 Issue.record("Expected DTD entity payload to be rejected: \(payload)")
             } catch let error as LocalVMLParseError {
-                if case .xmlParseError = error {
+                if case .parseError = error {
                     // Expected
                 } else {
-                    Issue.record("Expected .xmlParseError for DTD entity, got \(error)")
+                    Issue.record("Expected .parseError for DTD entity, got \(error)")
                 }
             }
             #expect(cursorID == 42)
@@ -1127,13 +1127,13 @@ struct LocalVMLMockHostTests {
         #expect((1...10).contains(wrappedRoot.id))
     }
 
-    @Test("XML Processing Instruction DTD bypass and ATTLIST/ENTITY/ELEMENT/NOTATION declarations are rejected")
-    func xmlProcessingInstructionDTDBypassRejected() throws {
+    @Test("Processing instruction DTD bypass and ATTLIST/ENTITY/ELEMENT/NOTATION declarations are rejected")
+    func processingInstructionDTDBypassRejected() throws {
         let disallowedPayloads = [
             #"<?pi <!-- ?><!DOCTYPE root [<!ATTLIST VStack evil CDATA "injected">]><VStack/>"#,
             #"<?pi <![CDATA[ ?><!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><VStack><Text>&xxe;</Text></VStack>"#,
-            #"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE root [<!ATTLIST VStack evil CDATA "x">]><VStack/>"#,
-            #"<?xml version="1.0"?><!DOCTYPE root [<!ELEMENT VStack ANY>]><VStack/>"#,
+            #"<?print wide?><!DOCTYPE root [<!ATTLIST VStack evil CDATA "x">]><VStack/>"#,
+            #"<?print wide?><!DOCTYPE root [<!ELEMENT VStack ANY>]><VStack/>"#,
             #"<?pi data ?><!DOCTYPE root [<!NOTATION gif SYSTEM "image/gif">]><VStack/>"#,
             #"<?pi unterminated <VStack/>"#,
         ]
@@ -1144,19 +1144,19 @@ struct LocalVMLMockHostTests {
                 _ = try LocalVMLParser.parse(payload, startingNodeID: &cursorID)
                 Issue.record("Expected DTD/PI bypass payload to be rejected: \(payload)")
             } catch let error as LocalVMLParseError {
-                if case .xmlParseError = error {
+                if case .parseError = error {
                     // Expected
                 } else {
-                    Issue.record("Expected .xmlParseError for payload '\(payload)', got \(error)")
+                    Issue.record("Expected .parseError for payload '\(payload)', got \(error)")
                 }
             }
             #expect(cursorID == 77)
         }
 
-        // Valid XML declaration/PI, comments containing `<!DOCTYPE>`, and CDATA containing `<!DOCTYPE>` remain allowed.
+        // Processing instructions, comments containing `<!DOCTYPE>`, and CDATA containing `<!DOCTYPE>` remain allowed.
         var validID: FyreNodeID = 1
         let cleanDoc = try LocalVMLParser.parse(
-            #"<?xml version="1.0" encoding="UTF-8"?><!-- <!DOCTYPE fake> --><VStack><Text><![CDATA[<!DOCTYPE literal>]]></Text></VStack>"#,
+            #"<?print wide?><!-- <!DOCTYPE fake> --><VStack><Text><![CDATA[<!DOCTYPE literal>]]></Text></VStack>"#,
             startingNodeID: &validID
         )
         let textEl = try #require(findElement(named: "Text", in: cleanDoc))

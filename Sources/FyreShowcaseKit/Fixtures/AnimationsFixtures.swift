@@ -248,15 +248,15 @@ extension ShowcaseFixtures {
     }
 
     static let animationsVML: String = {
-        let tabsXML = animationTabSpecs.enumerated().map { idx, tab in
-            let pillXML = idx == 0
+        let tabsVML = animationTabSpecs.enumerated().map { idx, tab in
+            let pillVML = idx == 0
                 ? """
                     <RoundedRectangle id="anim-tab-pill" cornerRadius="10" cornerStyle="continuous" style='fill(.\(tab.color).opacity(0.22)).matchedGeometryEffect(id: "activePill", in: animHero)' />
                 """
                 : ""
             return """
                   <ZStack id="anim-tab-slot-\(tab.id)" style="frame(maxWidth: .infinity, minHeight: 36)">
-            \(pillXML)
+            \(pillVML)
                     <Button id="btn-anim-tab-\(tab.id)" style="buttonStyle(.plain)">
                       <Label systemImage="\(tab.symbol)" style="font(.caption).bold().padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity)">
                         <Text>\(tab.title)</Text>
@@ -266,7 +266,7 @@ extension ShowcaseFixtures {
             """
         }.joined(separator: "\n")
 
-        let raceRowsXML = animationRaceCurves.map { curve in
+        let raceRowsVML = animationRaceCurves.map { curve in
             """
                 <VStack alignment="leading" spacing="4">
                   <HStack>
@@ -281,7 +281,7 @@ extension ShowcaseFixtures {
             """
         }.joined(separator: "\n")
 
-        let waveDotsXML = ["blue", "cyan", "mint", "purple", "pink"].enumerated().map { idx, color in
+        let waveDotsVML = ["blue", "cyan", "mint", "purple", "pink"].enumerated().map { idx, color in
             """
                   <Circle id="anim-wave-dot-\(idx)" waveTick="0" style="fill(.\(color)).\(animationWaveDotStyle(index: idx, lifted: false))" />
             """
@@ -297,7 +297,7 @@ extension ShowcaseFixtures {
             ("Numeric Roll", "Odometer digit transitions", "number.circle.fill", "green", "mint"),
         ]
 
-        let scrollCardsXML = scrollCards.enumerated().map { idx, card in
+        let scrollCardsVML = scrollCards.enumerated().map { idx, card in
             """
                   <VStack id="anim-scroll-card-\(idx)" alignment="leading" spacing="10" style="padding(18).frame(width: 210, height: 132, alignment: .topLeading).background(.linearGradient(colors: [.\(card.c1), .\(card.c2)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20)).scrollTransition(.interactive, axis: .horizontal)">
                     <Image systemName="\(card.symbol)" style="font(.title2).foregroundStyle(.white)" />
@@ -327,7 +327,7 @@ extension ShowcaseFixtures {
                 </HStack>
 
                 <HStack id="anim-tab-bar" activeTab="springs" spacing="6" style="padding(4).background(.quaternary.opacity(0.55), in: .rect(cornerRadius: 14)).animation(.spring(duration: 0.45, bounce: 0.28), value: activeTab)">
-        \(tabsXML)
+        \(tabsVML)
                 </HStack>
                 <Text id="anim-tab-detail" style="font(.caption).foregroundStyle(.secondary)">Physical spring equations preserve velocity across mid-flight interruptions.</Text>
 
@@ -363,7 +363,7 @@ extension ShowcaseFixtures {
               </HStack>
 
               <VStack alignment="leading" spacing="10">
-        \(raceRowsXML)
+        \(raceRowsVML)
               </VStack>
 
               <Divider />
@@ -375,7 +375,7 @@ extension ShowcaseFixtures {
                 </VStack>
                 <Spacer />
                 <HStack spacing="8" style="padding(.vertical, 12)">
-        \(waveDotsXML)
+        \(waveDotsVML)
                 </HStack>
                 <Button id="btn-anim-wave" style="buttonStyle(.bordered).controlSize(.small)">
                   <Text>Ripple</Text>
@@ -574,7 +574,7 @@ extension ShowcaseFixtures {
               <Text style="font(.caption).foregroundStyle(.secondary)">Scroll horizontally — each card uses scrollTransition(.interactive, axis: .horizontal) to scale, fade, and blur dynamically.</Text>
               <ScrollView axes="horizontal" showsIndicators="false">
                 <HStack spacing="14" style="padding(.vertical, 8).padding(.horizontal, 4)">
-        \(scrollCardsXML)
+        \(scrollCardsVML)
                 </HStack>
               </ScrollView>
             </VStack>

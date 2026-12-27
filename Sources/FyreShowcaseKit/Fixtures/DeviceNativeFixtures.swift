@@ -130,15 +130,15 @@ extension ShowcaseFixtures {
         }
 
         let immersiveBtnTitle = state.visionImmersiveOpen ? "Exit Immersive Space" : "Enter Immersive Space"
-        let escapedHeader = xmlEscape(acceptHeader)
-        let escapedStatus = xmlEscape(state.visionTappedEntity)
+        let escapedHeader = vmlEscape(acceptHeader)
+        let escapedStatus = vmlEscape(state.visionTappedEntity)
 
         return """
         <VStack id="dn-vision-root" spacing="0" style="ornament(attachmentAnchor: .scene(.bottom), ornament: visionOrnament)">
           <HStack template="visionOrnament" spacing="12" style="padding(.horizontal, 18).padding(.vertical, 10).glassBackgroundEffect(in: .capsule)">
             <Button id="btn-dn-vision-palette" style="buttonStyle(.borderedProminent)">
               <Label systemImage="paintpalette.fill">
-                <Text>\(xmlEscape(palette.name))</Text>
+                <Text>\(vmlEscape(palette.name))</Text>
               </Label>
             </Button>
             <Button id="btn-dn-vision-rotate" style="buttonStyle(.bordered)">
@@ -163,10 +163,10 @@ extension ShowcaseFixtures {
               <HStack alignment="center" spacing="12">
                 <VStack alignment="leading" spacing="4">
                   <Text style="font(.title2).bold()">visionOS Spatial VML Scene</Text>
-                  <Text style="font(.subheadline).foregroundStyle(.secondary)">Negotiated via Accept: text/swiftui+vml; target=visionos; spatial=\(xmlEscape(spatialMode))</Text>
+                  <Text style="font(.subheadline).foregroundStyle(.secondary)">Negotiated via Accept: text/swiftui+vml; target=visionos; spatial=\(vmlEscape(spatialMode))</Text>
                 </VStack>
                 <Spacer />
-                <Text style="font(.caption).bold().foregroundStyle(.cyan).padding(.horizontal, 12).padding(.vertical, 6).background(.cyan.opacity(0.16), in: .capsule)">spatial=\(xmlEscape(spatialMode))</Text>
+                <Text style="font(.caption).bold().foregroundStyle(.cyan).padding(.horizontal, 12).padding(.vertical, 6).background(.cyan.opacity(0.16), in: .capsule)">spatial=\(vmlEscape(spatialMode))</Text>
               </HStack>
 
               <VStack alignment="leading" spacing="12" style="padding(18).glassBackgroundEffect(in: .rect(cornerRadius: 24))">
@@ -218,7 +218,7 @@ extension ShowcaseFixtures {
         return """
         <VStack id="dn-volume-root" spacing="0" style="ornament(attachmentAnchor: .scene(.bottom), ornament: volumeControls)">
           <HStack template="volumeControls" spacing="12" style="padding(.horizontal, 16).padding(.vertical, 10).glassBackgroundEffect(in: .capsule)">
-            <Text style="font(.caption).bold().foregroundStyle(.cyan)">spatial=\(xmlEscape(spatial))</Text>
+            <Text style="font(.caption).bold().foregroundStyle(.cyan)">spatial=\(vmlEscape(spatial))</Text>
             <Button id="btn-vol-rotate" style="buttonStyle(.borderedProminent)">
               <Label systemImage="rotate.3d">
                 <Text>Spin (\(rotationDegrees)°)</Text>
@@ -226,7 +226,7 @@ extension ShowcaseFixtures {
             </Button>
             <Button id="btn-vol-palette" style="buttonStyle(.bordered)">
               <Label systemImage="paintpalette.fill">
-                <Text>\(xmlEscape(palette.name))</Text>
+                <Text>\(vmlEscape(palette.name))</Text>
               </Label>
             </Button>
           </HStack>
@@ -268,14 +268,14 @@ extension ShowcaseFixtures {
         state: DeviceNativeShowcaseState
     ) -> String {
         let profile = parsed.profile
-        let escapedHeader = xmlEscape(acceptHeader)
+        let escapedHeader = vmlEscape(acceptHeader)
         let selectedParam = state.macSelectedParam ?? "target"
 
         let studioStyle = state.macWorkspaceMode == "Studio" ? "buttonStyle(.borderedProminent)" : "buttonStyle(.bordered)"
         let inspectorStyle = state.macWorkspaceMode == "Inspector" ? "buttonStyle(.borderedProminent)" : "buttonStyle(.bordered)"
         let liveStyle = state.macWorkspaceMode == "Live Diff" ? "buttonStyle(.borderedProminent)" : "buttonStyle(.bordered)"
 
-        let paramRowsXML = profile.orderedParameters.map { pair in
+        let paramRowsVML = profile.orderedParameters.map { pair in
             let mutability: String
             switch pair.key {
             case "orientation", "h-size", "v-size", "color-scheme", "contrast", "reduced-motion", "reduced-transparency", "dynamic-type", "bold-text", "spatial":
@@ -285,9 +285,9 @@ extension ShowcaseFixtures {
             }
             let badgeColor = mutability == "Runtime Live" ? "green" : "secondary"
             return """
-                    <TableRow id="\(xmlEscape(pair.key))">
-                      <Text style="font(.callout).monospaced()">\(xmlEscape(pair.key))</Text>
-                      <Text style="font(.callout).bold()">\(xmlEscape(pair.value))</Text>
+                    <TableRow id="\(vmlEscape(pair.key))">
+                      <Text style="font(.callout).monospaced()">\(vmlEscape(pair.key))</Text>
+                      <Text style="font(.callout).bold()">\(vmlEscape(pair.value))</Text>
                       <Text style="font(.caption).foregroundStyle(.\(badgeColor))">\(mutability)</Text>
                     </TableRow>
             """
@@ -330,7 +330,7 @@ extension ShowcaseFixtures {
               <VStack alignment="leading" spacing="8">
                 <Text style="font(.caption2).bold().foregroundStyle(.secondary)">MACOS PASTEBOARD</Text>
                 <PasteButton id="dn-mac-paste" />
-                <Text id="dn-mac-paste-status" style="font(.caption).foregroundStyle(.secondary).lineLimit(3)">\(xmlEscape(state.macPastedPreview))</Text>
+                <Text id="dn-mac-paste-status" style="font(.caption).foregroundStyle(.secondary).lineLimit(3)">\(vmlEscape(state.macPastedPreview))</Text>
               </VStack>
 
               <Divider />
@@ -351,7 +351,7 @@ extension ShowcaseFixtures {
                 <HStack>
                   <VStack alignment="leading" spacing="3">
                     <Text style="font(.title3).bold()">macOS Negotiated Workspace</Text>
-                    <Text id="dn-mac-status" style="font(.caption).foregroundStyle(.secondary)">Mode: \(xmlEscape(state.macWorkspaceMode)) · Shortcut activations: \(state.macShortcutHits) · Scheme: \(xmlEscape(profile.colorScheme.rawValue))</Text>
+                    <Text id="dn-mac-status" style="font(.caption).foregroundStyle(.secondary)">Mode: \(vmlEscape(state.macWorkspaceMode)) · Shortcut activations: \(state.macShortcutHits) · Scheme: \(vmlEscape(profile.colorScheme.rawValue))</Text>
                   </VStack>
                   <Spacer />
                   <Text style="font(.caption).bold().foregroundStyle(.blue).padding(.horizontal, 10).padding(.vertical, 5).background(.blue.opacity(0.14), in: .capsule)">target=macos</Text>
@@ -367,13 +367,13 @@ extension ShowcaseFixtures {
                   <Text>Parsed RFC 9110 Accept Parameters</Text>
                 </Label>
                 <Spacer />
-                <Text id="dn-mac-table-selection" style="font(.caption).monospaced().foregroundStyle(.secondary)">Selected: \(xmlEscape(selectedParam))</Text>
+                <Text id="dn-mac-table-selection" style="font(.caption).monospaced().foregroundStyle(.secondary)">Selected: \(vmlEscape(selectedParam))</Text>
               </HStack>
-              <Table id="dn-mac-accept-table" selection="\(xmlEscape(selectedParam))" style="frame(maxWidth: .infinity, maxHeight: .infinity)">
+              <Table id="dn-mac-accept-table" selection="\(vmlEscape(selectedParam))" style="frame(maxWidth: .infinity, maxHeight: .infinity)">
                 <TableColumn title="Parameter" />
                 <TableColumn title="Live Value" />
                 <TableColumn title="Lifecycle" />
-        \(paramRowsXML)
+        \(paramRowsVML)
               </Table>
             </VStack>
           </VSplitView>
@@ -413,14 +413,14 @@ extension ShowcaseFixtures {
     ) -> String {
         let profile = parsed.profile
         let isRegularWide = profile.target == .ipados || profile.horizontalSizeClass == .regular
-        let escapedHeader = xmlEscape(acceptHeader)
+        let escapedHeader = vmlEscape(acceptHeader)
         let accentHex = sanitizedHexColor(state.iosAccentHex)
         let joinedDates = state.iosSelectedDates.joined(separator: ",")
         let dateReadout = state.iosSelectedDates.isEmpty ? "None selected" : state.iosSelectedDates.joined(separator: ", ")
 
-        let listRowsXML: String
+        let listRowsVML: String
         if state.iosItems.isEmpty {
-            listRowsXML = """
+            listRowsVML = """
                 <Button id="btn-dn-ios-restore-items" style="buttonStyle(.borderless)">
                   <Label systemImage="arrow.counterclockwise">
                     <Text>Restore Default Capabilities</Text>
@@ -428,20 +428,20 @@ extension ShowcaseFixtures {
                 </Button>
             """
         } else {
-            listRowsXML = state.iosItems.enumerated().map { idx, item in
+            listRowsVML = state.iosItems.enumerated().map { idx, item in
                 """
                     <HStack id="dn-ios-row-\(idx)" spacing="10">
                       <Image systemName="checkmark.circle.fill" style="foregroundStyle(.tint)" />
-                      <Text>\(xmlEscape(item))</Text>
+                      <Text>\(vmlEscape(item))</Text>
                     </HStack>
                 """
             }.joined(separator: "\n")
         }
 
         let editableListCard = """
-            <VStack id="dn-ios-card" alignment="leading" spacing="10" style="\(xmlEscape(iosEditableCardStyle(accentHex: accentHex)))">
+            <VStack id="dn-ios-card" alignment="leading" spacing="10" style="\(vmlEscape(iosEditableCardStyle(accentHex: accentHex)))">
               <HStack>
-                <Label id="dn-ios-card-header" systemImage="list.bullet.rectangle.portrait.fill" style="\(xmlEscape(iosEditableCardHeaderStyle(accentHex: accentHex)))">
+                <Label id="dn-ios-card-header" systemImage="list.bullet.rectangle.portrait.fill" style="\(vmlEscape(iosEditableCardHeaderStyle(accentHex: accentHex)))">
                   <Text>Native EditButton &amp; List</Text>
                 </Label>
                 <Spacer />
@@ -451,11 +451,11 @@ extension ShowcaseFixtures {
               <List id="dn-ios-editable-list" style="listStyle(.insetGrouped).frame(height: 220).clipShape(.rect(cornerRadius: 12))">
                 <Section id="dn-ios-editable-section" style="onDelete(perform: delete).onMove(perform: move)">
                   <Text template="header" style="font(.caption).foregroundStyle(.secondary)">Capabilities (\(state.iosItems.count))</Text>
-        \(listRowsXML)
+        \(listRowsVML)
                 </Section>
               </List>
-              <ColorPicker id="dn-ios-colorpicker" selection="\(xmlEscape(accentHex))" supportsOpacity="false">
-                <Text id="dn-ios-colorpicker-label" style="font(.subheadline).bold()">Live Theme Tint (\(xmlEscape(accentHex)))</Text>
+              <ColorPicker id="dn-ios-colorpicker" selection="\(vmlEscape(accentHex))" supportsOpacity="false">
+                <Text id="dn-ios-colorpicker-label" style="font(.subheadline).bold()">Live Theme Tint (\(vmlEscape(accentHex)))</Text>
               </ColorPicker>
             </VStack>
         """
@@ -467,9 +467,9 @@ extension ShowcaseFixtures {
                   <Text>Native MultiDatePicker</Text>
                 </Label>
                 <Spacer />
-                <Text id="dn-ios-dates-readout" style="font(.caption2).monospaced().foregroundStyle(.secondary)">\(xmlEscape(dateReadout))</Text>
+                <Text id="dn-ios-dates-readout" style="font(.caption2).monospaced().foregroundStyle(.secondary)">\(vmlEscape(dateReadout))</Text>
               </HStack>
-              <MultiDatePicker id="dn-ios-multidate" values="\(xmlEscape(joinedDates))">
+              <MultiDatePicker id="dn-ios-multidate" values="\(vmlEscape(joinedDates))">
                 <Text>Schedule Dates</Text>
               </MultiDatePicker>
             </VStack>
@@ -501,7 +501,7 @@ extension ShowcaseFixtures {
               <HStack>
                 <Text style="font(.title2).bold()">\(profile.target == .ipados ? "iPadOS Adaptive Canvas" : "iOS Native Canvas")</Text>
                 <Spacer />
-                <Text id="dn-ios-layout-badge" style="font(.caption2).bold().foregroundStyle(.indigo).padding(.horizontal, 10).padding(.vertical, 5).background(.indigo.opacity(0.14), in: .capsule)">\(xmlEscape(badgeLabel))</Text>
+                <Text id="dn-ios-layout-badge" style="font(.caption2).bold().foregroundStyle(.indigo).padding(.horizontal, 10).padding(.vertical, 5).background(.indigo.opacity(0.14), in: .capsule)">\(vmlEscape(badgeLabel))</Text>
               </HStack>
               <Text style="font(.subheadline).foregroundStyle(.secondary)">Rotate device, resize Split View, or toggle Dark Mode — the client updates Accept: text/swiftui+vml at runtime and renegotiates the layout.</Text>
             </VStack>
@@ -554,18 +554,18 @@ extension ShowcaseFixtures {
                 <Text>Dictate / Scribble</Text>
               </Label>
             </TextFieldLink>
-            <Text id="dn-watch-note-status" style="font(.caption2).foregroundStyle(.secondary).lineLimit(3)">\(xmlEscape(state.watchQuickNote))</Text>
+            <Text id="dn-watch-note-status" style="font(.caption2).foregroundStyle(.secondary).lineLimit(3)">\(vmlEscape(state.watchQuickNote))</Text>
           </VStack>
 
           <ScrollView id="dn-watch-accept-scroll">
             <VStack alignment="leading" spacing="6" style="padding(8).frame(maxWidth: .infinity, alignment: .leading)">
               <Text style="font(.caption2).bold().foregroundStyle(.orange)">ACCEPT HEADER</Text>
-              <Text style="font(.caption2).monospaced()">target=\(xmlEscape(profile.target.rawValue))</Text>
-              <Text style="font(.caption2).monospaced()">input=\(xmlEscape(profile.input.rawValue))</Text>
-              <Text style="font(.caption2).monospaced()">scheme=\(xmlEscape(profile.colorScheme.rawValue))</Text>
-              <Text style="font(.caption2).monospaced()">type=\(xmlEscape(profile.dynamicType))</Text>
-              <Text style="font(.caption2).monospaced()">locale=\(xmlEscape(profile.locale))</Text>
-              <Text style="font(.caption2).monospaced()">tz=\(xmlEscape(profile.timeZone))</Text>
+              <Text style="font(.caption2).monospaced()">target=\(vmlEscape(profile.target.rawValue))</Text>
+              <Text style="font(.caption2).monospaced()">input=\(vmlEscape(profile.input.rawValue))</Text>
+              <Text style="font(.caption2).monospaced()">scheme=\(vmlEscape(profile.colorScheme.rawValue))</Text>
+              <Text style="font(.caption2).monospaced()">type=\(vmlEscape(profile.dynamicType))</Text>
+              <Text style="font(.caption2).monospaced()">locale=\(vmlEscape(profile.locale))</Text>
+              <Text style="font(.caption2).monospaced()">tz=\(vmlEscape(profile.timeZone))</Text>
             </VStack>
           </ScrollView>
         </TabView>
@@ -580,7 +580,7 @@ extension ShowcaseFixtures {
         state: DeviceNativeShowcaseState
     ) -> String {
         let profile = parsed.profile
-        let escapedHeader = xmlEscape(acceptHeader)
+        let escapedHeader = vmlEscape(acceptHeader)
 
         let cards: [(id: String, title: String, subtitle: String, symbol: String, color: String, detail: String)] = [
             ("spatial", "Spatial &amp; 3D", "visionOS RealityView", "visionpro", "cyan", "On Apple Vision Pro, this exact route negotiates target=visionos and streams declarative 3D primitives inside RealityView plus floating ornaments."),
@@ -591,7 +591,7 @@ extension ShowcaseFixtures {
 
         let activeCard = cards.first(where: { $0.id == state.tvSelectedCardID }) ?? cards[0]
 
-        let shelfCardsXML = cards.map { card in
+        let shelfCardsVML = cards.map { card in
             let isSelected = card.id == activeCard.id
             let badgeText = isSelected ? "Active" : "Select"
             return """
@@ -618,7 +618,7 @@ extension ShowcaseFixtures {
                 <Image systemName="\(activeCard.symbol)" style="font(.title).foregroundStyle(.\(activeCard.color))" />
                 <VStack alignment="leading" spacing="4">
                   <Text id="dn-tv-hero-title" style="font(.title2).bold()">\(activeCard.title)</Text>
-                  <Text style="font(.caption).foregroundStyle(.secondary)">Negotiated for Apple TV · target=tvos · input=\(xmlEscape(profile.input.rawValue)) · gamut=\(xmlEscape(profile.displayGamut.rawValue))</Text>
+                  <Text style="font(.caption).foregroundStyle(.secondary)">Negotiated for Apple TV · target=tvos · input=\(vmlEscape(profile.input.rawValue)) · gamut=\(vmlEscape(profile.displayGamut.rawValue))</Text>
                 </VStack>
                 <Spacer />
                 <Text style="font(.caption).bold().foregroundStyle(.\(activeCard.color)).padding(.horizontal, 16).padding(.vertical, 8).background(.\(activeCard.color).opacity(0.18), in: .capsule)">target=tvos</Text>
@@ -630,7 +630,7 @@ extension ShowcaseFixtures {
               <Text style="font(.headline)">Siri Remote Card Shelf</Text>
               <ScrollView axes="horizontal" showsIndicators="false">
                 <HStack spacing="32" style="padding(.vertical, 16).padding(.horizontal, 8)">
-        \(shelfCardsXML)
+        \(shelfCardsVML)
                 </HStack>
               </ScrollView>
             </VStack>
@@ -656,33 +656,33 @@ extension ShowcaseFixtures {
               <Text>Live RFC 9110 Accept Header</Text>
             </Label>
             <Spacer />
-            <Text style="font(.caption2).monospaced().foregroundStyle(.secondary)">\(xmlEscape(profile.colorScheme.rawValue)) · \(xmlEscape(profile.locale))</Text>
+            <Text style="font(.caption2).monospaced().foregroundStyle(.secondary)">\(vmlEscape(profile.colorScheme.rawValue)) · \(vmlEscape(profile.locale))</Text>
           </HStack>
           <Text id="dn-accept-raw" style="font(.caption2).monospaced().foregroundStyle(.secondary).lineSpacing(3)">Accept: \(acceptHeader)</Text>
           <Divider />
           <Grid alignment="leading" horizontalSpacing="14" verticalSpacing="6">
             <GridRow>
               <Text style="font(.caption2).bold().foregroundStyle(.secondary)">Platform</Text>
-              <Text style="font(.caption).monospaced()">\(xmlEscape(profile.target.rawValue)) \(xmlEscape(profile.osVersion)) (\(xmlEscape(profile.input.rawValue)))</Text>
+              <Text style="font(.caption).monospaced()">\(vmlEscape(profile.target.rawValue)) \(vmlEscape(profile.osVersion)) (\(vmlEscape(profile.input.rawValue)))</Text>
             </GridRow>
             <GridRow>
               <Text style="font(.caption2).bold().foregroundStyle(.secondary)">Viewport</Text>
-              <Text style="font(.caption).monospaced()">\(xmlEscape(profile.orientation.rawValue)) · h=\(xmlEscape(profile.horizontalSizeClass.rawValue)) v=\(xmlEscape(profile.verticalSizeClass.rawValue)) · @\(xmlEscape(String(format: "%.0fx", profile.displayScale))) \(xmlEscape(profile.displayGamut.rawValue))</Text>
+              <Text style="font(.caption).monospaced()">\(vmlEscape(profile.orientation.rawValue)) · h=\(vmlEscape(profile.horizontalSizeClass.rawValue)) v=\(vmlEscape(profile.verticalSizeClass.rawValue)) · @\(vmlEscape(String(format: "%.0fx", profile.displayScale))) \(vmlEscape(profile.displayGamut.rawValue))</Text>
             </GridRow>
             <GridRow>
               <Text style="font(.caption2).bold().foregroundStyle(.secondary)">Appearance</Text>
-              <Text style="font(.caption).monospaced()">\(xmlEscape(profile.colorScheme.rawValue)) · \(xmlEscape(profile.contrast.rawValue)) · type=\(xmlEscape(profile.dynamicType)) · motion=\(profile.reducedMotion ? "reduced" : "full")</Text>
+              <Text style="font(.caption).monospaced()">\(vmlEscape(profile.colorScheme.rawValue)) · \(vmlEscape(profile.contrast.rawValue)) · type=\(vmlEscape(profile.dynamicType)) · motion=\(profile.reducedMotion ? "reduced" : "full")</Text>
             </GridRow>
             <GridRow>
               <Text style="font(.caption2).bold().foregroundStyle(.secondary)">Locale &amp; TZ</Text>
-              <Text style="font(.caption).monospaced()">\(xmlEscape(profile.locale)) (\(xmlEscape(profile.layoutDirection.rawValue))) · \(xmlEscape(profile.timeZone)) · \(xmlEscape(profile.hourCycle.rawValue)) · \(xmlEscape(profile.measurementSystem.rawValue))</Text>
+              <Text style="font(.caption).monospaced()">\(vmlEscape(profile.locale)) (\(vmlEscape(profile.layoutDirection.rawValue))) · \(vmlEscape(profile.timeZone)) · \(vmlEscape(profile.hourCycle.rawValue)) · \(vmlEscape(profile.measurementSystem.rawValue))</Text>
             </GridRow>
           </Grid>
         </VStack>
         """
     }
 
-    private static func xmlEscape(_ value: String) -> String {
+    private static func vmlEscape(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

@@ -78,7 +78,7 @@ enum VMLSyntaxHighlighter {
         }
 
         while i < count {
-            // XML Comment <!-- ... -->
+            // Comment <!-- ... -->
             if i + 3 < count,
                chars[i] == "<", chars[i + 1] == "!", chars[i + 2] == "-", chars[i + 3] == "-" {
                 let start = i
@@ -97,7 +97,7 @@ enum VMLSyntaxHighlighter {
                 continue
             }
 
-            // XML Opening / Closing / Self-Closing Tag
+            // Opening / Closing / Self-Closing Tag
             if chars[i] == "<" {
                 let tagPunctStart = i
                 i += 1
@@ -201,7 +201,7 @@ enum VMLSyntaxHighlighter {
                 continue
             }
 
-            // Text content between tags (highlighting XML entities like &amp;)
+            // Text content between tags (highlighting entities like &amp;)
             let textStart = i
             while i < count && chars[i] != "<" {
                 i += 1
@@ -236,7 +236,7 @@ enum VMLSyntaxHighlighter {
         while i < end {
             let ch = chars[i]
 
-            // XML entity inside style attribute (e.g. &quot;)
+            // Entity inside style attribute (e.g. &quot;)
             if ch == "&", let semi = findEntityEnd(chars: chars, from: i, limit: end) {
                 append(i, semi + 1, color: palette.entity)
                 i = semi + 1

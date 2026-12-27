@@ -478,7 +478,7 @@ extension ShowcaseFixtures {
                     </GridRow>
                     <GridRow>
                         <Text style="font(.caption).bold()">Parse</Text>
-                        <Text style="font(.caption).foregroundStyle(.secondary)">XML tree</Text>
+                        <Text style="font(.caption).foregroundStyle(.secondary)">VML tree</Text>
                     </GridRow>
                     <Divider />
                     <GridRow>
@@ -648,9 +648,9 @@ extension ShowcaseFixtures {
         let cleanSelected = selectedRow?.trimmingCharacters(in: .whitespacesAndNewlines)
         let activeSelection = (cleanSelected?.isEmpty == false) ? cleanSelected : nil
 
-        let cardsXML = filteredItems.map { item in
-            let title = watchXMLEscape(item.component)
-            let subtitle = watchXMLEscape("\(item.status) · \(item.badge)")
+        let cardsVML = filteredItems.map { item in
+            let title = watchVMLEscape(item.component)
+            let subtitle = watchVMLEscape("\(item.status) · \(item.badge)")
             let bgStyle = (item.id == activeSelection)
                 ? ".blue.opacity(0.24)"
                 : ".quaternary.opacity(0.65)"
@@ -689,7 +689,7 @@ extension ShowcaseFixtures {
                 </VStack>
 
                 <VStack alignment="leading" spacing="6">
-        \(cardsXML)
+        \(cardsVML)
                 </VStack>
 
                 <VStack alignment="leading" spacing="6" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.blue.opacity(0.18), in: .rect(cornerRadius: 14, style: .continuous))">
@@ -1397,7 +1397,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Helpers
 
-    private static func watchXMLEscape(_ value: String) -> String {
+    private static func watchVMLEscape(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

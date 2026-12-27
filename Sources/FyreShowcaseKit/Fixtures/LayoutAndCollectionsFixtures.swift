@@ -110,7 +110,7 @@ extension ShowcaseFixtures {
             </GridRow>
             <GridRow>
               <Text style="font(.subheadline).bold()">Parse</Text>
-              <Text style="font(.subheadline).foregroundStyle(.secondary)">Strict XML to FyreNode tree</Text>
+              <Text style="font(.subheadline).foregroundStyle(.secondary)">Strict VML to FyreNode tree</Text>
             </GridRow>
             <Divider />
             <GridRow>
@@ -396,12 +396,12 @@ extension ShowcaseFixtures {
 
         let cleanSelectedRow = selectedRow?.trimmingCharacters(in: .whitespacesAndNewlines)
         let activeSelection = (cleanSelectedRow?.isEmpty == false) ? cleanSelectedRow : nil
-        let escapedSelectionAttr = xmlEscape(activeSelection ?? "")
-        let selectionReadout = activeSelection.map { "Selected: \(xmlEscape($0))" } ?? "Selected: None"
+        let escapedSelectionAttr = vmlEscape(activeSelection ?? "")
+        let selectionReadout = activeSelection.map { "Selected: \(vmlEscape($0))" } ?? "Selected: None"
 
-        let listRowsXML = filteredItems.map { item in
-            let title = xmlEscape(item.component)
-            let badge = xmlEscape(item.badge)
+        let listRowsVML = filteredItems.map { item in
+            let title = vmlEscape(item.component)
+            let badge = vmlEscape(item.badge)
             return """
                     <Label id="col-list-\(item.id)" systemImage="\(item.symbol)" style='badge("\(badge)")'>
                       <Text>\(title)</Text>
@@ -409,10 +409,10 @@ extension ShowcaseFixtures {
             """
         }.joined(separator: "\n")
 
-        let tableRowsXML = filteredItems.map { item in
-            let title = xmlEscape(item.component)
-            let platform = xmlEscape(item.platform)
-            let status = xmlEscape(item.status)
+        let tableRowsVML = filteredItems.map { item in
+            let title = vmlEscape(item.component)
+            let platform = vmlEscape(item.platform)
+            let status = vmlEscape(item.status)
             return """
                     <TableRow id="\(item.id)">
                       <Label systemImage="\(item.symbol)" style="font(.callout)">
@@ -518,7 +518,7 @@ extension ShowcaseFixtures {
               <List id="col-list" style="listStyle(.insetGrouped).frame(height: 240).clipShape(.rect(cornerRadius: 14))">
                 <Section>
                   <Text template="header" style="font(.caption).foregroundStyle(.secondary)">\(sectionHeader)</Text>
-        \(listRowsXML)
+        \(listRowsVML)
                 </Section>
               </List>
             </VStack>
@@ -536,7 +536,7 @@ extension ShowcaseFixtures {
                 <TableColumn title="Component" />
                 <TableColumn title="Platform" />
                 <TableColumn title="Status" />
-        \(tableRowsXML)
+        \(tableRowsVML)
               </Table>
             </VStack>
           </VStack>
@@ -544,7 +544,7 @@ extension ShowcaseFixtures {
         """
     }
 
-    private static func xmlEscape(_ value: String) -> String {
+    private static func vmlEscape(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

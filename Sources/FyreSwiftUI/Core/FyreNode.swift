@@ -176,8 +176,8 @@ public final class FyreNode: Identifiable {
 
     public internal(set) var textValue: String {
         didSet {
-            let oldBlank = oldValue.allSatisfy(\.isXMLWhitespace)
-            let newBlank = textValue.allSatisfy(\.isXMLWhitespace)
+            let oldBlank = oldValue.allSatisfy(\.isVMLWhitespace)
+            let newBlank = textValue.allSatisfy(\.isVMLWhitespace)
             if oldBlank != newBlank {
                 parent?.childIdentityDidChange()
             }
@@ -1254,6 +1254,6 @@ extension FyreNode: CustomReflectable {
 }
 
 extension Character {
-    /// Whether XML counts this as white space. A non-breaking space is a text like any other.
-    var isXMLWhitespace: Bool { isASCII && isWhitespace }
+    /// Whether VML counts this as white space. A non-breaking space is a text like any other.
+    var isVMLWhitespace: Bool { isASCII && isWhitespace }
 }
