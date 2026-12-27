@@ -23,6 +23,9 @@ struct TabView: View {
 
     @State private var localSelection: String?
     @State private var hasLocalOverride: Bool = false
+    #if os(tvOS)
+    @State private var bar = LateTabBar()
+    #endif
 
     init(node: FyreNode) {
         self.node = node
@@ -99,8 +102,11 @@ struct TabView: View {
             get: { currentSelection },
             set: { newValue in
                 let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-                guard !node.isDisabled, newValue != currentSelection,
-                      activeSession?.drops("change", of: node, if: isFrozen) != true else { return }
+                guard !node.isDisabled, newValue != currentSelection else { return }
+                #if os(tvOS)
+                if bar.isLate(with: newValue) { return }
+                #endif
+                guard activeSession?.drops("change", of: node, if: isFrozen) != true else { return }
                 localSelection = newValue
                 if activeSession == nil {
                     hasLocalOverride = true
@@ -122,8 +128,11 @@ struct TabView: View {
             #if os(iOS) || os(macOS) || os(visionOS)
             .onAppear { popovers.appear() }
             #endif
-            .onEveryChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { _, shown in
+            .onEveryChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { last, shown in
                 node.shownTab = shown.value
+                #if os(tvOS)
+                if last.value != shown.value { bar.tabHasChanged(from: last.value) }
+                #endif
             }
             .onEveryChange(of: node.id) { _, _ in
                 hasLocalOverride = false
@@ -168,6 +177,10 @@ struct TabView: View {
     @ViewBuilder
     private var tabContent: some View {
         let entries = tabEntries
+        #if os(tvOS)
+        // UIKit shows the wrong tab until SwiftUI has updated this view once more.
+        let _ = bar.refusals
+        #endif
         if !entries.isEmpty {
             let _ = diagnoseDuplicateTabValues(in: tabNodes)
             let tabs = tabContext(of: entries)
@@ -480,3 +493,25 @@ struct TabView: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Knows when the bar selects a tab that nobody wants any more.
+///
+/// It selects a tab 0.3 seconds after the focus has come to it. If the page selects another one just before that, the focus still has to follow, and
+/// the bar takes the tab before. What comes sooner than 0.3 seconds after a change is always from before it: the user has to move the focus first.
+@MainActor
+@Observable
+private final class LateTabBar {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+    @ObservationIgnored private var lastChange: (tab: String, time: ContinuousClock.Instant)?
+    private(set) var refusals = 0
+
+    func tabHasChanged(from tab: String) { lastChange = (tab, .now) }
+
+    func isLate(with tab: String) -> Bool {
+        guard let lastChange, lastChange.tab == tab, lastChange.time.duration(to: .now) < .milliseconds(300) else { return false }
+        Task { refusals += 1 }
+        return true
+    }
+}
+#endif

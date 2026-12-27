@@ -79,6 +79,26 @@ struct TabHistoryTests {
         #expect(await waitUntil { app.selectionForScripts == "inbox" })
         await app.close()
     }
+
+    #if os(tvOS)
+    /// The bar of an Apple TV selects a tab 0.3 seconds after the focus has come to it, also if the app has just selected another one. SwiftUI alone
+    /// does that, too, when the user has not seen the tab before. So each try has a new window. It takes a few of them to find the right moment.
+    @Test("A tab that a script selects stays, also if the bar was about to select the one before", arguments: [282, 286, 289, 292, 295, 298, 301])
+    func tabOfScript(delay: Int) async throws {
+        for _ in 1...3 {
+            let app = try await TabbedApp(selection: "inbox")
+            app.select("settings")
+            #expect(await waitUntil { app.tabWithFocus == "settings" })
+            // swiftlint:disable:next fixed_wait
+            try await Task.sleep(for: .milliseconds(delay))
+            app.select("inbox")
+            #expect(await app.shows("start", in: "inbox"))
+            // What the bar shows, and not only what the client believes. The user has done nothing.
+            #expect(app.tabInFront == "inbox" && app.tabWithFocus == "inbox" && app.events.isEmpty)
+            await app.close()
+        }
+    }
+    #endif
 }
 
 /// An app with two tabs. Each page has a color of its own, in both of them.
@@ -139,6 +159,34 @@ private final class TabbedApp {
         session.editControl(tabView.id, state: .selection(values: [tab]), isFinal: true)
         session.userHasChosen(tab: tab, of: tabView)
     }
+
+    /// A script selects this tab.
+    func select(_ tab: String) {
+        guard let tabView else { return }
+        host.emitOps(tabID: session.id, ops: [
+            .setControlState(nodeID: tabView.id, state: .selection(values: [tab]), acknowledgedEditRevision: tabView.acknowledgedEditRevision),
+        ])
+    }
+
+    #if os(tvOS)
+    private var bar: UITabBarController? {
+        var controllers: [UIViewController] = [window.hosting], index = 0
+        while index < controllers.count {
+            if let bar = controllers[index] as? UITabBarController { return bar }
+            controllers += controllers[index].children
+            index += 1
+        }
+        return nil
+    }
+
+    /// The tab that UIKit shows.
+    var tabInFront: String? { bar?.selectedIndex == 0 ? "inbox" : bar?.selectedIndex == 1 ? "settings" : nil }
+
+    /// The tab in the bar that has the focus.
+    var tabWithFocus: String? {
+        (UIFocusSystem.focusSystem(for: window.window)?.focusedItem as? UIView)?.accessibilityLabel
+    }
+    #endif
 
     func stackID(_ tab: String) throws -> FyreStackID { .element(try #require(page.navigationStacks.first { $0.explicitID == tab }).viewID) }
     func items(in tab: String) -> [FyreStackItem] { (try? stackID(tab)).map(session.stackItems(in:)) ?? [] }
