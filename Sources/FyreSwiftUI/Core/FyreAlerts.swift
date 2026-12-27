@@ -120,14 +120,26 @@ private enum MainThreadTurn {
 }
 
 #if canImport(UIKit) && !os(watchOS)
-private extension FyreTabSession {
+extension FyreTabSession {
     /// What UIKit shows in front of the page, from the lowest to the topmost.
-    var controllersInFront: [UIViewController] {
+    fileprivate var controllersInFront: [UIViewController] {
         #if os(tvOS)
         let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         #endif
         guard let root = window?.rootViewController else { return [] }
-        return Array(sequence(first: root, next: \.presentedViewController).dropFirst())
+        return Array(controllers(from: root).dropFirst())
+    }
+
+    /// The controller of the page's window, and then what UIKit shows in front of the page, from the lowest to the topmost.
+    func controllers(from root: UIViewController) -> [UIViewController] {
+        var controllers = Array(sequence(first: root, next: \.presentedViewController))
+        #if os(visionOS)
+        // A tab bar is beside the window there. What a tab opens is in front of the bar, in a window of its own, and `root` does not know it.
+        for opened in dialogHosts.compactMap({ $0.view?.window?.rootViewController }) where !controllers.contains(opened) {
+            controllers += sequence(first: opened, next: \.presentedViewController)
+        }
+        #endif
+        return controllers
     }
 }
 #endif

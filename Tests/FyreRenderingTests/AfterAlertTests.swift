@@ -183,6 +183,24 @@ struct AfterAlertTests {
         await page.close()
     }
 
+    /// The client looks whether a dialog is really on the screen. If it looks at the wrong place, it closes the dialog after three seconds, and opens
+    /// it once more behind what the page has opened (#451).
+    @Test("A dialog on what the page has opened stays there until the user answers", arguments: Kind.here)
+    func dialogStays(kind: Kind) async throws {
+        let page = try await Page(kind)
+        page.change(open: true)
+        #expect(await waitUntil { page.isOpen && page.isAtRest })
+        page.host.emitDialog(FyreDialogRequest(id: 1, tabID: page.session.id, kind: .confirm(message: "Sure?")))
+        #expect(await waitUntil { page.hasAlert && page.isAtRest })
+        let dialog = page.controllers.last
+        // The client looks four times in a second, and takes a dialog for lost after three seconds.
+        #expect(await !waitUntil(timeout: .seconds(5)) { page.controllers.last !== dialog || !page.isAtRest })
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { !page.hasAlert && page.isAtRest })
+        #expect(page.isOpen && page.session.activeDialog == nil)
+        await page.close()
+    }
+
     /// Nobody knows all cases in which SwiftUI loses a dialog. So this takes one off the screen, and SwiftUI does not hear of it.
     @Test("A dialog that got lost comes again, and its script gets an answer")
     func lostDialog() async throws {
@@ -359,7 +377,14 @@ private final class Page {
     var hasAlert: Bool { controllers.contains { $0 is UIAlertController } }
     var isAtRest: Bool { !controllers.contains { $0.isBeingPresented || $0.isBeingDismissed } }
     var controllers: [UIViewController] {
-        window.window.rootViewController.map { Array(sequence(first: $0, next: \.presentedViewController)) } ?? []
+        var controllers = window.window.rootViewController.map { Array(sequence(first: $0, next: \.presentedViewController)) } ?? []
+        #if os(visionOS)
+        // A tab bar is beside the window there, and its popover is in front of the bar, not of the window.
+        if let opened = inside.view?.window?.rootViewController, !controllers.contains(opened) {
+            controllers += sequence(first: opened, next: \.presentedViewController)
+        }
+        #endif
+        return controllers
     }
 
     func takeAlertAway() { controllers.last?.presentingViewController?.dismiss(animated: false) }

@@ -100,8 +100,8 @@ struct PageInPlaceTests {
     private func knownIssue(_ contents: [Content], place: Place, difference: Int) -> Comment? {
         #if os(tvOS)
         guard place == .pushedPage else { return nil }
-        // The selected tab has another color.
-        if contents == [.tabs, .tabs], difference < 700_000 { return "#390" }
+        // Each time SwiftUI updates a tab view, the selected tab takes the accent color of the app, and keeps it until something scrolls.
+        if contents == [.tabs, .tabs], difference < 700_000 { return "A mistake of SwiftUI (#390)" }
         // The white of the whole window is 249 in place of 255 in one of the pictures. Nobody sees that.
         return contents == [.plain, .tabs] && difference < 1_000 ? "Another white" : nil
         #elseif os(iOS)
