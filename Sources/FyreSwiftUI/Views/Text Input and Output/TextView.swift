@@ -107,7 +107,7 @@ struct TextView: View {
     var body: some View {
         let context = surroundings.context
         let parser = context.modifierParser
-        let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
+        let fonts = FyreControlHelpers.fonts(of: node, in: context.session)
         let links = Links()
         let resolved = buildText(using: parser, session: context.session, fonts: fonts, links: links)
         // Here, because no view follows what this changes. With an `onAppear` and an `onReceive` for each text, a long page opens later, and takes

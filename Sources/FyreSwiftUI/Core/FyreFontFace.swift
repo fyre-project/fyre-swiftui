@@ -1,6 +1,6 @@
 import FyreBridge
 
-/// The weight and the slant that a page or the app gives a font. Its file can say something else.
+/// The weight and the slant that a page gives a font. Its file can say something else.
 struct FyreFontFace: Sendable, Hashable {
     let weight: FyreFontWeight
     let style: FyreFontStyle

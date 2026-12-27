@@ -8,7 +8,6 @@ import FyreBridge
 
 /// Errors raised when fetching or registering custom fonts with CoreText via ``FyreFontRegistry``.
 enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatable {
-    case invalidFileURL(URL)
     case emptyData
     case dataTooLarge(limitBytes: Int)
     case invalidFontData
@@ -21,8 +20,6 @@ enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidFileURL(let url):
-            return "Font URL '\(url.absoluteString)' must be an existing local file URL."
         case .emptyData:
             return "Font data is empty."
         case .dataTooLarge(let limitBytes):
@@ -60,7 +57,7 @@ struct FyreRegisteredFont: Sendable, Equatable {
     var members: [Member]
     let fileURL: URL
 
-    /// What Core Text has in front of these names. It is empty for a font of the app.
+    /// What Core Text has in front of these names.
     var mark = ""
     /// Whether one of the fonts has more than one weight, or something else that can vary.
     let isVariable: Bool
@@ -95,7 +92,7 @@ final class FyreFontFile: Sendable {
     let content: URL
     /// The names in the file, in lower case.
     let names: Set<String>
-    fileprivate let origin: String?
+    fileprivate let origin: String
     private weak let registry: FyreFontRegistry?
 
     fileprivate init(_ file: FyreFontRegistry.File, in registry: FyreFontRegistry) {
@@ -159,7 +156,6 @@ private final class FontObservationStore {
     /// A script can give its text a new font name again and again. All names above this number share one slot.
     private static let maxSlots = 1000
 
-    var globalRevision: UInt64 = 0
     @ObservationIgnored private var slots: [String: FontFamilyRevisionSlot] = [:]
     @ObservationIgnored private let sharedSlot = FontFamilyRevisionSlot()
 
@@ -173,11 +169,8 @@ private final class FontObservationStore {
         return created
     }
 
-    /// Without `families`, all texts look again.
-    func bump(families: Set<String>?) {
-        globalRevision &+= 1
-        let changed = families?.compactMap { slots[$0] } ?? Array(slots.values)
-        for slot in changed + [sharedSlot] {
+    func bump(families: Set<String>) {
+        for slot in families.compactMap({ slots[$0] }) + [sharedSlot] {
             slot.revision &+= 1
         }
     }
@@ -199,18 +192,16 @@ private final class FontObservationBox: @unchecked Sendable {
     }
 
     @MainActor
-    func bump(families: Set<String>?) {
+    func bump(families: Set<String>) {
         getOrCreate().bump(families: families)
     }
 }
 
-/// Thread-safe CoreText process-scoped custom font registry supporting bundled fonts,
-/// remote HTTP/HTTPS font downloads, CSS `@font-face` family/weight/style aliasing, and
-/// reactive `@Observable` SwiftUI redraws (`font-display: swap`/`block`).
+/// The files of the fonts that pages have loaded.
 ///
-/// What the app registers here is there for every page. The fonts of a page itself are in its ``FyrePageFonts``. This
-/// registry only holds their files, for as long as a page uses them, and gives none to a page of another origin. Core Text
-/// knows them for the whole app, but by names that nobody else can know (see ``FyreFontNames``).
+/// Which font a name stands for says the ``FyrePageFonts`` of each page. This registry only holds the files, for as long as a page uses
+/// them, and gives none to a page of another origin. Core Text knows them for the whole app, but by names that nobody else can know (see
+/// ``FyreFontNames``). It has nothing to do with the fonts of the app itself, which SwiftUI finds by their names.
 ///
 /// Only the engine knows how long a font is good for, and what a page may load. So each page asks the engine for its fonts again, and uses
 /// those that are still there in the meantime.
@@ -236,12 +227,8 @@ final class FyreFontRegistry: Sendable {
         let font: FyreRegisteredFont
         /// Says which file it is. It is also there, unless it shares its mark with other files.
         let content: URL
-        /// Only pages of this origin can use it. The app itself has none, and its files stay.
-        let origin: String?
-        /// Whether this registry has written the file.
-        let isTemporary: Bool
-        /// Whether Core Text has taken it from this registry, and not from somebody else before.
-        let isRegistered: Bool
+        /// Only pages of this origin can use it.
+        let origin: String
         /// When each server was asked last, and has answered or not. `version` says how it knows the file again.
         var addresses: [(download: FyreDownload, time: ContinuousClock.Instant, version: FyreFileVersion?)] = []
         /// How many ``FyreFontFile`` there are.
@@ -268,40 +255,10 @@ final class FyreFontRegistry: Sendable {
         var activeWaiters: Int
     }
 
-    /// A font as the app has registered it.
-    private struct AppFont: Sendable, Equatable {
-        let entry: AliasEntry
-        let font: FyreRegisteredFont
-        /// Whether the file says the same about the weight and the slant.
-        let isAsInFile: Bool
-    }
-
-    /// The fonts of the app that have one name.
-    private struct AppFamily: Sendable {
-        var fonts: [AppFont] = []
-        /// What a text gets. There is nothing until the first names are ready.
-        var faces: [AliasEntry] = []
-        /// Files with a common mark. There are none as long as the texts use the names in the files.
-        var files: [FyreFontFile] = []
-        /// Whether a text has asked for it, so that SwiftUI can know its names.
-        var isInUse = false
-        /// Whether the app has other fonts by now.
-        var isOutdated = false
-
-        /// Whether SwiftUI finds the bold and the italic font by the names in the files.
-        var canUseNamesInFiles: Bool {
-            !isInUse && (fonts.count == 1 || fonts.allSatisfy(\.isAsInFile) && Set(fonts.flatMap(\.font.familyNames)).count == 1)
-        }
-    }
-
     private struct State: Sendable {
         /// In the order in which they have come.
         var files: [File] = []
         var inFlight: [FyreFileWait: InFlightLoad] = [:]
-
-        // The names of the app's own fonts. A page keeps those of its fonts itself.
-        var registeredFamilyNames: Set<String> = []
-        var aliases: [String: AppFamily] = [:]
 
         /// Finds a file, and counts one more ``FyreFontFile`` for it.
         mutating func useFile(where isWanted: (File) -> Bool) -> File? {
@@ -335,9 +292,7 @@ final class FyreFontRegistry: Sendable {
     init(configuration: FyreFontRegistryConfiguration = FyreFontRegistryConfiguration()) {
         self.state = Mutex(State())
         self.configuration = configuration
-        self.tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
-            .appendingPathComponent("\(getpid())-\(UUID().uuidString)", isDirectory: true)
+        self.tempDirectory = Self.newFolder()
     }
 
     deinit {
@@ -346,12 +301,6 @@ final class FyreFontRegistry: Sendable {
     }
 
     // MARK: - Reactive Observation (@MainActor)
-
-    /// Global revision bumped whenever any font registers, changes loading state, or unregisters.
-    @MainActor
-    var revision: UInt64 {
-        observerBox.getOrCreate().globalRevision
-    }
 
     /// Per-family revision read by `FontModifier` / `TextView` so registering a remote font
     /// invalidates ONLY SwiftUI views referencing that CSS family.
@@ -365,84 +314,16 @@ final class FyreFontRegistry: Sendable {
     /// For how long a text can stay hidden while its font is on its way (`font-display: block`).
     var blockDisplayTimeout: Duration { configuration.blockDisplayTimeout }
 
-    // MARK: - Local Registration
+    // MARK: - Registration
 
-    /// Registers a local font file (`.ttf`, `.otf`, `.ttc`) for the current process.
-    ///
-    /// Repeated calls for the same standardized file URL are idempotent.
-    @discardableResult
-    func registerFont(at url: URL) throws -> FyreRegisteredFont {
-        guard url.isFileURL else {
-            reportFailure(
-                code: .font001,
-                message: "Cannot register non-file font URL '\(url.absoluteString)'.",
-                hint: "Pass a local bundle/cache file URL to registerFont(at:).",
-                address: url
-            )
-            throw FyreFontRegistrationError.invalidFileURL(url)
-        }
-
-        let canonicalURL = url.standardizedFileURL
-
-        if let existing = state.withLock({ $0.files.first { $0.font.fileURL == canonicalURL } }) {
-            return existing.font
-        }
-
-        guard FileManager.default.fileExists(atPath: canonicalURL.path) else {
-            reportFailure(
-                code: .font001,
-                message: "Font file does not exist at '\(canonicalURL.path)'.",
-                hint: "Verify the font resource is included in the app bundle or downloaded before registration."
-            )
-            throw FyreFontRegistrationError.invalidFileURL(canonicalURL)
-        }
-
-        if let headerData = Self.readHeaderBytes(from: canonicalURL),
-           let unsupportedFormat = Self.detectUnsupportedContainerFormat(headerData) {
-            reportFailure(
-                code: .font002,
-                message: "Font file '\(canonicalURL.lastPathComponent)' is \(unsupportedFormat), which CoreText cannot register directly.",
-                hint: "Serve raw SFNT (.ttf, .otf, .ttc) bytes or decode WOFF/WOFF2 in Crane before registering with CoreText."
-            )
-            throw FyreFontRegistrationError.unsupportedFormat(unsupportedFormat)
-        }
-
-        guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(canonicalURL as CFURL) as? [CTFontDescriptor],
-              !descriptors.isEmpty else {
-            reportFailure(
-                code: .font001,
-                message: "Font file '\(canonicalURL.lastPathComponent)' did not contain valid font descriptors.",
-                hint: "Ensure the font file is an uncorrupted TTF, OTF, or TTC font."
-            )
-            throw FyreFontRegistrationError.invalidFontData
-        }
-
-        let metadata = Self.extractMetadata(from: descriptors, fileURL: canonicalURL)
-        let isRegistered = try registerFileURLWithCoreText(canonicalURL, metadata: metadata)
-        record(File(font: metadata, content: canonicalURL, origin: nil, isTemporary: false, isRegistered: isRegistered))
-        notifyFamiliesChanged(Self.normalizedFamilies(from: metadata))
-        return metadata
-    }
-
-    /// Validates raw font bytes (`.ttf`, `.otf`, `.ttc`) with CoreText and registers them for the current process.
-    ///
-    /// Identical byte buffers are deduplicated via SHA-256 so repeated `@font-face` deliveries
-    /// do not write duplicate files or re-register with CoreText.
-    @discardableResult
-    func registerFont(data: Data) throws -> FyreRegisteredFont {
-        let registered = try register(data, for: nil).font
-        notifyFamiliesChanged(Self.normalizedFamilies(from: registered))
-        return registered
-    }
-
-    /// Registers a font, unless a page of the same origin, or the app itself, has already registered the same file.
+    /// Registers a font, unless a page of the same origin has already registered the same file.
     private func register(_ data: Data, for page: URL?, address: URL? = nil) throws -> FyreFontFile {
         try validateFontData(data)
-        let origin = page?.origin
+        let origin = page?.origin ?? ""
         let content = temporaryURL(of: data, for: origin)
         return try registration.withLock { _ in
             if let existing = useFile(where: { $0.font.fileURL == content }) { return existing }
-            guard let (file, font) = Self.adding(origin == nil ? "" : Self.newMark(), to: data, at: content) else {
+            guard let (file, font) = Self.adding(Self.newMark(), to: data, at: content) else {
                 reportFailure(
                     code: .font001,
                     message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
@@ -456,11 +337,9 @@ final class FyreFontRegistry: Sendable {
     }
 
     /// Puts a file with its mark where Core Text reads it.
-    private func register(_ file: Data, as font: FyreRegisteredFont, content: URL, origin: String?) throws -> FyreFontFile {
+    private func register(_ file: Data, as font: FyreRegisteredFont, content: URL, origin: String) throws -> FyreFontFile {
         do {
-            removeFilesOfEndedApps()
-            try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-            try file.write(to: font.fileURL, options: .atomic)
+            try Self.write(file, to: font.fileURL)
         } catch {
             reportFailure(
                 code: .font001,
@@ -470,28 +349,27 @@ final class FyreFontRegistry: Sendable {
             throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
         }
 
-        let isRegistered: Bool
         do {
-            isRegistered = try registerFileURLWithCoreText(font.fileURL, metadata: font)
+            try registerWithCoreText(font.fileURL)
         } catch {
             try? FileManager.default.removeItem(at: font.fileURL)
             throw error
         }
-        let entry = File(font: font, content: content, origin: origin, isTemporary: true, isRegistered: isRegistered, uses: 1)
-        record(entry)
+        let entry = File(font: font, content: content, origin: origin, uses: 1)
+        state.withLock { $0.files.append(entry) }
         return FyreFontFile(entry, in: self)
     }
 
     /// Where the registry puts a font for Core Text. This also says which font it is, and each origin has files of its own.
-    func temporaryURL(of data: Data, for origin: String?) -> URL {
-        let digest = Self.sha256Hex(Data("\(origin ?? "") \(Self.sha256Hex(data))".utf8))
+    func temporaryURL(of data: Data, for origin: String) -> URL {
+        let digest = Self.sha256Hex(Data("\(origin) \(Self.sha256Hex(data))".utf8))
         // On a device, `standardizedFileURL` would be another address as soon as the file is there.
         return tempDirectory.appendingPathComponent("\(digest).\(Self.fileExtension(of: data))", isDirectory: false)
     }
 
     /// A font file with `mark` in front of its names, and its names without it. `nil` if the file is damaged.
     private static func adding(_ mark: String, to data: Data, at fileURL: URL) -> (file: Data, font: FyreRegisteredFont)? {
-        guard let file = mark.isEmpty ? data : FyreFontNames.adding(mark, to: data),
+        guard let file = FyreFontNames.adding(mark, to: data),
               let font = font(in: file, mark: mark, at: fileURL) else { return nil }
         return (file, font)
     }
@@ -545,7 +423,7 @@ final class FyreFontRegistry: Sendable {
     /// For each font that a text has to wait for, there is an invisible one. So SwiftUI itself decides which text waits, also
     /// inside a bold stack.
     static func relatives(
-        of fonts: [(entry: AliasEntry, file: FyreFontFile?)], others: [FyreFontFile] = [], waiting: [FyreFontFace] = []
+        of fonts: [(entry: AliasEntry, file: FyreFontFile)], others: [FyreFontFile], waiting: [FyreFontFace]
     ) -> [Relative] {
         let isOnlyFont = fonts.count == 1 && waiting.isEmpty
         var relatives: [Relative] = []
@@ -558,17 +436,15 @@ final class FyreFontRegistry: Sendable {
                 relatives.append(Relative(file: file))
             }
         }
-        for font in fonts {
-            if let file = font.file { add(file, as: isOnlyFont ? nil : font.entry.face) }
-        }
+        for font in fonts { add(font.file, as: isOnlyFont ? nil : font.entry.face) }
         for file in others { add(file, as: nil) }
 
         var faces = fonts.map(\.entry.face)
         for face in waiting where !fonts.isEmpty && !faces.contains(face) {
             faces.append(face)
             let other = matchCSSFace(in: fonts.map(\.entry.face), weight: face.weight, isItalic: face.style.isSlanted)
-            if let font = fonts.first(where: { $0.entry.face == other }), let file = font.file {
-                relatives.append(Relative(file: file, face: face, model: font.entry.postScriptName))
+            if let font = fonts.first(where: { $0.entry.face == other }) {
+                relatives.append(Relative(file: font.file, face: face, model: font.entry.postScriptName))
             }
         }
         return relatives
@@ -653,15 +529,14 @@ final class FyreFontRegistry: Sendable {
         let font = relative.file.font
         let file = try Data(contentsOf: font.fileURL)
         if let face = relative.face, let copy = FyreFontNames.renaming(file, to: name, in: mark + family, as: face) { return copy }
-        let copy = font.mark.isEmpty
-            ? FyreFontNames.adding(mark, to: file) : FyreFontNames.replacing(font.mark, with: mark, in: file)
-        return font.familyNames.contains(family) ? copy : copy.flatMap { FyreFontNames.moving($0, to: mark + family) }
+        let copy = FyreFontNames.replacing(font.mark, with: mark, in: file)
+        return font.familyNames.contains(family) ? copy : FyreFontNames.moving(copy, to: mark + family)
     }
 
     /// The files with these contents and a mark that they share, if Core Text has them like that, and no other file with it.
     func family(_ contents: [URL]) -> [FyreFontFile]? {
         let family = state.withLock { state -> [File]? in
-            for mark in state.files.filter({ $0.content == contents.first && !$0.font.mark.isEmpty }).map(\.font.mark) {
+            for mark in state.files.filter({ $0.content == contents.first }).map(\.font.mark) {
                 let places = contents.compactMap { content in
                     state.files.firstIndex { $0.font.mark == mark && $0.content == content }
                 }
@@ -683,7 +558,7 @@ final class FyreFontRegistry: Sendable {
         let isUnused = state.withLock { state in
             guard let index = state.files.firstIndex(where: { $0.font.fileURL == font.fileURL }) else { return false }
             state.files[index].uses -= 1
-            return state.files[index].uses == 0 && !font.mark.isEmpty
+            return state.files[index].uses == 0
         }
         guard isUnused else { return }
         Task.detached { [weak self] in
@@ -700,21 +575,34 @@ final class FyreFontRegistry: Sendable {
                 return files
             }
             for file in files {
-                if file.isRegistered { CTFontManagerUnregisterFontsForURL(file.font.fileURL as CFURL, .process, nil) }
-                if file.isTemporary { try? FileManager.default.removeItem(at: file.font.fileURL) }
+                CTFontManagerUnregisterFontsForURL(file.font.fileURL as CFURL, .process, nil)
+                try? FileManager.default.removeItem(at: file.font.fileURL)
             }
         }
     }
 
-    /// An app that ends leaves its files behind. The name of each folder starts with the number of its process.
-    private func removeFilesOfEndedApps() {
+    // MARK: - Folders
+
+    /// The place for a folder with font files. Its name starts with the number of the process.
+    static func newFolder() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
+            .appendingPathComponent("\(getpid())-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    /// Writes a file into a folder like that. The first one in it also removes the files that ended apps have left behind.
+    static func write(_ file: Data, to fileURL: URL) throws {
         let files = FileManager.default
-        guard !files.fileExists(atPath: tempDirectory.path) else { return }
-        for name in (try? files.contentsOfDirectory(atPath: tempDirectory.deletingLastPathComponent().path)) ?? [] {
-            if let process = pid_t(name.prefix { $0 != "-" }), kill(process, 0) != 0, errno == ESRCH {
-                try? files.removeItem(at: tempDirectory.deletingLastPathComponent().appendingPathComponent(name))
+        let folder = fileURL.deletingLastPathComponent(), folders = folder.deletingLastPathComponent()
+        if !files.fileExists(atPath: folder.path) {
+            for name in (try? files.contentsOfDirectory(atPath: folders.path)) ?? [] {
+                if let process = pid_t(name.prefix { $0 != "-" }), kill(process, 0) != 0, errno == ESRCH {
+                    try? files.removeItem(at: folders.appendingPathComponent(name))
+                }
             }
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
         }
+        try file.write(to: fileURL, options: .atomic)
     }
 
     // MARK: - The Fonts of a Page
@@ -768,82 +656,6 @@ final class FyreFontRegistry: Sendable {
         }
     }
 
-    /// Manually associates a CSS `font-family` alias + weight/style with an already-registered font of the app.
-    func bindAlias(for descriptor: FyreFontFaceDescriptor, registered: FyreRegisteredFont) {
-        let family = Self.normalizeFamily(descriptor.family)
-        let face = descriptor.face
-        guard !family.isEmpty, let entry = Self.entry(for: face, in: registered) else { return }
-        let traits = CTFontGetSymbolicTraits(CTFontCreateWithName(entry.postScriptName as CFString, 0, nil))
-        let isAsInFile = traits.contains(.traitBold) == (face.weight >= .semibold)
-            && traits.contains(.traitItalic) == face.style.isSlanted
-        let font = AppFont(entry: entry, font: registered, isAsInFile: isAsInFile)
-        state.withLock { state in
-            state.registeredFamilyNames.insert(descriptor.family)
-            var known = state.aliases[family] ?? AppFamily()
-            guard !known.fonts.contains(font) else { return }
-            known.fonts.removeAll { $0.entry.face == face }
-            known.fonts.append(font)
-            known.isOutdated = true
-            state.aliases[family] = known
-        }
-        updateFamily(family)
-        notifyFamiliesChanged(Self.normalizedFamilies(from: registered).union([family]))
-    }
-
-    /// Gives a family of the app names for everything that it has now.
-    ///
-    /// SwiftUI never looks again for a name that it knows, so a bold text would keep the regular font for good. That is why a
-    /// family that a text has asked for gets new names together with another font.
-    private func updateFamily(_ name: String) {
-        // Two fonts of a family can come at the same time.
-        registration.withLock { _ in
-            let family = state.withLock { state -> AppFamily? in
-                guard let family = state.aliases[name] else { return nil }
-                state.aliases[name]?.isOutdated = false
-                if family.files.isEmpty, family.canUseNamesInFiles || !family.isOutdated {
-                    state.aliases[name]?.faces = family.fonts.map(\.entry)
-                    return nil
-                }
-                return family
-            }
-            guard let family else { return }
-
-            let fonts = family.fonts.map { font in (entry: font.entry, file: useFile { $0.font.fileURL == font.font.fileURL }) }
-            let relatives = Self.relatives(of: fonts)
-            // Without a common mark, for example on a full disk, a text still gets each file alone.
-            let copies = (try? makeFamily(relatives)) ?? []
-            let faces = fonts.map { font in
-                font.file.flatMap { Self.entry(for: font.entry.face, in: $0, among: copies) } ?? font.entry
-            }
-            // The old files go after the lock is free.
-            _ = state.withLock { state -> [FyreFontFile]? in
-                guard let old = state.aliases[name]?.files else { return nil }
-                state.aliases[name]?.faces = faces
-                state.aliases[name]?.files = copies
-                return old
-            }
-        }
-    }
-
-    /// Resolves a CSS/VML custom font family + weight/italic request to the best registered
-    /// CoreText PostScript name following CSS Fonts Level 4 weight & style matching.
-    ///
-    /// It only finds the fonts of the app itself. Any other name stays as it is, and leads to a font of the system or the
-    /// app, or to none.
-    func resolveCustomFont(
-        family: String,
-        weight: FyreFontWeight = .regular,
-        isItalic: Bool = false
-    ) -> FyreResolvedCustomFont {
-        let name = Self.normalizeFamily(family)
-        let faces = state.withLock { state in
-            let faces = state.aliases[name]?.faces ?? []
-            if !faces.isEmpty { state.aliases[name]?.isInUse = true }
-            return faces
-        }
-        return Self.resolvedFont(in: faces, weight: weight, isItalic: isItalic) ?? FyreResolvedCustomFont(name: family)
-    }
-
     static func resolvedFont(in faces: [AliasEntry], weight: FyreFontWeight, isItalic: Bool) -> FyreResolvedCustomFont? {
         let face = matchCSSFace(in: faces.map(\.face), weight: weight, isItalic: isItalic)
         return faces.first { $0.face == face }.map { font in
@@ -856,33 +668,9 @@ final class FyreFontRegistry: Sendable {
         }
     }
 
-    /// Returns the family names (including CSS aliases) of the fonts that the app itself has registered.
-    var registeredFamilyNames: Set<String> {
-        state.withLock { $0.registeredFamilyNames }
-    }
-
     /// Number of font files currently registered through this registry.
     var registeredFontCount: Int {
         state.withLock { $0.files.count }
-    }
-
-    /// Returns whether the app itself has registered a font with `familyName` (exact or CSS alias, case-insensitive).
-    func isRegistered(familyName: String) -> Bool {
-        let family = Self.normalizeFamily(familyName)
-        return state.withLock { $0.registeredFamilyNames.contains(familyName) || $0.aliases[family] != nil }
-    }
-
-    /// Unregisters all fonts that the app has registered through this instance. The fonts of a page go with their page.
-    func unregisterAll() {
-        // The files of the families go after the lock is free.
-        _ = state.withLock { state in
-            let families = state.aliases
-            state.registeredFamilyNames.removeAll(keepingCapacity: false)
-            state.aliases.removeAll(keepingCapacity: false)
-            return families
-        }
-        unregisterFiles { $0.origin == nil }
-        notifyFamiliesChanged(nil)
     }
 
     // MARK: - In-Flight Coalescing
@@ -1042,88 +830,23 @@ final class FyreFontRegistry: Sendable {
         return nil
     }
 
-    private static func readHeaderBytes(from fileURL: URL) -> Data? {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
-        defer { try? handle.close() }
-        return try? handle.read(upToCount: 4)
-    }
-
-    /// Registers `fileURL` with CoreText for the current process.
-    ///
-    /// Returns `true` when CoreText registered `fileURL` directly, or `false` when every face
-    /// in `metadata` was already registered in the system/process catalog (for example on iOS/tvOS/
-    /// watchOS/visionOS where `libGSFont.dylib` rejects duplicate copies of installed system fonts).
-    private func registerFileURLWithCoreText(
-        _ fileURL: URL,
-        metadata: FyreRegisteredFont
-    ) throws -> Bool {
-        var cfError: Unmanaged<CFError>?
-        let succeeded = CTFontManagerRegisterFontsForURL(fileURL as CFURL, .process, &cfError)
-        if succeeded {
+    /// Nobody else has a font with these names, because of the mark.
+    private func registerWithCoreText(_ fileURL: URL) throws {
+        var error: Unmanaged<CFError>?
+        guard !CTFontManagerRegisterFontsForURL(fileURL as CFURL, .process, &error) else {
             FyreLoggers.media.debug("Registered custom font at \(fileURL.lastPathComponent, privacy: .public)")
-            return true
+            return
         }
-
-        if let error = cfError?.takeRetainedValue() {
-            let domain = CFErrorGetDomain(error) as String?
-            let code = CFErrorGetCode(error)
-            if domain == (kCTFontManagerErrorDomain as String),
-               code == CTFontManagerError.alreadyRegistered.rawValue
-                || code == CTFontManagerError.duplicatedName.rawValue {
-                return false
-            }
-            // On iOS/tvOS/watchOS/visionOS, libGSFont.dylib reports generic registrationFailed
-            // ("Font registration was unsuccessful.") when the font's PostScript names already
-            // exist in the system or process catalog. Verify all extracted faces resolve before
-            // treating the duplicate as an idempotent success.
-            if Self.allNamesResolvableInCoreText(of: metadata) {
-                FyreLoggers.media.debug(
-                    "Font '\(fileURL.lastPathComponent, privacy: .public)' already available in CoreText (\(metadata.postScriptNames.joined(separator: ", "), privacy: .private))."
-                )
-                return false
-            }
-            let description = (CFErrorCopyDescription(error) as String?) ?? "CoreText error \(code)"
-            reportFailure(
-                code: .font001,
-                message: "CoreText failed to register '\(fileURL.lastPathComponent)': \(description)",
-                hint: "Confirm the font format is supported by CoreText on this Apple platform (.ttf, .otf, .ttc)."
-            )
-            throw FyreFontRegistrationError.registrationFailed(description)
-        }
-
-        if Self.allNamesResolvableInCoreText(of: metadata) {
-            return false
-        }
-
+        let description = error.map { CFErrorCopyDescription($0.takeRetainedValue()) as String } ?? "Unknown CoreText registration error"
         reportFailure(
             code: .font001,
-            message: "CoreText failed to register '\(fileURL.lastPathComponent)'.",
-            hint: "Confirm the font file is readable and valid."
+            message: "CoreText failed to register '\(fileURL.lastPathComponent)': \(description)",
+            hint: "Confirm the font format is supported by CoreText on this Apple platform (.ttf, .otf, .ttc)."
         )
-        throw FyreFontRegistrationError.registrationFailed("Unknown CoreText registration error")
+        throw FyreFontRegistrationError.registrationFailed(description)
     }
 
-    private static func allNamesResolvableInCoreText(of font: FyreRegisteredFont) -> Bool {
-        guard !font.postScriptNames.isEmpty else { return false }
-        for name in font.postScriptNames {
-            let descriptor = CTFontDescriptorCreateWithNameAndSize((font.mark + name) as CFString, 0)
-            guard CTFontDescriptorCreateMatchingFontDescriptor(descriptor, nil) != nil else {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func record(_ file: File) {
-        state.withLock { state in
-            state.files.append(file)
-            guard file.origin == nil, file.font.mark.isEmpty else { return }
-            state.registeredFamilyNames.formUnion(file.font.familyNames)
-        }
-    }
-
-    /// Without `families`, all texts look again.
-    func notifyFamiliesChanged(_ families: Set<String>?) {
+    func notifyFamiliesChanged(_ families: Set<String>) {
         if Thread.isMainThread {
             MainActor.assumeIsolated {
                 self.observerBox.bump(families: families)
