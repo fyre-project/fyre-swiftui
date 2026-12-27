@@ -1107,9 +1107,9 @@ struct FyreDialogPresenter: ViewModifier {
         Binding(get: { presentedDialog != nil }, set: { _ in })
     }
 
-    /// With several own sites, the user has to know which one asks.
+    /// With several own sites, the user has to know which one asks. Of a guest on the page, such as a website inside of it, the user always has to know.
     private func site(of request: FyreDialogRequest) -> String? {
-        session.engine.sites.count > 1 ? URL(string: request.origin)?.host() : nil
+        session.engine.sites.count > 1 || session.isFromGuest(request) ? URL(string: request.origin)?.host() : nil
     }
 
     private func dialogTitle(for request: FyreDialogRequest?) -> SwiftUI.Text {
@@ -1198,7 +1198,7 @@ struct FyreDialogPresenter: ViewModifier {
         // Not `dialogSuppressionToggle`: a Mac does not look at its checkbox when the user cancels.
         if offersToBlock {
             SwiftUI.Button(word(.ofClient("Block Dialogs"))) {
-                session.blocksScriptDialogs = true
+                session.blockDialogs(like: request)
                 session.respondToDialog(requestID: request.id, response: .dismissed)
             }
         }

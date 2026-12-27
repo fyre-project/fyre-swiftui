@@ -40,6 +40,7 @@ A ``FyreView`` shows a page that is written in VML, the View Markup Language. Th
 - ``FyreTemplate``
 - ``FyreEventName``
 - ``FyreDateStrategy``
+- ``FyreGuestDialogs``
 - ``FyrePageCall``
 - ``FyreCustomCapability``
 

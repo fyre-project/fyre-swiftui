@@ -165,6 +165,10 @@ FyreFileHandling: case refuse
 FyreFileHandling: case show
 FyreFileHandling: case take(@MainActor @Sendable (URL) async -> Void)
 FyreFileHandling: enum FyreFileHandling
+FyreGuestDialogs: @MainActor final class FyreGuestDialogs
+FyreGuestDialogs: @MainActor func ask(_ kind: FyreDialogKind, from origin: String, on page: FyreRenderContext) async -> FyreDialogResponse
+FyreGuestDialogs: @MainActor func close()
+FyreGuestDialogs: @MainActor init()
 FyreNetworkInterfaceKind: case cellular
 FyreNetworkInterfaceKind: case loopback
 FyreNetworkInterfaceKind: case none

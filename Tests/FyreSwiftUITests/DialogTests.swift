@@ -362,6 +362,180 @@ struct DialogTests {
         #expect(await waitUntil { host.answersBeforeClosing == [1: .dismissed, 2: .dismissed] })
         closing.cancel()
     }
+
+    // MARK: Guests on the page
+
+    private nonisolated static let parcels = "https://parcels.example:8443"
+
+    /// What a guest has asked, and what it has heard. Waiting for that with `await` would never end if the answer does not come.
+    @MainActor
+    private final class Question {
+        private(set) var answer: FyreDialogResponse?
+        private(set) var task: Task<Void, Never>?
+
+        init(_ kind: FyreDialogKind, of guest: FyreGuestDialogs, from origin: String = parcels, on page: FyreRenderContext) {
+            task = Task { answer = await guest.ask(kind, from: origin, on: page) }
+        }
+
+        func hears(_ expected: FyreDialogResponse, sourceLocation: SourceLocation = #_sourceLocation) async {
+            #expect(await waitUntil { self.answer == expected }, "\(String(describing: answer))", sourceLocation: sourceLocation)
+        }
+    }
+
+    @Test("A question of a guest always says who asks, and those of the page look as before")
+    func guestHasName() async throws {
+        let page = try await Page([]), guest = FyreGuestDialogs()
+        for (kind, title) in [(.alert(message: "Hello"), "Alert"), (.confirm(message: "Hello"), "Confirm")] as [(FyreDialogKind, String)] {
+            page.ask(kind)
+            #expect(await waitUntil { page.dialog != nil })
+            #expect(page.textsOfDialog.contains(title) && page.textsOfDialog.contains("Hello"), "\(page.textsOfDialog)")
+            page.press("OK")
+            #expect(await waitUntil { page.dialog == nil })
+
+            let question = Question(kind, of: guest, on: page.context())
+            #expect(await waitUntil { page.dialog != nil })
+            #expect(page.textsOfDialog.contains("parcels.example") && page.textsOfDialog.contains("Hello"), "\(page.textsOfDialog)")
+            #expect(!page.textsOfDialog.contains(title))
+            page.press("OK")
+            await question.hears(.accepted(text: nil))
+            #expect(await waitUntil { page.dialog == nil })
+        }
+        // The engine has not asked, so it hears nothing of that.
+        #expect(await page.answers(2).count == 2)
+        await page.close()
+    }
+
+    @Test("A guest gets what the user has written, or hears that the user has cancelled")
+    func guestPrompt() async throws {
+        let page = try await Page([]), guest = FyreGuestDialogs()
+        for (button, expected) in [("OK", .accepted(text: "Ada")), ("Cancel", .dismissed)] as [(String, FyreDialogResponse)] {
+            let question = Question(.prompt(message: "Name?", defaultText: "Ada"), of: guest, on: page.context())
+            #expect(await waitUntil { page.dialog != nil })
+            page.press(button)
+            await question.hears(expected)
+            #expect(await waitUntil { page.dialog == nil })
+        }
+        await page.close()
+    }
+
+    @Test("The user can block the dialogs of one guest, and those of the page and of the others still come")
+    func blocksGuest() async throws {
+        let page = try await Page([]), guest = FyreGuestDialogs(), other = FyreGuestDialogs()
+        let first = Question(.alert(message: "1"), of: guest, on: page.context())
+        #expect(await waitUntil { page.dialog != nil })
+        #expect(!page.hasButton("Block Dialogs"))
+        page.press("OK")
+        await first.hears(.accepted(text: nil))
+        #expect(await waitUntil { page.dialog == nil })
+
+        let more = [2, 3].map { Question(.confirm(message: "\($0)"), of: guest, on: page.context()) }
+        #expect(await waitUntil { page.hasButton("Block Dialogs") && page.session.pendingDialogCount == 1 })
+        page.press("Block Dialogs")
+        for question in more { await question.hears(.dismissed) }
+        await Question(.alert(message: "4"), of: guest, on: page.context()).hears(.dismissed)
+        #expect(await waitUntil { page.dialog == nil })
+
+        page.ask(.alert(message: "Of the page"))
+        #expect(await waitUntil { page.textsOfDialog.contains("Of the page") })
+        #expect(!page.hasButton("Block Dialogs"))
+        page.press("OK")
+        #expect(await waitUntil { page.dialog == nil })
+        let last = Question(.alert(message: "Of the other one"), of: other, from: "https://weather.example", on: page.context())
+        #expect(await waitUntil { page.textsOfDialog.contains("weather.example") })
+        #expect(!page.hasButton("Block Dialogs"))
+        page.press("OK")
+        await last.hears(.accepted(text: nil))
+        await page.close()
+    }
+
+    @Test("Blocking the dialogs of the page does not block those of a guest")
+    func blocksPageOnly() async throws {
+        let page = try await Page([])
+        page.session.blocksScriptDialogs = true
+        let question = Question(.alert(message: "Hello"), of: FyreGuestDialogs(), on: page.context())
+        #expect(await waitUntil { page.dialog != nil })
+        page.press("OK")
+        await question.hears(.accepted(text: nil))
+        await page.close()
+    }
+
+    @Test("What a guest asks waits behind all questions of the page, also behind those that come later")
+    func guestComesLast() async throws {
+        let page = try await Page([])
+        page.ask(.alert(message: "1"), id: 1)
+        #expect(await waitUntil { page.dialog != nil })
+        let question = Question(.alert(message: "Of the guest"), of: FyreGuestDialogs(), on: page.context())
+        #expect(await waitUntil { page.session.pendingDialogCount == 1 })
+        for id in 2...3 as ClosedRange<UInt64> { page.ask(.alert(message: "\(id)"), id: id) }
+        #expect(await waitUntil { page.session.pendingDialogCount == 3 })
+        for message in ["1", "2", "3", "Of the guest"] {
+            #expect(await waitUntil { page.textsOfDialog.contains(message) }, "\(message): \(page.textsOfDialog)")
+            page.press("OK")
+        }
+        await question.hears(.accepted(text: nil))
+        #expect(await page.answers(3).map(\.requestID) == [1, 2, 3])
+        await page.close()
+    }
+
+    @Test("Without a name of who asks, or in the words of the app, nothing appears, and the author reads why", arguments: [
+        (.confirm(message: "Sure?"), ""), (.confirm(message: "Sure?"), "null"), (.alert(message: "Hello"), "parcels.example"),
+        (.prompt(message: "Password?", defaultText: ""), "data:text/plain,Hello"), (.alert(message: "Hello"), "https://"),
+        (.leavePage, parcels), (.sendAgain, parcels),
+    ] as [(FyreDialogKind, String)])
+    func guestWithoutName(kind: FyreDialogKind, origin: String) async throws {
+        var events: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let page = try await Page([.sheet])
+        let element = try #require(page.session.store.node(for: 10))
+        await Question(kind, of: FyreGuestDialogs(), from: origin, on: page.context(of: element)).hears(.dismissed)
+        #expect(page.session.activeDialog == nil && page.session.pendingDialogCount == 0)
+        #expect(await waitUntil { !events.isEmpty })
+        #expect(events.map(\.code) == ["FYRE-VIEW-002"])
+        #expect(events.first?.message.contains("nobody would have known who asks") == true, "\(events)")
+        #expect(events.first?.nodeSummary?.hasPrefix("<VStack") == true)
+        await page.close()
+    }
+
+    /// Everything after which nobody can answer a guest any more.
+    enum Ending: CaseIterable { case anotherPage, elementGone, windowClosed, tabClosed, taskCancelled, closed }
+
+    @Test("The dialogs of a guest go away by themselves, and no script of it waits for ever", arguments: Ending.allCases)
+    func guestIsGone(ending: Ending) async throws {
+        let page = try await Page([.sheet]), guest = FyreGuestDialogs()
+        let element = try #require(page.session.store.node(for: 10)), context = page.context(of: element)
+        let questions = (1...2).map { Question(.confirm(message: "\($0)"), of: guest, on: context) }
+        #expect(await waitUntil { page.dialog != nil && page.session.pendingDialogCount == 1 })
+        switch ending {
+        case .anotherPage: await page.showAnotherPage()
+        case .elementGone: page.remove(0)
+        case .windowClosed: page.window.close()
+        case .tabClosed: await page.closeTab()
+        case .taskCancelled: questions.forEach { $0.task?.cancel() }
+        case .closed: guest.close()
+        }
+        for question in questions { await question.hears(.dismissed) }
+        #expect(await waitUntil { page.dialog == nil && page.session.activeDialog == nil && page.session.pendingDialogCount == 0 })
+        #expect(page.host.recordedDialogResponses.isEmpty)
+
+        // Whoever asks now, asks nobody. Only what the guest itself has ended can go on.
+        let canGoOn = [.taskCancelled, .closed].contains(ending)
+        let last = Question(.alert(message: "Again"), of: guest, on: context)
+        if canGoOn {
+            #expect(await waitUntil { page.dialog != nil })
+            page.press("OK")
+        }
+        await last.hears(canGoOn ? .accepted(text: nil) : .dismissed)
+        await page.close()
+    }
+
+    @Test("Nobody answers a guest on a page that another one covers")
+    func guestOnCoveredPage() async throws {
+        let page = try await Page([])
+        await Question(.alert(message: "Hello"), of: FyreGuestDialogs(), on: page.context().withFrozenSnapshot(true)).hears(.dismissed)
+        #expect(page.session.activeDialog == nil)
+        await page.close()
+    }
 }
 
 /// What a style can open.
@@ -461,6 +635,11 @@ private final class Page {
         host.emitDialog(FyreDialogRequest(id: id, tabID: session.id, kind: kind))
     }
 
+    /// What the view of a guest finds in its environment. `element` is the one that it is in.
+    func context(of element: FyreNode? = nil) -> FyreRenderContext { FyreRenderContext(session: session, node: element) }
+
+    func closeTab() async { await engine.closeTab(session) }
+
     /// Shows the same page again at another address.
     func navigate(to path: String, presentationHint: FyrePresentationHint) async throws {
         for (index, path, hint) in [(0, "", nil), (1, path, presentationHint)] {
@@ -503,6 +682,16 @@ private final class Page {
     /// The window that shows the script's dialog.
     var dialog: NSWindow? {
         NSApp.windows.first { $0.isVisible && $0.sheetParent != nil && button("OK", in: $0) != nil }
+    }
+
+    /// The title and the message of the script's dialog.
+    var textsOfDialog: [String] {
+        var texts: [String] = [], views = [dialog?.contentView].compactMap(\.self)
+        while let view = views.popLast() {
+            if let field = view as? NSTextField, !field.isHidden { texts.append(field.stringValue) }
+            views += view.subviews
+        }
+        return texts
     }
 
     /// The topmost sheet or popover, without alerts, or else the window of the page.

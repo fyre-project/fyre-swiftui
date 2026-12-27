@@ -118,7 +118,9 @@ public final class FyreTabSession: Identifiable {
     /// Currently active modal dialog requested by the engine, if any.
     var activeDialog: FyreDialogRequest? {
         didSet {
-            if let oldValue, isFromScript(oldValue) { hasShownScriptDialog = true }
+            guard let oldValue else { return }
+            guestQuestions[oldValue.id]?.dialogs.hasShownOne = true
+            if isFromScript(oldValue) { hasShownScriptDialog = true }
         }
     }
 
@@ -131,6 +133,12 @@ public final class FyreTabSession: Identifiable {
             if blocksScriptDialogs { cancelWaitingScriptDialogs() }
         }
     }
+
+    /// The dialogs of guests on the page, such as a website inside of it, by their number.
+    @ObservationIgnored
+    private var guestQuestions: [UInt64: FyreGuestQuestion] = [:]
+    @ObservationIgnored
+    private var lastGuestQuestion = FyreWrongValues.dialogID
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
@@ -777,6 +785,7 @@ public final class FyreTabSession: Identifiable {
         case .applied:
             if !isNewPage, !isNewPageWaiting { tellEngineOfTabs() }
             wrongValues.pageChanged()
+            closeGuestDialogs { [store] question in question.node.map { store.node(for: $0.id) !== $0 } ?? false }
             refreshes.noteChange(in: refreshed)
             for node in shrunkElements where store.node(for: node.id) === node {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
@@ -799,6 +808,7 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewPage {
                 closeDialogsOfCalls()
+                closeGuestDialogs { _ in true }
                 hasShownScriptDialog = false
                 blocksScriptDialogs = false
                 let previousFiles = pageFiles
@@ -1292,7 +1302,9 @@ public final class FyreTabSession: Identifiable {
         if activeDialog == nil && pendingDialogs.isEmpty {
             activeDialog = request
         } else {
-            pendingDialogs.append(request)
+            // What a guest on the page asks comes last.
+            let place = isFromGuest(request) ? nil : pendingDialogs.firstIndex { guestQuestions[$0.id] != nil }
+            pendingDialogs.insert(request, at: place ?? pendingDialogs.endIndex)
             syncPendingDialogCount()
             if activeDialog == nil {
                 promoteNextPendingDialogIfNeeded()
@@ -1303,14 +1315,39 @@ public final class FyreTabSession: Identifiable {
     /// Whether `request` is an `alert`, `confirm` or `prompt` of the page, and not of the client.
     private func isFromScript(_ request: FyreDialogRequest) -> Bool {
         switch request.kind {
-        case .alert, .confirm, .prompt: request.id != Self.messageID && request.id != FyreWrongValues.dialogID
+        case .alert, .confirm, .prompt:
+            request.id != Self.messageID && request.id != FyreWrongValues.dialogID && guestQuestions[request.id] == nil
         case .leavePage, .sendAgain: false
         }
     }
 
     /// Whether `request` offers to block all further dialogs of the page, as browsers do from the second one on.
     func offersToBlockDialogs(with request: FyreDialogRequest) -> Bool {
-        hasShownScriptDialog && isFromScript(request)
+        guestQuestions[request.id]?.dialogs.hasShownOne ?? (hasShownScriptDialog && isFromScript(request))
+    }
+
+    /// The user wants no more dialogs from whoever has sent this one.
+    func blockDialogs(like request: FyreDialogRequest) {
+        if let question = guestQuestions[request.id] { question.dialogs.isBlocked = true } else { blocksScriptDialogs = true }
+    }
+
+    /// Whether a guest on the page has sent `request`. The user always has to know which one.
+    func isFromGuest(_ request: FyreDialogRequest) -> Bool { guestQuestions[request.id] != nil }
+
+    /// A guest on the page asks something, and `question` gets the answer.
+    func receiveGuestDialog(_ kind: FyreDialogKind, from origin: String, _ question: FyreGuestQuestion) {
+        guard !isInvalidated else { return question.answer(.dismissed) }
+        lastGuestQuestion -= 1
+        let request = FyreDialogRequest(id: lastGuestQuestion, tabID: id, origin: origin, kind: kind)
+        guestQuestions[request.id] = question
+        receiveDialog(request)
+    }
+
+    /// Nobody can answer these any more, so they go away as if the user had cancelled them.
+    func closeGuestDialogs(where isMeant: (FyreGuestQuestion) -> Bool) {
+        for id in guestQuestions.filter({ isMeant($0.value) }).keys {
+            receiveCancellation(of: FyreCancelledRequest(tabID: self.id, kind: .dialog, id: id))
+        }
     }
 
     /// The one that is open keeps waiting for the user.
@@ -1353,6 +1390,7 @@ public final class FyreTabSession: Identifiable {
                 activeDialog = nil
                 promoteNextPendingDialogIfNeeded()
             }
+            guestQuestions.removeValue(forKey: request.id)?.answer(.dismissed)
         case .call:
             lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.work.cancel()
         }
@@ -1556,6 +1594,8 @@ public final class FyreTabSession: Identifiable {
                 if hasMountedDestination {
                     hasMountedDestination = false
                 }
+                // The guests have gone with the views.
+                closeGuestDialogs { _ in true }
                 emptyClosedTab()
             }
         }
@@ -2226,6 +2266,7 @@ public final class FyreTabSession: Identifiable {
     private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
         // These two come from the client itself.
         guard requestID != Self.messageID, requestID != FyreWrongValues.dialogID else { return }
+        if let question = guestQuestions.removeValue(forKey: requestID) { return question.answer(response) }
         let host = engine.host
         dialogAnswers[requestID] = Task { [weak self] in
             await host.respondToDialog(requestID: requestID, response: response)
