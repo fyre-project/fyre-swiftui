@@ -10,6 +10,44 @@
 
 Fyre shows pages from a server as real SwiftUI views. A page is written in VML, a markup language in which `<List>`, `<Toggle>` and `<NavigationLink>` are SwiftUI's own views, and a style such as `font(.title).padding(8)` is a chain of SwiftUI's own modifiers. So a website can send a native screen to an iPhone, iPad, Mac, Apple TV, Apple Watch or Apple Vision Pro, and change it without a new version of the app.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/garden-iphone-dark.jpg" />
+    <img alt="The tasks and beds of a garden in a list, on an iPhone" src="docs/images/garden-iphone.jpg" width="18%" />
+  </picture>
+  <img alt="The tasks and beds of a garden in a list, on an iPad" src="docs/images/garden-ipad.jpg" width="27%" />
+  <img alt="The tasks and beds of a garden in a list, on a Mac" src="docs/images/garden-mac.jpg" width="53%" />
+</p>
+<p align="center">
+  <img alt="The tasks and beds of a garden in a list, on an Apple TV" src="docs/images/garden-tv.jpg" width="39%" />
+  <img alt="The tasks and beds of a garden in a list, on an Apple Vision Pro" src="docs/images/garden-vision.jpg" width="39%" />
+  <img alt="The tasks and beds of a garden in a list, on an Apple Watch" src="docs/images/garden-watch.jpg" width="18%" />
+</p>
+
+This one page is in all of these pictures. Each system draws it in its own way:
+
+```vml
+<NavigationStack>
+    <List style='navigationTitle("Garden").tint(.green)'>
+        <Section>
+            <Text template="header">Today</Text>
+            <Toggle isOn><Label systemImage="drop.fill">Water the tomatoes</Label></Toggle>
+            <Toggle><Label systemImage="scissors">Cut the basil</Label></Toggle>
+        </Section>
+        <Section>
+            <Text template="header">Beds</Text>
+            <NavigationLink destination="/tomatoes"><Label systemImage="sun.max.fill">Tomatoes</Label></NavigationLink>
+            <NavigationLink destination="/basil"><Label systemImage="leaf.fill">Basil</Label></NavigationLink>
+            <NavigationLink destination="/carrots"><Label systemImage="carrot.fill">Carrots</Label></NavigationLink>
+        </Section>
+        <Section>
+            <Text template="header">Rain barrel</Text>
+            <ProgressView value="0.62">62 of 100 liters</ProgressView>
+        </Section>
+    </List>
+</NavigationStack>
+```
+
 ## Quick Start
 
 In Xcode, make a new app. Choose **File > Add Package Dependencies…**, enter `https://github.com/fyre-project/fyre-swiftui` with the branch `main`, and add the libraries **FyreSwiftUI** and **FyreCraneMock** to the app. Then replace the code of the app with this:

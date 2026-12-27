@@ -73,6 +73,10 @@ swift run FyrePreviewApp --route=/benchmark
 ./scripts/run-showcase.sh multi                  # Side-by-side multi-simulator launch
 ./scripts/run-showcase.sh all                    # Launch across all 5 Apple simulator families
 ./scripts/run-showcase.sh xcode                  # Open Example/FyreShowcase/FyreShowcase.xcodeproj
+
+# The pictures of the README: look at each one before you commit it
+./scripts/screenshots.sh                         # Take all of them again, in simulators and in a window that nobody sees
+./scripts/screenshots.sh take iphone             # Only those of one device, after ./scripts/screenshots.sh build
 ```
 
 ## Writing Tests
