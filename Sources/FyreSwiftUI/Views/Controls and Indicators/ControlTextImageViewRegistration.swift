@@ -524,14 +524,25 @@ struct FyrePageFocus: ViewModifier {
     let session: FyreTabSession?
     let isFrozen: Bool
     let isFocused: FocusState<Bool>.Binding
+    #if os(macOS)
+    @State private var byAppKit = FocusByAppKit()
+    #endif
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
+            .background { FocusAnchor(focus: byAppKit) }
+            .onDisappear { byAppKit.giveUp() }
+            #endif
             .onEveryChange(of: isFrozen ? nil : session?.store.focusRequest) { _, request in
                 guard let request else { return }
                 let shouldFocus = !node.isDisabled && request.nodeID == node.id
                 // When the user is just leaving the control, `isFocused` does not say so yet.
                 if shouldFocus || isFocused.wrappedValue { isFocused.wrappedValue = shouldFocus }
+                #if os(macOS)
+                guard shouldFocus, let session else { return byAppKit.giveUp() }
+                byAppKit.expectFocus(on: node, in: session) { isFocused.wrappedValue = false }
+                #endif
             }
             // The engine has found its value wrong.
             .onEveryChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
