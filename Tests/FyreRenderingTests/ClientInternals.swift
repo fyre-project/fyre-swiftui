@@ -32,6 +32,9 @@ extension FyreTabSession {
     /// Whether the client has done everything that belongs to the way back.
     var isBackOnFirstPage: Bool { navigation.rootEntry?.entryKey == navigation.activeCommittedEntryKey }
 
+    /// Whether the page would hear of a gesture now.
+    var hearsTouches: Bool { hearsGestures }
+
     /// The page without the messages for its author, which ``FyreView`` draws over it.
     @ViewBuilder
     var pageAlone: some View {

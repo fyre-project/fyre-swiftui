@@ -46,7 +46,7 @@ private struct OnDeleteCommandModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content.onDeleteCommand {
-            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
+            guard let activeNode, let activeSession, activeSession.hearsKeys, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true, isPress: false)
         }
     }

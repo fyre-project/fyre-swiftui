@@ -27,13 +27,19 @@ struct FyreEventSender: DynamicProperty {
         return isFrozen || (session ?? fyreContext.session) == nil ? nil : (node ?? fyreContext.node)?.id
     }
 
+    /// Whether the page hears a key now: somebody listens to it, and the user does not type into a website on the page.
+    var hearsKeys: @MainActor () -> Bool {
+        let session = nodeID == nil ? nil : session ?? fyreContext.session
+        return { session?.hearsKeys == true }
+    }
+
     /// Does nothing on a frozen page.
     var send: @MainActor (_ name: String, _ detail: [String: Any]) -> Void {
         let node = node ?? fyreContext.node
         let session = session ?? fyreContext.session
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         return { [isFromUser, isPress] name, detail in
-            guard let node, let session, !session.drops(name, of: node, if: isFrozen) else { return }
+            guard let node, let session, !isPress || session.hearsGestures, !session.drops(name, of: node, if: isFrozen) else { return }
             session.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser, isPress: isPress)
         }
     }

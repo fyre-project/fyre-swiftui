@@ -45,11 +45,11 @@ private struct OnModifierKeysChangedBody<Content: View>: View {
     private let reports = FyreEventSender(isFromUser: false)
 
     var body: some View {
-        let sendPress = presses.send
+        let sendPress = presses.send, hears = presses.hearsKeys
         let report = reports.send
         content.onModifierKeysChanged(mask: mask, initial: initial) { old, new in
             let (detail, isFromUser) = OnModifierKeysChangedModifier.report(old: old, new: new)
-            (isFromUser ? sendPress : report)(eventName, detail)
+            if hears() { (isFromUser ? sendPress : report)(eventName, detail) }
         }
     }
 }
