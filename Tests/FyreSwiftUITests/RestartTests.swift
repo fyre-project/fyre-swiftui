@@ -92,7 +92,7 @@ struct RestartTests {
 
         try await tab.restart()
         #expect(await waitUntil { tab.session.pageURL == Self.url("/item") && text() == "cup" && sheetCount() == 2 })
-        let below = tab.session.page(for: try #require(tab.session.navigation.modals.first))
+        let below = tab.session.page(for: tab.session.navigation.modals.first)
         #expect(below.isFrozen && below.root?.descendant(withID: "field")?.typedText == "tea")
         #expect(tab.session.page(for: tab.session.navigation.rootEntry).root?.textContent.contains("Home") == true)
         for (path, last, count) in [("/orders", "tea", 1), ("/home", "", 0)] {

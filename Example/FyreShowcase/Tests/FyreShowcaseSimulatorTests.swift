@@ -792,6 +792,8 @@ struct FyreShowcaseSimulatorTests {
     #if !os(macOS) && !os(watchOS)
     @Test("The engine hears of a memory warning, and that it is not critical yet")
     func memoryWarning() async throws {
+        FyreMemoryPressureMonitor.listensToSystem = true
+        defer { FyreMemoryPressureMonitor.listensToSystem = false }
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         _ = try await engine.openTab()
