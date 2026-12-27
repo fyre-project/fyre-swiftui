@@ -13,12 +13,13 @@ usage() {
 Fyre SwiftUI Multiplatform Test Runner
 Runs native macOS Swift Testing plus Xcode simulator unit/hosting tests across
 iOS, tvOS, watchOS, and visionOS simulators. On an iPhone it also runs the UI
-tests, which tap and type in the showcase app.
+tests, which tap and type in the showcase app. At the end it says how long each
+part took. What the time was too short for is "not run".
 
 Usage:
   ./scripts/test-simulators.sh all                Run macOS + iOS + tvOS + watchOS + visionOS tests
   ./scripts/test-simulators.sh simulators         Run iOS + tvOS + watchOS + visionOS simulator tests
-  ./scripts/test-simulators.sh macos              Run SwiftPM `swift test` + macOS `FyreShowcaseTests`
+  ./scripts/test-simulators.sh macos              Run the tests of the package + macOS `FyreShowcaseTests`
   ./scripts/test-simulators.sh ios [device]       Run unit and, on an iPhone, UI tests on an iOS Simulator
   ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS Simulator
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS Simulator
@@ -169,7 +170,16 @@ sys.stdout.writelines(matched if matched else tail)
 PY
 }
 
+# One line for each part: PASS, FAIL or NOT RUN, how long it took, what it was, and what came out.
 RESULTS=()
+# add_result PASS|FAIL|"NOT RUN" SECONDS LABEL TEXT
+add_result() {
+  local line
+  line="$(printf '%-7s | %3d min | %s | %s' "$1" $((($2 + 30) / 60)) "$3" "$4")"
+  echo "$line"
+  RESULTS+=("$line")
+}
+
 # The simulator that this script has created, as long as it is there.
 CREATED=""
 delete_created_simulator() {
@@ -178,29 +188,38 @@ delete_created_simulator() {
 }
 trap delete_created_simulator EXIT
 
+start_simulator() {
+  "$ROOT_DIR/scripts/limit.sh" 10m xcrun simctl bootstatus "$1" -b > /dev/null || true
+}
+
 run_macos_tests() {
+  local status=0 code=0 start="$SECONDS" log="$LOG_DIR/macos-package-build.log" results="$LOG_DIR/macos-package.txt" result=PASS
   mkdir -p "$LOG_DIR"
-  echo "=== [macOS] Running SwiftPM test suite (swift test) ==="
-  local spm_log="$LOG_DIR/macos-swiftpm.log"
-  local pictures="$LOG_DIR/macos-swiftpm-pictures"
-  rm -rf "$pictures"
-  mkdir "$pictures"
-  if (cd "$ROOT_DIR" && swift test --attachments-path "$pictures") >"$spm_log" 2>&1; then
-    local summary
-    summary="$(grep -E "Test run with" "$spm_log" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-    echo "PASS [macOS SwiftPM]: $summary"
-    RESULTS+=("PASS | macOS SwiftPM | $summary")
+  echo "=== [macOS package tests] Building ==="
+  "$ROOT_DIR/scripts/limit.sh" 40m "$ROOT_DIR/scripts/test-package.sh" build > "$log" 2>&1 || code=$?
+  if ((code == 0)); then
+    add_result PASS $((SECONDS - start)) "macOS package tests, build" "warnings: $(grep -c ": warning:" "$log" || true)"
+    start="$SECONDS"
+    "$ROOT_DIR/scripts/limit.sh" 75m "$ROOT_DIR/scripts/test-package.sh" run | tee "$results" || status=1
+    if ((status != 0)); then result="NOT RUN"; fi
+    if grep -q '^FAIL' "$results"; then result=FAIL; fi
+    add_result "$result" $((SECONDS - start)) "macOS package tests" \
+      "$(grep '^=== ' "$results" | tail -n 1 | sed 's/^=== //; s/ passed/ suites passed/' || true)"
   else
-    echo "FAIL [macOS SwiftPM] (log: $spm_log)" >&2
-    print_failure_summary "$spm_log"
-    RESULTS+=("FAIL | macOS SwiftPM | see $spm_log")
-    return 1
+    status=1 result=FAIL
+    if ((code == 124)); then result="NOT RUN"; fi
+    print_failure_summary "$log"
+    add_result "$result" $((SECONDS - start)) "macOS package tests, build" "see $log"
   fi
 
   ensure_project
-  run_scheme "macOS FyreShowcaseTests" FyreShowcase "platform=macOS" macos-showcase "Test run with [1-9]" \
-    -default-test-execution-time-allowance 120 \
-    ONLY_ACTIVE_ARCH=YES
+  if build_scheme "macOS showcase tests" FyreShowcase "platform=macOS" macos-showcase ONLY_ACTIVE_ARCH=YES; then
+    run_scheme "macOS showcase tests" FyreShowcase "platform=macOS" macos-showcase "" 20 100 \
+      -default-test-execution-time-allowance 120 ONLY_ACTIVE_ARCH=YES || status=1
+  else
+    status=1
+  fi
+  return "$status"
 }
 
 # run_simulator_tests PLATFORM[@oldest] [DEVICE]
@@ -226,89 +245,214 @@ run_simulator_tests() {
     scheme="FyreShowcaseWatch"
   fi
 
-  local device="$name $os_ver"
+  local label="$os_name ($name $os_ver)"
   local destination="platform=${os_name} Simulator,id=${udid}"
-  local status=0
-
-  # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
-  echo "=== [$os_name ($device)] Starting the simulator ==="
-  xcrun simctl bootstatus "$udid" -b >/dev/null || true
+  local status=0 was_on=false
+  if [[ "$(xcrun simctl list devices booted)" == *"$udid"* ]]; then was_on=true; fi
 
   # The engine has simulator libraries for Apple silicon only (issue #66).
-  run_scheme "$os_name ($device)" "$scheme" "$destination" "${log_name}-simulator" "Test run with [1-9]" \
-    -default-test-execution-time-allowance 120 \
-    ARCHS=arm64 || status=1
+  if build_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" ARCHS=arm64; then
+    # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
+    start_simulator "$udid"
+    run_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" "$udid" 75 100 \
+      -default-test-execution-time-allowance 120 ARCHS=arm64 || status=1
+  else
+    status=1
+  fi
 
   # The UI tests only run on an iPhone. On macOS they would take over the keyboard and mouse, and on an iPad the
   # showcase has a sidebar, which they do not know.
   if [[ "$name" == iPhone* ]]; then
-    run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${log_name}-ui" "Executed [1-9]" \
-      -default-test-execution-time-allowance 1200 \
-      -parallel-testing-enabled NO \
-      ARCHS=arm64 || status=1
+    if build_scheme "$label, UI tests" FyreShowcaseUITests "$destination" "${log_name}-ui" ARCHS=arm64; then
+      start_simulator "$udid"
+      run_scheme "$label, UI tests" FyreShowcaseUITests "$destination" "${log_name}-ui" "$udid" 90 15 \
+        -default-test-execution-time-allowance 1200 -parallel-testing-enabled NO ARCHS=arm64 || status=1
+    else
+      status=1
+    fi
   fi
+
+  # On a small Mac, whatever is built next needs its memory.
+  if [[ "$was_on" == false ]]; then xcrun simctl shutdown "$udid" 2> /dev/null || true; fi
 
   # macOS runs the tests of the package. Here they only have to build. watchOS has no windows for them, and an older
   # system would get the same build.
   if [[ "$platform_key" != "watchos" && "$1" != *@oldest ]]; then
-    ACTION=build-for-testing run_scheme "$os_name package tests, build only" FyrePackageTests "$destination" \
-      "${log_name}-package" "TEST BUILD SUCCEEDED" \
-      ARCHS=arm64 || status=1
+    build_scheme "$os_name package tests" FyrePackageTests "$destination" "${log_name}-package" ARCHS=arm64 || status=1
   fi
 
   return "$status"
 }
 
-# [ACTION=build-for-testing] run_scheme LABEL SCHEME DESTINATION LOG_NAME SUMMARY_PATTERN [more for xcodebuild...]
-# It fails if the log has no line for the pattern, because then no test ran.
-run_scheme() {
-  local label="$1" scheme="$2" destination="$3" log_name="$4" pattern="$5"
-  shift 5
-  local log_file="$LOG_DIR/$log_name.log"
-  # Xcode opens this. It holds the pictures of the comparisons that failed.
-  local results="$LOG_DIR/$log_name.xcresult"
+# limit_xcode TIME SCHEME DESTINATION LOG_FILE [more for xcodebuild...]
+limit_xcode() {
+  local time="$1" scheme="$2" destination="$3" log_file="$4"
+  shift 4
+  "$ROOT_DIR/scripts/limit.sh" "$time" xcodebuild -project "$PROJECT_PATH" -scheme "$scheme" -configuration Debug \
+    -destination "$destination" -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO "$@" > "$log_file" 2>&1
+}
 
+# build_scheme LABEL SCHEME DESTINATION LOG_NAME [more for xcodebuild...]
+# The tests start with another xcodebuild. The one that builds would keep some gigabytes of memory while they run.
+build_scheme() {
+  local label="$1, build" scheme="$2" destination="$3" log_file="$LOG_DIR/$4-build.log" start="$SECONDS" code=0 result=FAIL
+  shift 4
+  echo "=== [$label] Building $scheme ==="
+  limit_xcode 45m "$scheme" "$destination" "$log_file" "$@" build-for-testing || code=$?
+  if ((code == 0)); then
+    add_result PASS $((SECONDS - start)) "$label" \
+      "warnings: $(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
+    return 0
+  fi
+  if ((code == 124)); then result="NOT RUN"; fi
+  print_failure_summary "$log_file"
+  add_result "$result" $((SECONDS - start)) "$label" "see $log_file"
+  return 1
+}
+
+# Prints the suites of a scheme that is built, each with the number of its tests. Those that no Mac runs come first, so a stop
+# before the end costs less. Without a list, all tests run at once.
+list_suites() {
+  local scheme="$1" destination="$2" log_name="$3" list="$LOG_DIR/$3-tests.json"
+  shift 3
+  rm -f "$list"
+  limit_xcode 10m "$scheme" "$destination" "$LOG_DIR/$log_name-list.log" "$@" -enumerate-tests -test-enumeration-style flat \
+    -test-enumeration-format json -test-enumeration-output-path "$list" test-without-building || return 0
+  python3 - "$list" "$ROOT_DIR/Example/FyreShowcase/Tests" <<'PY'
+import json, pathlib, re, sys
+
+code = "\n".join(file.read_text(encoding="utf-8") for file in pathlib.Path(sys.argv[2]).glob("*.swift"))
+only_here = set(re.findall(r"^(?:final )?(?:struct|class) (\w+)", code, re.MULTILINE))
+suites = {}
+for plan in json.load(open(sys.argv[1], encoding="utf-8"))["values"]:
+    for test in plan["enabledTests"]:
+        suite = test["identifier"].rsplit("/", 1)[0]
+        suites[suite] = suites.get(suite, 0) + 1
+for suite in sorted(suites, key=lambda suite: suite.split("/")[1] not in only_here):
+    print(suite, suites[suite])
+PY
+}
+
+# count_results LIST RESULT_BUNDLE...   Prints "PASS", "FAIL" or "NOT RUN", and what came out of the tests in the list.
+count_results() {
+  python3 - "$@" <<'PY'
+import json, os, subprocess, sys
+
+listed = {}
+for line in open(sys.argv[1], encoding="utf-8"):
+    suite, count = line.split()
+    listed[suite] = int(count)
+
+results = {}
+def read(node):
+    if node.get("nodeType") == "Test Case":
+        # When xcodebuild is stopped, it says this of the test that was running.
+        if [child.get("name") for child in node.get("children", [])] == ["Testing was canceled"]:
+            return
+        test = node["nodeIdentifierURL"].split("/", 4)[4]
+        results[test] = node["result"]
+    for child in node.get("children", []):
+        read(child)
+
+for bundle in sys.argv[2:]:
+    # An xcodebuild that was stopped too early leaves a bundle that nobody can read.
+    output = subprocess.run(
+        ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle], capture_output=True, text=True
+    ).stdout if os.path.exists(bundle) else ""
+    for node in json.loads(output)["testNodes"] if output else []:
+        read(node)
+
+ran = {}
+for test in results:
+    suite = test.rsplit("/", 1)[0]
+    ran[suite] = ran.get(suite, 0) + 1
+failed = sum(result == "Failed" for result in results.values())
+skipped = sum(result == "Skipped" for result in results.values())
+missing = {suite: count - ran.get(suite, 0) for suite, count in listed.items() if count > ran.get(suite, 0)}
+
+print("FAIL" if failed else "NOT RUN" if missing or not results else "PASS")
+text = f"{len(results) - failed - skipped} passed"
+if failed: text += f", {failed} failed"
+if skipped: text += f", {skipped} skipped"
+if missing:
+    text += f", {sum(missing.values())} not run ({', '.join(suite.split('/')[-1] for suite in missing)})"
+print(text)
+PY
+}
+
+# run_scheme LABEL SCHEME DESTINATION LOG_NAME SIMULATOR MINUTES TESTS [more for xcodebuild...]
+# Runs the tests of a scheme that is built, in a simulator about so many TESTS at a time. If something ends the app or the
+# simulator shows nothing any more, the next part gets a simulator that has just started.
+run_scheme() {
+  local label="$1" scheme="$2" destination="$3" log_name="$4" udid="$5" seconds="$(($6 * 60))" size="$7" start="$SECONDS"
+  shift 7
   echo "=== [$label] Running $scheme ==="
-  local attempt passed=false
-  for attempt in 1 2; do
-    rm -rf "$results"
-    if xcodebuild -project "$PROJECT_PATH" \
-        -scheme "$scheme" \
-        -configuration Debug \
-        -destination "$destination" \
-        -derivedDataPath "$DERIVED_DATA" \
-        -resultBundlePath "$results" \
-        -test-timeouts-enabled YES \
-        -collect-test-diagnostics never \
-        CODE_SIGNING_ALLOWED=NO \
-        "$@" \
-        "${ACTION:-test}" >"$log_file" 2>&1; then
-      passed=true
-      break
+  # With a limit around this script, there has to be some time left to count the results.
+  if [[ -n "${FYRE_STOPS_AT:-}" ]] && ((seconds > FYRE_STOPS_AT - $(date +%s) - 60)); then
+    seconds=$((FYRE_STOPS_AT - $(date +%s) - 60))
+  fi
+  local stops_at=$((SECONDS + seconds)) seconds_of_part="$seconds"
+  local suites="$LOG_DIR/$log_name-suites.txt" bundles=() parts=("")
+  : > "$suites"
+  if [[ -n "$udid" ]]; then list_suites "$scheme" "$destination" "$log_name" "$@" > "$suites"; fi
+  if [[ -s "$suites" ]]; then
+    IFS=$'\n' read -r -d '' -a parts < <(
+      awk -v size="$size" '
+        { line = line " -only-testing:" $1; count += $2 }
+        count >= size { print line; line = ""; count = 0 }
+        END { if (line) print line }
+      ' "$suites" && printf '\0'
+    )
+    # In a simulator that shows nothing any more, every test waits in vain. So the other parts keep their time.
+    if ((seconds_of_part > 1800)); then seconds_of_part=1800; fi
+  fi
+
+  local part number=0 attempt options log_file part_start time code=0 all_ended_well=true problem is_broken=false
+  for part in "${parts[@]}"; do
+    number=$((number + 1))
+    log_file="$LOG_DIR/$log_name-$number.log"
+    read -r -a options <<< "$part -test-timeouts-enabled YES -collect-test-diagnostics never"
+    for attempt in 1 2; do
+      if [[ "$is_broken" == true ]]; then
+        xcrun simctl shutdown "$udid" || true
+        start_simulator "$udid"
+        is_broken=false
+      fi
+      time=$((stops_at - SECONDS)) part_start="$SECONDS" code=0
+      if ((time <= 0)); then break 2; fi
+      if ((time > seconds_of_part)); then time="$seconds_of_part"; fi
+      rm -rf "${log_file%.log}.xcresult"
+      limit_xcode "${time}s" "$scheme" "$destination" "$log_file" "${options[@]}" "$@" \
+        -resultBundlePath "${log_file%.log}.xcresult" test-without-building || code=$?
+      echo "    Part $number of ${#parts[@]}: $(((SECONDS - part_start + 30) / 60)) min"
+      if ((code == 0)); then break; fi
+      # On GitHub, a simulator is sometimes too busy to start the app, or its drawing service ends and it shows nothing any more.
+      # An app that crashes gets no second try.
+      problem="$(grep -oE "Failed to install or launch the test runner|hung before establishing connection|IOHIDEventSystemServer died" \
+        "$log_file" | head -n 1 || true)"
+      if [[ -n "$udid" ]] && { [[ -n "$problem" ]] || ((code == 124)) || grep -q "^Restarting after" "$log_file"; }; then
+        is_broken=true
+      fi
+      if [[ -z "$problem" || "$attempt" == 2 ]]; then break; fi
+      echo "=== [$label] Part $number begins again, because of the simulator: $problem ==="
+      mv "$log_file" "${log_file%.log}-first-try.log"
+    done
+    bundles+=("${log_file%.log}.xcresult")
+    if ((code != 0)); then
+      all_ended_well=false
+      # A part that was only stopped has no failure to show.
+      if ((code != 124)) || grep -q "✘" "$log_file"; then print_failure_summary "$log_file"; fi
     fi
-    # On GitHub, a simulator is sometimes too busy to start the app. An app that crashes gets no second try.
-    if [[ "$attempt" == 2 ]] ||
-        ! grep -qE "Failed to install or launch the test runner|hung before establishing connection" "$log_file"; then
-      break
-    fi
-    mv "$log_file" "$LOG_DIR/$log_name-first-try.log"
-    label+=", second try"
-    echo "=== [$label] The simulator did not start the app ==="
   done
 
-  local summary
-  if [[ "$passed" == true ]] &&
-      summary="$(grep -E "$pattern" "$log_file" | tail -n 1 | sed 's/^[[:space:]]*//')"; then
-    local warnings
-    warnings="$(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
-    echo "PASS [$label]: $summary (warnings: $warnings)"
-    RESULTS+=("PASS | $label | $summary | warnings: $warnings")
-  else
-    echo "FAIL [$label] (log: $log_file)" >&2
-    print_failure_summary "$log_file"
-    RESULTS+=("FAIL | $label | see $log_file and $results")
-    return 1
+  local result text
+  { read -r result; read -r text; } < <(count_results "$suites" "${bundles[@]+"${bundles[@]}"}")
+  if [[ "$result" == PASS && "$all_ended_well" == false ]]; then
+    result=FAIL
+    text+=", but xcodebuild failed, see $LOG_DIR/$log_name-*.log"
   fi
+  add_result "$result" $((SECONDS - start)) "$label" "$text"
+  [[ "$result" == PASS ]]
 }
 
 cmd="${1:-all}"
@@ -353,10 +497,11 @@ case "$cmd" in
     ;;
 esac
 
+summary="$(printf '%s\n' "${RESULTS[@]+"${RESULTS[@]}"}")"
 echo ""
 echo "================ Multiplatform Test Summary ================"
-for row in "${RESULTS[@]}"; do
-  echo "  $row"
-done
+echo "$summary"
 echo "============================================================"
+# GitHub shows this on the page of the run.
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '<pre>\n%s\n</pre>\n' "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
 exit "$status"
