@@ -335,7 +335,7 @@ public final class FyreEngine {
         url: URL?, isScriptClosable: Bool = false, windowProfile: () -> FyreClientProfile?
     ) async throws -> FyreTabSession {
         func latestProfile() -> FyreClientProfile {
-            windowProfile() ?? defaultClientProfile ?? .current()
+            windowProfile() ?? defaultClientProfile ?? profileOfFrontWindow
         }
 
         pruneDeadSessions()
@@ -761,6 +761,15 @@ public final class FyreEngine {
                 await host.respondToDialog(requestID: request.id, response: request.answerWithoutUser)
             }
         }
+    }
+
+    /// What a tab without a view knows about the device. The front window can show what a page asks for with `preferredColorScheme`. Then the
+    /// tab of that page knows what the user has chosen, in the system or in the app.
+    private var profileOfFrontWindow: FyreClientProfile {
+        var profile = FyreClientProfile.current()
+        let shown = sessions.values.compactMap(\.value).filter(\.isMountedInFyreView).max { $0.id < $1.id }
+        if let shown { profile.colorScheme = shown.clientProfile.colorScheme }
+        return profile
     }
 
     /// Returns the active ``FyreTabSession`` for `tabID`, if still alive and open.
