@@ -65,11 +65,12 @@ struct FyreModalPresenter: ViewModifier {
     }
 
     private func page(of entry: NavigationCoordinator.StackEntry) -> some View {
-        FyreNavigationModalContentView(session: session, entry: entry, isTop: entry == session.shownModals.last)
+        let isTop = entry == session.shownModals.last
+        return FyreNavigationModalContentView(session: session, entry: entry, isTop: isTop)
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
             .environment(\.fyreZOrder, 1_800_000_000 + 20_000_000 * min(position, 16))
             // It asks the session: a `Binding` still has its old value while SwiftUI builds a view.
-            .modifier(FyreDialogPresenter(session: session, isOpen: { session.shownModals.contains(entry) }))
+            .modifier(FyreDialogPresenter(session: session, isCovered: !isTop, isOpen: { session.shownModals.contains(entry) }))
             .holdsSheet(isHeld(entry)) { session.close(entry) }
             .modifier(FyreModalPresenter(session: session, item: item, below: (entry, opened), position: position + 1))
     }

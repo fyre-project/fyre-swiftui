@@ -439,7 +439,7 @@ struct KeyboardTests {
         await page.close()
     }
 
-    @Test("In a sheet that a navigation has opened, the page in it hears the keys, and the one below it none")
+    @Test("In a sheet that a navigation has opened, the page in it hears the keys, and those below it none")
     func sheetOfNavigation() async throws {
         let page = try await Page()
         page.navigate(.committed, to: "home", index: 0)
@@ -451,6 +451,14 @@ struct KeyboardTests {
         page.window.send(.keyDown, typing: "b", keyCode: kVK_ANSI_B, to: sheet)
         #expect(await page.keys() == [.key(nodeID: nil, key: "b", code: "KeyB", isDown: true, modifiers: [])])
         #expect(page.session.window === page.window.window)
+
+        page.replace(with: "Second sheet")
+        page.navigate(.committed, to: "second", index: 2, hint: .sheet)
+        #expect(await waitUntil { sheet.attachedSheet != nil })
+        page.window.send(.keyDown, typing: "c", keyCode: kVK_ANSI_C, to: sheet)
+        page.window.send(.keyDown, typing: "d", keyCode: kVK_ANSI_D, to: try #require(sheet.attachedSheet))
+        #expect(await page.keys().last == .key(nodeID: nil, key: "d", code: "KeyD", isDown: true, modifiers: []))
+        #expect(await page.keys().count == 2)
         await page.close()
     }
 
