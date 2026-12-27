@@ -36,9 +36,9 @@ private struct OnMoveCommandBody<Content: View>: View {
     private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
-        let send = events.send
+        let send = events.send, hears = events.hearsKeys
         content.onMoveCommand { direction in
-            send(eventName, ["direction": String(describing: direction)])
+            if hears() { send(eventName, ["direction": String(describing: direction)]) }
         }
     }
 }

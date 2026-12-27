@@ -83,6 +83,10 @@ final class PageKeyboard {
 
     /// The views behind the page that are in a window.
     private let anchors = NSHashTable<AnchorView>.weakObjects()
+    #if !os(macOS)
+    /// The last touch, if it is one in a website.
+    fileprivate(set) var websiteTouch: WebsiteTouch?
+    #endif
     private weak var session: FyreTabSession?
     /// The keys that the page takes for pressed.
     private var pressedKeys: Set<Int> = []
@@ -246,10 +250,10 @@ final class PageKeyboard {
     }
 
     /// Whether the focus is in the page, or nowhere, and not in the app around the page. The page does not hear what goes
-    /// into a secure field.
+    /// into a secure field or into a website.
     private func hasKeyboard(in window: PlatformWindow?, focused: PlatformResponder?) -> Bool {
         let input = focused as? TextInput
-        guard input?.isSecure != true else { return false }
+        guard input?.isSecure != true, !WebsiteArea.contains(focused) else { return false }
         if let input, input.isSearchField {
             // It is in the toolbar, which has a window of its own in full screen.
             return anchors.allObjects.contains { $0.place.isSearching && !$0.place.isCovered }
@@ -492,6 +496,8 @@ extension PageKeyboard {
         private weak var keyboard: PageKeyboard?
         private lazy var recognizer = KeyRecognizer { [weak self] press, isDown in
             if let self { keyboard?.report(press, isDown: isDown, seenBy: self) }
+        } touched: { [weak self] in
+            self?.keyboard?.websiteTouch = WebsiteTouch($0)
         }
 
         init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
@@ -514,18 +520,24 @@ extension PageKeyboard {
     }
 
     /// Sees the keys of a hardware keyboard in its window before the view with the focus does. It recognizes nothing,
-    /// so that view gets them, too.
-    private final class KeyRecognizer: UIGestureRecognizer {
+    /// so that view gets them, too. It also hears of each touch before all other recognizers do, and takes none.
+    private final class KeyRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
         private let report: (UIPress, _ isDown: Bool) -> Void
+        private let touched: (UITouch) -> Void
 
-        init(report: @escaping (UIPress, _ isDown: Bool) -> Void) {
-            self.report = report
+        init(report: @escaping (UIPress, _ isDown: Bool) -> Void, touched: @escaping (UITouch) -> Void) {
+            (self.report, self.touched) = (report, touched)
             super.init(target: nil, action: nil)
+            delegate = self
             cancelsTouchesInView = false
             delaysTouchesEnded = false
-            allowedTouchTypes = []
             // UIKit does not document these numbers. The type of a key is 2000 more than its `UIKeyboardHIDUsage`.
             allowedPressTypes = (2000...2231).map(NSNumber.init(value:))
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            touched(touch)
+            return false
         }
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {

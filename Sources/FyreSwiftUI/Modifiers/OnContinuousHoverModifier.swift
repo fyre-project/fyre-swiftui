@@ -56,6 +56,13 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
     @State private var lastDispatchTime: ContinuousClock.Instant?
     @State private var lastDispatchedPoint: QuantizedPoint?
     @State private var pendingTrailingTask: Task<Void, Never>?
+    @State private var pointer = Pointer()
+
+    /// Where the pointer is now: in the window, and in the coordinate space of the page. SwiftUI tells the two one after the other, in no promised order.
+    private final class Pointer {
+        var place: CGPoint?
+        var location: CGPoint?
+    }
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -63,16 +70,20 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content
+            .onContinuousHover(coordinateSpace: .global) { phase in
+                guard case .active(let place) = phase else { return }
+                pointer.place = place
+                pointerMoved(on: activeNode, in: activeSession, frozen: frozen)
+            }
             .onContinuousHover(coordinateSpace: coordinateSpace) { phase in
+                if case .active(let location) = phase {
+                    pointer.location = location
+                    return pointerMoved(on: activeNode, in: activeSession, frozen: frozen)
+                }
+                (pointer.place, pointer.location) = (nil, nil)
                 guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
                 switch phase {
-                case .active(let location):
-                    activeSession.setHover(activeNode.id, isHovering: true)
-                    let point = QuantizedPoint(
-                        x: Self.quantize(location.x),
-                        y: Self.quantize(location.y)
-                    )
-                    emitActiveThrottled(point: point, nodeID: activeNode.id, session: activeSession)
+                case .active: break
                 case .ended:
                     pendingTrailingTask?.cancel()
                     pendingTrailingTask = nil
@@ -107,6 +118,18 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
                 pendingTrailingTask?.cancel()
                 pendingTrailingTask = nil
             }
+    }
+
+    private func pointerMoved(on node: FyreNode?, in session: FyreTabSession?, frozen: Bool) {
+        guard let place = pointer.place, let location = pointer.location else { return }
+        (pointer.place, pointer.location) = (nil, nil)
+        guard let node, let session, !session.drops(eventName, of: node, if: frozen) else { return }
+        session.setHover(node.id, isHovering: true)
+        // As with an `<iframe>`, the page hears that the pointer is over the website, but not where.
+        #if !os(tvOS)
+        guard !WebsiteArea.isInFront(at: place, in: session) else { return }
+        #endif
+        emitActiveThrottled(point: QuantizedPoint(x: Self.quantize(location.x), y: Self.quantize(location.y)), nodeID: node.id, session: session)
     }
 
     private static func quantize(_ value: CGFloat) -> Double {

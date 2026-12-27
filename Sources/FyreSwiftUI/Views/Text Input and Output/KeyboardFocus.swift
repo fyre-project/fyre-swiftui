@@ -174,6 +174,9 @@ enum KeyboardFocus {
         }
     }
     #elseif os(iOS) || os(visionOS)
+    /// The view that has the focus.
+    static var responder: UIResponder? { UIResponder.current }
+
     /// The control that has the focus, if it takes text.
     static func textInput(in session: FyreTabSession?) -> (any UITextInput)? {
         guard let view = UIResponder.current as? UIView else { return nil }

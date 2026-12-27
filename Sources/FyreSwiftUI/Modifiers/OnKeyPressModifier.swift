@@ -97,9 +97,10 @@ private struct OnKeyPressModifierBody<Content: View>: View {
     private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
-        let send = events.send, isListening = events.nodeID != nil
+        let hears = events.hearsKeys
+        let send = events.send
         content.onKeyPress(key) {
-            guard isListening else { return .ignored }
+            guard hears() else { return .ignored }
             send(eventName, ["key": OnKeyPressModifier.name(of: key)])
             return .handled
         }
@@ -115,9 +116,10 @@ private struct KeyPressReportBody<Content: View>: View {
     private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     var body: some View {
-        let send = events.send, isListening = events.nodeID != nil
+        let hears = events.hearsKeys
+        let send = events.send
         let report = { (press: KeyPress) -> KeyPress.Result in
-            guard isListening else { return .ignored }
+            guard hears() else { return .ignored }
             send(eventName, [
                 "key": OnKeyPressModifier.name(of: press.key),
                 "characters": press.characters,
