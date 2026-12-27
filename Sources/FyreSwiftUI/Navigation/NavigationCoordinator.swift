@@ -737,9 +737,8 @@ final class NavigationCoordinator {
         return true
     }
 
-    /// Lets a page be in front again in the inner stack in which it was. Returns `false` if it was in none, or if that is gone.
-    ///
-    /// A script leaves the pages above it where they are.
+    /// Lets a page be in front again in the inner stack in which it was, without the pages above it. Returns `false` if it was in none, or if
+    /// that is gone.
     private func comeBack(to entry: StackEntry, isFromUser: Bool) -> Bool {
         let isInFront = entry == topEntry
         let isSeen = isFromUser && isInFront
@@ -753,7 +752,7 @@ final class NavigationCoordinator {
         guard let topPlace, topPlace != entry else { return false }
         if var stack = innerStacks.first(where: { $0.path.contains(entry) }) {
             guard isSeen || stack.placeID == topPlace.id else { return false }
-            if isFromUser, !isSeen, let position = stack.path.firstIndex(of: entry) {
+            if !isSeen, let position = stack.path.firstIndex(of: entry) {
                 stack.path.removeSubrange((position + 1)...)
                 put(stack)
             }
