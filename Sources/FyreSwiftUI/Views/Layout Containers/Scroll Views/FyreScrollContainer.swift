@@ -80,10 +80,10 @@ private struct FyreScrollContainer: ViewModifier {
         let anchor: UnitPoint?
 
         @MainActor
-        init?(of node: FyreNode) {
+        init?(of node: FyreNode, session: FyreTabSession?) {
             guard node.tagName == "ScrollView", let row = node.attributeValue(for: "scrollPosition"), !row.isEmpty else { return nil }
             self.row = row
-            anchor = node.attributeValue(for: "scrollPositionAnchor", strategy: UnitPointParseStrategy())
+            anchor = node.words(for: "scrollPositionAnchor", UnitPointParseStrategy(), session: session)
         }
     }
 
@@ -179,7 +179,7 @@ private struct FyreScrollContainer: ViewModifier {
                     makeRoomForScrollBar()
                     #endif
                 }
-                .onEveryChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
+                .onEveryChange(of: AttributeTarget(of: node, session: session ?? fyreContext.session)) { scrollToAttributeTarget(with: proxy) }
                 .onEveryChange(of: rowRequest) { scrollToRequestedRow() }
                 .onEveryChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
@@ -346,7 +346,7 @@ private struct FyreScrollContainer: ViewModifier {
     // MARK: - The scrollPosition attribute
 
     private func scrollToAttributeTarget(with proxy: ScrollViewProxy) {
-        guard let target = AttributeTarget(of: node) else { return }
+        guard let target = AttributeTarget(of: node, session: session ?? fyreContext.session) else { return }
         scrollByPage()
         clearPosition()
         if let row = node.descendant(withID: target.row) {

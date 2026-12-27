@@ -9,16 +9,16 @@ import SwiftUI
 struct ScrollView: View {
     let node: FyreNode
 
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+
     @MainActor
-    static func resolveAxes(for node: FyreNode) -> Axis.Set {
-        let strategy = AxisSetParseStrategy()
-        return node.attributeValue(for: "axes", strategy: strategy)
-            ?? node.attributeValue(for: "axis", strategy: strategy)
-            ?? .vertical
+    static func resolveAxes(for node: FyreNode, session: FyreTabSession?) -> Axis.Set {
+        node.reportUnknown("axis", instead: "axes", session: session)
+        return node.words(for: "axes", AxisSetParseStrategy(), session: session) ?? .vertical
     }
 
     private var axes: Axis.Set {
-        Self.resolveAxes(for: node)
+        Self.resolveAxes(for: node, session: session)
     }
 
     private var showsIndicators: Bool {
@@ -33,16 +33,13 @@ struct ScrollView: View {
     }
 }
 
-struct AxisSetParseStrategy: ParseStrategy, Sendable {
-    func parse(_ value: String) throws -> Axis.Set {
-        let tokens = FyreContainerParsing.splitOptionTokens(value)
-        guard !tokens.isEmpty else {
-            throw FyreContainerParseError.invalidValue(value)
-        }
+struct AxisSetParseStrategy: PlainWords {
+    static let expected = "horizontal, vertical, both with a comma, or all"
 
+    func parse(_ value: String) throws -> Axis.Set {
         var result: Axis.Set = []
-        for token in tokens {
-            switch token {
+        for word in value.words {
+            switch word {
             case "horizontal":
                 result.insert(.horizontal)
             case "vertical":
@@ -50,49 +47,22 @@ struct AxisSetParseStrategy: ParseStrategy, Sendable {
             case "all":
                 result.insert([.horizontal, .vertical])
             default:
-                throw FyreContainerParseError.invalidValue(value)
+                throw PlainWordsError.unknown
             }
         }
         return result
     }
 }
 
-struct UnitPointParseStrategy: ParseStrategy, Sendable {
-    func parse(_ value: String) throws -> UnitPoint {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw FyreContainerParseError.invalidValue(value)
-        }
+struct UnitPointParseStrategy: PlainWords {
+    static let expected = "a point such as topLeading, or 0.5,0"
 
-        if trimmed.contains(",") {
-            var inner = trimmed
-            if inner.hasPrefix("(") && inner.hasSuffix(")") {
-                inner = String(inner.dropFirst().dropLast())
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            let parts = inner.split(separator: ",").map {
-                $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            guard parts.count == 2 else {
-                throw FyreContainerParseError.invalidValue(value)
-            }
-            var xToken = parts[0]
-            var yToken = parts[1]
-            if xToken.hasPrefix("x:") {
-                xToken = xToken.dropFirst(2).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            if yToken.hasPrefix("y:") {
-                yToken = yToken.dropFirst(2).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            guard let x = FyreNumberParsing.parseDouble(xToken),
-                  let y = FyreNumberParsing.parseDouble(yToken)
-            else {
-                throw FyreContainerParseError.invalidValue(value)
-            }
+    func parse(_ value: String) throws -> UnitPoint {
+        let words = value.words
+        if words.count == 2, let x = FyreNumberParsing.parseDouble(words[0]), let y = FyreNumberParsing.parseDouble(words[1]) {
             return UnitPoint(x: x, y: y)
         }
-
-        switch FyreContainerParsing.normalizeToken(trimmed) {
+        switch value.word {
         case "zero":
             return .zero
         case "center":
@@ -114,7 +84,7 @@ struct UnitPointParseStrategy: ParseStrategy, Sendable {
         case "bottomTrailing":
             return .bottomTrailing
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

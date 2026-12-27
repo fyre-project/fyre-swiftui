@@ -135,7 +135,7 @@ extension DateTests {
         ("", "2026-12-24T18:30", "2026-12-24T23:30:00Z", "2026-12-25T00:30:00Z", "2026-12-24T19:30"),
         ("", "2026-12-24T18:30:00Z", "2026-12-24T18:30:00Z", "2026-12-25T00:30:00Z", "2026-12-24T19:30"),
         ("date", "2026-12-24", "2026-12-24T05:00:00Z", "2026-12-26T04:59:00Z", "2026-12-25"),
-        ("[.hourAndMinute]", "18:30", "2001-01-01T23:30:00Z", "2001-01-02T00:45:00Z", "19:45"),
+        ("hourAndMinute", "18:30", "2001-01-01T23:30:00Z", "2001-01-02T00:45:00Z", "19:45"),
     ])
     func picker(displayed: String, value: String, shown: String, picked: String, result: String) async throws {
         let vml = "<DatePicker displayedComponents='\(displayed)' value='\(value)' />"
@@ -174,7 +174,7 @@ extension DateTests {
         Calendar.Identifier.buddhist, .hebrew, .islamicUmmAlQura, .japanese,
     ])
     func otherCalendar(calendar: Calendar.Identifier) async throws {
-        let vml = "<DatePicker displayedComponents='.date' value='2026-12-24' />"
+        let vml = "<DatePicker displayedComponents='date' value='2026-12-24' />"
         let page = try await Self.page(vml, in: "Asia/Bangkok", calendar: calendar)
         #expect(page.view(NSDatePicker.self)?.calendar?.identifier == calendar)
         let date = try Self.utc("2026-12-31T10:00:00Z")

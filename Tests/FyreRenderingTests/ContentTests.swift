@@ -143,7 +143,7 @@ struct ContentTests {
     func updates() async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: """
-        <Chart><BarMark x="a" y="1"/><BarMark x="b" y="2" tint=".red" style="foregroundStyle(attr(tint type(&lt;color>)))"/></Chart>
+        <Chart><BarMark x="a" y="1"/><BarMark x="b" y="2" tint="red" style="foregroundStyle(attr(tint type(&lt;color>)))"/></Chart>
         """)
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
@@ -170,7 +170,7 @@ struct ContentTests {
             bar("a", 3)
             bar("b", 2).foregroundStyle(.red)
         }
-        try await expect(after: [.setAttribute(nodeID: second, name: "tint", value: ".green")]) {
+        try await expect(after: [.setAttribute(nodeID: second, name: "tint", value: "green")]) {
             bar("a", 3)
             bar("b", 2).foregroundStyle(.green)
         }

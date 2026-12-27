@@ -24,7 +24,7 @@ struct Button: View {
     /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
     init(node: FyreNode) {
         self.node = node
-        role = node.attributeValue(for: "role", strategy: .buttonRole)
+        role = node.words(for: "role", ButtonRoleParseStrategy(), session: nil)
         children = node.disambiguatedRenderableNonTemplateChildren()
     }
 
@@ -81,19 +81,14 @@ private struct StableButton: View {
     }
 }
 
-extension ParseStrategy where Self == ButtonRoleParseStrategy {
-    static var buttonRole: ButtonRoleParseStrategy { ButtonRoleParseStrategy() }
-}
+struct ButtonRoleParseStrategy: PlainWords {
+    static let expected = "destructive, cancel, close or confirm"
 
-struct ButtonRoleParseStrategy: ParseStrategy, Sendable {
     typealias ParseInput = String
     typealias ParseOutput = ButtonRole
 
     func parse(_ value: String) throws -> ButtonRole {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedValue = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-
-        switch normalizedValue {
+        switch value.word {
         case "cancel":
             return .cancel
         case "destructive":
@@ -103,7 +98,7 @@ struct ButtonRoleParseStrategy: ParseStrategy, Sendable {
         case "confirm":
             return .confirm
         default:
-            throw FyreControlParseError()
+            throw PlainWordsError.unknown
         }
     }
 }

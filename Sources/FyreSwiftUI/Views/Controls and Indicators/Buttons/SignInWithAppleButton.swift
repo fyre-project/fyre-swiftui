@@ -9,7 +9,7 @@ import SwiftUI
 /// Lets the user sign in with Apple. The app needs the entitlement "Sign in with Apple".
 ///
 /// - `type`: `signIn` (without it), `signUp` or `continue`
-/// - `requestedScopes`: `[.fullName, .email]`, or one of them
+/// - `requestedScopes`: `fullName,email`, or one of them
 /// - `nonce`: text that comes back inside of the `id_token`
 /// - `state`: text that comes back as `authorization.state`
 ///
@@ -52,7 +52,7 @@ struct SignInWithAppleButtonView: View {
 
     private var label: SignInWithAppleButton.Label? {
         node.attributeValue(for: "type", expected: "signIn, signUp or continue", session: activeSession) {
-            switch FyreContainerParsing.normalizeToken($0) {
+            switch $0 {
             case "signIn": .signIn
             case "signUp": .signUp
             case "continue": .continue
@@ -62,8 +62,8 @@ struct SignInWithAppleButtonView: View {
     }
 
     private var requestedScopes: [ASAuthorization.Scope]? {
-        node.attributeValue(for: "requestedScopes", expected: "[.fullName, .email]", session: activeSession) {
-            let names = FyreContainerParsing.splitOptionTokens($0)
+        node.attributeValue(for: "requestedScopes", expected: "fullName, email, or both with a comma", session: activeSession) {
+            let names = $0.words
             let scopes = names.compactMap { ["fullName": ASAuthorization.Scope.fullName, "email": .email][$0] }
             return scopes.count == names.count ? scopes : nil
         }

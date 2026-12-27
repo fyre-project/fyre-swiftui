@@ -282,7 +282,7 @@ struct TabView: View {
     private func baseTab(for tabNode: FyreNode) -> some TabContent<String> {
         let value = Self.tabValue(for: tabNode)
         let title = tabNode.attributeValue(for: "title") ?? ""
-        let role = Self.tabRole(for: tabNode)
+        let role = Self.tabRole(for: tabNode, session: activeSession)
         let image = tabNode.attributeValue(for: "image").flatMap { $0.isEmpty ? nil : $0 }
         let systemImage = tabNode.attributeValue(for: "systemImage").flatMap { $0.isEmpty ? nil : $0 }
 
@@ -480,17 +480,17 @@ struct TabView: View {
     }
 
     @MainActor
-    static func tabRole(for tabNode: FyreNode) -> TabRole? {
-        guard let raw = tabNode.attributeValue(for: "role") else { return nil }
-        switch FyreContainerParsing.normalizeToken(raw).lowercased() {
-        case "search":
-            return .search
-        case "prominent":
-            guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { return nil }
-            return .prominent
-        default:
-            return nil
+    static func tabRole(for tabNode: FyreNode, session: FyreTabSession? = nil) -> TabRole? {
+        let role = tabNode.attributeValue(for: "role", expected: "search or prominent", session: session) { text -> TabRole?? in
+            switch text.lowercased() {
+            case "search": return .search
+            case "prominent":
+                guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { return .some(nil) }
+                return .prominent
+            default: return nil
+            }
         }
+        return role ?? nil
     }
 }
 

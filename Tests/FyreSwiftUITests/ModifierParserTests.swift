@@ -963,6 +963,20 @@ struct ModifierParserTests {
         #expect(parser.parse("presentationDetents([])").modifiers.first?.issue?.code == "FYRE-MOD-002")
         #expect(!parser.parse("presentationDetents([.fraction(0.5), .height(200)])").hasIssues)
 
+        // What the attribute of `selection` and its event say for them
+        let names = [
+            ".medium": "medium", "PresentationDetent.large": "large", ".fraction(0.5)": "50%", ".fraction(0.07)": "7%", ".fraction(0.333)": "33.3%",
+            ".height(200)": "200", ".height(62.5)": "62.5", "'50.0%'": "50%",
+        ]
+        for (style, name) in names {
+            #expect(ModifierSyntaxParser.parseExpression(style).flatMap(PresentationDetent.name(of:)) == name)
+            #expect(PresentationDetent.name(attribute: " \(name) ") == name)
+        }
+        #expect(PresentationDetent.name(attribute: "50.0%") == "50%")
+        for text in [".medium", "height(200)", ".fraction(0.5)", "small", "%", "nan"] {
+            #expect(PresentationDetent.name(attribute: text) == nil)
+        }
+
         // containerRelativeFrame count/span/spacing validation
         #expect(parser.parse("containerRelativeFrame(.horizontal, count: 0, span: 1, spacing: 8)").modifiers.first?.issue?.code == "FYRE-MOD-002")
         #expect(parser.parse("containerRelativeFrame(.horizontal, count: 2, span: 3, spacing: 8)").modifiers.first?.issue?.code == "FYRE-MOD-002")

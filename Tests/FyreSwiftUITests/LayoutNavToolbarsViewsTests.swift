@@ -10,156 +10,56 @@ import FyreTestSupport
 @MainActor
 struct LayoutNavToolbarsViewsTests {
 
-    // MARK: - Helper
+    // MARK: - 1. The Columns of a Grid
 
-    // MARK: - 1. GridItemParseStrategy & LazyVGrid / LazyHGrid
-
-    @Test("GridItemParseStrategy rejects JSON Bool / CFBoolean values instead of coercing to numbers")
-    func gridItemRejectsCFBoolean() throws {
-        let strategy = GridItemParseStrategy()
-
-        let adaptiveBool = try strategy.parse(#"[{"size": {"adaptive": {"minimum": true}}}]"#)
-        #expect(adaptiveBool.isEmpty)
-
-        let fixedBool = try strategy.parse(#"[{"size": {"fixed": true}}, {"size": {"fixed": false}}]"#)
-        #expect(fixedBool.isEmpty)
-
-        let flexibleBoolMin = try strategy.parse(#"[{"size": {"flexible": {"minimum": true}}}]"#)
-        #expect(flexibleBoolMin.isEmpty)
-
-        let flexibleBoolMax = try strategy.parse(#"[{"size": {"flexible": {"minimum": 40, "maximum": true}}}]"#)
-        #expect(flexibleBoolMax.isEmpty)
-
-        let spacingBool = try strategy.parse(#"[{"size": {"fixed": 80}, "spacing": true}]"#)
-        #expect(spacingBool.count == 1)
-        #expect(spacingBool[0].spacing == nil)
+    @Test("The columns of a grid are JSON with the names of SwiftUI", arguments: [
+        (nil, ["flexible 10.0 inf nil nil"]),
+        // As in SwiftUI, a grid without columns shows nothing.
+        ("[]", []),
+        (#"[{"size": "flexible"}, {"size": {"fixed": 80}}]"#, ["flexible 10.0 inf nil nil", "fixed 80.0 nil nil"]),
+        (#"[{"size": {"flexible": {}}}, {"size": {"flexible": {"minimum": 50, "maximum": 150}}}]"#, ["flexible 10.0 inf nil nil", "flexible 50.0 150.0 nil nil"]),
+        (#"[{"size": {"adaptive": {"minimum": 80}}}, {"size": {"adaptive": {"minimum": 60, "maximum": 200}}}]"#, ["adaptive 80.0 inf nil nil", "adaptive 60.0 200.0 nil nil"]),
+        (#"[{"size": "flexible", "spacing": 12, "alignment": "topLeading"}]"#, ["flexible 10.0 inf 12.0 topLeading"]),
+        // SwiftUI would never end with columns of no width.
+        (#"[{"size": {"adaptive": {"minimum": 0.0001}}}, {"size": {"adaptive": {"minimum": 0}}}]"#, ["adaptive 1.0 inf nil nil", "adaptive 1.0 inf nil nil"]),
+        (#"[{"size": {"adaptive": {"minimum": 80, "maximum": 20}}}]"#, ["adaptive 80.0 80.0 nil nil"]),
+        (#"[{"size": {"adaptive": {"minimum": 999999999}}}]"#, ["adaptive \(CGFloat.largestLength) inf nil nil"]),
+    ] as [(String?, [String])])
+    func columns(text: String?, expected: [String]) async {
+        var items: [GridItem] = []
+        let events = await captureDiagnostics { items = Self.columns(text) }
+        #expect(items.map(Self.describe) == expected)
+        #expect(events.isEmpty, "\(events)")
     }
 
-    @Test("GridItemParseStrategy enforces adaptive minimum >= 1.0, finite upper bound, and rejects negative spacing")
-    func gridItemAdaptiveFloorAndSpacingSafety() throws {
-        let strategy = GridItemParseStrategy()
-
-        // Sub-pixel adaptive minimum is floored to 1.0 (never hangs SwiftUI layout).
-        let tinySimple = try strategy.parse("adaptive(0.0001)")
-        #expect(tinySimple.count == 1)
-        if case .adaptive(let minimum, let maximum) = tinySimple[0].size {
-            #expect(minimum >= 1.0)
-            #expect(maximum == .infinity)
-        } else {
-            Issue.record("Expected .adaptive grid item")
-        }
-
-        let tinyJSON = try strategy.parse(#"[{"size": {"adaptive": {"minimum": 0.05}}, "spacing": -20}]"#)
-        #expect(tinyJSON.count == 1)
-        if case .adaptive(let minimum, _) = tinyJSON[0].size {
-            #expect(minimum >= 1.0)
-        } else {
-            Issue.record("Expected .adaptive grid item")
-        }
-        // Negative spacing must be rejected.
-        #expect(tinyJSON[0].spacing == nil)
-
-        // Zero or negative adaptive minimum is rejected outright.
-        #expect(try strategy.parse("adaptive(0)").isEmpty)
-        #expect(try strategy.parse("adaptive(-12)").isEmpty)
-
-        // Huge finite value is clamped to the largest length.
-        let hugeJSON = try strategy.parse(#"[{"size": {"adaptive": {"minimum": 999999999}}}]"#)
-        #expect(hugeJSON.count == 1)
-        if case .adaptive(let minimum, _) = hugeJSON[0].size {
-            #expect(minimum.isFinite)
-            #expect(minimum <= CGFloat.largestLength)
-        } else {
-            Issue.record("Expected .adaptive grid item")
-        }
-
-        // Non-negative spacing is preserved.
-        let validSpacing = try strategy.parse(#"[{"size": {"adaptive": {"minimum": 60}}, "spacing": 12}]"#)
-        #expect(validSpacing.count == 1)
-        #expect(validSpacing[0].spacing == 12)
+    @Test("Columns that are no such JSON are ignored, and the author reads what counts", arguments: [
+        "flexible, flexible", "adaptive(120)", "adaptive(minimum: 120)", "fixed(80)", "flexible", ".flexible()", "[.flexible()]", "80", "[80]", "[",
+        #"{"size": "flexible"}"#, "[{}]", #"[{"size": "wide"}]"#, #"[{"size": {"fixed": -1}}]"#, #"[{"size": {"fixed": true}}]"#,
+        #"[{"size": {"fixed": "80"}}]"#, #"[{"size": {"fixed": 1e999}}]"#, #"[{"size": {"adaptive": {}}}]"#, #"[{"size": {"adaptive": {"minimum": -12}}}]"#,
+        #"[{"size": {"flexible": {"minimum": 40, "maximum": true}}}]"#, #"[{"size": "flexible", "spacing": -20}]"#,
+        #"[{"size": "flexible", "alignment": ".leading"}]"#, #"[{"size": "flexible"}, {"size": "wide"}]"#,
+    ])
+    func wrongColumns(text: String) async {
+        var items: [GridItem] = []
+        let events = await captureDiagnostics { items = Self.columns(text) }
+        #expect(items.map(Self.describe) == ["flexible 10.0 inf nil nil"])
+        #expect(events.map(\.code) == ["FYRE-ATTR-001"])
+        #expect(events.first?.message.contains(#"JSON such as [{"size": {"adaptive": {"minimum": 80}}}]"#) == true, "\(events)")
     }
 
-    @Test("GridItemParseStrategy parses commas inside parens, parameter labels, multiline input, and falls back when empty")
-    func gridItemSimpleFormatAndFallback() async throws {
-        let strategy = GridItemParseStrategy()
+    private static func columns(_ text: String?) -> [GridItem] {
+        FyreNode(id: 101, kind: .element, tagName: "LazyVGrid", attributes: text.map { ["columns": $0] } ?? [:]).gridItems(for: "columns", session: nil)
+    }
 
-        let labeled = try strategy.parse("""
-            flexible(minimum: 50, maximum: 150),
-            adaptive(minimum: 80),
-            fixed(120),
-            .flexible
-            """)
-        #expect(labeled.count == 4)
-
-        if case .flexible(let min0, let max0) = labeled[0].size {
-            #expect(min0 == 50)
-            #expect(max0 == 150)
-        } else {
-            Issue.record("Expected labeled .flexible(minimum: 50, maximum: 150)")
+    private static func describe(_ item: GridItem) -> String {
+        let size = switch item.size {
+        case .fixed(let length): "fixed \(length)"
+        case .flexible(let minimum, let maximum): "flexible \(minimum) \(maximum)"
+        case .adaptive(let minimum, let maximum): "adaptive \(minimum) \(maximum)"
+        @unknown default: "?"
         }
-
-        if case .adaptive(let min1, let max1) = labeled[1].size {
-            #expect(min1 == 80)
-            #expect(max1 == .infinity)
-        } else {
-            Issue.record("Expected labeled .adaptive(minimum: 80)")
-        }
-
-        if case .fixed(let size2) = labeled[2].size {
-            #expect(size2 == 120)
-        } else {
-            Issue.record("Expected .fixed(120)")
-        }
-
-        if case .flexible = labeled[3].size {
-            // ok
-        } else {
-            Issue.record("Expected .flexible")
-        }
-
-        // Legacy colon syntax remains supported.
-        let legacy = try strategy.parse("flexible(40:120), adaptive(60:200)")
-        #expect(legacy.count == 2)
-        if case .flexible(let minL, let maxL) = legacy[0].size {
-            #expect(minL == 40)
-            #expect(maxL == 120)
-        } else {
-            Issue.record("Expected legacy flexible")
-        }
-        if case .adaptive(let minA, let maxA) = legacy[1].size {
-            #expect(minA == 60)
-            #expect(maxA == 200)
-        } else {
-            Issue.record("Expected legacy adaptive")
-        }
-
-        // Empty / invalid attribute falls back to single flexible column and emits FYRE-ATTR-001.
-        let badNode = FyreNode(
-            id: 101,
-            kind: .element,
-            tagName: "LazyVGrid",
-            attributes: ["columns": "[not-valid-json"]
-        )
-        var resolved: [GridItem] = []
-        let events = await captureDiagnostics {
-            resolved = GridItemParseStrategy.resolveGridItems(attributeName: "columns", on: badNode, session: nil)
-        }
-        #expect(resolved.count == 1)
-        if case .flexible = resolved[0].size {
-            // ok
-        } else {
-            Issue.record("Expected single .flexible() fallback")
-        }
-        #expect(events.contains { $0.code == "FYRE-ATTR-001" })
-
-        // Absent attribute falls back silently to single flexible item without emitting diagnostics.
-        let absentNode = FyreNode(id: 102, kind: .element, tagName: "LazyHGrid")
-        let silentEvents = await captureDiagnostics {
-            resolved = GridItemParseStrategy.resolveGridItems(attributeName: "rows", on: absentNode, session: nil)
-        }
-        #expect(resolved.count == 1)
-        let absentNodeEvents = silentEvents.filter { $0.nodeSummary == FyreDiagnostics.describe(absentNode) }
-        #expect(absentNodeEvents.isEmpty)
+        let alignment = item.alignment.map { $0 == .topLeading ? "topLeading" : "\($0)" }
+        return "\(size) \(item.spacing.map { "\($0)" } ?? "nil") \(alignment ?? "nil")"
     }
 
     // MARK: - 2. Toolbars Subsystem & ToolbarModifier
@@ -168,9 +68,9 @@ struct LayoutNavToolbarsViewsTests {
     func toolbarItemPlacementParseStrategy() throws {
         let strategy = ToolbarItemPlacementParseStrategy()
 
-        _ = try strategy.parse("  .automatic  ")
+        _ = try strategy.parse("  automatic  ")
         _ = try strategy.parse("primaryAction")
-        _ = try strategy.parse(".confirmationAction")
+        _ = try strategy.parse("confirmationAction")
         _ = try strategy.parse("cancellationAction")
         _ = try strategy.parse("destructiveAction")
 
@@ -185,7 +85,7 @@ struct LayoutNavToolbarsViewsTests {
         #endif
 
         #if os(iOS) || os(macOS)
-        _ = try strategy.parse(" .keyboard ")
+        _ = try strategy.parse(" keyboard ")
         #endif
 
         #if !os(macOS)
@@ -599,42 +499,46 @@ struct LayoutNavToolbarsViewsTests {
 
     // MARK: - 7. Normalized Container Parse Strategies
 
-    @Test("Container parse strategies normalize whitespace, leading dots, and comma-separated option sets")
+    @Test("Container parse strategies read words, with commas between them, and no Swift")
     func containerParseStrategiesNormalization() throws {
         let axisStrategy = AxisSetParseStrategy()
-        #expect(try axisStrategy.parse(" .horizontal ") == .horizontal)
+        #expect(try axisStrategy.parse(" horizontal ") == .horizontal)
         #expect(try axisStrategy.parse("horizontal, vertical") == [.horizontal, .vertical])
-        #expect(try axisStrategy.parse("[.horizontal, .vertical]") == [.horizontal, .vertical])
+        for swift in [".horizontal", "[.horizontal, .vertical]", "[horizontal]", "horizontal,", "Horizontal"] {
+            #expect(throws: (any Error).self) { try axisStrategy.parse(swift) }
+        }
 
         let unitPointStrategy = UnitPointParseStrategy()
-        #expect(try unitPointStrategy.parse(" .topLeading ") == .topLeading)
+        #expect(try unitPointStrategy.parse(" topLeading ") == .topLeading)
         #expect(try unitPointStrategy.parse("0.25, 0.75") == UnitPoint(x: 0.25, y: 0.75))
-        #expect(try unitPointStrategy.parse("(x: 0.5, y: 0.2)") == UnitPoint(x: 0.5, y: 0.2))
+        for swift in [".topLeading", "(x: 0.5, y: 0.2)", "UnitPoint(x: 0.5, y: 0.2)", "0.5", "0.5,0,1", "nan,0"] {
+            #expect(throws: (any Error).self) { try unitPointStrategy.parse(swift) }
+        }
 
         let pinnedStrategy = PinnedScrollableViewsParseStrategy()
-        #expect(try pinnedStrategy.parse(" .sectionHeaders ") == .sectionHeaders)
-        #expect(try pinnedStrategy.parse("[.sectionHeaders, .sectionFooters]") == [.sectionHeaders, .sectionFooters])
+        #expect(try pinnedStrategy.parse(" sectionHeaders ") == .sectionHeaders)
+        #expect(try pinnedStrategy.parse("sectionHeaders,sectionFooters") == [.sectionHeaders, .sectionFooters])
 
         let vAlignStrategy = VerticalAlignmentParseStrategy()
-        #expect(try vAlignStrategy.parse(" .firstTextBaseline ") == .firstTextBaseline)
+        #expect(try vAlignStrategy.parse(" firstTextBaseline ") == .firstTextBaseline)
 
         let hAlignStrategy = HorizontalAlignmentParseStrategy()
-        #expect(try hAlignStrategy.parse(" .leading ") == .leading)
+        #expect(try hAlignStrategy.parse(" leading ") == .leading)
 
         let splitVisStrategy = NavigationSplitViewVisibilityParseStrategy()
-        #expect(try splitVisStrategy.parse(" .doubleColumn ") == .doubleColumn)
+        #expect(try splitVisStrategy.parse(" doubleColumn ") == .doubleColumn)
 
         let visStrategy = VisibilityParseStrategy()
-        #expect(try visStrategy.parse(" .hidden ") == .hidden)
+        #expect(try visStrategy.parse(" hidden ") == .hidden)
 
         let customBehaviorStrategy = ToolbarCustomizationBehaviorParseStrategy()
-        _ = try customBehaviorStrategy.parse(" .reorderable ")
+        _ = try customBehaviorStrategy.parse(" reorderable ")
         _ = try customBehaviorStrategy.parse("default")
-        _ = try customBehaviorStrategy.parse(".disabled")
+        _ = try customBehaviorStrategy.parse("disabled")
         #expect(throws: (any Error).self) {
             _ = try customBehaviorStrategy.parse("invalidBehavior")
         }
 
-        #expect(FyreContainerParsing.parseAlignment(" .bottomTrailing ") == .bottomTrailing)
+        #expect(try AlignmentParseStrategy().parse(" bottomTrailing ") == .bottomTrailing)
     }
 }

@@ -1320,8 +1320,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let defaultValue: String?
     /// Whether the value is a password.
     public let valueIsSecret: Bool
-    /// The attributes that hold the lowest value of a number or a date. One that is in ``maxAttributes``, too, holds the
-    /// whole range, such as `in="0...100"`.
+    /// The attributes that hold the lowest value of a number or a date.
     public let minAttributes: [String]
     /// The attributes that hold the highest value of a number or a date.
     public let maxAttributes: [String]

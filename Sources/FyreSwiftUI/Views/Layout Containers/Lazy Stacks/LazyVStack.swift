@@ -8,9 +8,10 @@ import SwiftUI
 /// Vertical stack that creates views lazily.
 struct LazyVStack: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var alignment: HorizontalAlignment {
-        node.attributeValue(for: "alignment", strategy: HorizontalAlignmentParseStrategy()) ?? .center
+        node.words(for: "alignment", HorizontalAlignmentParseStrategy(), session: session) ?? .center
     }
 
     private var spacing: CGFloat? {
@@ -18,7 +19,7 @@ struct LazyVStack: View {
     }
 
     private var pinnedViews: PinnedScrollableViews {
-        node.attributeValue(for: "pinnedViews", strategy: PinnedScrollableViewsParseStrategy()) ?? []
+        node.words(for: "pinnedViews", PinnedScrollableViewsParseStrategy(), session: session) ?? []
     }
 
     var body: some View {

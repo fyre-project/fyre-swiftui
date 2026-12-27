@@ -16,8 +16,7 @@ import FyreBridge
 /// ## Attributes
 /// * `value`
 /// * `step`
-/// * `lowerBound` / `min`
-/// * `upperBound` / `max`
+/// * `min` and `max`
 /// * `format` (`number`, `percent`, `currency`) - Shows the value, and on a Mac the user can write it.
 /// * `currencyCode`
 struct Stepper: View {
@@ -63,6 +62,7 @@ struct Stepper: View {
     }
 
     private var bounds: ClosedRange<Double> {
+        node.reportUnknown("in", "lowerBound", "upperBound", instead: "min and max", session: activeSession)
         guard case let .numeric(_, low, high, _) = node.controlState else { return -.greatestFiniteMagnitude ... .greatestFiniteMagnitude }
         let ends = (low ?? -.greatestFiniteMagnitude, high ?? .greatestFiniteMagnitude)
         return min(ends.0, ends.1)...max(ends.0, ends.1)

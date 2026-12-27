@@ -10,7 +10,6 @@ enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterable {
     case color
     case boolean
     case ident
-    case any = "*"
 }
 
 /// A single parsed expression inside a Fyre `style="..."` modifier chain.

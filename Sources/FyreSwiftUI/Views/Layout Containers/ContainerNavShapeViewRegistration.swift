@@ -15,7 +15,6 @@ extension FyreElementRegistry {
         // Whether the user can select several rows. `List` reads these attributes in the same way.
         let rowSelection = [
             FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
-            FyreStateAttribute(.multiple, "selectionMode", value: ".multiple"),
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "1"),
         ]
@@ -25,35 +24,35 @@ extension FyreElementRegistry {
                 observedAttributes: ["alignment", "spacing"],
                 defaultAriaRole: "group"
             )
-        ) { node, _ in VStack(node: node) }
+        ) { VStack(node: $0, session: $1.context.session) }
         registerPlainView(
             "HStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing"],
                 defaultAriaRole: "group"
             )
-        ) { node, _ in HStack(node: node) }
+        ) { HStack(node: $0, session: $1.context.session) }
         registerPlainView(
             "ZStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment"],
                 defaultAriaRole: "group"
             )
-        ) { node, _ in ZStack(node: node) }
+        ) { ZStack(node: $0, session: $1.context.session) }
         registerPlainView(
             "LazyVStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "group"
             )
-        ) { node, _ in LazyVStack(node: node) }
+        ) { LazyVStack(node: $0, session: $1.context.session) }
         registerPlainView(
             "LazyHStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "group"
             )
-        ) { node, _ in LazyHStack(node: node) }
+        ) { LazyHStack(node: $0, session: $1.context.session) }
         registerPlainView(
             "LazyVGrid",
             descriptor: FyreElementDescriptor(
@@ -74,14 +73,14 @@ extension FyreElementRegistry {
                 observedAttributes: ["alignment", "horizontalSpacing", "verticalSpacing"],
                 defaultAriaRole: "grid"
             )
-        ) { node, _ in Grid(node: node) }
+        ) { Grid(node: $0, session: $1.context.session) }
         registerPlainView(
             "GridRow",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment"],
                 defaultAriaRole: "row"
             )
-        ) { node, _ in GridRow(node: node) }
+        ) { GridRow(node: $0, session: $1.context.session) }
         registerView(
             "List",
             descriptor: FyreElementDescriptor(
@@ -209,7 +208,7 @@ extension FyreElementRegistry {
         registerView(
             "ScrollView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["axes", "axis", "showsIndicators", "scrollPosition", "scrollPositionAnchor"],
+                observedAttributes: ["axes", "showsIndicators", "scrollPosition", "scrollPositionAnchor"],
                 defaultAriaRole: "region",
                 jsProperties: scrollProperties,
                 jsMethods: scrollMethods
@@ -233,7 +232,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["axes"]
             )
-        ) { node, _ in ViewThatFits(node: node) }
+        ) { ViewThatFits(node: $0, session: $1.context.session) }
         registerView(
             "TabView",
             descriptor: FyreElementDescriptor(
@@ -348,7 +347,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["name", "red", "green", "blue", "white", "hue", "saturation", "brightness", "opacity", "colorSpace"]
             )
-        ) { node, _ in ColorView(node: node) }
+        ) { ColorView(node: $0, session: $1.context.session) }
         registerView(
             "NamespaceContext",
             descriptor: FyreElementDescriptor(
@@ -423,36 +422,35 @@ extension FyreElementRegistry {
             "ConcentricRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: [
-                    "corners", "isUniform", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner",
-                    "bottomTrailingCorner", "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners",
-                    "uniformTrailingCorners",
-                ],
+                observedAttributes: ["isUniform"] + [
+                    "corners", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner", "bottomTrailingCorner",
+                    "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners", "uniformTrailingCorners",
+                ].flatMap { [$0, "\($0):minimum"] },
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0, context: $1.context) }
         registerPlainView(
             "LinearGradient",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["gradient", "colors", "stops", "startPoint", "endPoint"]
+                observedAttributes: ["colors", "stops", "startPoint", "endPoint"]
             )
         ) { GradientView(node: $0, session: $1.context.session) }
         registerPlainView(
             "RadialGradient",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["gradient", "colors", "stops", "center", "startRadius", "endRadius"]
+                observedAttributes: ["colors", "stops", "center", "startRadius", "endRadius"]
             )
         ) { GradientView(node: $0, session: $1.context.session) }
         registerPlainView(
             "AngularGradient",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["gradient", "colors", "stops", "center", "angle", "startAngle", "endAngle"]
+                observedAttributes: ["colors", "stops", "center", "angle", "startAngle", "endAngle"]
             )
         ) { GradientView(node: $0, session: $1.context.session) }
         registerPlainView(
             "EllipticalGradient",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["gradient", "colors", "stops", "center", "startRadiusFraction", "endRadiusFraction"]
+                observedAttributes: ["colors", "stops", "center", "startRadiusFraction", "endRadiusFraction"]
             )
         ) { GradientView(node: $0, session: $1.context.session) }
         registerPlainView(
@@ -489,33 +487,6 @@ extension FyreElementRegistry {
 }
 
 // MARK: - Shared Container Parsing & Child Helpers
-
-enum FyreContainerParsing {
-    /// Trims surrounding whitespace/newlines and strips a single optional leading `.`.
-    static func normalizeToken(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-    }
-
-    /// Parses a SwiftUI `Alignment` after normalizing surrounding whitespace and an optional leading `.`.
-    static func parseAlignment(_ raw: String?) -> Alignment? {
-        guard let raw else { return nil }
-        let normalized = normalizeToken(raw)
-        guard !normalized.isEmpty else { return nil }
-        return try? AlignmentParseStrategy().parse(normalized)
-    }
-
-    /// Splits a comma-separated option-set string (optionally enclosed in `[...]`) into normalized tokens.
-    static func splitOptionTokens(_ raw: String) -> [String] {
-        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
-            trimmed = String(trimmed.dropFirst().dropLast())
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        guard !trimmed.isEmpty else { return [] }
-        return trimmed.split(separator: ",").map { normalizeToken(String($0)) }
-    }
-}
 
 extension FyreNode {
     /// Returns `true` when this node represents meaningful renderable content

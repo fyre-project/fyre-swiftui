@@ -42,6 +42,18 @@ enum PhotosPickerSelectionRange: Sendable {
     }
 }
 
+extension PhotosPickerSelectionRange {
+    /// `nil` without both ends.
+    init?(from first: Int?, through last: Int?) {
+        switch (first, last) {
+        case (let first?, let last?): self = .closed(first...last)
+        case (let first?, nil): self = .from(first...)
+        case (nil, let last?): self = .through(...last)
+        case (nil, nil): return nil
+        }
+    }
+}
+
 extension PhotosPickerSelectionRange: SyntaxConvertible {
     /// A range as in Swift, where `..<5` ends at 4. It has to leave a photo to choose.
     init?(syntax: ModifierExpr) {
@@ -66,6 +78,18 @@ extension PhotosPickerSelectionRange: SyntaxConvertible {
         default:
             return nil
         }
+    }
+}
+
+extension PHPickerFilter {
+    /// A photo that one of the filters takes. PhotosUI ends the app if there is none.
+    init?(anyOf filters: [PHPickerFilter]) {
+        guard let first = filters.first else { return nil }
+        #if os(watchOS)
+        self = first
+        #else
+        self = filters.count == 1 ? first : .any(of: filters)
+        #endif
     }
 }
 

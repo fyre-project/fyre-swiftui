@@ -1901,54 +1901,43 @@ enum ModifierSyntaxParser {
                 advance() // '('
 
                 let rawType: String
-                if case .op("*") = current.kind {
-                    advance() // '*'
-                    rawType = "*"
-                } else if case .op("<*>") = current.kind {
-                    advance() // '<*>'
-                    rawType = "*"
+                // As in CSS, or without the brackets, which cannot stand in an attribute.
+                let isBracketed = current.kind == .op("<")
+                if isBracketed { advance() }
+
+                if case .identifier(let identType, _) = current.kind {
+                    rawType = identType
+                    advance()
                 } else {
-                    // As in CSS, or without the brackets, which XML does not allow in an attribute.
-                    let isBracketed = current.kind == .op("<")
-                    if isBracketed { advance() }
-
-                    if case .op("*") = current.kind {
-                        rawType = "*"
-                        advance()
-                    } else if case .identifier(let identType, _) = current.kind {
-                        rawType = identType
-                        advance()
-                    } else {
-                        let bad = snippetAtCurrent()
-                        skipToClosingParen() // close type(
-                        skipToClosingParen() // close attr(
-                        let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
-                        appendIssue(ModifierResolutionIssue(
-                            code: "FYRE-MOD-004",
-                            name: "style",
-                            rawSyntax: snippet.isEmpty ? bad : snippet,
-                            message: "Expected type name inside type(...) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
-                            hint: "Use type(string), type(number), type(integer), type(length), type(angle), type(color), type(boolean), type(ident), or type(*)."
-                        ))
-                        return nil
-                    }
-
-                    guard !isBracketed || current.kind == .op(">") else {
-                        let bad = snippetAtCurrent()
-                        skipToClosingParen() // close type(
-                        skipToClosingParen() // close attr(
-                        let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
-                        appendIssue(ModifierResolutionIssue(
-                            code: "FYRE-MOD-004",
-                            name: "style",
-                            rawSyntax: snippet.isEmpty ? bad : snippet,
-                            message: "Missing '>' in type(<\(rawType)>) inside '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
-                            hint: "Close the type hint with '>' (e.g., type(<length>)), or leave out both brackets."
-                        ))
-                        return nil
-                    }
-                    if isBracketed { advance() }
+                    let bad = snippetAtCurrent()
+                    skipToClosingParen() // close type(
+                    skipToClosingParen() // close attr(
+                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    appendIssue(ModifierResolutionIssue(
+                        code: "FYRE-MOD-004",
+                        name: "style",
+                        rawSyntax: snippet.isEmpty ? bad : snippet,
+                        message: "Expected type name inside type(...) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
+                        hint: "Use type(string), type(number), type(integer), type(length), type(angle), type(color), type(boolean), or type(ident)."
+                    ))
+                    return nil
                 }
+
+                guard !isBracketed || current.kind == .op(">") else {
+                    let bad = snippetAtCurrent()
+                    skipToClosingParen() // close type(
+                    skipToClosingParen() // close attr(
+                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    appendIssue(ModifierResolutionIssue(
+                        code: "FYRE-MOD-004",
+                        name: "style",
+                        rawSyntax: snippet.isEmpty ? bad : snippet,
+                        message: "Missing '>' in type(<\(rawType)>) inside '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
+                        hint: "Close the type hint with '>' (e.g., type(<length>)), or leave out both brackets."
+                    ))
+                    return nil
+                }
+                if isBracketed { advance() }
 
                 guard current.kind == .rightParen else {
                     let bad = snippetAtCurrent()

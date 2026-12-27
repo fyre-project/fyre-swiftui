@@ -19,9 +19,8 @@ struct ControlValueTests {
                 formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                // `in` holds the whole range, as in SwiftUI.
-                minAttributes: ["min", "lowerBound", "in"],
-                maxAttributes: ["max", "upperBound", "in"],
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
                 stepAttributes: ["step"],
                 defaultMin: range.map { "\($0.lowerBound)" },
                 defaultMax: range.map { "\($0.upperBound)" }
@@ -39,8 +38,8 @@ struct ControlValueTests {
                 // Without a value, these are open, black, and today. All others are closed, off or empty.
                 defaultValue: ["Section": "true", "ColorPicker": "#000000", "DatePicker": "now"][tagName],
                 valueIsSecret: tagName == "SecureField",
-                minAttributes: tagName == "DatePicker" ? ["start", "min"] : [],
-                maxAttributes: tagName == "DatePicker" ? ["end", "max"] : []
+                minAttributes: tagName == "DatePicker" ? ["min"] : [],
+                maxAttributes: tagName == "DatePicker" ? ["max"] : []
             )
         }
         let expected = [
@@ -126,7 +125,7 @@ struct ControlValueTests {
 
     @Test("A list and a table show every row that the page selects", arguments: ["List", "Table"], [
         #"selectionMode="multiple" selection="b,c""#,
-        #"selectionMode=".multiple" selection="b, c""#,
+        #"selectionMode="multiple" selection="b, c""#,
         #"allowsMultipleSelection="true" selection="b,c""#,
         #"selectionMode="multiple" selection='["b", "c"]'"#,
         #"selection='["b", "c"]'"#,
@@ -509,7 +508,7 @@ struct ControlValueTests {
     @Test("The author hears of a value that the engine cannot read, and only once", arguments: [
         ("<Slider value='much' />", "value"),
         ("<Slider min='-inf' />", "min"),
-        ("<Slider upperBound='NaN' />", "upperBound"),
+        ("<Slider max='NaN' />", "max"),
         ("<Stepper step='0x1p2' />", "step"),
         ("<Toggle isOn='yes' />", "isOn"),
         ("<Toggle checked='yes' />", "checked"),

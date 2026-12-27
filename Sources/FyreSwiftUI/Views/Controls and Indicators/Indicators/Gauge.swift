@@ -12,9 +12,7 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `value`
-/// * `in` (`"0...1"` or `"0..<100"`)
-/// * `lowerBound` / `min`
-/// * `upperBound` / `max`
+/// * `min` and `max`, `0` and `1` without them
 ///
 /// ## Children
 /// * `label` (default)
@@ -27,25 +25,11 @@ struct Gauge: View {
 
     @MainActor
     static func resolveBounds(for node: FyreNode, session: FyreTabSession?) -> ClosedRange<Double> {
-        var cachedInRange: (lower: Double, upper: Double)?? = nil
-        func resolvedInRange() -> (lower: Double, upper: Double)? {
-            if let cached = cachedInRange {
-                return cached
-            }
-            let parsed = FyreNumberParsing.parseNumericRange(node: node, attribute: "in", session: session)
-            cachedInRange = .some(parsed)
-            return parsed
-        }
-
-        let rawLower = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "lowerBound", session: session)
-            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "min", session: session)
-            ?? resolvedInRange()?.lower
-            ?? 0.0
+        node.reportUnknown("in", "lowerBound", "upperBound", instead: "min and max", session: session)
+        let rawLower = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "min", session: session) ?? 0.0
 
         let rawUpper: Double
-        if let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "upperBound", session: session)
-            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
-            ?? resolvedInRange()?.upper {
+        if let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session) {
             rawUpper = parsed
         } else {
             let defaultUpper = max(rawLower + 1.0, 1.0)
@@ -56,7 +40,7 @@ struct Gauge: View {
             FyreDiagnostics.emit(
                 code: .attr001,
                 message: "Normalized inverted Gauge range (\(rawLower)...\(rawUpper)) to \(rawUpper)...\(rawLower).",
-                hint: "Ensure 'lowerBound'/'min' is less than 'upperBound'/'max' on <Gauge>.",
+                hint: "Ensure 'min' is less than 'max' on <Gauge>.",
                 node: node,
                 session: session,
                 dedupeKey: "gauge-inv:\(node.id):\(rawLower):\(rawUpper)",
@@ -76,7 +60,7 @@ struct Gauge: View {
         FyreDiagnostics.emit(
             code: .attr001,
             message: "Widened degenerate or non-finite Gauge range (\(low)...\(high)).",
-            hint: "Ensure 'lowerBound' is strictly less than 'upperBound' with a finite span on <Gauge>.",
+            hint: "Ensure 'min' is strictly less than 'max' with a finite span on <Gauge>.",
             node: node,
             session: session,
             dedupeKey: "gauge-span:\(node.id):\(low):\(high)",

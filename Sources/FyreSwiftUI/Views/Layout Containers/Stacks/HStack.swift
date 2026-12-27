@@ -8,9 +8,10 @@ import SwiftUI
 /// Container that lays out its children in a horizontal line.
 struct HStack: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var alignment: VerticalAlignment {
-        node.attributeValue(for: "alignment", strategy: VerticalAlignmentParseStrategy()) ?? .center
+        node.words(for: "alignment", VerticalAlignmentParseStrategy(), session: session) ?? .center
     }
 
     private var spacing: CGFloat? {

@@ -36,8 +36,8 @@ extension FyreElementRegistry {
             "PhotosPicker",
             descriptor: FyreElementDescriptor(
                 observedAttributes: [
-                    "selection", "maxSelectionCount", "selectionRange", "selectionBehavior", "matching",
-                    "preferredItemEncoding", "disabled",
+                    "selection", "maxSelectionCount", "selectionRange:min", "selectionRange:max", "selectionBehavior",
+                    "matching", "preferredItemEncoding", "disabled",
                 ],
                 formRole: .control,
                 controlStateSchema: .files,
@@ -71,7 +71,7 @@ extension FyreElementRegistry {
         registerPlainView(
             "Gauge",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound"],
+                observedAttributes: ["value", "min", "max"],
                 defaultAriaRole: "meter",
                 templateSlots: ["label", "currentValueLabel", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"]
@@ -81,7 +81,7 @@ extension FyreElementRegistry {
         registerPlainView(
             "ProgressView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "total", "max", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "countsDown"],
+                observedAttributes: ["value", "total", "max", "timerInterval:start", "timerInterval:end", "countsDown"],
                 defaultAriaRole: "progressbar",
                 templateSlots: ["label", "currentValueLabel"]
             )
@@ -170,19 +170,27 @@ extension FyreElementRegistry {
         ) { ColorPicker(node: $0) }
         #endif
         #if !os(tvOS)
+        #if os(watchOS)
+        let timesWithSeconds = [FyreStateAttribute.State.timeOnly, .seconds].map {
+            FyreStateAttribute($0, "displayedComponents", value: DatePicker.timeWithSeconds)
+        }
+        #else
+        let timesWithSeconds: [FyreStateAttribute] = []
+        #endif
         registerView(
             "DatePicker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "min", "end", "max", "disabled"],
+                observedAttributes: ["selection", "value", "date", "displayedComponents", "min", "max", "disabled"],
                 formRole: .control,
                 controlStateSchema: .date,
                 valueAttributes: ["selection", "value", "date"],
                 defaultValue: "now",
-                minAttributes: ["start", "min"],
-                maxAttributes: ["end", "max"],
-                stateAttributes: DatePicker.dayOnly.map { FyreStateAttribute(.dayOnly, "displayedComponents", value: $0) }
-                    + (DatePicker.timeOnly + DatePicker.timeWithSeconds).map { FyreStateAttribute(.timeOnly, "displayedComponents", value: $0) }
-                    + DatePicker.timeWithSeconds.map { FyreStateAttribute(.seconds, "displayedComponents", value: $0) },
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
+                stateAttributes: [
+                    FyreStateAttribute(.dayOnly, "displayedComponents", value: DatePicker.day),
+                    FyreStateAttribute(.timeOnly, "displayedComponents", value: DatePicker.time),
+                ] + timesWithSeconds,
                 defaultAriaRole: "textbox",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
@@ -193,12 +201,12 @@ extension FyreElementRegistry {
         registerView(
             "MultiDatePicker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "values", "value", "dates", "start", "min", "end", "max", "disabled"],
+                observedAttributes: ["selection", "values", "value", "dates", "min", "max", "disabled"],
                 formRole: .control,
                 controlStateSchema: .multiDate,
                 valueAttributes: ["selection", "values", "value", "dates"],
-                minAttributes: ["start", "min"],
-                maxAttributes: ["end", "max"],
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
                 defaultAriaRole: "grid",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
@@ -222,12 +230,12 @@ extension FyreElementRegistry {
         registerView(
             "Slider",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                observedAttributes: ["value", "min", "max", "step", "disabled"],
                 formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                minAttributes: ["min", "lowerBound", "in"],
-                maxAttributes: ["max", "upperBound", "in"],
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
                 stepAttributes: ["step"],
                 defaultMin: "0",
                 defaultMax: "1",
@@ -243,13 +251,13 @@ extension FyreElementRegistry {
             "Stepper",
             descriptor: FyreElementDescriptor(
                 observedAttributes: [
-                    "value", "in", "min", "max", "lowerBound", "upperBound", "step", "format", "currencyCode", "disabled",
+                    "value", "min", "max", "step", "format", "currencyCode", "disabled",
                 ],
                 formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                minAttributes: ["min", "lowerBound", "in"],
-                maxAttributes: ["max", "upperBound", "in"],
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
                 stepAttributes: ["step"],
                 defaultAriaRole: "spinbutton",
                 jsProperties: ["value"],
@@ -324,7 +332,7 @@ extension FyreElementRegistry {
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
                 stateAttributes: [prompt]
-                    + ["vertical", ".vertical"].map { FyreStateAttribute(.multiline, "axis", value: $0) },
+                    + [FyreStateAttribute(.multiline, "axis", value: "vertical")],
                 selectionStartAttribute: selectionProperties.first ?? "",
                 selectionEndAttribute: selectionProperties.last ?? "",
                 defaultAriaRole: "textbox",
@@ -337,7 +345,7 @@ extension FyreElementRegistry {
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
+                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "date:end", "dateStyle", "timerInterval:start", "timerInterval:end", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
         ) { TextView(node: $0, in: $1) }
@@ -377,8 +385,6 @@ extension FyreElementRegistry {
 }
 
 // MARK: - Shared Control Helpers
-
-struct FyreControlParseError: Error {}
 
 enum FyreControlHelpers {
     @MainActor

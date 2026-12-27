@@ -336,14 +336,14 @@ struct FyreShowcaseSimulatorTests {
         let hslaBlue = try #require(FyreCSSColor.parseRGBA(from: "hsla(240, 100%, 50%, 0.5)"))
         #expect(hslaBlue.b > 0.99 && abs(hslaBlue.a - 0.5) < 0.01)
 
-        let gridStrategy = GridItemParseStrategy()
-        let tinyFixed = try gridStrategy.parse(#"{"size":{"fixed":1e-300}}"#)
+        let grid = FyreNode(id: 1, kind: .element, tagName: "LazyHGrid", attributes: ["rows": #"[{"size":{"fixed":1e-300}}]"#])
+        let tinyFixed = grid.gridItems(for: "rows", session: nil)
         #expect(tinyFixed.count == 1)
         let firstItem = try #require(tinyFixed.first)
         if case .fixed(let size) = firstItem.size {
-            #expect(size > 0 && size.isFinite)
+            #expect(size >= 0 && size < 1)
         } else {
-            Issue.record("Expected fixed GridItem for single JSON object")
+            Issue.record("Expected a fixed GridItem")
         }
 
         // XML Processing Instruction DTD/XXE bypass rejected
@@ -811,7 +811,7 @@ struct FyreShowcaseSimulatorTests {
         host.registerRoute("/", vml: """
         <VStack>
             <DatePicker id="split" displayedComponents="hourMinuteAndSecond" value="18:30:15" max="18:30:20">Split</DatePicker>
-            <DatePicker id="start" displayedComponents="[.hourMinuteAndSecond]" value="18:30">Start</DatePicker>
+            <DatePicker id="start" displayedComponents="hourMinuteAndSecond" value="18:30">Start</DatePicker>
             <DatePicker id="alarm" displayedComponents="hourAndMinute" value="18:30:15">Alarm</DatePicker>
         </VStack>
         """)
@@ -873,7 +873,7 @@ struct FyreShowcaseSimulatorTests {
             <TextFieldLink id="link" name="link">Link</TextFieldLink>
             <Toggle id="news" name="news" value="weekly">News</Toggle>
             <Picker id="plan" name="plan"><Text template="label">Plan</Text><Text>Free</Text><Text>Team</Text></Picker>
-            <Slider id="size" name="size" in="0...10" step="1">Size</Slider>
+            <Slider id="size" name="size" min="0" max="10" step="1">Size</Slider>
             <Stepper id="guests" name="guests" value="3">Guests</Stepper>
             <DatePicker id="party" name="party" value="2026-12-24T17:30:00Z">Party</DatePicker>
             <DatePicker name="birthday" displayedComponents="date" value="2026-12-24">Birthday</DatePicker>

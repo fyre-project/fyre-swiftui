@@ -107,8 +107,8 @@ private func number(_ tagName: String) -> FyreElementDefinitionSpec {
         tagName: tagName,
         controlStateSchema: .numeric,
         valueAttributes: ["value"],
-        minAttributes: ["min", "lowerBound"],
-        maxAttributes: ["max", "upperBound"],
+        minAttributes: ["min"],
+        maxAttributes: ["max"],
         stepAttributes: ["step"]
     )
 }
@@ -182,7 +182,7 @@ struct LocalVMLMockHostTests {
           <TextEditor />
           <Toggle isOn="true" />
           <Slider value="42.5" min="0" max="100" step="0.5" />
-          <Stepper value="3" lowerBound="1" upperBound="10" step="1" />
+          <Stepper value="3" min="1" max="10" step="1" />
           <Picker selection="swift" />
           <Tags values="home, search, profile" multiple="true" />
           <DatePicker selection="2026-12-09T10:30:00Z" />
@@ -1001,7 +1001,7 @@ struct LocalVMLMockHostTests {
             """
             <Form>
               <Slider value="nan" min="-inf" max="inf" step="0x1p2" />
-              <Stepper value="0X10" lowerBound="NaN" upperBound="Infinity" step="-0x1.5p1" />
+              <Stepper value="0X10" min="NaN" max="Infinity" step="-0x1.5p1" />
               <Toggle isOn="false" checked="true" />
             </Form>
             """,

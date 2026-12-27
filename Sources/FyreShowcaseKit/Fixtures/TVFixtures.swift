@@ -195,7 +195,7 @@ extension ShowcaseFixtures {
 
                         <Divider />
 
-                        <LazyVGrid columns="flexible, flexible" alignment="leading" spacing="14">
+                        <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' alignment="leading" spacing="14">
                             <Text style="font(.callout).fontWeight(.ultraLight).frame(maxWidth: .infinity, alignment: .leading)">Ultra Light</Text>
                             <Text style="font(.callout).fontWeight(.light).frame(maxWidth: .infinity, alignment: .leading)">Light</Text>
                             <Text style="font(.callout).fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading)">Regular</Text>
@@ -687,7 +687,7 @@ extension ShowcaseFixtures {
                     <Text>Adaptive LazyVGrid (adaptive 220 pt)</Text>
                 </Label>
 
-                <LazyVGrid columns="adaptive(220)" spacing="28">
+                <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 220}}}]' spacing="28">
                     <VStack alignment="leading" spacing="14" style="padding(28).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <Image systemName="square.stack.3d.up.fill" style="font(.title3).foregroundStyle(.blue)" />
                         <Text style="font(.headline)">Stacks</Text>
@@ -978,7 +978,7 @@ extension ShowcaseFixtures {
                             <Text id="col-table-selection" style="font(.caption).monospaced().foregroundStyle(.blue).padding(.horizontal, 16).padding(.vertical, 6).background(.blue.opacity(0.16), in: .capsule)">\(selectionReadout)</Text>
                         </HStack>
 
-                        <LazyVGrid columns="flexible, flexible" spacing="28">
+                        <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' spacing="28">
         \(catalogCardsXML)
                         </LazyVGrid>
                     </VStack>
@@ -1037,7 +1037,7 @@ extension ShowcaseFixtures {
                     <Text>Shapes &amp; Gradients</Text>
                 </Label>
 
-                <LazyVGrid columns="flexible, flexible, flexible" spacing="28">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}, {"size": "flexible"}]' spacing="28">
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
                             <Circle style="fill(.blue).frame(width: 72, height: 72)" />
@@ -1103,35 +1103,35 @@ extension ShowcaseFixtures {
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
-                            <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
+                            <LinearGradient colors="pink,orange" startPoint="topLeading" endPoint="bottomTrailing" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Linear</Text>
                     </VStack>
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
-                            <RadialGradient colors="[.yellow, .red]" startRadius="0" endRadius="42" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
+                            <RadialGradient colors="yellow,red" startRadius="0" endRadius="42" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Radial</Text>
                     </VStack>
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
-                            <AngularGradient colors="[.red, .yellow, .green, .blue, .red]" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
+                            <AngularGradient colors="red,yellow,green,blue,red" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Angular</Text>
                     </VStack>
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
-                            <EllipticalGradient stops="[.init(color: .white, location: 0), .init(color: .purple, location: 0.8)]" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
+                            <EllipticalGradient stops='[{"color": "white", "location": 0}, {"color": "purple", "location": 0.8}]' style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Elliptical</Text>
                     </VStack>
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
-                            <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="[.red, .orange, .yellow, .purple, .blue, .mint]" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
+                            <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="red,orange,yellow,purple,blue,mint" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Mesh</Text>
                     </VStack>
@@ -1234,7 +1234,7 @@ extension ShowcaseFixtures {
                     <Text>Color Swatches</Text>
                 </Label>
 
-                <LazyVGrid columns="flexible, flexible, flexible" spacing="28">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}, {"size": "flexible"}]' spacing="28">
                     <VStack alignment="leading" spacing="12" style="padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 22, style: .continuous)).focusable(true)">
                         <Color name="blue" style="frame(height: 64).clipShape(.rect(cornerRadius: 14, style: .continuous))" />
                         <Text style="font(.callout).bold()">System Blue</Text>

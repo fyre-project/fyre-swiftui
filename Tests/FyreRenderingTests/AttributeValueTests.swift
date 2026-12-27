@@ -44,7 +44,7 @@ struct AttributeValueTests {
     /// Without `countsDown`, SwiftUI counts down.
     @Test func countdowns() async throws {
         let cases = [("", true), (#"countsDown="1""#, true), (#"countsDown="0""#, false), (#"countsDown="no""#, true)]
-        let interval = #"timerIntervalStart="1970-01-01T00:00:00Z" timerIntervalEnd="1970-01-01T00:01:00Z""#
+        let interval = #"timerInterval:start="1970-01-01T00:00:00Z" timerInterval:end="1970-01-01T00:01:00Z""#
         try await expectMatch(page(cases.map { "<ProgressView \(interval) \($0.0) />" }), size: size) {
             VStack {
                 ForEach(cases, id: \.0) {

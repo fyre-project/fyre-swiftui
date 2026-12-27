@@ -8,11 +8,11 @@ import SwiftUI
 /// - `centerFirstTextBaseline`, `centerLastTextBaseline`
 /// - `leadingFirstTextBaseline`, `leadingLastTextBaseline`
 /// - `trailingFirstTextBaseline`, `trailingLastTextBaseline`
-struct AlignmentParseStrategy: ParseStrategy {
-    struct InvalidAlignmentError: Error {}
+struct AlignmentParseStrategy: PlainWords {
+    static let expected = "center, leading, topTrailing and so on"
 
     func parse(_ value: String) throws -> Alignment {
-        switch value {
+        switch value.word {
         case "center":
             return .center
         case "leading":
@@ -44,7 +44,7 @@ struct AlignmentParseStrategy: ParseStrategy {
         case "trailingLastTextBaseline":
             return .trailingLastTextBaseline
         default:
-            throw InvalidAlignmentError()
+            throw PlainWordsError.unknown
         }
     }
 }

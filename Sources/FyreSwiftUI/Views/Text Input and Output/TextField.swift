@@ -52,7 +52,7 @@ struct TextField: View {
     }
 
     private var axis: Axis {
-        node.attributeValue(for: "axis", strategy: .axis) ?? .horizontal
+        node.words(for: "axis", AxisParseStrategy(), session: activeSession) ?? .horizontal
     }
 
     private var prompt: String? {
@@ -73,7 +73,7 @@ struct TextField: View {
     }
 
     private var nameStyle: PersonNameComponents.FormatStyle.Style {
-        node.attributeValue(for: "nameStyle", strategy: PersonNameComponentsFormatStyleStyleParseStrategy()) ?? .medium
+        node.words(for: "nameStyle", PersonNameComponentsFormatStyleStyleParseStrategy(), session: activeSession) ?? .medium
     }
 
     var body: some View {
@@ -326,24 +326,20 @@ struct FyreNumberText {
     }
 }
 
-extension ParseStrategy where Self == AxisParseStrategy {
-    static var axis: AxisParseStrategy { AxisParseStrategy() }
-}
+struct AxisParseStrategy: PlainWords {
+    static let expected = "horizontal or vertical"
 
-struct AxisParseStrategy: ParseStrategy, Sendable {
     typealias ParseInput = String
     typealias ParseOutput = Axis
 
     func parse(_ value: String) throws -> Axis {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
+        switch value.word {
         case "horizontal":
             return .horizontal
         case "vertical":
             return .vertical
         default:
-            throw FyreControlParseError()
+            throw PlainWordsError.unknown
         }
     }
 }

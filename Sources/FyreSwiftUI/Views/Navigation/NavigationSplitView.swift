@@ -14,7 +14,7 @@ extension FyreNode {
 
     /// The column that the page asks for.
     var preferredColumn: NavigationSplitViewColumn? {
-        attributeValue(for: "preferredCompactColumn", strategy: NavigationSplitViewColumnParseStrategy())
+        words(for: "preferredCompactColumn", NavigationSplitViewColumnParseStrategy(), session: nil)
     }
 }
 
@@ -43,7 +43,7 @@ struct NavigationSplitView: View {
     }
 
     private var requestedVisibility: NavigationSplitViewVisibility? {
-        node.attributeValue(for: "columnVisibility", strategy: NavigationSplitViewVisibilityParseStrategy())
+        node.words(for: "columnVisibility", NavigationSplitViewVisibilityParseStrategy(), session: session ?? fyreContext.session)
     }
 
     private var hasSidebar: Bool {
@@ -206,20 +206,24 @@ struct NavigationSplitView: View {
     }
 }
 
-struct NavigationSplitViewColumnParseStrategy: ParseStrategy, Sendable {
+struct NavigationSplitViewColumnParseStrategy: PlainWords {
+    static let expected = "sidebar, content or detail"
+
     func parse(_ value: String) throws -> NavigationSplitViewColumn {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "sidebar": .sidebar
         case "content": .content
         case "detail": .detail
-        default: throw FyreContainerParseError.invalidValue(value)
+        default: throw PlainWordsError.unknown
         }
     }
 }
 
-struct NavigationSplitViewVisibilityParseStrategy: ParseStrategy, Sendable {
+struct NavigationSplitViewVisibilityParseStrategy: PlainWords {
+    static let expected = "automatic, all, doubleColumn or detailOnly"
+
     func parse(_ value: String) throws -> NavigationSplitViewVisibility {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "all":
             return .all
         case "doubleColumn":
@@ -229,7 +233,7 @@ struct NavigationSplitViewVisibilityParseStrategy: ParseStrategy, Sendable {
         case "automatic":
             return .automatic
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

@@ -20,7 +20,7 @@ extension ShowcaseFixtures {
             <Text>Shapes &amp; Gradients</Text>
           </Label>
 
-          <LazyVGrid columns="adaptive(96)" spacing="12">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 96}}}]' spacing="12">
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
                 <Circle style="fill(.blue).frame(width: 48, height: 48)" />
@@ -86,35 +86,35 @@ extension ShowcaseFixtures {
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
-                <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+                <LinearGradient colors="pink,orange" startPoint="topLeading" endPoint="bottomTrailing" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Linear</Text>
             </VStack>
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
-                <RadialGradient colors="[.yellow, .red]" startRadius="0" endRadius="27" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+                <RadialGradient colors="yellow,red" startRadius="0" endRadius="27" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Radial</Text>
             </VStack>
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
-                <AngularGradient colors="[.red, .yellow, .green, .blue, .red]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+                <AngularGradient colors="red,yellow,green,blue,red" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Angular</Text>
             </VStack>
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
-                <EllipticalGradient stops="[.init(color: .white, location: 0), .init(color: .purple, location: 0.8)]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+                <EllipticalGradient stops='[{"color": "white", "location": 0}, {"color": "purple", "location": 0.8}]' style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Elliptical</Text>
             </VStack>
 
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <ZStack style="frame(height: 54)">
-                <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="[.red, .orange, .yellow, .purple, .blue, .mint]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+                <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="red,orange,yellow,purple,blue,mint" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
               </ZStack>
               <Text style="font(.caption).bold()">Mesh</Text>
             </VStack>
@@ -137,7 +137,7 @@ extension ShowcaseFixtures {
               <Text id="gfx-trim-label" style="font(.title3).bold().monospacedDigit()">72%</Text>
             </ZStack>
 
-            <Slider id="gfx-trim-slider" value="72" lowerBound="0" upperBound="100">
+            <Slider id="gfx-trim-slider" value="72" min="0" max="100">
               <Text>Trim Progress</Text>
             </Slider>
           </VStack>
@@ -171,7 +171,7 @@ extension ShowcaseFixtures {
                 <Spacer />
                 <Text id="gfx-rotation-val" style="font(.caption).monospacedDigit().foregroundStyle(.secondary)">0°</Text>
               </HStack>
-              <Slider id="gfx-rotation-slider" value="0" lowerBound="-180" upperBound="180">
+              <Slider id="gfx-rotation-slider" value="0" min="-180" max="180">
                 <Text>Rotation</Text>
               </Slider>
             </VStack>
@@ -182,7 +182,7 @@ extension ShowcaseFixtures {
                 <Spacer />
                 <Text id="gfx-opacity-val" style="font(.caption).monospacedDigit().foregroundStyle(.secondary)">100%</Text>
               </HStack>
-              <Slider id="gfx-opacity-slider" value="100" lowerBound="10" upperBound="100">
+              <Slider id="gfx-opacity-slider" value="100" min="10" max="100">
                 <Text>Opacity</Text>
               </Slider>
             </VStack>
@@ -193,7 +193,7 @@ extension ShowcaseFixtures {
                 <Spacer />
                 <Text id="gfx-blur-val" style="font(.caption).monospacedDigit().foregroundStyle(.secondary)">0.0 pt</Text>
               </HStack>
-              <Slider id="gfx-blur-slider" value="0" lowerBound="0" upperBound="12">
+              <Slider id="gfx-blur-slider" value="0" min="0" max="12">
                 <Text>Blur Radius</Text>
               </Slider>
             </VStack>
@@ -205,7 +205,7 @@ extension ShowcaseFixtures {
             <Text>Color Swatches</Text>
           </Label>
 
-          <LazyVGrid columns="adaptive(96)" spacing="10">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 96}}}]' spacing="10">
             <VStack alignment="leading" spacing="6" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 12))">
               <Color name="blue" style="frame(height: 40).clipShape(.rect(cornerRadius: 8))" />
               <Text style="font(.caption).bold()">System Blue</Text>
@@ -256,7 +256,7 @@ extension ShowcaseFixtures {
               <Circle style="fill(.yellow.opacity(0.8)).frame(width: 84, height: 84)" />
               <Circle style="fill(.mint.opacity(0.75)).frame(width: 68, height: 68)" />
             </HStack>
-            <LazyVGrid columns="adaptive(120)" spacing="10" style="padding(14)">
+            <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 120}}}]' spacing="10" style="padding(14)">
               <VStack spacing="4" style="padding(12).frame(maxWidth: .infinity).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))">
                 <Text style="font(.subheadline).bold()">Ultra Thin</Text>
                 <Text style="font(.caption2).foregroundStyle(.secondary)">.ultraThinMaterial</Text>
@@ -297,7 +297,7 @@ extension ShowcaseFixtures {
             <Text>SF Symbol Rendering Modes</Text>
           </Label>
 
-          <LazyVGrid columns="adaptive(130)" spacing="12">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 130}}}]' spacing="12">
             <VStack spacing="8" style="padding(14).frame(maxWidth: .infinity).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <Image systemName="cloud.sun.rain.fill" style="font(.largeTitle).symbolRenderingMode(.monochrome).foregroundStyle(.blue)" />
               <Text style="font(.subheadline).bold()">Monochrome</Text>
@@ -381,7 +381,7 @@ extension ShowcaseFixtures {
             <Text id="media-var-label" style="font(.headline).monospacedDigit().foregroundStyle(.blue)">65%</Text>
           </HStack>
 
-          <LazyVGrid columns="adaptive(74)" spacing="10">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 74}}}]' spacing="10">
             <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.blue.opacity(0.10), in: .rect(cornerRadius: 12))">
               <Image id="media-sym-wifi" systemName="wifi" variableValue="0.65" style="font(.largeTitle).symbolRenderingMode(.hierarchical).foregroundStyle(.blue)" />
               <Text style="font(.caption2).foregroundStyle(.secondary)">Wi-Fi</Text>
@@ -403,7 +403,7 @@ extension ShowcaseFixtures {
             </VStack>
           </LazyVGrid>
 
-          <Slider id="media-var-slider" value="65" lowerBound="0" upperBound="100">
+          <Slider id="media-var-slider" value="65" min="0" max="100">
             <Text>Variable Symbol Value</Text>
           </Slider>
         </VStack>
@@ -423,7 +423,7 @@ extension ShowcaseFixtures {
 
           <Text style="font(.caption).foregroundStyle(.secondary)">Demonstrates declarative phase.empty, phase.success, and resilient phase.failure fallbacks safe for offline testing.</Text>
 
-          <LazyVGrid columns="adaptive(150)" spacing="12">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 150}}}]' spacing="12">
             <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
               <Text style="font(.caption).bold().foregroundStyle(.secondary)">phase.empty &amp; phase.success</Text>
               <AsyncImage id="media-async-live" url="">

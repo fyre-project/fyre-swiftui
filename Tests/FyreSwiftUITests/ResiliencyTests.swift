@@ -253,8 +253,8 @@ struct ResiliencyTests {
                         <SecureField value="secret" prompt="Password" />
                         <TextEditor value="notes" />
                         <Toggle isOn="true"><Text>Enabled</Text></Toggle>
-                        <Slider value="50" lowerBound="0" upperBound="100" />
-                        <Stepper value="3" lowerBound="0" upperBound="10"><Text>Steps</Text></Stepper>
+                        <Slider value="50" min="0" max="100" />
+                        <Stepper value="3" min="0" max="10"><Text>Steps</Text></Stepper>
                         <Picker selection="a"><Text tag="a">A</Text><Text tag="b">B</Text></Picker>
                         <DatePicker selection="2026-06-01T00:00:00Z"><Text>Date</Text></DatePicker>
                         <ColorPicker selection="#3366FF"><Text>Color</Text></ColorPicker>
@@ -380,12 +380,12 @@ struct ResiliencyTests {
         let adversarialVML = """
         <ScrollView>
             <VStack spacing="NaN" style="padding(-24).frame(width: NaN, minWidth: 500, maxWidth: 100).blur(radius: -50).shadow(radius: -10, x: NaN, y: inf).cornerRadius(-12).opacity(NaN).scaleEffect(NaN).aspectRatio(-3).totallyUnknownModifier(123).opacity(0.75)">
-                <Slider value="NaN" lowerBound="100" upperBound="0" step="-2" />
-                <Stepper value="inf" lowerBound="10" upperBound="2" step="0"><Text>Bad Stepper</Text></Stepper>
+                <Slider value="NaN" min="100" max="0" step="-2" />
+                <Stepper value="inf" min="10" max="2" step="0"><Text>Bad Stepper</Text></Stepper>
                 <Gauge value="NaN" min="5" max="1"><Text>Bad Gauge</Text></Gauge>
                 <ProgressView value="NaN" total="0" />
                 <ProgressView value="-5" total="-10" />
-                <DatePicker selection="not-a-date" start="2021-01-01T00:00:00Z" end="2020-01-01T00:00:00Z"><Text>Inverted Dates</Text></DatePicker>
+                <DatePicker selection="not-a-date" min="2021-01-01T00:00:00Z" max="2020-01-01T00:00:00Z"><Text>Inverted Dates</Text></DatePicker>
                 <Table />
                 <Table>
                     <TableColumn title="C1" /><TableColumn title="C2" /><TableColumn title="C3" />

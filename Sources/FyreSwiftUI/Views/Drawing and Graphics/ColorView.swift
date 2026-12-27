@@ -11,6 +11,7 @@ import SwiftUI
 /// CSS `rgb(...)` / `rgba(...)`, RGB channels (`red`, `green`, `blue`), HSB channels, or grayscale (`white`).
 struct ColorView: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var opacity: Double {
         guard let raw = FyreNumberParsing.parseDouble(node.attributeValue(for: "opacity")) else {
@@ -52,7 +53,7 @@ struct ColorView: View {
     }
 
     private var colorSpace: SwiftUI.Color.RGBColorSpace {
-        node.attributeValue(for: "colorSpace", strategy: RGBColorSpaceParseStrategy()) ?? .sRGB
+        node.words(for: "colorSpace", RGBColorSpaceParseStrategy(), session: session) ?? .sRGB
     }
 
     var body: some View {
@@ -89,11 +90,11 @@ struct ColorView: View {
     }
 }
 
-struct RGBColorSpaceParseStrategy: ParseStrategy, Sendable {
+struct RGBColorSpaceParseStrategy: PlainWords {
+    static let expected = "sRGB, sRGBLinear or displayP3"
+
     func parse(_ value: String) throws -> SwiftUI.Color.RGBColorSpace {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
+        switch value.word {
         case "displayP3":
             return .displayP3
         case "sRGB":
@@ -101,7 +102,7 @@ struct RGBColorSpaceParseStrategy: ParseStrategy, Sendable {
         case "sRGBLinear":
             return .sRGBLinear
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }
@@ -142,11 +143,7 @@ extension SwiftUI.Color {
     /// Constructs a Color from a named SwiftUI/system color, CSS hex, CSS `rgb`/`rgba`,
     /// CSS `hsl`/`hsla`, CSS named color, or asset catalog color name.
     init?(fromNamedOrCSSHex string: String?) {
-        guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty
-        else {
-            return nil
-        }
+        guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
 
         let lower = raw.lowercased()
 
@@ -167,7 +164,24 @@ extension SwiftUI.Color {
             return
         }
 
-        switch lower {
+        if lower.hasPrefix("color(") {
+            guard let (r, g, b, a) = FyreCSSColor.parseRGBA(from: raw) else { return nil }
+            self = SwiftUI.Color(red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a))
+            return
+        }
+        if let color = Self(cssName: raw) {
+            self = color
+            return
+        }
+        // No color of an app has a name that is Swift, such as `.red`, `Color.red` or `red.opacity(0.5)`.
+        guard !raw.hasPrefix("."), !raw.hasPrefix("Color."), !raw.contains(where: "()[]".contains) else { return nil }
+        self.init(raw)
+    }
+
+    /// A color by its name in CSS. SwiftUI has some of them, too, and those look as in SwiftUI.
+    init?(cssName name: String) {
+        let name = name.lowercased()
+        switch name {
         case "black", "system-black":
             self = .black
         case "blue", "system-blue":
@@ -207,11 +221,8 @@ extension SwiftUI.Color {
         case "secondary", "system-secondary":
             self = .secondary
         default:
-            if let (r, g, b, a) = FyreCSSColor.namedColorRGBA(for: lower) {
-                self = SwiftUI.Color(red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a))
-            } else {
-                self = .init(raw)
-            }
+            guard let (r, g, b, a) = FyreCSSColor.namedColorRGBA(for: name) else { return nil }
+            self = SwiftUI.Color(red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a))
         }
     }
 }

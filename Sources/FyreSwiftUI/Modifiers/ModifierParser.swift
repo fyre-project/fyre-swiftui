@@ -558,44 +558,22 @@ final class ModifierParser {
                 }
                 return .angleDegrees(deg, raw: trimmed)
             }
-            if trimmed.hasPrefix(".") || trimmed.hasPrefix("Angle") {
-                return ModifierSyntaxParser.parseExpression(trimmed)
-            }
             if let deg = FyreNumberParsing.parseDouble(trimmed) {
                 return .angleDegrees(deg, raw: "\(trimmed)deg")
             }
             return nil
 
         case .color:
-            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if trimmed.hasPrefix("#") {
-                guard FyreCSSColor.parseHex(String(trimmed.dropFirst())) != nil else {
-                    return nil
-                }
-                return .cssColor(trimmed)
+            // The attribute holds a color as CSS writes it, and never one of Swift.
+            let color = rawValue.word
+            if color.hasPrefix("#") || color.hasSuffix(")") {
+                return FyreCSSColor.parseRGBA(from: color).map { _ in .cssColor(color) }
             }
-            let lower = trimmed.lowercased()
-            if lower.hasPrefix("rgb(")
-                || lower.hasPrefix("rgba(")
-                || lower.hasPrefix("hsl(")
-                || lower.hasPrefix("hsla(")
-                || trimmed.hasPrefix(".")
-                || trimmed.hasPrefix("Color")
-            {
-                return ModifierSyntaxParser.parseExpression(trimmed)
-            }
-            return .member(name: trimmed)
+            return Color(cssName: color).map { _ in .identifier(color) }
 
         case .ident:
-            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            let clean = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-            guard !clean.isEmpty else { return nil }
-            return .member(name: clean)
-
-        case .any:
-            return ModifierSyntaxParser.parseExpression(rawValue.trimmingCharacters(in: .whitespacesAndNewlines))
+            // A word stands for the value with this name: `leading` for `.leading`.
+            return rawValue.word.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/).map { .member(name: String($0.output)) }
 
         case nil:
             guard rawValue.wholeMatch(of: /[-+]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?|true|false/) != nil else {

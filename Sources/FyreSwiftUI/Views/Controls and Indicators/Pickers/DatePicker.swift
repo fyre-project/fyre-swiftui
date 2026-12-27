@@ -12,20 +12,13 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `selection` / `value` - The date, such as `2026-12-24T18:30`, in the time zone of the user.
-/// * `start` / `min` - The first date that the user can choose.
-/// * `end` / `max` - The last date that the user can choose.
+/// * `min` - The first date that the user can choose.
+/// * `max` - The last date that the user can choose.
 /// * `displayedComponents` - `date`, `hourAndMinute`, or both (default). On Apple Watch also `hourMinuteAndSecond`.
 /// * `readonly` - Whether the user can only read the date.
 struct DatePicker: View {
-    /// What `displayedComponents` can say for a day, or for a time. The engine knows both lists from the manifest.
-    static let dayOnly = ["date", ".date", "[date]", "[.date]"]
-    static let timeOnly = ["hourAndMinute", ".hourAndMinute", "[hourAndMinute]", "[.hourAndMinute]"]
-    #if os(watchOS)
-    static let timeWithSeconds = ["hourMinuteAndSecond", ".hourMinuteAndSecond", "[hourMinuteAndSecond]", "[.hourMinuteAndSecond]"]
-    #else
-    /// SwiftUI has no such picker here.
-    static let timeWithSeconds: [String] = []
-    #endif
+    /// What `displayedComponents` can say for a day, or for a time. The engine knows these words from the manifest.
+    static let day = "date", time = "hourAndMinute", timeWithSeconds = "hourMinuteAndSecond"
 
     let node: FyreNode
 
@@ -43,17 +36,25 @@ struct DatePicker: View {
         FyreDates(in: timeZone)
     }
 
-    static func parts(_ displayedComponents: String?) -> FyreDates.Parts {
-        func isWritten(as list: [String]) -> Bool {
-            list.contains { $0.caseInsensitiveCompare(displayedComponents ?? "") == .orderedSame }
-        }
-        if isWritten(as: dayOnly) { return .day }
-        if isWritten(as: timeOnly) { return .time }
-        return isWritten(as: timeWithSeconds) ? .timeWithSeconds : .dayAndTime
+    /// `nil` if it says something else.
+    static func parts(_ displayedComponents: String) -> FyreDates.Parts? {
+        func says(_ word: String) -> Bool { displayedComponents.caseInsensitiveCompare(word) == .orderedSame }
+        if says(day) { return .day }
+        if says(time) { return .time }
+        #if os(watchOS)
+        if says(timeWithSeconds) { return .timeWithSeconds }
+        #else
+        // SwiftUI has no such picker here.
+        if says(timeWithSeconds) { return .dayAndTime }
+        #endif
+        return Set(displayedComponents.words) == [day, time] ? .dayAndTime : nil
     }
 
     private var parts: FyreDates.Parts {
-        Self.parts(node.attributeValue(for: "displayedComponents"))
+        node.attributeValue(
+            for: "displayedComponents", expected: "date, hourAndMinute, both with a comma, or hourMinuteAndSecond on an Apple Watch", session: session,
+            parse: Self.parts
+        ) ?? .dayAndTime
     }
 
     var components: DatePickerComponents {
@@ -92,9 +93,10 @@ struct DatePicker: View {
 
     /// The first and the last moment that the user can choose. The last day counts as a whole.
     private var range: (first: Date?, last: Date?) {
+        node.reportUnknown("start", "end", instead: "min and max", session: session ?? fyreContext.session)
         let (first, last) = dates.range(
-            from: node.attributeValue(for: "start") ?? node.attributeValue(for: "min"),
-            to: node.attributeValue(for: "end") ?? node.attributeValue(for: "max"),
+            from: node.attributeValue(for: "min"),
+            to: node.attributeValue(for: "max"),
             parts
         )
         return (first, parts == .day ? last.map { dates.endOfDay($0).addingTimeInterval(-1) } : last)

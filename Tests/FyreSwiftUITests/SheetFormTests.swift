@@ -130,7 +130,7 @@ struct SheetFormTests {
         in window: UIWindow, choose: (String) -> Void, height: @MainActor () -> CGFloat?
     ) async -> [CGFloat?] {
         var heights = [await waitUntilStill(height)]
-        for detent in ["large", "medium", "height(10)"] {
+        for detent in ["large", "medium", "10"] {
             choose(detent)
             heights.append(await waitUntilStill(height))
         }

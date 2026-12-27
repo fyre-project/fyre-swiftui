@@ -245,7 +245,7 @@ extension ShowcaseFixtures {
 
                 <VStack alignment="leading" spacing="8" style="frame(maxWidth: .infinity, alignment: .leading)">
                     <Text style="font(.caption).foregroundStyle(.secondary)">Font Weights</Text>
-                    <LazyVGrid columns="flexible, flexible" alignment="leading" spacing="8">
+                    <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' alignment="leading" spacing="8">
                         <Text style="font(.callout).fontWeight(.ultraLight).frame(maxWidth: .infinity, alignment: .leading)">Ultra Light</Text>
                         <Text style="font(.callout).fontWeight(.light).frame(maxWidth: .infinity, alignment: .leading)">Light</Text>
                         <Text style="font(.callout).fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading)">Regular</Text>

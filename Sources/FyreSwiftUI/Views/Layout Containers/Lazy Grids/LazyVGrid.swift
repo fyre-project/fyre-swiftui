@@ -11,15 +11,11 @@ struct LazyVGrid: View {
     let session: FyreTabSession?
 
     private var columns: [GridItem] {
-        GridItemParseStrategy.resolveGridItems(
-            attributeName: "columns",
-            on: node,
-            session: session
-        )
+        node.gridItems(for: "columns", session: session)
     }
 
     private var alignment: HorizontalAlignment {
-        node.attributeValue(for: "alignment", strategy: HorizontalAlignmentParseStrategy()) ?? .center
+        node.words(for: "alignment", HorizontalAlignmentParseStrategy(), session: session) ?? .center
     }
 
     private var spacing: CGFloat? {
@@ -27,7 +23,7 @@ struct LazyVGrid: View {
     }
 
     private var pinnedViews: PinnedScrollableViews {
-        node.attributeValue(for: "pinnedViews", strategy: PinnedScrollableViewsParseStrategy()) ?? []
+        node.words(for: "pinnedViews", PinnedScrollableViewsParseStrategy(), session: session) ?? []
     }
 
     var body: some View {
@@ -42,9 +38,11 @@ struct LazyVGrid: View {
     }
 }
 
-struct HorizontalAlignmentParseStrategy: ParseStrategy, Sendable {
+struct HorizontalAlignmentParseStrategy: PlainWords {
+    static let expected = "leading, center or trailing"
+
     func parse(_ value: String) throws -> HorizontalAlignment {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "leading":
             return .leading
         case "center":
@@ -58,7 +56,7 @@ struct HorizontalAlignmentParseStrategy: ParseStrategy, Sendable {
             return .listRowSeparatorTrailing
         #endif
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

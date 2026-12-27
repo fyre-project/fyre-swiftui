@@ -46,7 +46,7 @@ struct StarRating: View {
 
 ``FyreElementDescriptor`` tells the engine what kind of value the element has, and in which attribute. So a form sends it, and `<StarRating name="stars" value="4" />` starts with four stars. A view that is no control needs no descriptor. It sends an event, as the modifier below does.
 
-Its other attributes come from ``FyreNode``, for example with `attributeValue(for:)`, and `childrenViews()` shows its children. An address in an attribute can lead anywhere, so read it with ``FyreRenderContext/url(for:of:as:)``, which only returns one that the page may use.
+Its other attributes come from ``FyreNode``, and `childrenViews()` shows its children. An attribute holds data, and never Swift: a number, a word such as `large`, or several with commas in between. `attributeValue(for:expected:session:parse:)` reads it in your own way, and tells the author of the page what you expect when it can't. An address in an attribute can lead anywhere, so read it with ``FyreRenderContext/url(for:of:as:)``, which only returns one that the page may use.
 
 A view that leads to another page is a link. Name the attribute with the address in `linkAttributes`, say with `linkOpens` how the page comes, and call ``FyreRenderContext/activate(_:)`` when the user taps. The engine then opens the address, unless a script of the page stops the tap.
 

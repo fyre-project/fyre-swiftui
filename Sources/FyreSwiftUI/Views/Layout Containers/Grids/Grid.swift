@@ -8,9 +8,10 @@ import SwiftUI
 /// Align elements along two dimensions.
 struct Grid: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var alignment: Alignment {
-        FyreContainerParsing.parseAlignment(node.attributeValue(for: "alignment")) ?? .center
+        node.words(for: "alignment", AlignmentParseStrategy(), session: session) ?? .center
     }
 
     private var horizontalSpacing: CGFloat? {

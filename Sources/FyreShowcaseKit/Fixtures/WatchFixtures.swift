@@ -112,7 +112,7 @@ extension ShowcaseFixtures {
                     <Text style="font(.callout).fontDesign(.monospaced)">Mono</Text>
                 </HStack>
                 <Divider />
-                <LazyVGrid columns="flexible, flexible" alignment="leading" spacing="6">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' alignment="leading" spacing="6">
                     <Text style="font(.caption).fontWeight(.light).frame(maxWidth: .infinity, alignment: .leading)">Light</Text>
                     <Text style="font(.caption).fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading)">Regular</Text>
                     <Text style="font(.caption).fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)">Semibold</Text>
@@ -291,12 +291,12 @@ extension ShowcaseFixtures {
                     <Spacer />
                     <Text id="sync-slider" style="font(.caption).bold().monospacedDigit().foregroundStyle(.green)">42</Text>
                 </HStack>
-                <Slider id="form-slider" value="42" lowerBound="0" upperBound="100" step="1">
+                <Slider id="form-slider" value="42" min="0" max="100" step="1">
                     <Text template="label">Opacity</Text>
                 </Slider>
                 <Divider />
                 <Text style="font(.caption2).bold().foregroundStyle(.green)">BATCH SIZE</Text>
-                <Stepper id="form-stepper" value="3" lowerBound="0" upperBound="20" step="1">
+                <Stepper id="form-stepper" value="3" min="0" max="20" step="1">
                     <Text id="form-stepper-label" style="font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)">Batch Size: 3</Text>
                 </Stepper>
             </VStack>
@@ -356,7 +356,7 @@ extension ShowcaseFixtures {
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="8" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.green.opacity(0.18), in: .rect(cornerRadius: 14, style: .continuous))">
                 <HStack spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
-                    <Gauge id="ind-gauge-circular" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.accessoryCircular).tint(.green)">
+                    <Gauge id="ind-gauge-circular" value="72" min="0" max="100" style="gaugeStyle(.accessoryCircular).tint(.green)">
                         <Text template="label">CPU</Text>
                         <Text id="ind-gauge-val-2" template="currentValueLabel">72</Text>
                         <Text template="minimumValueLabel">0</Text>
@@ -368,18 +368,18 @@ extension ShowcaseFixtures {
                     </VStack>
                 </HStack>
 
-                <Slider id="ind-gauge-slider" value="72" lowerBound="0" upperBound="100" step="1">
+                <Slider id="ind-gauge-slider" value="72" min="0" max="100" step="1">
                     <Text template="label">Gauge Value</Text>
                 </Slider>
 
-                <Gauge id="ind-gauge-linear" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.accessoryLinear).tint(.blue)">
+                <Gauge id="ind-gauge-linear" value="72" min="0" max="100" style="gaugeStyle(.accessoryLinear).tint(.blue)">
                     <Text template="label">Linear</Text>
                     <Text id="ind-gauge-val-1" template="currentValueLabel">72</Text>
                     <Text template="minimumValueLabel">0</Text>
                     <Text template="maximumValueLabel">100</Text>
                 </Gauge>
 
-                <Gauge id="ind-gauge-capacity" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.linearCapacity).tint(.orange)">
+                <Gauge id="ind-gauge-capacity" value="72" min="0" max="100" style="gaugeStyle(.linearCapacity).tint(.orange)">
                     <Text template="label">Capacity</Text>
                     <Text id="ind-gauge-val-3" template="currentValueLabel">72</Text>
                     <Text template="minimumValueLabel">0</Text>
@@ -450,7 +450,7 @@ extension ShowcaseFixtures {
 
             <VStack id="layout-lazy-vgrid" alignment="leading" spacing="6">
                 <Text style="font(.caption2).bold().foregroundStyle(.mint)">ADAPTIVE GRID</Text>
-                <LazyVGrid columns="adaptive(72)" spacing="6">
+                <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 72}}}]' spacing="6">
                     <VStack alignment="leading" spacing="4" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.blue.opacity(0.18), in: .rect(cornerRadius: 14, style: .continuous))">
                         <Image systemName="square.stack.3d.up.fill" style="font(.callout).foregroundStyle(.blue)" />
                         <Text style="font(.caption).bold().lineLimit(1)">Stacks</Text>
@@ -722,7 +722,7 @@ extension ShowcaseFixtures {
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Shapes &amp; FX</Text>
 
-            <LazyVGrid columns="adaptive(72)" spacing="6">
+            <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 72}}}]' spacing="6">
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
                         <Circle style="fill(.blue).frame(width: 32, height: 32)" />
@@ -779,31 +779,31 @@ extension ShowcaseFixtures {
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
-                        <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
+                        <LinearGradient colors="pink,orange" startPoint="topLeading" endPoint="bottomTrailing" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Linear</Text>
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
-                        <RadialGradient colors="[.yellow, .red]" startRadius="0" endRadius="19" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
+                        <RadialGradient colors="yellow,red" startRadius="0" endRadius="19" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Radial</Text>
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
-                        <AngularGradient colors="[.red, .yellow, .green, .blue, .red]" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
+                        <AngularGradient colors="red,yellow,green,blue,red" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Angular</Text>
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
-                        <EllipticalGradient stops="[.init(color: .white, location: 0), .init(color: .purple, location: 0.8)]" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
+                        <EllipticalGradient stops='[{"color": "white", "location": 0}, {"color": "purple", "location": 0.8}]' style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Elliptical</Text>
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
-                        <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="[.red, .orange, .yellow, .purple, .blue, .mint]" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
+                        <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="red,orange,yellow,purple,blue,mint" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Mesh</Text>
                 </VStack>
@@ -816,7 +816,7 @@ extension ShowcaseFixtures {
                     <Circle id="gfx-trim-ring" style="trim(from: 0, to: 0.72).stroke(.blue, lineWidth: 8).rotationEffect(.degrees(-90)).frame(width: 78, height: 78)" />
                     <Text id="gfx-trim-label" style="font(.headline).bold().monospacedDigit()">72%</Text>
                 </ZStack>
-                <Slider id="gfx-trim-slider" value="72" lowerBound="0" upperBound="100">
+                <Slider id="gfx-trim-slider" value="72" min="0" max="100">
                     <Text>Trim</Text>
                 </Slider>
             </VStack>
@@ -837,7 +837,7 @@ extension ShowcaseFixtures {
                         <Spacer />
                         <Text id="gfx-rotation-val" style="font(.caption2).monospacedDigit().foregroundStyle(.secondary)">0°</Text>
                     </HStack>
-                    <Slider id="gfx-rotation-slider" value="0" lowerBound="-180" upperBound="180">
+                    <Slider id="gfx-rotation-slider" value="0" min="-180" max="180">
                         <Text>Rotation</Text>
                     </Slider>
                 </VStack>
@@ -848,7 +848,7 @@ extension ShowcaseFixtures {
                         <Spacer />
                         <Text id="gfx-opacity-val" style="font(.caption2).monospacedDigit().foregroundStyle(.secondary)">100%</Text>
                     </HStack>
-                    <Slider id="gfx-opacity-slider" value="100" lowerBound="10" upperBound="100">
+                    <Slider id="gfx-opacity-slider" value="100" min="10" max="100">
                         <Text>Opacity</Text>
                     </Slider>
                 </VStack>
@@ -859,7 +859,7 @@ extension ShowcaseFixtures {
                         <Spacer />
                         <Text id="gfx-blur-val" style="font(.caption2).monospacedDigit().foregroundStyle(.secondary)">0.0 pt</Text>
                     </HStack>
-                    <Slider id="gfx-blur-slider" value="0" lowerBound="0" upperBound="12">
+                    <Slider id="gfx-blur-slider" value="0" min="0" max="12">
                         <Text>Blur</Text>
                     </Slider>
                 </VStack>
@@ -873,7 +873,7 @@ extension ShowcaseFixtures {
 
             <VStack alignment="leading" spacing="6">
                 <Text style="font(.caption2).bold().foregroundStyle(.orange)">COLOR SWATCHES</Text>
-                <LazyVGrid columns="adaptive(72)" spacing="6">
+                <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 72}}}]' spacing="6">
                     <VStack alignment="leading" spacing="4" style="padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 12, style: .continuous))">
                         <Color name="blue" style="frame(height: 26).clipShape(.rect(cornerRadius: 6))" />
                         <Text style="font(.caption2).bold().lineLimit(1)">Blue</Text>
@@ -905,7 +905,7 @@ extension ShowcaseFixtures {
 
             <VStack alignment="leading" spacing="6">
                 <Text style="font(.caption2).bold().foregroundStyle(.orange)">RENDER MODES</Text>
-                <LazyVGrid columns="flexible, flexible" spacing="6">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' spacing="6">
                     <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                         <Image systemName="cloud.sun.rain.fill" style="font(.title3).symbolRenderingMode(.monochrome).foregroundStyle(.blue)" />
                         <Text style="font(.caption2).bold().lineLimit(1)">Mono</Text>
@@ -932,7 +932,7 @@ extension ShowcaseFixtures {
                     <Text id="media-var-label" style="font(.caption).bold().monospacedDigit().foregroundStyle(.blue)">65%</Text>
                 </HStack>
 
-                <LazyVGrid columns="flexible, flexible" spacing="6">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' spacing="6">
                     <VStack spacing="4" style="padding(8).frame(maxWidth: .infinity).background(.blue.opacity(0.18), in: .rect(cornerRadius: 10, style: .continuous))">
                         <Image id="media-sym-wifi" systemName="wifi" variableValue="0.65" style="font(.title3).symbolRenderingMode(.hierarchical).foregroundStyle(.blue)" />
                         <Text style="font(.caption2).foregroundStyle(.secondary)">Wi-Fi</Text>
@@ -951,7 +951,7 @@ extension ShowcaseFixtures {
                     </VStack>
                 </LazyVGrid>
 
-                <Slider id="media-var-slider" value="65" lowerBound="0" upperBound="100">
+                <Slider id="media-var-slider" value="65" min="0" max="100">
                     <Text>Variable Value</Text>
                 </Slider>
             </VStack>
@@ -1195,10 +1195,10 @@ extension ShowcaseFixtures {
             sandboxBody = """
                         <Text style="font(.caption2).monospaced().foregroundStyle(.secondary)">value="NaN" 100...0</Text>
                         <VStack alignment="leading" spacing="6" style="padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.indigo.opacity(0.18), in: .rect(cornerRadius: 10, style: .continuous))">
-                            <Slider id="lab-nan-slider" value="NaN" lowerBound="100" upperBound="0">
+                            <Slider id="lab-nan-slider" value="NaN" min="100" max="0">
                                 <Text template="label">Sanitized</Text>
                             </Slider>
-                            <Gauge id="lab-nan-gauge" value="NaN" lowerBound="100" upperBound="0">
+                            <Gauge id="lab-nan-gauge" value="NaN" min="100" max="0">
                                 <Text template="label">Safe Gauge</Text>
                             </Gauge>
                         </VStack>
@@ -1328,7 +1328,7 @@ extension ShowcaseFixtures {
             <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
                 <Text style="font(.title3).bold()">Benchmark</Text>
 
-                <LazyVGrid columns="flexible, flexible" spacing="6" style="frame(maxWidth: .infinity)">
+                <LazyVGrid columns='[{"size": "flexible"}, {"size": "flexible"}]' spacing="6" style="frame(maxWidth: .infinity)">
                     <VStack alignment="leading" spacing="2" style="padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 12, style: .continuous))">
                         <Text style="font(.caption2).foregroundStyle(.secondary).lineLimit(1)">Last</Text>
                         <Text id="bench-hud-last" style="font(.callout).bold().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)">-- ms</Text>

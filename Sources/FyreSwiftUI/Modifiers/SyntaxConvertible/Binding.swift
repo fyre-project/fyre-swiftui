@@ -115,6 +115,12 @@ struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {
         node.attributeValue(for: attributeName) ?? fallback(on: node)
     }
 
+    /// What the style writes for an element without the attribute, such as `.medium`.
+    @MainActor
+    func fallbackSyntax(on node: FyreNode) -> ModifierExpr? {
+        fallback.map { ModifierParser.resolve($0, on: node) }
+    }
+
     /// The number in the attribute. If it holds none, the fallback counts.
     @MainActor
     private func number(on node: FyreNode) -> Double {

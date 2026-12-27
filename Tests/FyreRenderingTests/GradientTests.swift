@@ -12,57 +12,54 @@ struct GradientTests {
     private let stops = [Gradient.Stop(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]
 
     @Test func linear() async throws {
-        try await expectMatch(#"<LinearGradient colors="[.red, .blue]" startPoint=".top" endPoint=".bottom" />"#, size: size) {
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-        }
-        try await expectMatch(#"<LinearGradient colors="[.red, .blue]" startPoint="top" endPoint="bottom" />"#, size: size) {
+        try await expectMatch(#"<LinearGradient colors="red,blue" startPoint="top" endPoint="bottom" />"#, size: size) {
             LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
         }
         try await expectMatch("""
-        <LinearGradient stops="[.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]"
-                        startPoint="UnitPoint(x: 0.1, y: 0)" endPoint=".bottomTrailing" />
+        <LinearGradient stops='[{"color": "red", "location": 0.2}, {"color": "blue", "location": 0.6}]'
+                        startPoint="0.1,0" endPoint="bottomTrailing" />
         """, size: size) {
             LinearGradient(stops: stops, startPoint: UnitPoint(x: 0.1, y: 0), endPoint: .bottomTrailing)
         }
-        try await expectMatch(#"<LinearGradient gradient="Gradient(colors: [.red, .blue])" />"#, size: size) {
+        try await expectMatch(#"<LinearGradient colors="red, blue" />"#, size: size) {
             LinearGradient(gradient: Gradient(colors: colors), startPoint: .leading, endPoint: .trailing)
         }
     }
 
     @Test func radial() async throws {
         try await expectMatch("""
-        <RadialGradient colors="[.red, .blue]" center=".leading" startRadius="10" endRadius="60" />
+        <RadialGradient colors="red,blue" center="leading" startRadius="10" endRadius="60" />
         """, size: size) {
             RadialGradient(colors: colors, center: .leading, startRadius: 10, endRadius: 60)
         }
         try await expectMatch("""
-        <RadialGradient gradient=".init(stops: [.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)])" />
+        <RadialGradient stops='[{"color": "red", "location": 0.2}, {"color": "blue", "location": 0.6}]' />
         """, size: size) {
             RadialGradient(gradient: Gradient(stops: stops), center: .center, startRadius: 0, endRadius: 100)
         }
     }
 
     @Test func angular() async throws {
-        try await expectMatch(#"<AngularGradient colors="[.red, .blue]" center=".center" />"#, size: size) {
+        try await expectMatch(#"<AngularGradient colors="red,blue" center="center" />"#, size: size) {
             AngularGradient(colors: colors, center: .center)
         }
-        try await expectMatch(#"<AngularGradient colors="[.red, .blue]" center=".top" angle=".degrees(45)" />"#, size: size) {
+        try await expectMatch(#"<AngularGradient colors="red,blue" center="top" angle="45" />"#, size: size) {
             AngularGradient(colors: colors, center: .top, angle: .degrees(45))
         }
         try await expectMatch("""
-        <AngularGradient stops="[.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]"
-                         center=".center" startAngle=".degrees(30)" endAngle=".radians(3)" />
+        <AngularGradient stops='[{"color": "red", "location": 0.2}, {"color": "blue", "location": 0.6}]'
+                         center="center" startAngle="30" endAngle="172.5" />
         """, size: size) {
-            AngularGradient(stops: stops, center: .center, startAngle: .degrees(30), endAngle: .radians(3))
+            AngularGradient(stops: stops, center: .center, startAngle: .degrees(30), endAngle: .degrees(172.5))
         }
     }
 
     @Test func elliptical() async throws {
-        try await expectMatch(#"<EllipticalGradient colors="[.red, .blue]" />"#, size: size) {
+        try await expectMatch(#"<EllipticalGradient colors="red,blue" />"#, size: size) {
             EllipticalGradient(colors: colors)
         }
         try await expectMatch("""
-        <EllipticalGradient colors="[.red, .blue]" center=".top" startRadiusFraction="0.1" endRadiusFraction="0.9" />
+        <EllipticalGradient colors="red,blue" center="top" startRadiusFraction="0.1" endRadiusFraction="0.9" />
         """, size: size) {
             EllipticalGradient(colors: colors, center: .top, startRadiusFraction: 0.1, endRadiusFraction: 0.9)
         }
@@ -72,14 +69,14 @@ struct GradientTests {
         let colors: [Color] = [.red, .green, .blue, .yellow, .purple, .orange]
         try await expectMatch("""
         <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]"
-                      colors="[.red, .green, .blue, .yellow, .purple, .orange]" />
+                      colors="red,green,blue,yellow,purple,orange" />
         """, size: size) {
             MeshGradient(width: 3, height: 2, points: [[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]], colors: colors)
         }
         try await expectMatch("""
         <MeshGradient width="3" height="2" points="[[0.2, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 0.8]]"
-                      colors="[.red, .green, .blue, .yellow, .purple, .orange]"
-                      background=".gray" smoothsColors="false" colorSpace=".perceptual" />
+                      colors="red,green,blue,yellow,purple,orange"
+                      background="gray" smoothsColors="false" colorSpace="perceptual" />
         """, size: size) {
             MeshGradient(
                 width: 3,
@@ -105,13 +102,13 @@ struct GradientTests {
         }
         func vml(_ x: Double, _ y: Double) -> String {
             """
-            .init(position: [\(x), \(y)], leadingControlPoint: [\(x - 0.3), \(y + 0.2)], topControlPoint: [\(x), \(y - 0.3)],
-                  trailingControlPoint: [\(x + 0.3), \(y + 0.2)], bottomControlPoint: [\(x), \(y + 0.3)])
+            {"position": [\(x), \(y)], "leadingControlPoint": [\(x - 0.3), \(y + 0.2)], "topControlPoint": [\(x), \(y - 0.3)],
+             "trailingControlPoint": [\(x + 0.3), \(y + 0.2)], "bottomControlPoint": [\(x), \(y + 0.3)]}
             """
         }
         try await expectMatch("""
-        <MeshGradient width="2" height="2" bezierPoints="[\(vml(0, 0)), \(vml(1, 0)), \(vml(0, 1)), \(vml(1, 1))]"
-                      colors="[.red, .green, .blue, .yellow]" />
+        <MeshGradient width="2" height="2" bezierPoints='[\(vml(0, 0)), \(vml(1, 0)), \(vml(0, 1)), \(vml(1, 1))]'
+                      colors="red,green,blue,yellow" />
         """, size: size) {
             MeshGradient(
                 width: 2,
@@ -181,7 +178,7 @@ struct GradientTests {
         try await expectMatch("""
         <Text style="padding(20).background(content: :sky)">
             Hello
-            <LinearGradient template="sky" colors="[.red, .blue]" style="opacity(0.5).clipShape(.capsule)" />
+            <LinearGradient template="sky" colors="red,blue" style="opacity(0.5).clipShape(.capsule)" />
         </Text>
         """) {
             Text("Hello").padding(20).background {
