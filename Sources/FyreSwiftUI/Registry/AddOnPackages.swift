@@ -1,0 +1,252 @@
+import SwiftUI
+import FyreBridge
+
+// What the add-on packages of this repository can use, such as the one for charts, in addition to what every app can. None of it is public.
+
+// MARK: - Attributes as Arguments
+
+extension FyreElementRegistry {
+    /// Registers an element that is no view, and whose attributes are written like the arguments of its initializer in Swift:
+    /// `<BarMark x='.value("Day", "Monday")' y='.value("Orders", 12)'/>`.
+    package func registerContent<Content>(
+        _ tagName: String, _ make: @escaping @MainActor (_ attributes: FyreArguments, _ page: FyreRenderContext) throws -> Content
+    ) {
+        registerContent(tagName) { node, page in
+            try FyreArguments(attributesOf: node).read { try make($0, page) }
+        }
+    }
+}
+
+extension FyreNode {
+    /// Whether there is anything to see inside, apart from the elements in templates.
+    package var hasViews: Bool { !renderableNonTemplateChildren().isEmpty }
+
+    /// What the attribute `name` says, read like an argument in Swift. A name alone stands for a member: `red` for `.red`. What cannot be read
+    /// is a text.
+    ///
+    /// It is only read again when it changes: when one mark of a chart changes, the chart asks all of them.
+    func expression(for name: String) -> ModifierExpr? {
+        guard let text = attributeValue(for: name) else { return nil }
+        if let known = expressions[name], known.text == text { return known.expression }
+        let expression: ModifierExpr = switch ModifierSyntaxParser.parseExpression(text) {
+        case .identifier(let name): .member(name: name)
+        case let expression?: expression
+        case nil: .string(text)
+        }
+        expressions[name] = (text, expression)
+        return expression
+    }
+}
+
+// MARK: - Types of Another Framework
+
+/// A type that only an add-on package knows, such as `InterpolationMethod` of Swift Charts.
+///
+/// It throws an error if it is what the page means, but with a wrong argument, and is `nil` for everything else.
+package protocol AddOnValue {
+    @MainActor init?(_ syntax: FyreSyntax) throws
+}
+
+/// An argument as the page writes it, such as `.catmullRom(alpha: 0.5)`.
+@MainActor
+package struct FyreSyntax {
+    let expression: ModifierExpr
+
+    init(expression: ModifierExpr) { self.expression = expression }
+
+    /// Reads a text that is written like an argument in Swift.
+    package init?(_ text: String) {
+        guard let expression = ModifierSyntaxParser.parseExpression(text) else { return nil }
+        self.init(expression: expression)
+    }
+
+    /// `monotone` for `.monotone`.
+    package var member: String? { expression.memberName() }
+
+    /// The values in an array.
+    package var elements: [FyreSyntax]? {
+        if case .array(let elements) = expression { elements.map(FyreSyntax.init) } else { nil }
+    }
+
+    /// The two ends of a range, and whether it holds the upper one, too.
+    package var range: (lower: FyreSyntax, upper: FyreSyntax, isClosed: Bool)? {
+        guard case .infix(let lower, let sign, let upper) = expression, sign == "..." || sign == "..<" else { return nil }
+        return (FyreSyntax(expression: lower), FyreSyntax(expression: upper), sign == "...")
+    }
+
+    /// Each call of a chain by itself: `.dateTime` and `.month(.wide)` for `.dateTime.month(.wide)`.
+    package var chain: [FyreSyntax] {
+        var steps: [ModifierExpr] = [], next: ModifierExpr? = expression
+        while let step = next {
+            switch step {
+            case .member(let base, let name):
+                steps.append(.member(name: name))
+                next = base
+            case .call(let call):
+                guard case .member(let base, let name) = call.callee else { fallthrough }
+                steps.append(.call(ModifierCall(callee: .member(name: name), arguments: call.arguments)))
+                next = base
+            default:
+                steps.append(step)
+                next = nil
+            }
+        }
+        return steps.reversed().map(FyreSyntax.init)
+    }
+
+    /// This, as a type of Swift or SwiftUI.
+    package func value<Value: FyreStyleValue>(as type: Value.Type = Value.self) -> Value? {
+        (type as? any SyntaxConvertible.Type)?.init(syntax: expression) as? Value
+    }
+
+    /// Whether this is a call of `name`.
+    package func isCall(_ name: String) -> Bool { expression.callValue?.name == name }
+
+    /// What `make` makes of the arguments, if this is a call of `name`: `.ratio(0.5)`, or `Date("2026-12-26", strategy: .iso8601)`. A name alone, such as
+    /// `.ratio`, is a call without arguments.
+    package func call<Result>(_ name: String, _ make: (FyreArguments) throws -> Result) throws -> Result? {
+        let call: ModifierCall
+        switch expression {
+        case .call(let found) where found.name == name: call = found
+        case .member(_, name): call = ModifierCall(callee: expression)
+        default: return nil
+        }
+        return try FyreArguments(call).read(by: make)
+    }
+}
+
+extension Array: AddOnValue where Element: AddOnValue {
+    package init?(_ syntax: FyreSyntax) throws {
+        guard let elements = syntax.elements else { return nil }
+        self = []
+        for element in elements {
+            guard let value = try Element(element) else { return nil }
+            append(value)
+        }
+    }
+}
+
+extension FyreArguments {
+    package func value<Value: AddOnValue>(_ label: String, as type: Value.Type = Value.self) throws -> Value {
+        try required(label, valueIfPresent(label))
+    }
+
+    package func valueIfPresent<Value: AddOnValue>(_ label: String, as type: Value.Type = Value.self) throws -> Value? {
+        try read(label) { try Value(FyreSyntax(expression: $0.expression)) }
+    }
+
+    package func value<Value: AddOnValue>(at position: Int, as type: Value.Type = Value.self) throws -> Value {
+        try required(name(of: position), valueIfPresent(at: position))
+    }
+
+    package func valueIfPresent<Value: AddOnValue>(at position: Int, as type: Value.Type = Value.self) throws -> Value? {
+        try read(at: position) { try Value(FyreSyntax(expression: $0.expression)) }
+    }
+}
+
+extension Date {
+    /// Reads a date as every page writes it (client-spec 3.4), such as `2026-12-26` or `2026-12-26T18:30`.
+    package init?(inPage text: String) {
+        guard let date = FyreDates(in: .current).read(text) else { return nil }
+        self = date
+    }
+
+    /// The text for an event, by the same rules. It only has seconds if there are any.
+    package var inPage: String {
+        let dates = FyreDates(in: .current)
+        guard dates.calendar.component(.second, from: self) > 0 else { return dates.write(self, .dayAndTime) }
+        return "\(dates.write(self, .day))T\(dates.write(self, .timeWithSeconds))"
+    }
+}
+
+// MARK: - What Else a Page Says
+
+extension FyreRenderContext {
+    /// Each call of a modifier in the style of `node`, for example to look at the value in a `foregroundStyle(by:)`.
+    @MainActor
+    package func calls(of modifier: String, on node: FyreNode) -> [FyreArguments] {
+        guard node.hasEffectiveStyle, let modifierParser else { return [] }
+        return modifierParser.calls(for: node).calls.filter { $0.name == modifier }.map { FyreArguments($0, of: node) }
+    }
+
+    /// Tells the author of the page why a modifier is left out, if only its `body` can find that.
+    @MainActor
+    package func leaveOut(_ modifier: String, because reason: String) {
+        FyreDiagnostics.emit(
+            code: .mod002, message: "\(modifier) is left out: \(reason)", hint: "Look at its arguments, and at the values of the elements inside.",
+            node: node, session: session, dedupeKey: "add-on:\(node?.id ?? 0):\(modifier):\(reason)", deferSessionRecord: true
+        )
+    }
+}
+
+// MARK: - Templates
+
+extension FyreTemplate {
+    /// The elements in the template, for a modifier that takes no views but content of another type, such as `chartXAxis(content: :axis)`.
+    ///
+    /// `page` is the one around the modifier. Call this in the `body` of the modifier. SwiftUI then updates it when one of these elements
+    /// changes.
+    @MainActor
+    package func content<Content>(in page: FyreRenderContext, as type: Content.Type = Content.self) -> [FyreContent<Content>] {
+        guard let node = element ?? page.node else { return [] }
+        ViewReference.reportMissingTemplate(name, of: node, in: page.session)
+        return page.withNode(node).content(of: node, in: name)
+    }
+}
+
+// MARK: - What the User Chooses
+
+extension FyreElementRegistry {
+    /// Registers a modifier like ``registerViewModifier(_:_:)``, where some arguments name an attribute instead of giving its value. The modifier reads
+    /// them with ``FyreArguments/choice(_:)``.
+    package func registerViewModifier<Modifier: ViewModifier>(
+        _ name: String, attributes labels: [String], _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
+    ) {
+        registerViewModifier(name, make)
+        noteAttributeReferences(labels, of: name)
+    }
+}
+
+/// The attribute that says what the user has chosen, as in `chartXSelection(value: attr(day))`.
+///
+/// Only the page changes it. When the user chooses something else, the page hears that with `change`.
+package struct FyreChoice {
+    let attribute: NodeAttributeReference<String?>
+
+    /// What the attribute says now. Call this in the `body` of the modifier, which `page` is around.
+    @MainActor
+    package func text(in page: FyreRenderContext) -> String? {
+        page.node.flatMap(attribute.text)
+    }
+
+    /// Tells the page what the user has chosen, if it does not know that yet.
+    @MainActor
+    package func tell(_ value: (some Encodable)?, isInAttribute: Bool, in page: FyreRenderContext) {
+        guard let node = page.node, let session = page.session else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        guard let data = try? encoder.encode(value) else { return }
+        let json = String(decoding: data, as: UTF8.self)
+        // SwiftUI chooses the same value again with each move of the pointer. The page hears of that once, until it changes the attribute.
+        guard node.toldValues[attribute.attributeName] != json else { return }
+        attribute.report(json: json, isInAttribute: isInAttribute, to: node, in: session, isFromUser: true)
+    }
+}
+
+extension FyreArguments {
+    /// The attribute that the argument with this label names, as in `value: attr(day)`. The modifier has to be registered with this label.
+    package func choice(_ label: String) throws -> FyreChoice {
+        try required(label, choiceIfPresent(label))
+    }
+
+    package func choiceIfPresent(_ label: String) throws -> FyreChoice? {
+        try read(label) { argument in
+            guard let attribute = NodeAttributeReference<String?>(syntax: argument.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: name, argument: label, reason: "expected an attribute, such as attr(day)"
+                )
+            }
+            return FyreChoice(attribute: attribute)
+        }
+    }
+}

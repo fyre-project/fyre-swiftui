@@ -10,7 +10,15 @@ import SwiftUI
 /// Where the style has `attr(title)`, the modifier gets what the attribute holds. When the attribute changes, the modifier is made anew.
 @MainActor
 public final class FyreArguments {
-    private let call: ModifierCall
+    private enum Source {
+        case call(ModifierCall)
+        /// The attributes of an element. A package writes them like the arguments of its initializer in Swift.
+        case attributes(FyreNode)
+    }
+
+    private let source: Source
+    /// What the page writes in front of the arguments.
+    let name: String
     /// The element that has the style, if it is no view.
     private let element: FyreNode?
     private var knownLabels: Set<String> = []
@@ -21,8 +29,27 @@ public final class FyreArguments {
     private var missingCalls: [String: [String]] = [:]
 
     init(_ call: ModifierCall, of element: FyreNode? = nil) {
-        self.call = call
+        source = .call(call)
+        name = call.name
         self.element = element
+    }
+
+    package init(attributesOf element: FyreNode) {
+        source = .attributes(element)
+        name = element.tagName
+        self.element = element
+    }
+
+    private func argument(_ label: String) -> ModifierArgument? {
+        switch source {
+        case .call(let call): call.argument(named: label)
+        case .attributes(let element): element.expression(for: label).map { ModifierArgument(label: label, expression: $0) }
+        }
+    }
+
+    /// An attribute always has a name.
+    private func argument(at position: Int) -> ModifierArgument? {
+        if case .call(let call) = source { call.unlabeledArgument(at: position) } else { nil }
     }
 
     // MARK: - Values of Swift and SwiftUI
@@ -34,7 +61,18 @@ public final class FyreArguments {
 
     /// The argument with this label, or `nil` if there is none.
     public func valueIfPresent<Value: FyreStyleValue>(_ label: String, as type: Value.Type = Value.self) throws -> Value? {
-        try read(label, convert)
+        if case .attributes(let element) = source, let text = element.attributeValue(for: label) {
+            // As in every other attribute, a text has no quotes, and a name alone means true.
+            if Value.self == String.self {
+                knownLabels.insert(label)
+                return text as? Value
+            }
+            if Value.self == Bool.self, let value = FyreNode.parseBool(text, for: label, isPresence: true) {
+                knownLabels.insert(label)
+                return value as? Value
+            }
+        }
+        return try read(label, convert)
     }
 
     /// The argument at this position, which has no label.
@@ -87,12 +125,12 @@ public final class FyreArguments {
     /// This is `nil` if there is no argument with this label, or something else than this call. Then the modifier can look for another call or a
     /// value there. If it finds none, the author of the page reads that. A name alone, such as `.standard`, is a call without arguments.
     public func callIfPresent(_ label: String, named name: String) -> FyreArguments? {
-        arguments(of: name, in: call.argument(named: label), called: label) { knownLabels.insert(label) }
+        arguments(of: name, in: argument(label), called: label) { knownLabels.insert(label) }
     }
 
     /// The arguments of a call at this position, which has no label, as in `interpolationMethod(.catmullRom(alpha: 0.5))`.
     public func callIfPresent(at position: Int, named name: String) -> FyreArguments? {
-        arguments(of: name, in: call.unlabeledArgument(at: position), called: self.name(of: position)) {
+        arguments(of: name, in: argument(at: position), called: self.name(of: position)) {
             knownPositions = max(knownPositions, position + 1)
         }
     }
@@ -133,7 +171,11 @@ public final class FyreArguments {
 
     /// What is wrong with an argument that nobody has read, because it is not the call that the modifier has looked for.
     private var wrongCall: ModifierParseError? {
-        for (position, argument) in call.arguments.enumerated() {
+        let arguments = switch source {
+        case .call(let call): call.arguments
+        case .attributes: missingCalls.keys.sorted().compactMap(argument)
+        }
+        for (position, argument) in arguments.enumerated() {
             let label = argument.label ?? name(of: position), isRead = argument.label.map(knownLabels.contains) ?? (position < knownPositions)
             guard !isRead, let names = missingCalls[label] else { continue }
             return invalid(argument, called: label, expected: names.map { ".\($0)(…)" }.joined(separator: " or "))
@@ -143,26 +185,29 @@ public final class FyreArguments {
 
     private func checkAllRead() throws {
         if let wrongCall { throw wrongCall }
-        try call.validateArguments(allowedLabels: knownLabels, maxUnlabeled: knownPositions, modifier: call.name)
+        // An element also has attributes that are no arguments, such as its id.
+        if case .call(let call) = source {
+            try call.validateArguments(allowedLabels: knownLabels, maxUnlabeled: knownPositions, modifier: name)
+        }
         for call in calls { try call.checkAllRead() }
     }
 
     /// How an error calls an argument without a label.
-    private func name(of position: Int) -> String { "\(position + 1)" }
+    func name(of position: Int) -> String { "\(position + 1)" }
 
-    private func required<Value>(_ name: String, _ value: Value?) throws -> Value {
-        guard let value else { throw ModifierParseError.missingRequiredArgument(modifier: call.name, argument: name) }
+    func required<Value>(_ argument: String, _ value: Value?) throws -> Value {
+        guard let value else { throw ModifierParseError.missingRequiredArgument(modifier: name, argument: argument) }
         return value
     }
 
-    private func read<Value>(_ label: String, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
+    func read<Value>(_ label: String, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
         knownLabels.insert(label)
-        return try read(call.argument(named: label), called: label, convert)
+        return try read(argument(label), called: label, convert)
     }
 
-    private func read<Value>(at position: Int, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
+    func read<Value>(at position: Int, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
         knownPositions = max(knownPositions, position + 1)
-        return try read(call.unlabeledArgument(at: position), called: name(of: position), convert)
+        return try read(argument(at: position), called: name(of: position), convert)
     }
 
     private func read<Value>(
@@ -173,15 +218,15 @@ public final class FyreArguments {
         throw invalid(argument, called: name, expected: "\(Value.self)")
     }
 
-    private func invalid(_ argument: ModifierArgument, called name: String, expected: String) -> ModifierParseError {
+    private func invalid(_ argument: ModifierArgument, called label: String, expected: String) -> ModifierParseError {
         .invalidArgumentValue(
-            modifier: call.name, argument: name, reason: "could not parse '\(argument.expression.boundedDescription())' as \(expected)"
+            modifier: name, argument: label, reason: "could not parse '\(argument.expression.boundedDescription())' as \(expected)"
         )
     }
 
     private nonisolated func convert<Value: FyreStyleValue>(_ argument: ModifierArgument) throws -> Value? {
         // It says why it refuses a name.
-        if Value.self == FyreEventName.self { return try FyreEventName(argument, modifier: call.name) as? Value }
+        if Value.self == FyreEventName.self { return try FyreEventName(argument, modifier: name) as? Value }
         if Value.self == FyreTemplate.self { return FyreTemplate(syntax: argument.expression, element: element) as? Value }
         return (Value.self as? any SyntaxConvertible.Type)?.init(syntax: argument.expression) as? Value
     }

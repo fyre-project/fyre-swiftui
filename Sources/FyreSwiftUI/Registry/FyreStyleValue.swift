@@ -77,9 +77,9 @@ extension FyreEventName: FyreStyleValue {}
 ///
 /// For `card(badge: :new)`, these are the elements with `template="new"` in the one that has the style.
 public struct FyreTemplate: View, FyreStyleValue, SyntaxConvertible {
-    private let name: String
+    let name: String
     /// The element that has the style, if it is no view. The environment only has the one of the view around it.
-    private let element: FyreNode?
+    let element: FyreNode?
 
     nonisolated init?(syntax: ModifierExpr) { self.init(syntax: syntax, element: nil) }
 

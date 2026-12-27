@@ -150,6 +150,8 @@ targets:
       - path: ../../Tests/FyreSwiftUITests/SwiftUIForms.txt
         buildPhase: resources
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/ElementArgumentsTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/SheetFormTests.swift
