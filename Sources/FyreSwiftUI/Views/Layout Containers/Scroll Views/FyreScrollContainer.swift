@@ -128,6 +128,7 @@ private struct FyreScrollContainer: ViewModifier {
                     Position(metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top)
                 } action: { _, position in
                     report(position)
+                    goToStart(from: position.metrics)
                 }
                 .onReturn(to: node, isFrozen: liveSession == nil) {
                     movement.phase = .idle
@@ -256,6 +257,11 @@ private struct FyreScrollContainer: ViewModifier {
     /// The page or the client is going to scroll.
     private func scrollByPage() {
         isNew = false
+        expectOwnScroll()
+    }
+
+    /// The next step is not one of the user.
+    private func expectOwnScroll() {
         setMover(.pageOrClient)
         waitForRest(.milliseconds(100))
     }
@@ -264,6 +270,18 @@ private struct FyreScrollContainer: ViewModifier {
     /// `ScrollViewProxy` has to take that away.
     private func clearPosition() {
         position = rowExchange.request == nil ? ScrollPosition() : ScrollPosition(idType: FyreRenderID.self)
+    }
+
+    /// On an iPad with version 26, ``StartAnchor`` alone is not enough: as soon as somebody listens to the position, in whatever way, SwiftUI goes
+    /// back to the place from before the bar had its height. So the view goes to its start by itself. Nobody sees that, because it is there before
+    /// the next frame.
+    private func goToStart(from metrics: FyreScrollMetrics) {
+        guard isNew, movement.phase == .idle, scrollsToPositions, let start = anchors.start else { return }
+        let x = start.x * max(0, metrics.contentWidth - metrics.viewportWidth)
+        let y = start.y * max(0, metrics.contentHeight - metrics.viewportHeight)
+        guard !metrics.isScrolled(toX: x, y: y) else { return }
+        expectOwnScroll()
+        position.scrollTo(x: x, y: y)
     }
 
     // MARK: - The first row

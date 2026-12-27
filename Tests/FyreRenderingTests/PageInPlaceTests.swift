@@ -40,7 +40,8 @@ struct PageInPlaceTests {
             <Color name="\(barWidth < 100 ? "red" : "blue")" width="\(barWidth)" \
             style="frame(width: attr(width), height: 20).animation(.linear(duration: 2), value: attr(width))" />
             """
-            let rows = (0..<30).map { "<Text>\(name) \($0)</Text>" }.joined()
+            // Longer than the window on every system.
+            let rows = (0..<(startsAtEnd ? 60 : 30)).map { "<Text>\(name) \($0)</Text>" }.joined()
             return rawValue.replacing("_", with: "\(bar)\(rows)").replacing("§", with: name)
         }
     }
@@ -294,6 +295,20 @@ struct PageInPlaceTests {
         [Content.stack, .scrollViewAtEnd], [.list, .stackAtEnd],
     ])
     func startsAtEnd(contents: [Content]) async throws { try await oneStep(contents: contents, place: .firstPage) }
+
+    @Test("A page that starts at its end stands exactly there when it is opened alone", arguments: [
+        Content.scrollViewAtEnd, .stackAtEnd,
+    ], Place.allCases)
+    func opensAtEnd(content: Content, place: Place) async throws {
+        let (window, session, _) = try await open("two", [.plain, content], at: place)
+        var nodes = [session.store.root].compactMap(\.self)
+        while let node = nodes.last, node.tagName != "ScrollView" { nodes = nodes.dropLast() + node.children }
+        let metrics = try #require(nodes.last.flatMap { session.places.scrollPosition(for: $0.id) })
+        #expect(metrics.contentHeight > metrics.viewportHeight)
+        #expect(abs(metrics.contentHeight - metrics.viewportHeight - metrics.offsetY) < 1, "\(metrics)")
+        window.close()
+        await session.engine.shutdown()
+    }
 
     @Test("After a tap on a link in a sidebar, an iPhone shows the next column, as in SwiftUI. It only has room for one")
     func nextColumn() async throws {
