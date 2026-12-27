@@ -183,8 +183,20 @@ struct ChartTests {
         try await expect(page("1", "2")) {
             Chart([1, 2], id: \.self) { PointMark(x: .value("Week", $0), y: .value("Orders", $0)) }
         }
-        try await expect(page("1", "2.0")) {
+        try await expect(page("1.0", "2")) {
             Chart([1.0, 2.0], id: \.self) { PointMark(x: .value("Week", $0), y: .value("Orders", $0)) }
+        }
+        // For Swift Charts of version 26, all numbers of an axis are of the type of the first one. So this axis only has whole values there.
+        try await expect(page("1", "2.0")) {
+            Chart {
+                PointMark(x: .value("Week", 1), y: .value("Orders", 1))
+                PointMark(x: .value("Week", 2.0), y: .value("Orders", 2.0))
+            }
+        }
+        if #available(iOS 27, macOS 27, tvOS 27, visionOS 27, *) {
+            try await expect(page("1", "2.0")) {
+                Chart([1.0, 2.0], id: \.self) { PointMark(x: .value("Week", $0), y: .value("Orders", $0)) }
+            }
         }
     }
 
