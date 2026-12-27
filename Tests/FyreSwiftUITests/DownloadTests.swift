@@ -483,11 +483,6 @@ struct FontsOfSitesTests {
         FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: family, weight: weight), data: file)
     }
 
-    /// Registers a font of the app itself.
-    private func register(_ file: Data, _ weight: FyreFontWeight = .regular, in registry: FyreFontRegistry) throws {
-        registry.bindAlias(for: FyreFontFaceDescriptor(family: "Brand", weight: weight), registered: try registry.registerFont(data: file))
-    }
-
     /// A page that has loaded these fonts one after the other.
     private func load(_ fonts: [FyreFontFacePayload], on page: URL, in registry: FyreFontRegistry) async -> FyrePageFonts {
         let result = FyrePageFonts(registry, in: session)
@@ -507,14 +502,13 @@ struct FontsOfSitesTests {
     /// `Verdana` is also the name of a font of the system.
     @Test("Only the page itself can use a font that it has loaded, whatever the font is called", arguments: ["Qeorgia", "Verdana"])
     func fontOfOnePage(name: String) async throws {
-        let withoutFont = width(of: name, on: FyrePageFonts(FyreFontRegistry()))
+        let withoutFont = width(of: name, on: FyrePageFonts(FyreFontRegistry(), in: session))
         let registry = FyreFontRegistry()
         let page = await load([font(file: BoxFont.file(named: name))], on: first, in: registry)
-        let otherPage = FyrePageFonts(registry)
+        let otherPage = FyrePageFonts(registry, in: session)
         for family in ["Brand", "brand", name] {
             #expect(width(of: family, on: page) == 2000)
             #expect(width(of: family, on: otherPage) < 1000)
-            #expect(!registry.isRegistered(familyName: family))
         }
         #expect(width(of: name, on: otherPage) == withoutFont)
     }
@@ -593,47 +587,17 @@ struct FontsOfSitesTests {
 
     @Test("A font of the app is there for every page, unless the page has one of the same name")
     func fontOfApp() async throws {
+        let ownFonts = FontsOfApp()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.register(BoxFont.file(named: "Boxmine", width: 1500))
         let registry = FyreFontRegistry()
-        try register(BoxFont.file(width: 1500), in: registry)
-        for family in ["Brand", "Qeorgia"] {
-            #expect(width(of: family, on: FyrePageFonts(registry)) == 1500)
-            #expect(registry.isRegistered(familyName: family))
-        }
-        let page = FyrePageFonts(registry, in: session)
-        page.receive(font(file: BoxFont.file()), for: first)
-        #expect(await waitUntil { width(of: "Brand", on: page) == 2000 })
-        #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
-    }
-
-    @Test("A bold stack finds the bold font of the app, whatever the file says about itself", arguments: [
-        BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxthin"),
-    ])
-    func boldFontOfApp(bold: Data) throws {
-        let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
-        try register(BoxFont.file(named: "Boxthin", width: 1000), in: registry)
-        try register(bold, .bold, in: registry)
-        let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
-        #expect([false, true].map { ImageRenderer(content: SwiftUI.HStack { text }.bold($0)).cgImage?.width } == [20, 40])
-    }
-
-    @Test("When the app has a new version of its font, a text gets that, also with the same names in the file")
-    func newVersionOfFontOfApp() throws {
-        let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
-        var names: [String] = []
-        // The same version again changes nothing.
-        for width in [1000, 500, 500] as [UInt16] {
-            try register(BoxFont.file(width: width), in: registry)
-            #expect(self.width(of: "Brand", on: FyrePageFonts(registry)) == Double(width))
-            names.append(registry.resolveCustomFont(family: "Brand").coreTextName)
-        }
-        #expect(names[0] != names[1])
-        #expect(names[1] == names[2])
+        let page = await load([font("Boxmine", file: BoxFont.file())], on: first, in: registry)
+        #expect(width(of: "Boxmine", on: page) == 2000)
+        #expect(width(of: "Boxmine", on: FyrePageFonts(registry, in: session)) == 1500)
     }
 
     @Test("The files of an app that has ended go away, and those of a running one stay")
-    func filesOfEndedApps() throws {
+    func filesOfEndedApps() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "dev.fyre.crane.fonts")
         // No process has a number that large.
         let ended = folder.appending(path: "99999999-\(UUID().uuidString)")
@@ -642,10 +606,11 @@ struct FontsOfSitesTests {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         defer { try? FileManager.default.removeItem(at: running) }
-        let font = try FyreFontRegistry().registerFont(data: BoxFont.file())
+        let registry = FyreFontRegistry()
+        let file = try await registry.loadFile(for: font(file: BoxFont.file()), on: .page())
         #expect(!FileManager.default.fileExists(atPath: ended.path))
         #expect(FileManager.default.fileExists(atPath: running.path))
-        #expect(font.fileURL.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == folder.lastPathComponent)
+        #expect(file.font.fileURL.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == folder.lastPathComponent)
     }
 
     #if os(macOS)
@@ -726,16 +691,15 @@ struct FontsOfSitesTests {
         server.serve(host)
         let engine = FyreEngine(host: host)
         let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
         let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: URL(string: address))
         func load(_ data: Data? = nil, on page: String) async throws -> URL {
             let font = FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: data)
             return try await registry.loadFile(for: font, on: .page("https://\(page).example/", of: engine)).font.fileURL
         }
 
-        // The pages belong to different sites, so each of them has a file of its own, and so does the app.
-        let files = [try await load(on: "app"), try await load(font, on: "shop"), try registry.registerFont(data: font).fileURL]
-        #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 3))
+        // The pages belong to different sites, so each of them has a file of its own.
+        let files = [try await load(on: "app"), try await load(font, on: "shop")]
+        #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 2))
     }
 
     @Test("With other names, a font looks the same", arguments: [

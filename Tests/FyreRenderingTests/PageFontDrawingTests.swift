@@ -33,10 +33,10 @@ struct PageFontDrawingTests {
         defer { page.close() }
 
         // SwiftUI finds them by the names in the files.
-        let ownFonts = FyreFontRegistry()
+        let ownFonts = FontsOfApp()
         defer { ownFonts.unregisterAll() }
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide"))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 500))
+        try ownFonts.register(BoxFont.file(named: "Boxwide"))
+        try ownFonts.register(BoxFont.file(named: "Boxthin", width: 500))
         func shows(_ font: String) async throws -> Bool {
             try await Self.does(page, lookLike: SwiftUI.VStack { SwiftUI.Text("A").font(.custom(font, size: 40)).background(.blue) })
         }
@@ -75,11 +75,11 @@ struct PageFontDrawingTests {
         defer { page.close() }
 
         // An app that has the bold font only for the second family.
-        let ownFonts = FyreFontRegistry()
+        let ownFonts = FontsOfApp()
         defer { ownFonts.unregisterAll() }
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 1000))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
+        try ownFonts.register(BoxFont.file(named: "Boxthin", width: 1000))
+        try ownFonts.register(BoxFont.file(named: "Boxwide", width: 1000))
+        try ownFonts.register(BoxFont.file(named: "Boxwide", isBold: true))
         func shows(_ font: String) async throws -> Bool {
             try await Self.does(page, lookLike: SwiftUI.HStack { SwiftUI.Text("A").font(.custom(font, size: 40)).background(.blue) }.bold())
         }
@@ -109,10 +109,10 @@ struct PageFontDrawingTests {
         let page = Self.window(FyreView(session: session))
         defer { page.close() }
 
-        let ownFonts = FyreFontRegistry()
+        let ownFonts = FontsOfApp()
         defer { ownFonts.unregisterAll() }
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
+        try ownFonts.register(BoxFont.file(named: "Boxwide", width: 1000))
+        try ownFonts.register(BoxFont.file(named: "Boxwide", isBold: true))
         func shows(boldText opacity: Double) async throws -> Bool {
             try await Self.does(page, lookLike: SwiftUI.VStack {
                 SwiftUI.Text("A").font(.custom("Boxwide", size: 30))
@@ -132,10 +132,10 @@ struct PageFontDrawingTests {
         let regular = BoxFont.file(width: 1000)
         let bold = BoxFont.file(isBold: true)
         // SwiftUI finds them by the names in the files.
-        let registry = FyreFontRegistry()
-        try registry.registerFont(data: regular)
-        try registry.registerFont(data: bold)
-        defer { registry.unregisterAll() }
+        let ownFonts = FontsOfApp()
+        try ownFonts.register(regular)
+        try ownFonts.register(bold)
+        defer { ownFonts.unregisterAll() }
         try await expectMatch("""
         <vml>
             <head>
@@ -161,9 +161,9 @@ struct PageFontDrawingTests {
     func boldFileOfAnotherFamily() async throws {
         func address(_ file: Data) -> String { "data:font/ttf;base64,\(file.base64EncodedString())" }
         // SwiftUI finds this one by the name in the file.
-        let registry = FyreFontRegistry()
-        try registry.registerFont(data: BoxFont.file(named: "Boxbold", isBold: true))
-        defer { registry.unregisterAll() }
+        let ownFonts = FontsOfApp()
+        try ownFonts.register(BoxFont.file(named: "Boxbold", isBold: true))
+        defer { ownFonts.unregisterAll() }
         try await expectMatch("""
         <vml>
             <head>
@@ -199,9 +199,9 @@ struct PageFontDrawingTests {
         defer { page.close() }
 
         // SwiftUI finds this one by the name in the file.
-        let ownFonts = FyreFontRegistry()
+        let ownFonts = FontsOfApp()
         defer { ownFonts.unregisterAll() }
-        try ownFonts.registerFont(data: BoxFont.variableFile(named: "Boxvary"))
+        try ownFonts.register(BoxFont.variableFile(named: "Boxvary"))
         #expect(try await Self.does(page, lookLike: SwiftUI.VStack {
             SwiftUI.Text("A").background(.blue)
             SwiftUI.HStack { SwiftUI.Text("A").background(.blue) }.fontWeight(.medium)
@@ -232,27 +232,6 @@ struct PageFontDrawingTests {
         await page.settle()
         #expect(page.shown == FontRows.rows.map { ["nothing", $0.font] })
         #expect(server.requests.count == 3)
-        await page.engine.shutdown()
-    }
-
-    @Test("A font that the app registers later is there for every text, whatever makes it bold or italic")
-    func laterFontOfApp() async throws {
-        let fonts = FyreFontRegistry()
-        defer { fonts.unregisterAll() }
-        func register(_ font: String) throws {
-            let file = try fonts.registerFont(data: FontRows.file(font, named: "Applate"))
-            fonts.bindAlias(for: FontRows.descriptor(font), registered: file)
-        }
-        try register("regular")
-        let page = try await FontRows(fonts: fonts)
-        defer { page.window.close() }
-        try #require(await page.show(["regular"]))
-        try register("bold")
-        try #require(await page.show(["regular", "bold"]), "\(page.shown)")
-        try register("italic")
-        try #require(await page.show(["regular", "bold", "italic"]), "\(page.shown)")
-        await page.settle()
-        #expect(page.shown == FontRows.rows.map { $0.font == "regular" ? ["regular"] : ["regular", $0.font] })
         await page.engine.shutdown()
     }
 
@@ -302,11 +281,11 @@ struct PageFontDrawingTests {
         defer { page.close() }
 
         // The bold letters of the first family are as wide as the regular ones.
-        let ownFonts = FyreFontRegistry()
+        let ownFonts = FontsOfApp()
         defer { ownFonts.unregisterAll() }
         for (name, boldWidth) in [("Boxthin", 1000), ("Boxwide", 2000)] as [(String, UInt16)] {
-            try ownFonts.registerFont(data: BoxFont.file(named: name, width: 1000))
-            try ownFonts.registerFont(data: BoxFont.file(named: name, width: boldWidth, isBold: true))
+            try ownFonts.register(BoxFont.file(named: name, width: 1000))
+            try ownFonts.register(BoxFont.file(named: name, width: boldWidth, isBold: true))
         }
         func shows(_ font: String, letters: Color) async throws -> Bool {
             try await Self.does(page, lookLike: SwiftUI.HStack(spacing: 0) {
@@ -445,7 +424,7 @@ private final class FontRows {
     /// What each text has shown, one after the other.
     private(set) var shown = FontRows.rows.map { _ in [String]() }
 
-    init(fonts: FyreFontRegistry, server: FileServer = FileServer(), faces: String = "") async throws {
+    init(fonts: FyreFontRegistry, server: FileServer, faces: String) async throws {
         let host = LocalVMLMockHost()
         server.serve(host)
         let rows = Self.rows.map { row in
@@ -478,15 +457,6 @@ private final class FontRows {
         case "italic": BoxFont.file(named: name, width: 3000, isItalic: true)
         default: BoxFont.file(named: name, width: 1000)
         }
-    }
-
-    static func descriptor(_ font: String) -> FyreFontFaceDescriptor {
-        FyreFontFaceDescriptor(
-            family: "Brand",
-            sourceURL: URL(string: "https://app.example/\(font).ttf"),
-            weight: font == "bold" ? .bold : .regular,
-            style: font == "italic" ? .italic : .normal
-        )
     }
 
     /// Looks at every frame until all texts with these fonts have them.

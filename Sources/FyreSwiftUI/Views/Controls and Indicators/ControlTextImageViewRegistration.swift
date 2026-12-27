@@ -511,11 +511,9 @@ enum FyreControlHelpers {
         )
     }
 
-    /// The fonts that the page with `node` can use. Without a page, only the app has some.
+    /// The fonts that the page with `node` has loaded.
     @MainActor
-    static func fonts(of node: FyreNode?, in session: FyreTabSession?, engine: FyreEngine?) -> FyrePageFonts? {
-        files(of: node, in: session)?.fonts ?? (engine ?? session?.engine).map { FyrePageFonts($0.fontRegistry) }
-    }
+    static func fonts(of node: FyreNode?, in session: FyreTabSession?) -> FyrePageFonts? { files(of: node, in: session)?.fonts }
 }
 
 /// Gives a text control the keyboard when the page wants it to, or takes it away. The tab hears which one has it.

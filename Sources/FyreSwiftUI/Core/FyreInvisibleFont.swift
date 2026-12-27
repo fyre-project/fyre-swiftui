@@ -27,7 +27,8 @@ enum FyreInvisibleFont {
         }
     }
 
-    private static let registry = FyreFontRegistry()
+    /// Core Text reads the files for as long as the app runs.
+    private static let folder = FyreFontRegistry.newFolder()
     private static let nameForAll = register(regular: .all, bold: .all)
     private static let nameForRegular = register(regular: .all, bold: .none)
     private static let nameForBold = register(regular: .none, bold: .all)
@@ -37,8 +38,12 @@ enum FyreInvisibleFont {
         let font = CTFontCreateWithName(family as CFString, 0, nil)
         func register(_ characters: Characters, _ weight: FyreFontWeight) -> String? {
             let face = FyreFontFace(weight: weight, style: .normal)
-            let copy = file(like: font, named: "\(family)-\(face.label)", in: family, as: face, with: characters)
-            return copy.flatMap { try? registry.registerFont(data: $0) }?.postScriptNames.first
+            let name = "\(family)-\(face.label)"
+            let fileURL = folder.appending(path: "\(name).ttf")
+            guard let copy = file(like: font, named: name, in: family, as: face, with: characters),
+                  (try? FyreFontRegistry.write(copy, to: fileURL)) != nil,
+                  CTFontManagerRegisterFontsForURL(fileURL as CFURL, .process, nil) else { return nil }
+            return name
         }
         guard let name = register(regular, .regular), register(bold, .bold) != nil else { return nil }
         return name

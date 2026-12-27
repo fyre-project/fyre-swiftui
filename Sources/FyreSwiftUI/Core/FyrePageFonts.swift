@@ -1,7 +1,7 @@
 import Foundation
 import FyreBridge
 
-/// The fonts that a page can use: its own, and those of the app. Its own go with it.
+/// The fonts that a page has loaded. They go with it.
 ///
 /// As in a browser, each page has its own names for fonts. The pages of a site only share the files.
 @MainActor
@@ -94,16 +94,15 @@ final class FyrePageFonts {
     private(set) var unfinishedNames: Set<String> = []
     private var willPrepareFamilies = false
 
-    /// Without a `session`, there are only the fonts of the app.
-    init(_ registry: FyreFontRegistry, in session: FyreTabSession? = nil) {
+    init(_ registry: FyreFontRegistry, in session: FyreTabSession) {
         self.registry = registry
         self.session = session
     }
 
     // MARK: - What a Text Asks
 
-    /// Finds the font for a name as ``FyreFontRegistry/resolveCustomFont(family:weight:isItalic:)`` does, but first among
-    /// those of the page. A text that asks draws again when the answer changes.
+    /// Finds the font of the page for a name, in the order of CSS Fonts 4. Any other name stays as it is, and leads to a font of the app or of
+    /// the system, or to none. A text that asks draws again when the answer changes.
     func resolveCustomFont(
         family: String,
         weight: FyreFontWeight = .regular,
@@ -112,10 +111,7 @@ final class FyrePageFonts {
         _ = registry.revision(for: family)
         let known = known(FyreFontRegistry.normalizeFamily(family))
         if let font = FyreFontRegistry.resolvedFont(in: known.faces, weight: weight, isItalic: isItalic) { return font }
-        let font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
-        // The app itself can have a font with this name.
-        guard !font.matchedAlias, let name = known.invisibleFont else { return font }
-        return FyreResolvedCustomFont(name: name)
+        return FyreResolvedCustomFont(name: known.invisibleFont ?? family)
     }
 
     /// The fonts that the page has given this name, or else those with this name in their files. `made` is what the registry has
@@ -140,7 +136,9 @@ final class FyrePageFonts {
         }
 
         let relatives = FyreFontRegistry.relatives(
-            of: winners.compactMap { font in font.entry(for: name, among: []).map { (entry: $0, file: font.file) } },
+            of: winners.compactMap { font in
+                font.file.flatMap { file in font.entry(for: name, among: []).map { (entry: $0, file: file) } }
+            },
             others: others(than: winners, named: name),
             waiting: given.filter(\.isInBlockPeriod).map(\.descriptor.face)
         )
@@ -236,7 +234,7 @@ final class FyrePageFonts {
 
     /// Takes a font that the engine has named. `page` is the address of the page.
     func receive(_ payload: FyreFontFacePayload, for page: URL?) {
-        // Without a page, the font would be one of the app.
+        // A page without an address has fonts of its own, too.
         guard let page = page ?? URL(string: "about:blank") else { return }
         var payload = payload
         // Where the file will be says which one it is. So nobody has to keep the bytes to know them again.

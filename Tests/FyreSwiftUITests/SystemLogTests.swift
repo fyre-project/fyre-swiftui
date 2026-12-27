@@ -161,8 +161,9 @@ struct SystemLogTests {
     func minimumSeverity() async throws {
         FyreDiagnostics.minimumSeverity = .error
         _ = ModifierParser(registry: .standard()).parse("unknown(1).padding($unknown)")
-        #expect(throws: FyreFontRegistrationError.emptyData) {
-            try FyreFontRegistry().registerFont(data: Data())
+        let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: Data())
+        await #expect(throws: FyreFontRegistrationError.emptyData) {
+            try await FyreFontRegistry().loadFile(for: font, on: .page())
         }
         // The report about the font arrives in a task of its own. This one starts later, so it ends later.
         await Task { @MainActor in }.value

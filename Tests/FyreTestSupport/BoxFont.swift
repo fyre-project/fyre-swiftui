@@ -1,6 +1,31 @@
 import CoreText
 import Foundation
 
+/// The fonts of the app itself. It registers them with Core Text, and SwiftUI finds them by the names in the files.
+public final class FontsOfApp {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "fonts-of-app-\(UUID().uuidString)")
+    private var files: [URL] = []
+
+    public init() {}
+
+    public func register(_ font: Data) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "\(files.count).ttf")
+        try font.write(to: file)
+        var error: Unmanaged<CFError>?
+        guard CTFontManagerRegisterFontsForURL(file as CFURL, .process, &error) else {
+            throw error?.takeRetainedValue() ?? CocoaError(.fileReadCorruptFile)
+        }
+        files.append(file)
+    }
+
+    public func unregisterAll() {
+        for file in files { CTFontManagerUnregisterFontsForURL(file as CFURL, .process, nil) }
+        files = []
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+
 /// A font that only has the letter A, a box of any width.
 public enum BoxFont {
     /// `name` has seven letters, like the one in the file. The width is in thousandths of the size. The bold and the italic

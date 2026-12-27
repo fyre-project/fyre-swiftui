@@ -36,7 +36,10 @@ struct PageFontsTests {
             (address, BoxFont.file(width: UInt16(10 * (index + 1))))
         })
         let app = FontApp(files: files)
-        let folder = try app.registry.registerFont(data: BoxFont.file()).fileURL.deletingLastPathComponent()
+        let other = try await app.registry.loadFile(
+            for: FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Other"), data: BoxFont.file()), on: .page()
+        )
+        let folder = other.font.fileURL.deletingLastPathComponent()
         let tab = try await app.openTab()
         tab.show(page: 1, elements: [2])
 
@@ -51,6 +54,7 @@ struct PageFontsTests {
         #expect(await waitUntil { app.registry.registeredFontCount == 2 })
         #expect(await waitUntil { names.filter(FontApp.isInCoreText) == [names[99]] })
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+        withExtendedLifetime(other) {}
         await app.close()
     }
 
@@ -355,7 +359,6 @@ struct PageFontsTests {
             }
         }
         #expect(await waitUntil { tabs[1].width(of: "Brand") == 2000 && !tabs[1].hidesText("Brand", inBoldStack: true) })
-        #expect(!app.registry.resolveCustomFont(family: "Brand").matchedAlias)
         #expect(["Brand", "Qeorgia", "Qeorgia-Bold"].filter(FontApp.isInCoreText) == [])
         #expect(tabs[0].hidesText("Brand", inBoldStack: true))
 
@@ -522,8 +525,9 @@ struct PageFontsTests {
         let app = FontApp(files: [Self.regular: BoxFont.variableFile(hasNamedWeights: hasNamedWeights)])
         // SwiftUI never looks again for a name that it knows.
         let ownName = hasNamedWeights ? "Boxvary" : "Boxaxis"
-        try app.registry.registerFont(data: BoxFont.variableFile(named: ownName, hasNamedWeights: hasNamedWeights))
-        defer { app.registry.unregisterAll() }
+        let ownFonts = FontsOfApp()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.register(BoxFont.variableFile(named: ownName, hasNamedWeights: hasNamedWeights))
         let tab = try await app.openTab()
         tab.show(page: 1)
         tab.name("Brand", Self.regular)
@@ -640,7 +644,7 @@ struct PageFontsTests {
             tab.show(page: 1) { tab.name("Brand", weight == .bold ? Self.bold : Self.regular, weight: weight) }
             #expect(await waitUntil { tab.width(of: "Brand") != nil })
         }
-        let folder = app.registry.temporaryURL(of: Data(), for: nil).deletingLastPathComponent().path
+        let folder = app.registry.temporaryURL(of: Data(), for: "").deletingLastPathComponent().path
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
 
@@ -956,9 +960,10 @@ struct PageFontsTests {
         tab.name("Slow", "https://app.example/slow.ttf", for: 3)
         #expect(await waitUntil { app.server.requests.count == 2 })
 
-        let own = try app.registry.registerFont(data: BoxFont.file(width: 1500))
-        app.registry.unregisterAll()
-        #expect(!FileManager.default.fileExists(atPath: own.fileURL.path))
+        let ownFonts = FontsOfApp()
+        try ownFonts.register(BoxFont.file(width: 1500))
+        #expect(tab.width(of: "Brand") == 2000)
+        ownFonts.unregisterAll()
         #expect(tab.width(of: "Brand") == 2000)
         app.server.deliver(BoxFont.file(width: 1000), at: "https://app.example/slow.ttf")
         #expect(await waitUntil { tab.width(of: "Slow") == 1000 })
@@ -1078,7 +1083,7 @@ private struct FontTab {
 
     /// What a text on the page gets for this name.
     func font(_ family: String, weight: FyreFontWeight = .regular, on element: FyreNode? = nil) -> FyreResolvedCustomFont {
-        let fonts = FyreControlHelpers.fonts(of: element ?? session.store.root, in: session, engine: nil)
+        let fonts = FyreControlHelpers.fonts(of: element ?? session.store.root, in: session)
         return fonts!.resolveCustomFont(family: family, weight: weight)
     }
 

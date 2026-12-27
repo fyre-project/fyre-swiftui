@@ -729,10 +729,11 @@ struct FyreShowcaseSimulatorTests {
         #expect(decoded.pixelHeight == 16)
 
         // CoreText font registry rejects invalid payloads cleanly without crashing.
-        let fontRegistry = FyreFontRegistry()
-        #expect(throws: FyreFontRegistrationError.invalidFontData) {
-            _ = try fontRegistry.registerFont(data: Data("bad-font".utf8))
-        }
+        let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Bad"), data: Data("bad-font".utf8))
+        let page = FyreFileUser(
+            tabID: 1, nodeID: 0, page: URL(string: "https://app.example/"), pageStart: .now, files: FyreResourceLoader(ProgrammaticMockHost())
+        )
+        await #expect(throws: FyreFontRegistrationError.invalidFontData) { try await FyreFontRegistry().loadFile(for: font, on: page) }
 
         // DevTools safe teardown & highlight overlay state.
         #expect(FyreLoggers.subsystem == "dev.fyre.crane")
@@ -1155,7 +1156,7 @@ struct FyreShowcaseSimulatorTests {
             let isThere = await waitUntil { page.fonts.resolveCustomFont(family: family, weight: weight).matchedWeight }
             #expect(isThere)
         }
-        let withoutFonts = FyrePageFonts(registry)
+        let withoutFonts = FyrePageFonts(registry, in: session)
         let systemWidth = width(of: "Georgia", on: withoutFonts)
         let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry, in: session), address: $0) }
         for name in ["Qeorgia", "Georgia"] {

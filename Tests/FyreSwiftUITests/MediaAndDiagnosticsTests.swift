@@ -340,7 +340,14 @@ struct Phase2ImageLoaderTests {
 
 @Suite("Media: FyreFontRegistry", .oneAtATime)
 struct Phase2FontRegistryTests {
-    @Test("Rejects non-file URLs, missing files, empty data, oversized data, and corrupt bytes with FYRE-FONT-001")
+    /// Loads a font whose file the engine has sent along.
+    @MainActor
+    private func load(_ data: Data, in registry: FyreFontRegistry) async throws -> FyreFontFile {
+        let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: data)
+        return try await registry.loadFile(for: font, on: .page())
+    }
+
+    @Test("Rejects empty data, oversized data, and corrupt bytes with FYRE-FONT-001")
     @MainActor
     func rejectsInvalidFontInputsWithDiagnostics() async {
         var observed: [FyreDiagnosticEvent] = []
@@ -348,70 +355,37 @@ struct Phase2FontRegistryTests {
         defer { FyreDiagnostics.removeObserver(token) }
 
         let registry = FyreFontRegistry()
-        let remoteURL = URL(string: "https://fyre.local/font.ttf")!
-        #expect(throws: FyreFontRegistrationError.invalidFileURL(remoteURL)) {
-            _ = try registry.registerFont(at: remoteURL)
-        }
-
-        let missingURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fyre-nonexistent-\(UUID().uuidString).ttf")
-        #expect(throws: FyreFontRegistrationError.invalidFileURL(missingURL.standardizedFileURL)) {
-            _ = try registry.registerFont(at: missingURL)
-        }
-
-        #expect(throws: FyreFontRegistrationError.emptyData) {
-            _ = try registry.registerFont(data: Data())
-        }
+        await #expect(throws: FyreFontRegistrationError.emptyData) { try await load(Data(), in: registry) }
 
         let oversized = Data(repeating: 0, count: FyreFontRegistry.maxFontBytes + 1)
-        #expect(throws: FyreFontRegistrationError.dataTooLarge(limitBytes: FyreFontRegistry.maxFontBytes)) {
-            _ = try registry.registerFont(data: oversized)
+        await #expect(throws: FyreFontRegistrationError.dataTooLarge(limitBytes: FyreFontRegistry.maxFontBytes)) {
+            try await load(oversized, in: registry)
         }
 
-        #expect(throws: FyreFontRegistrationError.invalidFontData) {
-            _ = try registry.registerFont(data: Data("not-a-font-file".utf8))
+        await #expect(throws: FyreFontRegistrationError.invalidFontData) {
+            try await load(Data("not-a-font-file".utf8), in: registry)
         }
 
         let receivedDiagnostics = await waitUntil {
-            observed.filter { $0.code == "FYRE-FONT-001" }.count >= 5
+            observed.filter { $0.code == "FYRE-FONT-001" }.count >= 3
         }
         #expect(receivedDiagnostics == true)
         #expect(registry.registeredFontCount == 0)
     }
 
-    @Test("Registers valid font bytes, deduplicates identical payloads, and cleans up on unregisterAll()")
-    func registersAndDeduplicatesValidFontBytes() throws {
-        let candidatePaths = [
-            "/System/Library/Fonts/Supplemental/Arial.ttf",
-            "/System/Library/Fonts/Supplemental/Courier New.ttf",
-            "/System/Library/Fonts/Supplemental/Georgia.ttf",
-            "/System/Library/Fonts/Monaco.ttf",
-            "/System/Library/Fonts/Geneva.ttf",
-        ]
-        guard let fontPath = candidatePaths.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
-            return
-        }
-
-        let fontData = try Data(contentsOf: URL(fileURLWithPath: fontPath))
+    @Test("The same file is there only once for a site, and goes when nobody needs it any more")
+    @MainActor
+    func sameFileOfOneSite() async throws {
         let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
-
-        let first = try registry.registerFont(data: fontData)
-        #expect(!first.familyNames.isEmpty)
-        #expect(!first.postScriptNames.isEmpty)
+        var files = [try await load(BoxFont.file(), in: registry), try await load(BoxFont.file(), in: registry)]
+        let font = files[0].font
+        #expect(font.familyNames == ["Qeorgia"])
+        #expect(files[1].font == font)
         #expect(registry.registeredFontCount == 1)
-        #expect(registry.isRegistered(familyName: first.familyNames[0]))
-        #expect(FileManager.default.fileExists(atPath: first.fileURL.path))
+        #expect(FileManager.default.fileExists(atPath: font.fileURL.path))
 
-        // Identical bytes deduplicate without writing another file or incrementing count.
-        let second = try registry.registerFont(data: fontData)
-        #expect(second == first)
-        #expect(registry.registeredFontCount == 1)
-
-        registry.unregisterAll()
-        #expect(registry.registeredFontCount == 0)
-        #expect(registry.registeredFamilyNames.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: first.fileURL.path))
+        files = []
+        #expect(await waitUntil { registry.registeredFontCount == 0 && !FileManager.default.fileExists(atPath: font.fileURL.path) })
     }
 
     private static func loadSystemFontSample(candidates: [String]) -> Data? {
@@ -444,7 +418,7 @@ struct Phase2FontRegistryTests {
         let registry = engine.fontRegistry
         let loaded = try await registry.loadFile(for: FyreFontFacePayload(tabID: session.id, descriptor: descriptor), on: page)
         // The engine can have written the file anew.
-        #expect(try loaded.font.postScriptNames == registry.registerFont(data: font).postScriptNames)
+        #expect(try await loaded.font.postScriptNames == load(font, in: registry).font.postScriptNames)
         await engine.shutdown()
     }
 
@@ -459,12 +433,8 @@ struct Phase2FontRegistryTests {
         let woff2Bytes = Data([0x77, 0x4F, 0x46, 0x32, 0x00, 0x01, 0x00, 0x00])
         let woffBytes = Data([0x77, 0x4F, 0x46, 0x46, 0x00, 0x01, 0x00, 0x00])
 
-        #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF2")) {
-            _ = try registry.registerFont(data: woff2Bytes)
-        }
-        #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF")) {
-            _ = try registry.registerFont(data: woffBytes)
-        }
+        await #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF2")) { try await load(woff2Bytes, in: registry) }
+        await #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF")) { try await load(woffBytes, in: registry) }
 
         let gotDiagnostics = await waitUntil {
             observed.filter { $0.code == "FYRE-FONT-002" }.count >= 2
@@ -472,70 +442,36 @@ struct Phase2FontRegistryTests {
         #expect(gotDiagnostics == true)
     }
 
-    @Test("CSS @font-face family/weight/italic alias matching, and surgical per-family @Observable invalidation")
+    @Test("A page finds each font of a family, and only the texts with this name look again when one comes")
     @MainActor
-    func cssAliasMatchingAndReactiveObservation() throws {
-        guard let regularData = Self.loadSystemFontSample(candidates: ["Georgia", "Baskerville", "TimesNewRomanPSMT"]),
-              let boldData = Self.loadSystemFontSample(candidates: ["Georgia-Bold", "Arial-BoldMT", "CourierNewPS-BoldMT"]),
-              let italicData = Self.loadSystemFontSample(candidates: ["Georgia-Italic", "Arial-ItalicMT", "CourierNewPS-ItalicMT"]) else {
-            return
-        }
-
+    func familyOfPage() async throws {
         let registry = FyreFontRegistry()
-        defer { registry.unregisterAll() }
-
-        // 1. Surgical per-family observation: bumping "AlphaFamily" does NOT bump "BetaFamily".
-        let alphaBefore = registry.revision(for: "AlphaFamily")
-        let betaBefore = registry.revision(for: "BetaFamily")
-
-        let alphaObserved = Mutex(false)
-        _ = withObservationTracking {
-            registry.revision(for: "AlphaFamily")
-        } onChange: {
-            alphaObserved.withLock { $0 = true }
+        let session = try await FyreEngine(host: ProgrammaticMockHost(), fontRegistry: registry).openTab()
+        let page = FyrePageFonts(registry, in: session)
+        let revisions = ["Alpha", "Beta"].map { registry.revision(for: $0) }
+        let changed = Mutex<Set<String>>([])
+        for family in ["Alpha", "Beta"] {
+            withObservationTracking { _ = registry.revision(for: family) } onChange: { changed.withLock { _ = $0.insert(family) } }
         }
-
-        let betaObserved = Mutex(false)
-        _ = withObservationTracking {
-            registry.revision(for: "BetaFamily")
-        } onChange: {
-            betaObserved.withLock { $0 = true }
+        for (weight, style, file) in [
+            (.regular, .normal, BoxFont.file(width: 1000)), (.bold, .normal, BoxFont.file(width: 1500, isBold: true)),
+            (.regular, .italic, BoxFont.file(width: 500, isItalic: true)),
+        ] as [(FyreFontWeight, FyreFontStyle, Data)] {
+            let descriptor = FyreFontFaceDescriptor(family: "Alpha", weight: weight, style: style)
+            page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: "https://app.example/"))
         }
-
-        func register(_ data: Data, weight: FyreFontWeight, style: FyreFontStyle) throws -> FyreRegisteredFont {
-            let font = try registry.registerFont(data: data)
-            registry.bindAlias(for: FyreFontFaceDescriptor(family: "AlphaFamily", weight: weight, style: style), registered: font)
-            return font
+        func width(_ weight: FyreFontWeight, isItalic: Bool = false) -> Double? {
+            // The case of a name does not count.
+            let font = page.resolveCustomFont(family: "alpha", weight: weight, isItalic: isItalic)
+            let isRight = font.matchedAlias && font.matchedItalic && font.matchedWeight == (weight != .semibold)
+            return isRight ? BoxFont.width(ofFontNamed: font.coreTextName) : nil
         }
-        let regularRegistered = try register(regularData, weight: .regular, style: .normal)
-        let boldRegistered = try register(boldData, weight: .bold, style: .normal)
-        let italicRegistered = try register(italicData, weight: .regular, style: .italic)
-
-        #expect(registry.revision(for: "AlphaFamily") > alphaBefore)
-        #expect(registry.revision(for: "BetaFamily") == betaBefore)
-        #expect(alphaObserved.withLock { $0 } == true)
-        #expect(betaObserved.withLock { $0 } == false)
-
-        // 2. CSS Fonts Level 4 weight/style alias matching (case-insensitive family lookup).
-        let resRegular = registry.resolveCustomFont(family: "alphafamily", weight: .regular, isItalic: false)
-        #expect(resRegular.matchedAlias == true)
-        #expect(resRegular.matchedWeight == true)
-        #expect(resRegular.coreTextName == regularRegistered.postScriptNames.first)
-
-        let resBold = registry.resolveCustomFont(family: "AlphaFamily", weight: .bold, isItalic: false)
-        #expect(resBold.matchedAlias == true)
-        #expect(resBold.matchedWeight == true)
-        #expect(resBold.coreTextName == boldRegistered.postScriptNames.first)
-
-        // CSS rule: weight 600 (>500) prefers heavier (700) before lighter (400).
-        let resSemibold = registry.resolveCustomFont(family: "AlphaFamily", weight: .semibold, isItalic: false)
-        #expect(resSemibold.matchedAlias == true)
-        #expect(resSemibold.coreTextName == boldRegistered.postScriptNames.first)
-
-        let resItalic = registry.resolveCustomFont(family: "AlphaFamily", weight: .regular, isItalic: true)
-        #expect(resItalic.matchedAlias == true)
-        #expect(resItalic.matchedItalic == true)
-        #expect(resItalic.coreTextName == italicRegistered.postScriptNames.first)
+        // CSS prefers a font that is too bold for a bold text.
+        #expect(await waitUntil { [width(.regular), width(.semibold), width(.bold), width(.regular, isItalic: true)] == [1000, 1500, 1500, 500] })
+        #expect(registry.revision(for: "Alpha") > revisions[0])
+        #expect(registry.revision(for: "Beta") == revisions[1])
+        #expect(changed.withLock(\.self) == ["Alpha"])
+        withExtendedLifetime(session) {}
     }
 
     @Test("Host emitFontFace, declarative <FontFace> VML element, and Typography showcase remote font buttons work end-to-end")

@@ -46,14 +46,11 @@ private struct CustomFontModifierBody<Content: View>: View {
     let descriptor: FyreCustomFontDescriptor
     let content: Content
 
-    @Environment(FyreEngine.self) private var engine: FyreEngine?
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(\.fyreContext) private var fyreContext
 
     var body: some View {
-        let fonts = FyreControlHelpers.fonts(
-            of: node ?? fyreContext.node, in: fyreContext.session, engine: engine ?? fyreContext.engine
-        )
+        let fonts = FyreControlHelpers.fonts(of: node ?? fyreContext.node, in: fyreContext.session)
         content.font(descriptor.resolvedFont(using: fonts))
     }
 }
