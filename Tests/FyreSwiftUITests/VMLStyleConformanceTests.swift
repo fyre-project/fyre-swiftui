@@ -158,7 +158,7 @@ struct VMLStyleConformanceTests {
         }
     }
 
-    @Test("attr() resolves every ModifierAttrType (<string>, <number>, <integer>, <length>, <angle>, <color>, <boolean>)")
+    @Test("attr() resolves every ModifierAttrType (<string>, <number>, <integer>, <length>, <angle>, <color>, <boolean>, <ident>)")
     func attrResolvesAllTypeHints() throws {
         let parser = makeParser()
         let node = makeNode(attributes: [
@@ -169,11 +169,12 @@ struct VMLStyleConformanceTests {
             "padPx": "12px",
             "rotDeg": "45deg",
             "rotNum": "-30",
-            "rotExpr": ".degrees(60)",
             "hexColor": "#ff0000",
             "rgbColor": "rgb(0, 128, 255)",
             "hslColor": "hsl(120, 100%, 50%)",
             "namedColor": "blue",
+            "slashColor": "rgb(0 128 255 / 50%)",
+            "align": " trailing ",
             "isOffTrue": "true",
             "isOffOne": "1",
             "isOffZero": "0",
@@ -232,8 +233,8 @@ struct VMLStyleConformanceTests {
         }
         #expect(padPx == 12)
 
-        // <angle> (deg suffix, bare number, and .degrees(...) expression)
-        for (attrName, expectedDeg) in [("rotDeg", 45.0), ("rotNum", -30.0), ("rotExpr", 60.0)] {
+        // <angle> (deg suffix, or a number of degrees)
+        for (attrName, expectedDeg) in [("rotDeg", 45.0), ("rotNum", -30.0)] {
             let angleParsed = parser.parse("rotationEffect(attr(\(attrName) type(<angle>)))", resolvingAttributesOf: node)
             #expect(!angleParsed.hasIssues, "Unexpected issues for \(attrName): \(angleParsed.issues)")
             let rotMod = try #require(angleParsed.modifiers.first?.viewModifier?.modifier as? RotationEffectModifier)
@@ -245,11 +246,15 @@ struct VMLStyleConformanceTests {
         }
 
         // <color> (#hex, rgb, hsl, named)
-        for attrName in ["hexColor", "rgbColor", "hslColor", "namedColor"] {
+        for attrName in ["hexColor", "rgbColor", "hslColor", "namedColor", "slashColor"] {
             let colorParsed = parser.parse("foregroundStyle(attr(\(attrName) type(<color>)))", resolvingAttributesOf: node)
             #expect(!colorParsed.hasIssues, "Unexpected issues for \(attrName): \(colorParsed.issues)")
             #expect(colorParsed.modifiers.first?.viewModifier?.modifier is ForegroundStyleModifier)
         }
+
+        // <ident> stands for the value with this name
+        let alignParsed = parser.parse("multilineTextAlignment(attr(align type(<ident>)))", resolvingAttributesOf: node)
+        #expect(!alignParsed.hasIssues, "Unexpected issues: \(alignParsed.issues)")
 
         // <boolean> ("true", "1", "0")
         for (attrName, expected) in [("isOffTrue", true), ("isOffOne", true), ("isOffZero", false)] {
@@ -262,6 +267,23 @@ struct VMLStyleConformanceTests {
             }
             #expect(flag == expected)
         }
+    }
+
+    @Test("An attribute that a style reads holds data, and no Swift", arguments: [
+        ("rotationEffect(attr(x type(angle)))", ".degrees(60)"),
+        ("rotationEffect(attr(x type(angle)))", "Angle(degrees: 60)"),
+        ("foregroundStyle(attr(x type(color)))", ".red"),
+        ("foregroundStyle(attr(x type(color)))", "Color.red"),
+        ("foregroundStyle(attr(x type(color)))", "Color(red: 1, green: 0, blue: 0)"),
+        ("foregroundStyle(attr(x type(color)))", "red.opacity(0.5)"),
+        ("multilineTextAlignment(attr(x type(ident)))", ".leading"),
+        ("multilineTextAlignment(attr(x type(ident)))", "TextAlignment.leading"),
+        ("padding(attr(x type(*)))", "8"),
+        ("padding(attr(x type(<*>)))", "8"),
+    ])
+    func attributesHoldNoSwift(style: String, value: String) {
+        let node = makeNode(tagName: "Text", attributes: ["x": value])
+        #expect(makeParser().parse(style, resolvingAttributesOf: node).hasIssues)
     }
 
     @Test("attr() supports untyped smart conversion, fallbacks, nested fallbacks, and missing-attribute FYRE-MOD-002 diagnostics")

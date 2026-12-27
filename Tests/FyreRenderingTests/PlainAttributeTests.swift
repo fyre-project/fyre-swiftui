@@ -133,6 +133,16 @@ struct PlainAttributeTests {
         #expect(messages.first?.contains("\(page.attribute)=") == true && messages.first?.contains(page.needed) == true, "\(messages)")
     }
 
+    @Test("A style reads data, too: a word for a value, a color of CSS, and a number of degrees", arguments: [
+        "", #"<head><style>Text { multilineTextAlignment(attr(align type(<ident>))); foregroundStyle(attr(tint type(<color>))); rotationEffect(attr(turn type(<angle>))); }</style></head>"#,
+    ])
+    func inAStyle(head: String) async throws {
+        let style = head.isEmpty ? #"style="multilineTextAlignment(attr(align type(ident))).foregroundStyle(attr(tint type(color))).rotationEffect(attr(turn type(angle)))""# : ""
+        try await expectMatch(#"<vml>\#(head)<body><Text align="trailing" tint="red" turn="45" \#(style)>One and Two</Text></body></vml>"#, size: CGSize(width: 90, height: 90)) {
+            Text("One and Two").multilineTextAlignment(.trailing).foregroundStyle(.red).rotationEffect(.degrees(45))
+        }
+    }
+
     @Test("Plain words, lists with commas, points, angles and bounds say the same, without a message", arguments: [
         """
         <VStack alignment="leading">

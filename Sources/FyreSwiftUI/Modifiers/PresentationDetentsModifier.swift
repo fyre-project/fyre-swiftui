@@ -1,8 +1,8 @@
 import SwiftUI
 import FyreBridge
 
-/// The heights of a sheet. With `selection`, the attribute says which one the sheet has, as `medium`, `large`,
-/// `fraction(0.5)` or `height(200)`, and the page hears a `change` when the user drags the sheet to another one.
+/// The heights of a sheet. With `selection`, the attribute says which one the sheet has: `medium`, `large`, `50%` of the
+/// full height or `200` points. The page hears a `change` with the same words when the user drags the sheet to another one.
 ///
 /// ## Usage
 /// ```html
@@ -10,7 +10,7 @@ import FyreBridge
 /// ```
 enum PresentationDetentsModifier: @unchecked Sendable {
     case presentationDetents(Set<PresentationDetent>)
-    /// `names` has how the style writes each detent, for the values of the attribute.
+    /// `names` has what the attribute says for each detent.
     case selected(Set<PresentationDetent>, names: [PresentationDetent: String], selection: NodeAttributeReference<String>)
 }
 
@@ -78,8 +78,12 @@ private struct SelectedDetent<Content: View>: View {
 
     /// The detent in the attribute, if it is one of the sheet.
     private var requested: PresentationDetent? {
-        let text = activeNode.flatMap { attribute.text(on: $0) }
-        return text.flatMap(PresentationDetent.init(attribute:)).flatMap { detents.contains($0) ? $0 : nil }
+        guard let activeNode else { return nil }
+        let name = activeNode.attributeValue(
+            for: attribute.attributeName, expected: "medium, large, a share such as 50%, or a height such as 200", session: session ?? fyreContext.session,
+            parse: PresentationDetent.name(attribute:)
+        ) ?? attribute.fallbackSyntax(on: activeNode).flatMap(PresentationDetent.name(of:))
+        return names.first { $0.value == name }?.key
     }
 
     private var selection: Binding<PresentationDetent> {
@@ -148,20 +152,25 @@ extension PresentationDetent: SyntaxConvertible {
         return nil
     }
 
-    /// What an attribute holds, such as `medium` or `height(200)`. The dot may be left out.
-    init?(attribute text: String) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let written = text.hasPrefix(".") || text.hasPrefix("PresentationDetent.") ? text : ".\(text)"
-        guard let syntax = ModifierSyntaxParser.parseExpression(written) else { return nil }
-        self.init(syntax: syntax)
-    }
-
-    /// The name of a detent that `syntax` writes, without a dot.
+    /// What an attribute says for the detent that `syntax` writes: `medium`, `large`, `50%` of the full height or `200` points.
     static func name(of syntax: ModifierExpr) -> String? {
+        if case .string(let text, _) = syntax { return name(attribute: text) }
         if let name = syntax.memberName(allowingBase: "PresentationDetent") { return name }
         guard case .call(let call) = syntax, let kind = call.callee.memberName(allowingBase: "PresentationDetent"),
               let value = call.unlabeledArgument(at: 0).flatMap({ Double(syntax: $0.expression) }) else { return nil }
-        let number = value == value.rounded() && abs(value) < 1e15 ? "\(Int(value))" : "\(value)"
-        return "\(kind)(\(number))"
+        return kind == "fraction" ? "\(text(value * 100))%" : text(value)
+    }
+
+    /// The same text for each way to write it, such as `50%` for `50.0%`, or `nil` if it means no detent.
+    static func name(attribute: String) -> String? {
+        let word = attribute.word
+        if word == "medium" || word == "large" { return word }
+        let isShare = word.hasSuffix("%")
+        return FyreNumberParsing.parseDouble(isShare ? String(word.dropLast()) : word).map { "\(text($0))\(isShare ? "%" : "")" }
+    }
+
+    /// `7` for 0.07 × 100, which is a little more in binary
+    private static func text(_ value: Double) -> String {
+        FyreNumberParsing.text((value * 1_000_000).rounded() / 1_000_000)
     }
 }

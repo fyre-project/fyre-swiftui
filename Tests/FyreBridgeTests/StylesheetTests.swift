@@ -173,18 +173,22 @@ struct StylesheetTests {
         ("<length>", "16px", "16"),
         ("<length>", "12bogus", nil),
         ("<angle>", "45deg", "45deg"),
+        ("<angle>", "45", "45deg"),
         ("<angle>", "45px", nil),
+        ("<angle>", ".degrees(45)", nil),
         ("<color>", "#2563eb", "#2563eb"),
-        ("<color>", ".blue.opacity(0.5)", ".blue.opacity(0.5)"),
+        ("<color>", "teal", "teal"),
+        ("<color>", ".blue", nil),
+        ("<color>", ".blue.opacity(0.5)", nil),
         ("<color>", "notacolor", nil),
         ("<boolean>", "true", "true"),
         ("<boolean>", "0", "false"),
         ("<boolean>", "TRUE", nil),
         ("<boolean>", "maybe", nil),
-        ("<ident>", "headline", "headline"),
+        // A word stands for the value of SwiftUI with this name.
+        ("<ident>", "headline", ".headline"),
+        ("<ident>", ".headline", nil),
         ("<ident>", "two words", nil),
-        ("*", "custom(1, [2])", "custom(1, [2])"),
-        ("*", "a(); b()", nil),
     ] as [(String, String, String?)])
     func attribute(ofType type: String, with value: String, is result: String?) async throws {
         let page = try await StyledPage("<Text id='text' data-value='\(value)'>Text</Text>", vss: """
@@ -196,7 +200,7 @@ struct StylesheetTests {
     @Test("A type that does not exist leaves the modifier out, also with a fallback")
     func attributeOfUnknownType() async throws {
         let page = try await StyledPage(#"<Text id="text" data-value="https://example.com/a.png">Text</Text>"#, vss: """
-        Text { m(attr(data-value type(<url>), fallback)); bold(); }
+        Text { m(attr(data-value type(<url>), fallback)); m(attr(data-value type(*), fallback)); bold(); }
         """)
         #expect(page.styles["text"] == ["bold()"])
         #expect(!page.warnings.isEmpty)

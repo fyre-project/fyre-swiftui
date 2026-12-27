@@ -82,6 +82,11 @@ extension Color: SyntaxConvertible {
             return Color(fromNamedOrCSSHex: hex)
         }
 
+        // The name of a color in CSS, such as `red`. That is what `attr(tint type(color))` puts into a style.
+        if case .identifier(let name) = syntax {
+            return Color(cssName: name)
+        }
+
         // Handle CSS functional color calls (rgb(...), rgba(...), hsl(...), hsla(...))
         if case .call(let functionCall) = syntax,
            case .identifier(let functionName) = functionCall.callee {
