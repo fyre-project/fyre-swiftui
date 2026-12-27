@@ -372,9 +372,25 @@ struct NodeContent: View {
                 .environment(\.fyreContext, boundContext)
                 .environment(\.fyreZOrder, zOrderBase)
 
+        case .unknown where registry.isContent(node.tagName):
+            let _ = reportContent()
+            EmptyView()
+
         case .unknown:
             unknownElementFallback(boundContext: boundContext)
         }
+    }
+
+    private func reportContent() {
+        FyreDiagnostics.emit(
+            code: .view002,
+            message: "<\(node.tagName)> is no view, and shows nothing here.",
+            hint: "Put it into the view that it is a part of.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "content-outside:\(node.id)",
+            deferSessionRecord: true
+        )
     }
 
     private func reportModifierIssuesIfNeeded(_ parsed: ParsedModifierCollection, style: String) {

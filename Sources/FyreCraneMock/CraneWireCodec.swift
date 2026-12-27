@@ -576,6 +576,7 @@ struct CraneWireEncoder {
         writeU8(request.target.rawValue)
         writeBool(request.hasUserActivation)
         writeOptString(request.windowName)
+        writeString(request.windowFeatures)
     }
 
     mutating func writeCall(_ call: FyreCall) {
@@ -1535,7 +1536,8 @@ struct CraneWireDecoder {
             throw CraneWireError.invalidTag
         }
         return FyreOpenURLRequest(
-            tabID: tabID, url: url, target: target, hasUserActivation: try readBool(), windowName: try readOptString()
+            tabID: tabID, url: url, target: target, hasUserActivation: try readBool(), windowName: try readOptString(),
+            windowFeatures: try readString()
         )
     }
 

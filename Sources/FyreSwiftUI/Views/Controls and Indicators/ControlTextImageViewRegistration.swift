@@ -181,7 +181,8 @@ extension FyreElementRegistry {
                 minAttributes: ["start", "min"],
                 maxAttributes: ["end", "max"],
                 stateAttributes: DatePicker.dayOnly.map { FyreStateAttribute(.dayOnly, "displayedComponents", value: $0) }
-                    + DatePicker.timeOnly.map { FyreStateAttribute(.timeOnly, "displayedComponents", value: $0) },
+                    + (DatePicker.timeOnly + DatePicker.timeWithSeconds).map { FyreStateAttribute(.timeOnly, "displayedComponents", value: $0) }
+                    + DatePicker.timeWithSeconds.map { FyreStateAttribute(.seconds, "displayedComponents", value: $0) },
                 defaultAriaRole: "textbox",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]

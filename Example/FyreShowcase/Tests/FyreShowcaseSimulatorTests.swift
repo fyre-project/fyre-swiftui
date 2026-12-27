@@ -802,6 +802,34 @@ struct FyreShowcaseSimulatorTests {
     #endif
 
     #if os(watchOS)
+    @Test("A page can ask SwiftUI for a picker with seconds, and its value and its range have them, too")
+    func timeWithSeconds() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack>
+            <DatePicker id="split" displayedComponents="hourMinuteAndSecond" value="18:30:15" max="18:30:20">Split</DatePicker>
+            <DatePicker id="start" displayedComponents="[.hourMinuteAndSecond]" value="18:30">Start</DatePicker>
+            <DatePicker id="alarm" displayedComponents="hourAndMinute" value="18:30:15">Alarm</DatePicker>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntil { session.hasRenderedBody })
+            let pickers = ["split", "start", "alarm"].compactMap { session.store.root?.descendant(withID: $0) }
+            #expect(pickers.map(\.controlState) == ["18:30:15", "18:30:00", "18:30"].map { .date(iso8601: $0) })
+            #expect(pickers.map { FyreSwiftUI.DatePicker(node: $0).components } == [.hourMinuteAndSecond, .hourMinuteAndSecond, .hourAndMinute])
+
+            // The engine knows the range to the second, too.
+            let picker = try #require(pickers.first)
+            session.editControl(picker.id, state: .date(iso8601: "18:30:40"))
+            #expect(await waitUntil { picker.controlState == .date(iso8601: "18:30:20") })
+        }
+        await engine.shutdown()
+    }
+
     @Test("A page on a watch can pick photos, but no files, and cannot save any")
     func filesOnAWatch() async throws {
         let host = LocalVMLMockHost()

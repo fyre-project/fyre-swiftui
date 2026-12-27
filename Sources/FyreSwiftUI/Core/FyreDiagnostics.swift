@@ -348,8 +348,13 @@ public enum FyreDiagnostics {
         on node: FyreNode,
         session: FyreTabSession?
     ) {
-        guard minimumSeverity <= .warning, parsed.hasIssues else { return }
-        for issue in parsed.issues {
+        guard parsed.hasIssues else { return }
+        reportModifierIssues(parsed.issues, on: node, session: session)
+    }
+
+    static func reportModifierIssues(_ issues: [ModifierResolutionIssue], on node: FyreNode, session: FyreTabSession?) {
+        guard minimumSeverity <= .warning else { return }
+        for issue in issues {
             let dedupeKey = "mod:\(node.id):\(issue.code):\(issue.name):\(issue.rawSyntax)"
             emit(
                 code: FyreDiagnosticCode(rawValue: issue.code) ?? .mod002,

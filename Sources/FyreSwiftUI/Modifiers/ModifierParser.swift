@@ -247,6 +247,19 @@ final class ModifierParser {
         return ParsedModifierCollection(modifiers: [])
     }
 
+    /// The calls in the style of an element that is no view, with the value of each `attr(…)`. Its type says what they do.
+    func calls(for node: FyreNode) -> (calls: [ModifierCall], issues: [ModifierResolutionIssue]) {
+        var calls: [ModifierCall] = [], issues: [ModifierResolutionIssue] = []
+        for statement in node.resolvedStyleStatements ?? [node.style ?? ""] {
+            let parsed = parse(statement), hasAttributes = statement.contains("attr(")
+            Self.appendBoundedIssues(parsed.parseIssues, into: &issues)
+            for call in parsed.modifiers.prefix(Self.maxModifiersPerStyle - calls.count).map(\.call) {
+                calls.append(hasAttributes ? Self.substituteCall(call, keepingRawArgIndices: [], on: node, issues: &issues) : call)
+            }
+        }
+        return (calls, issues)
+    }
+
     private static func makeOversizedResult(input: String, byteCount: Int) -> ParsedModifierCollection {
         let issue = ModifierResolutionIssue(
             code: "FYRE-MOD-004",
@@ -953,7 +966,7 @@ struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
 // MARK: - Parsed Modifier
 
 /// Describes why a modifier call in `style="..."` could not be resolved.
-struct ModifierResolutionIssue: Sendable, Equatable {
+struct ModifierResolutionIssue: Error, Equatable {
     /// Maximum length preserved for `rawSyntax` snippets in diagnostics and cached entries.
     static let maxRawSyntaxLength = 160
 
@@ -977,6 +990,27 @@ struct ModifierResolutionIssue: Sendable, Equatable {
         self.hint = hint
     }
 
+    static func wrongArguments(of name: String, in rawSyntax: String, _ error: (any Error)?) -> Self {
+        let reason = error?.localizedDescription ?? "arguments did not match any supported overload"
+        return Self(
+            code: "FYRE-MOD-002",
+            name: name,
+            rawSyntax: rawSyntax,
+            message: "Invalid arguments for modifier '\(rawSyntax)': \(reason) — skipped.",
+            hint: "Check the SwiftUI parameter labels and value types for '.\(name)(...)'."
+        )
+    }
+
+    static func unknownModifier(_ name: String, in rawSyntax: String) -> Self {
+        Self(
+            code: "FYRE-MOD-001",
+            name: name,
+            rawSyntax: rawSyntax,
+            message: "Unsupported or unknown modifier '\(rawSyntax)' — skipped.",
+            hint: "Verify spelling, check whether '.\(name)' is available on this OS/platform, or register a custom modifier on FyreElementRegistry."
+        )
+    }
+
     internal static func truncateRawSyntax(_ text: String, maxCharacters: Int = maxRawSyntaxLength) -> String {
         guard maxCharacters > 0 else { return "" }
         guard text.count > maxCharacters else { return text }
@@ -991,6 +1025,7 @@ struct ModifierResolutionIssue: Sendable, Equatable {
 /// Each view type tries its context-specific version first, then falls back
 /// to the generic view modifier.
 struct ParsedModifier: @unchecked Sendable {
+    let call: ModifierCall
     let name: String
     let rawSyntax: String
     let textModifier: AnyRuntimeTextModifier?
@@ -1011,6 +1046,7 @@ struct ParsedModifier: @unchecked Sendable {
     @MainActor
     init(_ node: ModifierCall, registry: FyreElementRegistry) {
         let modifierName = node.name
+        self.call = node
         self.name = modifierName
         let rawCallText: String
         if let rawSource = node.rawSource, !rawSource.isEmpty {
@@ -1043,14 +1079,7 @@ struct ParsedModifier: @unchecked Sendable {
                     ?? textResult.lastError
                     ?? imageResult.lastError
                     ?? shapeResult.lastError
-                let reason = underlyingError?.localizedDescription ?? "arguments did not match any supported overload"
-                resolvedIssue = ModifierResolutionIssue(
-                    code: "FYRE-MOD-002",
-                    name: modifierName,
-                    rawSyntax: callSnippet,
-                    message: "Invalid arguments for modifier '\(callSnippet)': \(reason) — skipped.",
-                    hint: "Check the SwiftUI parameter labels and value types for '.\(modifierName)(...)'."
-                )
+                resolvedIssue = .wrongArguments(of: modifierName, in: callSnippet, underlyingError)
             } else if Self.appOnlyModifiers.contains(modifierName) {
                 resolvedIssue = ModifierResolutionIssue(
                     code: "FYRE-MOD-001",
@@ -1059,14 +1088,16 @@ struct ParsedModifier: @unchecked Sendable {
                     message: "Modifier '\(callSnippet)' is not available to a page, because only the app handles addresses from the system — skipped.",
                     hint: "Such an address can hold a login code. The app decides with FyreDeepLinkConfiguration which ones open a page."
                 )
-            } else {
+            } else if let element = registry.contentElements(withModifier: modifierName).first {
                 resolvedIssue = ModifierResolutionIssue(
-                    code: "FYRE-MOD-001",
+                    code: "FYRE-MOD-003",
                     name: modifierName,
                     rawSyntax: callSnippet,
-                    message: "Unsupported or unknown modifier '\(callSnippet)' — skipped.",
-                    hint: "Verify spelling, check whether '.\(modifierName)' is available on this OS/platform, or register a custom modifier on FyreElementRegistry."
+                    message: "Modifier '\(callSnippet)' only works on elements that are no views, such as <\(element)> — skipped.",
+                    hint: "Move it to the style of such an element."
                 )
+            } else {
+                resolvedIssue = .unknownModifier(modifierName, in: callSnippet)
             }
             self.issue = resolvedIssue
         } else {

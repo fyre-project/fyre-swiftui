@@ -169,6 +169,8 @@ swift run FyrePreviewApp --route /forms
 
 No library needs another package.
 
+None of them has elements for charts or maps. A package of its own can add them, also marks such as a `BarMark`, which are no views ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/ViewsAndModifiers.md#add-content-that-is-no-view)). Their names then come from that package.
+
 ## Versions and Compatibility
 
 Version numbers follow [semantic versioning](https://semver.org), without patch versions. [CHANGELOG.md](CHANGELOG.md) says what changed.
