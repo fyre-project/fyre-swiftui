@@ -116,6 +116,27 @@ struct RoadmapSelection: ViewModifier {
 
 The registration names the label of this argument in `attributeLabels`. Without that, the modifier gets what is in the attribute, and cannot know where it comes from.
 
+## Let a Guest Ask the User
+
+A view can have a guest that asks questions by itself, such as a website with `alert()`, `confirm()` and `prompt()`. ``FyreGuestDialogs`` shows them where the dialogs of a script on the page appear:
+
+```swift
+/// Something in your view that asks the user by itself, such as a script or a website.
+@MainActor
+final class Guest {
+    let origin = "https://parcels.example"
+    private let dialogs = FyreGuestDialogs()
+
+    func confirm(_ message: String, on page: FyreRenderContext) async -> Bool {
+        await dialogs.ask(.confirm(message: message), from: origin, on: page) == .accepted(text: nil)
+    }
+}
+```
+
+The title of the dialog is always the host of `origin`, so nobody takes the question for one of the page or of the app. Without a host, no dialog appears, the answer is `.dismissed`, and the author of the page reads why.
+
+The questions of the page come first. From the second one on, the user can block those of this guest, and only these. When the page or the element of your view goes away, or when you cancel the task, the dialog closes by itself with the answer `.dismissed`. If the guest goes earlier, call ``FyreGuestDialogs/close()``.
+
 ## What Only Your Library Knows
 
 These are for the `body` of a view or modifier:

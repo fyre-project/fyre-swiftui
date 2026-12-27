@@ -112,6 +112,19 @@ struct RoadmapSelection: ViewModifier {
     }
 }
 
+// MARK: - Guests
+
+/// Something in your view that asks the user by itself, such as a script or a website.
+@MainActor
+final class Guest {
+    let origin = "https://parcels.example"
+    private let dialogs = FyreGuestDialogs()
+
+    func confirm(_ message: String, on page: FyreRenderContext) async -> Bool {
+        await dialogs.ask(.confirm(message: message), from: origin, on: page) == .accepted(text: nil)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var roadmapSymbols: [RoadmapSymbols.Symbol] = [.flag, .star]
     @Entry var chosenDay: Binding<Date?> = .constant(nil)
