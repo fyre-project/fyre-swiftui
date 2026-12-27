@@ -21,6 +21,7 @@ private struct AxisLabel: ViewModifier {
     let position: AnnotationPosition
     let alignment: Alignment?
     let spacing: CGFloat?
+    @Environment(\.fyreContext) private var page
 
     init(axis: Axis, _ arguments: FyreArguments) throws {
         self.axis = axis
@@ -40,9 +41,9 @@ private struct AxisLabel: ViewModifier {
             }
         } else {
             if axis == .horizontal {
-                content.chartXAxisLabel(position: position, alignment: alignment, spacing: spacing) { template }
+                content.chartXAxisLabel(position: position, alignment: alignment, spacing: spacing) { template?.views(in: page) }
             } else {
-                content.chartYAxisLabel(position: position, alignment: alignment, spacing: spacing) { template }
+                content.chartYAxisLabel(position: position, alignment: alignment, spacing: spacing) { template?.views(in: page) }
             }
         }
     }

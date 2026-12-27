@@ -51,7 +51,7 @@ extension FyreElementRegistry {
             let x: CGFloat = try arguments.valueIfPresent("x") ?? 0, y: CGFloat = try arguments.valueIfPresent("y") ?? 0
             return { (mark: AnyChartContent) in AnyChartContent(mark.shadow(color: color, radius: radius, x: x, y: y)) }
         }
-        registerContentModifier("annotation") { arguments in
+        registerContentModifier("annotation") { arguments, page in
             let position: AnnotationPosition = try arguments.valueIfPresent("position") ?? .automatic
             let alignment: Alignment = try arguments.valueIfPresent("alignment") ?? .center
             let spacing: CGFloat? = try arguments.valueIfPresent("spacing")
@@ -61,9 +61,9 @@ extension FyreElementRegistry {
                 if let overflow {
                     AnyChartContent(mark.annotation(
                         position: position, alignment: alignment, spacing: spacing, overflowResolution: overflow
-                    ) { content })
+                    ) { content.views(in: page) })
                 } else {
-                    AnyChartContent(mark.annotation(position: position, alignment: alignment, spacing: spacing) { content })
+                    AnyChartContent(mark.annotation(position: position, alignment: alignment, spacing: spacing) { content.views(in: page) })
                 }
             }
         }
@@ -121,7 +121,7 @@ extension FyreElementRegistry {
             let style: StrokeStyle = try arguments.value(at: 0)
             return { (mark: AnyChartContent) in AnyChartContent(mark.lineStyle(style)) }
         }
-        registerContentModifier("symbol") { arguments in
+        registerContentModifier("symbol") { arguments, page in
             func by(_ mark: AnyChartContent, _ value: some PlottableBox) -> AnyChartContent {
                 AnyChartContent(mark.symbol(by: value.plottable))
             }
@@ -129,7 +129,7 @@ extension FyreElementRegistry {
                 return { (mark: AnyChartContent) in by(mark, value.box) }
             }
             if let content: FyreTemplate = try arguments.valueIfPresent("symbol") {
-                return { (mark: AnyChartContent) in AnyChartContent(mark.symbol { content }) }
+                return { (mark: AnyChartContent) in AnyChartContent(mark.symbol { content.views(in: page) }) }
             }
             // Not as an `AnyChartSymbolShape`: a line only gets hollow symbols from the shapes that Swift Charts knows.
             func symbol(_ mark: AnyChartContent, _ shape: some ChartSymbolShape) -> AnyChartContent { AnyChartContent(mark.symbol(shape)) }

@@ -335,6 +335,70 @@ struct ChartTests {
         }
     }
 
+    /// Swift Charts of version 26 first builds these views without anything from around the chart, to find out how large they are. It shows nothing for
+    /// one that is empty then, and never gives more to the labels of an axis.
+    private static let viewsInChart = """
+    <Chart style="chartXAxis(content: :weeks).chartYAxis(.hidden).chartXAxisLabel(alignment: .center, content: :below).chartYAxisLabel(content: :above).chartLegend(content: :kinds)">
+        <RuleMark y='.value("Goal", 3)' style="annotation(position: .top, alignment: .leading, content: :goal)">
+            <HStack template="goal"><Image systemName="flag.fill"/><Text style="font(.title3).foregroundStyle(.red)">Goal</Text></HStack>
+        </RuleMark>
+        <PointMark x='.value("Week", 1)' y='.value("Sales", 1)' style="symbol(symbol: :star)">
+            <Image template="star" systemName="star.fill" style="font(.title).foregroundStyle(.orange)"/>
+        </PointMark>
+        <PointMark x='.value("Week", 3)' y='.value("Sales", 2)' style='foregroundStyle(by: .value("Kind", "Sales"))'/>
+        <AxisMarks template="weeks" values="[0, 2]">
+            <AxisValueLabel><HStack><Image systemName="calendar"/><Text style="bold().foregroundStyle(.blue)">Week</Text></HStack></AxisValueLabel>
+        </AxisMarks>
+        <HStack template="below"><Image systemName="star"/><Text style="font(.headline)">Below</Text></HStack>
+        <Text template="above" style="font(.headline).foregroundStyle(.green)">Above</Text>
+        <Text template="kinds" style="font(.headline)">Kinds</Text>
+    </Chart>
+    """
+
+    private func viewsInChart(_ text: @escaping (String) -> String = { $0 }) -> some View {
+        Chart {
+            RuleMark(y: .value("Goal", 3)).annotation(position: .top, alignment: .leading) {
+                HStack { Image(systemName: "flag.fill"); Text(text("Goal")).font(.title3).foregroundStyle(.red) }
+            }
+            PointMark(x: .value("Week", 1), y: .value("Sales", 1))
+                .symbol { Image(systemName: "star.fill").font(.title).foregroundStyle(.orange) }
+            PointMark(x: .value("Week", 3), y: .value("Sales", 2)).foregroundStyle(by: .value("Kind", "Sales"))
+        }
+        .chartXAxis {
+            AxisMarks(values: [0, 2]) {
+                AxisValueLabel { HStack { Image(systemName: "calendar"); Text(text("Week")).bold().foregroundStyle(.blue) } }
+            }
+        }
+        .chartYAxis(.hidden)
+        .chartXAxisLabel(alignment: .center) { HStack { Image(systemName: "star"); Text(text("Below")).font(.headline) } }
+        .chartYAxisLabel { Text(text("Above")).font(.headline).foregroundStyle(.green) }
+        .chartLegend { Text(text("Kinds")).font(.headline) }
+    }
+
+    @Test("What a page writes into a chart has its style, and all the room that it needs")
+    func views() async throws {
+        try await expect(Self.viewsInChart) { viewsInChart() }
+    }
+
+    @Test("A text in a chart that a script makes longer gets more room", arguments: ["Goal", "Week", "Below", "Above", "Kinds"])
+    func longerTexts(text: String) async throws {
+        let (host, engine, session) = try await open(Self.viewsInChart)
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        #expect(await waitUntil { window.hasAppeared })
+        let first = try #require(await settledDrawing { window.draw() })
+        let node = try #require(firstNode(in: session.store.root) { $0.textContent == text && $0.children.isEmpty })
+        let longer = "\(text) and more"
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: node.id, text: longer)])
+        let stock = HostedWindow(viewsInChart { $0 == text ? longer : $0 }, size: Self.size)
+        let expected = try #require(await settledDrawing { stock.draw() })
+        stock.close()
+        #expect(expected != first)
+        let actual = try #require(await settledDrawing(expected: expected) { window.draw() })
+        #expect(actual.looksLike(expected))
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("Scales say which values an axis covers, and which colors, lines and symbols the values get")
     func scales() async throws {
         try await expect("""
@@ -640,6 +704,8 @@ struct ChartTests {
         "<Chart style='chartXAxis(content: :x)'><BarMark x='.value(\"a\", 1)' y='.value(\"b\", 2)'/><BarMark x='.value(\"a\", 2)' y='.value(\"b\", 5)'/><AxisMarks template='x' values='.automatic(desiredCount: 3000)'/></Chart>",
         "<Chart style='chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 0.001)'><BarMark x='.value(\"a\", 1)' y='.value(\"b\", 2)'/><BarMark x='.value(\"a\", 2)' y='.value(\"b\", 5)'/></Chart>",
         "<Chart style='chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 60)'><PointMark x='.value(\"a\", \"2026-12-01\", unit: .day)' y='.value(\"b\", 1)'/><PointMark x='.value(\"a\", \"2026-12-20\", unit: .day)' y='.value(\"b\", 1)'/></Chart>",
+        // Swift Charts ends the app if two labels of an axis have the same `id(_:)`. An axis has the one of the page once for each value.
+        "<Chart style='chartXAxis(content: :x)'><PointMark x='.value(\"a\", 1)' y='.value(\"b\", 2)' style='annotation(content: :n)'><Text template='n' id='one'>a</Text></PointMark><PointMark x='.value(\"a\", 2)' y='.value(\"b\", 5)' style='annotation(content: :n)'><Text template='n' id='one'>a</Text></PointMark><AxisMarks template='x' values='[1, 2]'><AxisValueLabel><Text id='one'>a</Text></AxisValueLabel></AxisMarks></Chart>",
     ]
 
     /// Swift Charts ends the app over some of them. A page must not be able to do that.
@@ -786,8 +852,12 @@ struct ChartTests {
     }
 
     private func firstMark(_ name: String, in root: FyreNode?) -> FyreNode? {
+        firstNode(in: root) { $0.tagName == name }
+    }
+
+    private func firstNode(in root: FyreNode?, where matches: @escaping (FyreNode) -> Bool) -> FyreNode? {
         guard let root else { return nil }
-        return root.tagName == name ? root : root.children.lazy.compactMap { firstMark(name, in: $0) }.first
+        return matches(root) ? root : root.children.lazy.compactMap { firstNode(in: $0, where: matches) }.first
     }
 
     // MARK: - The Whole Framework
