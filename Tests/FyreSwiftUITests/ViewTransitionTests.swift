@@ -45,8 +45,8 @@ struct ViewTransitionTests {
 
         await open("new", index: 1, from: 0, hint: hint, moment, in: tab)
         let navigation = tab.session.navigation
-        #expect(await waitUntil { (navigation.path.last ?? navigation.activeSheet ?? navigation.activeFullScreenCover)?.entryKey == "new" })
-        #expect(navigation.path.count == (hint == .push ? 1 : 0) && (navigation.activeSheet != nil) == (hint == .sheet))
+        #expect(await waitUntil { (navigation.path.last ?? navigation.modals.last)?.entryKey == "new" })
+        #expect(navigation.path.count == (hint == .push ? 1 : 0) && navigation.modals.map(\.presentationHint) == (hint == .push ? [] : [hint]))
         #expect(navigation.rootEntry?.entryKey == "home" && tab.session.pageURL?.lastPathComponent == "new" && tab.shows("new"))
         let status = try #require(tab.node { $0.explicitID == "status" }?.children.first)
         tab.send([.setText(nodeID: status.id, text: "A new order")])
@@ -124,7 +124,7 @@ struct ViewTransitionTests {
         tab.session.navigation.path = []
         tab.event(.sameDocumentReplace, key: "new", index: hint == .popToRoot ? 0 : 2, hint: hint)
         await tab.settle()
-        #expect(tab.session.navigation.path.isEmpty && tab.session.navigation.activeSheet == nil)
+        #expect(tab.session.navigation.path.isEmpty && tab.session.navigation.modals.isEmpty)
         #expect(tab.session.navigation.topEntry?.entryKey == "home")
         // The engine has dropped the page between them at the new start.
         let forgotten = hint == .popToRoot ? [ProgrammaticMockHost.NavigationAction.forgetEntry(key: "orders")] : []
@@ -174,7 +174,7 @@ struct ViewTransitionTests {
         let below = tab.session.navigation.innerStacks
 
         await open("tone", index: 3, from: 2, hint: .sheet, moment, in: tab)
-        #expect(await waitUntil { tab.window.window.sheets.count == 1 && tab.session.navigation.activeSheet?.entryKey == "tone" })
+        #expect(await waitUntil { tab.window.window.sheets.count == 1 && tab.session.navigation.modals.last?.entryKey == "tone" })
         await tab.settle()
         #expect(entries(in: "inbox", of: tab).isEmpty && entries(in: "sound", of: tab).isEmpty)
         #expect(tab.session.navigation.innerStacks.filter { !$0.path.isEmpty } == below)
@@ -184,7 +184,7 @@ struct ViewTransitionTests {
         // A push on the sheet is in the stack there.
         tab.event(.sameDocumentPush, key: "more", index: 4)
         #expect(await waitUntil { entries(in: "sound", of: tab) == ["more"] && tab.shows("more") })
-        #expect(tab.session.navigation.activeSheet?.entryKey == "tone")
+        #expect(tab.session.navigation.modals.last?.entryKey == "tone")
         await tab.settle()
 
         tab.window.window.sheets.first?.cancelOperation(nil)
@@ -254,7 +254,7 @@ struct ViewTransitionTests {
         #expect(await waitUntil { tab.shows("ada") })
         await tab.settle()
         let navigation = tab.session.navigation
-        #expect((navigation.activeSheet != nil) == (hint == .sheet) && (navigation.activeFullScreenCover != nil) == (hint == .fullScreenCover))
+        #expect(navigation.modals.map(\.presentationHint) == ([.sheet, .fullScreenCover].contains(hint) ? [hint] : []))
         // As in SwiftUI, the link itself shows its page in the next column.
         #expect((navigation.rootEntry?.entryKey == "ada") == [.push, .popToRoot].contains(hint) && navigation.path.isEmpty)
         let splitView = tab.node { $0.tagName == "NavigationSplitView" }

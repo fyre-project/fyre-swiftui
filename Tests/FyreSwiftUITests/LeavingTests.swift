@@ -91,9 +91,7 @@ struct LeavingTests {
     func sheet(hint: FyrePresentationHint) async throws {
         let tab = try await AskingTab(hint: hint)
         let sheet = try #require(tab.window.window.sheets.first)
-        func close() {
-            if hint == .sheet { tab.session.navigation.activeSheet = nil } else { tab.session.navigation.activeFullScreenCover = nil }
-        }
+        func close() { tab.session.navigation.modals.removeLast() }
         close()
         try #require(await waitUntil { tab.hasButton("Stay") && tab.dialog?.sheetParent === sheet })
         tab.pressInDialog("Stay")

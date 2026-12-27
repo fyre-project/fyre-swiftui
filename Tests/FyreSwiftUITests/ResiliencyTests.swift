@@ -1074,13 +1074,13 @@ struct ResiliencyTests {
         #expect(await window.click(d1SheetBtn, in: session))
 
         #expect(await waitUntil { window.window.sheets.count == 1 && liveRenderedTexts().contains("SHEET_MARKER") })
-        #expect(session.navigation.activeSheet != nil)
+        #expect(!session.navigation.modals.isEmpty)
 
         // 2. Dismiss sheet from Detail #1 -> Detail #1 returns live and interactive!
         let dismissID = try #require(findLiveElementID("btn-nav-dismiss-sheet"))
         session.activate(dismissID)
         #expect(await waitUntil { window.window.sheets.isEmpty && liveRenderedTexts().contains("Open Sheet") })
-        #expect(session.navigation.activeSheet == nil)
+        #expect(session.navigation.modals.isEmpty)
         #expect(session.navigation.path.count == 1)
 
         // 3. Pop back to Root and open Sheet from Root -> also opens cleanly!
@@ -1091,7 +1091,7 @@ struct ResiliencyTests {
         let rootSheetBtn = try #require(findLiveElementID("btn-nav-sheet"))
         session.activate(rootSheetBtn)
         #expect(await waitUntil { window.window.sheets.count == 1 && liveRenderedTexts().contains("SHEET_MARKER") })
-        #expect(session.navigation.activeSheet != nil)
+        #expect(!session.navigation.modals.isEmpty)
 
         await engine.shutdown()
     }
@@ -1519,7 +1519,7 @@ struct FyreDiagnosticsTests {
 
     _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
     #expect(await waitUntil { window.window.sheets.count == 1 })
-    #expect(session.navigation.activeSheet != nil)
+    #expect(!session.navigation.modals.isEmpty)
 
     await engine.shutdown()
     }

@@ -74,6 +74,35 @@ struct RestartTests {
         await tab.close()
     }
 
+    @Test("Several sheets are open again, and each one has its page, so nobody sees an empty one behind another", arguments: [
+        FyrePresentationHint.sheet, .fullScreenCover,
+    ])
+    func sheets(hint: FyrePresentationHint) async throws {
+        let tab = try await EngineTab(pages: Self.pages)
+        func text() -> String? { tab.node("field")?.typedText }
+        func write(_ text: String) async throws {
+            tab.session.editControl(try #require(tab.node("field")).id, state: .text(value: text))
+            await tab.host.catchUp(with: tab.session)
+        }
+        func sheetCount() -> Int { sequence(first: tab.window.window as NSWindow, next: \.attachedSheet).dropFirst().count { _ in true } }
+        await open("/orders", as: .sheet, in: tab)
+        try await write("tea")
+        await open("/item", as: hint, in: tab)
+        try await write("cup")
+
+        try await tab.restart()
+        #expect(await waitUntil { tab.session.pageURL == Self.url("/item") && text() == "cup" && sheetCount() == 2 })
+        let below = tab.session.page(for: try #require(tab.session.navigation.modals.first))
+        #expect(below.isFrozen && below.root?.descendant(withID: "field")?.typedText == "tea")
+        #expect(tab.session.page(for: tab.session.navigation.rootEntry).root?.textContent.contains("Home") == true)
+        for (path, last, count) in [("/orders", "tea", 1), ("/home", "", 0)] {
+            tab.session.navigation.modals.removeLast()
+            #expect(await waitUntil { tab.session.pageURL == Self.url(path) && text() ?? "" == last && sheetCount() == count })
+        }
+        #expect(tab.session.debugDiagnostics.isEmpty)
+        await tab.close()
+    }
+
     @Test("The user is in the same tab, and every tab still has its pages")
     func tabs() async throws {
         let names = ["inbox", "settings"]

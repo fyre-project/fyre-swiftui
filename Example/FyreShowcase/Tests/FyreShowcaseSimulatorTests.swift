@@ -514,11 +514,11 @@ struct FyreShowcaseSimulatorTests {
 
         let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-sheet", in: navSession.store.root))
         navSession.activate(sheetBtn.id)
-        #expect(await waitUntil { navSession.navigation.activeSheet != nil } == true)
+        #expect(await waitUntil { !navSession.navigation.modals.isEmpty } == true)
 
         let dismissBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-dismiss-sheet", in: navSession.store.root))
         navSession.activate(dismissBtn.id)
-        #expect(await waitUntil { navSession.navigation.activeSheet == nil } == true)
+        #expect(await waitUntil { navSession.navigation.modals.isEmpty } == true)
 
         let detail2Btn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-detail-2", in: navSession.store.root))
         navSession.activate(detail2Btn.id)
@@ -683,7 +683,7 @@ struct FyreShowcaseSimulatorTests {
         ) {
             let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-sheet", in: navSession.store.root))
             navSession.activate(sheetBtn.id)
-            let hasSheet = await waitUntil { navSession.navigation.activeSheet != nil }
+            let hasSheet = await waitUntil { !navSession.navigation.modals.isEmpty }
             #expect(hasSheet)
             await SimulatorTestSupport.settle(navSession)
             #expect(navSession.debugDiagnostics.isEmpty)

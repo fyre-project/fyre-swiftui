@@ -600,7 +600,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
 
     @AccessibilityFocusState private var accessibilityFocusedNodeID: FyreNodeID?
 
-    private var hasModalOverlay: Bool { session.shownSheet != nil || session.shownCover != nil || session.activeDialog != nil }
+    private var hasModalOverlay: Bool { !session.shownModals.isEmpty || session.activeDialog != nil }
 
     func body(content: Content) -> some View {
         content
@@ -1017,6 +1017,8 @@ struct FyreDialogPresenter: ViewModifier {
     let session: FyreTabSession
     /// Whether this is the page, and not something above it.
     var isPage = false
+    /// Whether nobody can use the content, because another sheet or cover of a navigation is in front of it.
+    var isCovered = false
     /// The element whose style has opened the content. The content closes when the page removes it.
     var openedBy: FyreNode?
     /// Whether the page still wants the content open. Some content only goes once the dialog in it has gone.
@@ -1094,8 +1096,8 @@ struct FyreDialogPresenter: ViewModifier {
             content
         } else {
             content
-                .modifier(PageKeyboardModifier(session: session))
-                .modifier(PagePointerModifier(session: session))
+                .modifier(PageKeyboardModifier(session: session, isCovered: isCovered))
+                .modifier(PagePointerModifier(session: session, isCovered: isCovered))
         }
     }
 

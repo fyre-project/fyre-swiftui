@@ -1053,7 +1053,7 @@ public final class FyreTabSession: Identifiable {
         lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
-        if event.kind == .committed { navigation.openRestoredModals() }
+        if event.kind == .committed { navigation.openRestoredModal() }
     }
 
     /// The tab gets another history, so nobody sees its page any more. The next one has this address.
@@ -1068,7 +1068,7 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Going Back to a Page
 
-    private var isOnSheet: Bool { navigation.activeSheet != nil || navigation.activeFullScreenCover != nil }
+    private var isOnSheet: Bool { !navigation.modals.isEmpty }
 
     /// The stack in which the page of a push opens, if that has the same one: the one with the link, or else the one that the user is in.
     func stackForPush(from link: FyreNode?) -> FyreNode? {
@@ -1334,11 +1334,7 @@ public final class FyreTabSession: Identifiable {
             node = parent
         }
         // If a navigation has opened the page as a cover or a sheet, this goes back in the history.
-        if navigation.activeFullScreenCover != nil {
-            navigation.activeFullScreenCover = nil
-        } else if navigation.activeSheet != nil {
-            navigation.activeSheet = nil
-        }
+        _ = navigation.modals.popLast()
     }
 
     /// The engine has found controls of a form with wrong values, or says that there are none any more.
@@ -1628,18 +1624,15 @@ public final class FyreTabSession: Identifiable {
         guard isMountedInFyreView, !isInvalidated else { return }
 
         // 1. Verify requested modal sheet / full-screen cover actually mounts in SwiftUI.
-        if let modalEntry = navigation.activeFullScreenCover ?? navigation.activeSheet {
-            let modalKind = (navigation.activeFullScreenCover != nil) ? "fullScreenCover" : "sheet"
+        if let modalEntry = navigation.modals.last {
+            let modalKind = modalEntry.presentationHint == .fullScreenCover ? "fullScreenCover" : "sheet"
             let key = "modal:\(modalEntry.id)"
             let delay = presentationWatchdogDelay
             let task = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled, let self, self.isMountedInFyreView, !self.isInvalidated else { return }
                 self.removeWatchdogEntry(forKey: key)
-                let stillRequested =
-                    self.navigation.activeSheet?.id == modalEntry.id
-                    || self.navigation.activeFullScreenCover?.id == modalEntry.id
-                guard stillRequested, (self.mountedModalCounts[modalEntry.id] ?? 0) == 0 else { return }
+                guard self.navigation.modals.contains(modalEntry), (self.mountedModalCounts[modalEntry.id] ?? 0) == 0 else { return }
                 FyreDiagnostics.emit(
                     code: .nav001,
                     message: "Requested \(modalKind) '\(modalEntry.url.path)' was never presented by SwiftUI.",

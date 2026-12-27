@@ -103,8 +103,7 @@ struct NavigationCoordinatorTests {
         let coordinator = NavigationCoordinator()
         #expect(coordinator.rootEntry == nil)
         #expect(coordinator.path.isEmpty)
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.currentEntryIndex == 0)
         #expect(coordinator.coveredPageCount == 0)
 
@@ -289,14 +288,14 @@ struct NavigationCoordinatorTests {
             currentRoot: makeRootNode(id: 20, label: "P2")
         )
         #expect(coordinator.path.map(\.id) == ["k1", "k2"])
-        #expect(coordinator.activeSheet?.id == "k3")
+        #expect(coordinator.modals.last?.id == "k3")
 
         // history.go(-2) from index 3 -> index 1: dismisses sheet at index 3 AND pops k2 at index 2.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentTraverse, path: "/1", entryIndex: 1, entryKey: "k1"),
             currentRoot: makeRootNode(id: 30, label: "Sheet")
         )
-        #expect(coordinator.activeSheet == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.path.map(\.id) == ["k1"])
         #expect(coordinator.currentEntryIndex == 1)
 
@@ -366,7 +365,7 @@ struct NavigationCoordinatorTests {
 
     // MARK: - Presentation Hints
 
-    @Test("Presentation hint .sheet sets activeSheet without modifying path and clears on regular push")
+    @Test("Presentation hint .sheet opens a sheet without modifying path, and a regular push closes it")
     func presentationHintSheetSetsActiveSheetAndKeepsPage() throws {
         let coordinator = NavigationCoordinator()
 
@@ -380,22 +379,21 @@ struct NavigationCoordinatorTests {
         )
 
         #expect(coordinator.path.isEmpty)
-        #expect(coordinator.activeSheet?.id == "k1")
-        #expect(coordinator.activeSheet?.title == "Compose")
-        #expect(coordinator.activeFullScreenCover == nil)
+        #expect(coordinator.modals.map(\.id) == ["k1"])
+        #expect(coordinator.modals.last?.title == "Compose")
         #expect(coordinator.coveredPage(for: "k0") != nil)
 
-        // A regular push clears activeSheet and appends to path.
+        // A regular push closes the sheet and appends to path.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/sent", entryIndex: 2, entryKey: "k2", hint: .push),
             currentRoot: makeRootNode(id: 10, label: "Compose")
         )
-        #expect(coordinator.activeSheet == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.path.map(\.id) == ["k2"])
         #expect(coordinator.coveredPage(for: "k1") != nil)
     }
 
-    @Test("Presentation hint .fullScreenCover sets activeFullScreenCover and keeps the page behind it")
+    @Test("Presentation hint .fullScreenCover opens a cover and keeps the page behind it")
     func presentationHintFullScreenCoverSetsActiveCoverAndKeepsPage() throws {
         let coordinator = NavigationCoordinator()
 
@@ -412,13 +410,12 @@ struct NavigationCoordinatorTests {
             currentRoot: makeRootNode(id: 10, label: "Sheet")
         )
 
-        #expect(coordinator.activeSheet?.id == "k1")
-        #expect(coordinator.activeFullScreenCover?.id == "k2")
-        #expect(coordinator.activeFullScreenCover?.title == "Camera")
+        #expect(coordinator.modals.map(\.id) == ["k1", "k2"])
+        #expect(coordinator.modals.last?.title == "Camera")
         #expect(coordinator.coveredPage(for: "k1") != nil)
     }
 
-    @Test("Presentation hint .popToRoot clears path, activeSheet, and activeFullScreenCover")
+    @Test("Presentation hint .popToRoot clears path, and closes every sheet and cover")
     func presentationHintPopToRootClearsPathAndAllModals() throws {
         let coordinator = NavigationCoordinator()
 
@@ -445,8 +442,7 @@ struct NavigationCoordinatorTests {
         )
 
         #expect(coordinator.path.isEmpty)
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.rootEntry?.id == "k-root")
         #expect(coordinator.rootEntry?.title == "Fresh Root")
         #expect(coordinator.currentEntryIndex == 0)
@@ -477,7 +473,7 @@ struct NavigationCoordinatorTests {
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentTraverse, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: nil
         )
-        #expect(coordinator.path.isEmpty && coordinator.activeSheet == nil)
+        #expect(coordinator.path.isEmpty && coordinator.modals.isEmpty)
         #expect(moves.all.isEmpty)
         // As in a browser, a new page drops the ones after it.
         coordinator.handleNavigationEvent(
@@ -489,30 +485,100 @@ struct NavigationCoordinatorTests {
     @Test("Closing a sheet leads to the page behind it")
     func sheetCloses() throws {
         let (coordinator, moves) = try makeCoordinator(hints: [.push, .push, .sheet])
-        #expect(coordinator.activeSheet?.id == "k2" && coordinator.currentEntryIndex == 2)
-        coordinator.activeSheet = nil
+        #expect(coordinator.modals.last?.id == "k2" && coordinator.currentEntryIndex == 2)
+        coordinator.modals.removeLast()
         #expect(moves.all == ["to k1, left k2"])
         #expect(coordinator.currentEntryIndex == 1)
     }
 
-    @Test("Closing a cover leads to the sheet behind it, and closing the sheet also closes its cover")
-    func coverOnSheet() throws {
-        var (coordinator, moves) = try makeCoordinator(hints: [.push, .sheet, .fullScreenCover])
-        coordinator.activeFullScreenCover = nil
-        #expect(moves.all == ["to k1, left k2"])
-        #expect(coordinator.activeSheet?.id == "k1" && coordinator.currentEntryIndex == 1)
+    /// How two pages come that open in front of each other.
+    nonisolated static let pairs: [[FyrePresentationHint]] = [
+        [.sheet, .sheet], [.sheet, .fullScreenCover], [.fullScreenCover, .sheet], [.fullScreenCover, .fullScreenCover],
+    ]
 
-        (coordinator, moves) = try makeCoordinator(hints: [.push, .sheet, .fullScreenCover])
-        coordinator.activeSheet = nil
-        #expect(coordinator.activeSheet == nil && coordinator.activeFullScreenCover == nil)
+    @Test("Closing a sheet or a cover leads to the one behind it, and closing that one also closes what is in front of it", arguments: pairs)
+    func modalOnModal(hints: [FyrePresentationHint]) throws {
+        var (coordinator, moves) = try makeCoordinator(hints: [.push] + hints)
+        #expect(coordinator.modals.map(\.id) == ["k1", "k2"] && coordinator.modals.map(\.presentationHint) == hints)
+        #expect(coordinator.topEntry?.id == "k2" && coordinator.places.map(\.id) == ["k2", "k1", "k0"])
+        coordinator.modals.removeLast()
+        #expect(moves.all == ["to k1, left k2"])
+        #expect(coordinator.modals.map(\.id) == ["k1"] && coordinator.currentEntryIndex == 1)
+        try arrive(at: 1, "k1", hint: hints[0], coordinator)
+        #expect(coordinator.modals.map(\.id) == ["k1"] && coordinator.topEntry?.id == "k1")
+
+        (coordinator, moves) = try makeCoordinator(hints: [.push] + hints)
+        coordinator.modals = []
         #expect(moves.all == ["to k0, left k2 k1"])
         #expect(coordinator.currentEntryIndex == 0)
+    }
+
+    @Test("Steps through the history, a page in place and a push find their place among several sheets and covers", arguments: pairs)
+    func modalsInHistory(hints: [FyrePresentationHint]) throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [.push] + hints)
+        // The next page stays in the one in front.
+        try arrive(at: 3, "k3", hint: nil, coordinator)
+        #expect(coordinator.modals.map(\.id) == ["k1", "k2"] && coordinator.modals.map(\.entryKey) == ["k1", "k3"])
+        for (index, key, open) in [(1, "k1", ["k1"]), (3, "k3", ["k1", "k3"]), (2, "k2", ["k1", "k2"]), (0, "k0", []), (1, "k1", ["k1"])] {
+            try arrive(at: index, key, hint: index == 0 ? .push : index == 1 ? hints[0] : hints[1], coordinator)
+            #expect(coordinator.modals.map(\.entryKey) == open && coordinator.activeEntryKey == key)
+        }
+        #expect(moves.all.isEmpty)
+        // Another one can open there instead.
+        try arrive(at: 2, "new", hint: hints[1], coordinator)
+        #expect(coordinator.modals.map(\.id) == ["k1", "new"] && moves.all == ["forget k2", "forget k3"])
+        // Without a stack on it, no sheet can show a push.
+        try arrive(at: 3, "pushed", coordinator)
+        #expect(coordinator.modals.isEmpty && coordinator.path.map(\.id) == ["pushed"])
+        coordinator.path = []
+        #expect(moves.all.last == "to k0, left pushed new k1")
+    }
+
+    @Test("Only what the user closes can ask, and until then everything stays open")
+    func modalThatAsks() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [.push, .sheet, .sheet])
+        coordinator.entryThatCanAsk = 1
+        #expect(!coordinator.canAsk(beforeLeaving: try #require(coordinator.modals.last)))
+        #expect(coordinator.canAsk(beforeLeaving: try #require(coordinator.modals.first)))
+        coordinator.modals.removeLast()
+        #expect(!coordinator.isHoldingStep && coordinator.modals.map(\.id) == ["k1"])
+        coordinator.modals.removeLast()
+        #expect(coordinator.isHoldingStep && coordinator.modals.map(\.id) == ["k1"])
+        #expect(moves.all == ["to k1, left k2", "to k0, left k1"])
+    }
+
+    @Test("After a restart, each sheet opens when the page below it is there, unless the user goes elsewhere", arguments: [false, true])
+    func restoredModals(isImpatient: Bool) throws {
+        let saved = try #require(try makeCoordinator(hints: [.push, .push, .sheet, .fullScreenCover]).0.saved)
+        let (coordinator, moves) = try makeCoordinator(hints: [.push])
+        func load(_ index: Int, hint: FyrePresentationHint) throws {
+            try arrive(at: index, "k\(index)", hint: hint, coordinator)
+            coordinator.openRestoredModal()
+        }
+        #expect(coordinator.restore(saved)?.entryKey == "k1")
+        #expect(coordinator.path.map(\.id) == ["k1"] && coordinator.modals.isEmpty)
+        try load(1, hint: .push)
+        #expect(coordinator.modals.map(\.id) == ["k2"] && moves.all == ["to k2, left "])
+        // Until everything is open, the tab still saves all of it.
+        #expect(coordinator.saved?.urls.map(\.path).contains("/3") == true)
+        if isImpatient {
+            coordinator.modals.removeLast()
+            try load(1, hint: .push)
+            #expect(coordinator.modals.isEmpty && coordinator.topEntry?.id == "k1")
+        } else {
+            try load(2, hint: .sheet)
+            #expect(coordinator.modals.map(\.id) == ["k2", "k3"] && moves.all.last == "to k3, left ")
+            try load(3, hint: .fullScreenCover)
+            #expect(coordinator.modals.map(\.presentationHint) == [.sheet, .fullScreenCover] && moves.all.count == 2)
+            coordinator.modals.removeLast()
+            #expect(moves.all.last == "to k2, left k3")
+        }
     }
 
     @Test("A step back also leaves a page on a sheet that a new page has closed")
     func closedSheet() throws {
         let (coordinator, moves) = try makeCoordinator(hints: [.push, .sheet, .push])
-        #expect(coordinator.path.map(\.id) == ["k2"] && coordinator.activeSheet == nil)
+        #expect(coordinator.path.map(\.id) == ["k2"] && coordinator.modals.isEmpty)
         // That one can ask, so the user has to wait.
         coordinator.entryThatCanAsk = 1
         coordinator.path = []
@@ -744,7 +810,7 @@ struct NavigationCoordinatorTests {
         try arrive(at: 2, "k2", hint: nil, coordinator)
         let entry = try #require(coordinator.topPlace)
         #expect(entry.id == "k1" && entry.entryKey == "k2" && entry.presentationHint == hint && coordinator.path.isEmpty)
-        if hint == .sheet { coordinator.activeSheet = nil } else { coordinator.activeFullScreenCover = nil }
+        coordinator.modals.removeLast()
         #expect(moves.all == ["to k0, left k2 k1"])
     }
 
@@ -815,13 +881,12 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.coveredPageCount == 1)
         #expect(coordinator.coveredPage(for: "k1") != nil)
         #expect(coordinator.path.count == 1)
-        #expect(coordinator.activeSheet?.id == "k2")
+        #expect(coordinator.modals.last?.id == "k2")
 
         coordinator.reset()
         #expect(coordinator.rootEntry == nil)
         #expect(coordinator.path.isEmpty)
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.currentEntryIndex == 0)
         #expect(coordinator.coveredPageCount == 0)
     }
@@ -855,7 +920,7 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.coveredPage(for: "k0")?.root?.textContent == "Home")
     }
 
-    @Test("Transitioning from fullScreenCover to sheet clears cover; forward traverse clears both modals")
+    @Test("A sheet opens on a cover, and a cover on that; forward traverse closes all of them")
     func modalTransitionsAndForwardTraversalClearStaleModals() throws {
         let coordinator = NavigationCoordinator()
 
@@ -867,30 +932,26 @@ struct NavigationCoordinatorTests {
             try makeEvent(kind: .committed, path: "/cover", entryIndex: 1, entryKey: "k1", hint: .fullScreenCover),
             currentRoot: nil
         )
-        #expect(coordinator.activeFullScreenCover?.id == "k1")
+        #expect(coordinator.modals.map(\.id) == ["k1"])
 
-        // Transitioning to .sheet clears activeFullScreenCover.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/sheet", entryIndex: 2, entryKey: "k2", hint: .sheet),
             currentRoot: nil
         )
-        #expect(coordinator.activeFullScreenCover == nil)
-        #expect(coordinator.activeSheet?.id == "k2")
+        #expect(coordinator.modals.map(\.id) == ["k1", "k2"])
 
-        // Stack a cover over sheet, then forward-traverse to regular .push -> clears both modals.
+        // Stack a cover over sheet, then forward-traverse to regular .push -> closes all modals.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/cover2", entryIndex: 3, entryKey: "k3", hint: .fullScreenCover),
             currentRoot: nil
         )
-        #expect(coordinator.activeSheet?.id == "k2")
-        #expect(coordinator.activeFullScreenCover?.id == "k3")
+        #expect(coordinator.modals.map(\.id) == ["k1", "k2", "k3"])
 
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentTraverse, path: "/next", entryIndex: 4, entryKey: "k4", hint: .push),
             currentRoot: nil
         )
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
+        #expect(coordinator.modals.isEmpty)
         #expect(coordinator.path.map(\.id) == ["k4"])
     }
 

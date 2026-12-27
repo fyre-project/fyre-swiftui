@@ -1383,7 +1383,7 @@ struct FyreEngineAndSessionTests {
 
         // Present Sheet on top of Detail #1
         _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
-        #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
+        #expect(await waitUntil { !session.navigation.modals.isEmpty } == true)
 
         // A sheet is a window of its own, which expectMatch does not see. It first has the colors of the Mac, and then
         // those of its parent. So a page that misses this change only fails in the mode that the Mac is not in.

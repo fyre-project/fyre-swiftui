@@ -14,7 +14,7 @@ extension FyreTCKTests {
     func viewTransitions() async throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("navigation/view_transitions.json"))
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 33)
+        #expect(scenarios.count == 35)
         for scenario in scenarios {
             let tab = try await TransitionTab(fixture)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -49,8 +49,12 @@ private final class TransitionTab {
     /// The addresses on the screen.
     private struct Screen: Equatable {
         var stack: [String] = []
-        var sheet: String?
-        var cover: String?
+        var modals: [Modal] = []
+
+        struct Modal: Equatable {
+            var url: String
+            let hint: FyrePresentationHint?
+        }
     }
 
     private let host = LocalVMLMockHost()
@@ -163,8 +167,9 @@ private final class TransitionTab {
         for (position, entry) in entries[...index].enumerated() {
             let isNew = position == 0 || entries[position - 1].page != entry.page
             switch entry.hint {
-            case .sheet: screen.sheet = entry.url
-            case .fullScreenCover: screen.cover = entry.url
+            case .sheet, .fullScreenCover:
+                let modal = Screen.Modal(url: entry.url, hint: entry.hint)
+                if isNew { screen.modals.append(modal) } else { screen.modals[screen.modals.count - 1] = modal }
             default:
                 if isNew { screen = Screen(stack: screen.stack + [entry.url]) } else { screen.stack[screen.stack.count - 1] = entry.url }
             }
@@ -176,7 +181,8 @@ private final class TransitionTab {
         let navigation = session.navigation
         func url(_ entry: NavigationCoordinator.StackEntry) -> String { navigation.current(entry).url.absoluteString }
         return Screen(
-            stack: session.pages.compactMap(\.self).map(url), sheet: navigation.activeSheet.map(url), cover: navigation.activeFullScreenCover.map(url)
+            stack: session.pages.compactMap(\.self).map(url),
+            modals: navigation.modals.map { Screen.Modal(url: url($0), hint: $0.presentationHint) }
         )
     }
 }

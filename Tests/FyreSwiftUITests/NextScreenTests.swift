@@ -29,7 +29,7 @@ struct NextScreenTests {
         let session = tab.session, stacks = session.shownPage(at: session.navigation.topPlace).innerStacks().map { FyreStackID.element($0.viewID) }
         let items = (stacks + [.client(from: 0), .client(from: 1)]).flatMap(session.stackItems(in:))
         let pages = items.compactMap { if case .page(let entry) = $0 { entry } else { nil } }
-        return (pages + [session.shownSheet, session.shownCover].compactMap(\.self)).last { session.hasViews(of: $0.id) }
+        return (pages + session.shownModals).last { session.hasViews(of: $0.id) }
     }
 
     private func texts(in tab: TestTab) -> [String] {
@@ -90,7 +90,7 @@ struct NextScreenTests {
         try tab.show(.stack("<Text>Report</Text>"), key: "report", index: 1, hint: hint)
         let back = ProgrammaticMockHost.NavigationAction.returnToEntry(key: "home", url: URL(string: "https://fyre.local/home")!, left: ["report"])
         #expect(await waitUntil { tab.host.recordedNavigations.map(\.action) == [.stop, back] })
-        #expect(tab.session.navigation.path.isEmpty && tab.session.shownSheet == nil && tab.session.shownCover == nil)
+        #expect(tab.session.navigation.path.isEmpty && tab.session.shownModals.isEmpty)
         try tab.show(.stack("<Text>Home</Text>"), key: "home", index: 0)
         #expect(await waitUntil { tab.isTopOfStack("home") && screen(in: tab) == nil })
         await tab.close()
