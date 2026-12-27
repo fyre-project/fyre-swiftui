@@ -149,9 +149,15 @@ private final class TabbedApp {
     }
 
     /// Waits until the user sees this page in this tab, and the engine has the same one.
+    ///
+    /// On an Apple TV, it also waits until nothing moves. Before that, the focus is still on the last tab in the bar, and nobody can choose
+    /// another one. If an app selects one then, SwiftUI itself sometimes goes back to the tab with the focus.
     func shows(_ name: String, in tab: String) async -> Bool {
         let color = Self.colors[name]!
         return await waitUntil {
+            #if os(tvOS)
+            guard !window.isMoving else { return false }
+            #endif
             guard session.pageURL == Self.url(name), session.navigation.activeURL == Self.url(name), tabView.flatMap(TabView.shownTab(of:)) == tab else { return false }
             #if os(macOS)
             // A bar that comes makes the window larger.

@@ -34,7 +34,8 @@ struct SheetOnSheetTests {
 
     /// Goes through the same steps with a page and with an app in SwiftUI. Each step returns what the user sees after it.
     private func run(_ app: some AppWithPages, first: Kind, second: Kind) async throws -> [Drawing?] {
-        #expect(await app.shows([[0]]))
+        // If this never comes, no other step can be right, and each of them would wait half a minute for that.
+        try #require(await app.shows([[0]]))
         app.open([first])
         #expect(await app.shows([[0], [1]]))
         let page = try #require(app.places.view(of: 1)), before = await app.draw()
@@ -204,9 +205,10 @@ extension AppWithPages {
     private var hasFocus: Bool {
         #if os(tvOS)
         guard let front = controllers.last else { return false }
+        // A page that is still on its way has no button yet.
         let hasButton = front is UIAlertController || !places.pages { $0.isDescendant(of: front.view) }.isEmpty
-        let focused = UIFocusSystem.focusSystem(for: window.window)?.focusedItem as? any UICoordinateSpace & UIFocusItem
-        return !hasButton || (focused as? UIView).map { $0.isDescendant(of: front.view) } ?? (focused != nil)
+        // A button of SwiftUI is no view. What has the focus only says around what it is.
+        return !hasButton || UIFocusSystem.focusSystem(for: window.window)?.focusedItem.map(front.contains) == true
         #else
         true
         #endif
