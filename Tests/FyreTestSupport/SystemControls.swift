@@ -28,6 +28,19 @@ extension HostedWindow {
         control.sendAction(control.action, to: control.target)
     }
 
+    /// How far the scroll view of the page is from its end. Below 0, there is something further down.
+    public var placeFromEnd: Int? {
+        layout()
+        var views: [NSView] = [hosting]
+        while let view = views.popLast() {
+            if let view = view as? NSScrollView, let content = view.documentView, content.frame.height > view.frame.height {
+                return Int((view.documentVisibleRect.maxY - content.frame.height).rounded())
+            }
+            views += view.subviews
+        }
+        return nil
+    }
+
     /// A `TextField` or a `SecureField`.
     private func field(_ index: Int) -> NSTextField? { control(NSTextField.self, index) { $0.isEditable } }
 
@@ -114,6 +127,31 @@ extension HostedWindow {
         }
         return found.sorted { $0.convert($0.bounds, to: window).minY < $1.convert($1.bounds, to: window).minY }
     }
+
+    private var longPage: UIScrollView? { controls(UIScrollView.self) { $0.contentSize.height > $0.bounds.height }.first }
+
+    /// How far the scroll view of the page is from its end. Below 0, there is something further down.
+    public var placeFromEnd: Int? {
+        longPage.map { Int(($0.contentOffset.y + $0.bounds.height - $0.adjustedContentInset.bottom - $0.contentSize.height).rounded()) }
+    }
+
+    #if !os(tvOS)
+    /// Moves the page with a finger, and keeps it on the page if `andHold` says so. These are the calls that UIKit makes then.
+    public func drag(by distances: [CGFloat], andHold: Bool = false) {
+        guard let view = longPage else { return }
+        view.delegate?.scrollViewWillBeginDragging?(view)
+        for distance in distances { view.contentOffset.y -= distance }
+        if !andHold { letGo() }
+    }
+
+    /// Takes the finger away again.
+    public func letGo() {
+        guard let view = longPage else { return }
+        var end = view.contentOffset
+        view.delegate?.scrollViewWillEndDragging?(view, withVelocity: .zero, targetContentOffset: &end)
+        view.delegate?.scrollViewDidEndDragging?(view, willDecelerate: false)
+    }
+    #endif
 
     private func use<Control: UIControl>(_ type: Control.Type, _ index: Int = 0, change: (Control) -> Void) {
         guard let control = control(type, index) else { return }
