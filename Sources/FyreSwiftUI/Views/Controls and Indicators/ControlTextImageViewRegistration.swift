@@ -541,7 +541,10 @@ struct FyrePageFocus: ViewModifier {
                 if shouldFocus || isFocused.wrappedValue { isFocused.wrappedValue = shouldFocus }
                 #if os(macOS)
                 guard shouldFocus, let session else { return byAppKit.giveUp() }
-                byAppKit.expectFocus(on: node, in: session) { isFocused.wrappedValue = false }
+                byAppKit.expectFocus(on: node, in: session) {
+                    // Only the request goes. A control that has the focus by now keeps it (#454).
+                    if !isFocused.wrappedValue { isFocused.wrappedValue = false }
+                }
                 #endif
             }
             // The engine has found its value wrong.
