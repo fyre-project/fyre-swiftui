@@ -78,6 +78,7 @@ struct StackHistoryTests {
         let expected = user.model.screen
         let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
         try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
+        try #require(user.model.showsFront, "\(user.steps)\nhides page \(user.model.front), where the engine is: \(expected)")
         try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
         try #require(user.history == user.model.history, "\(user.steps)\nleads through \(user.history)\ninstead of \(user.model.history)")
     }
@@ -112,6 +113,20 @@ struct StackHistoryTests {
         let steps: [Step] = [
             .choose(tab: 1), .show(hasTabs: true), .choose(tab: 0), .go(steps: -1), .open(hasTabs: false), .back, .choose(tab: 1), .open(hasTabs: false),
             .back,
+        ]
+        for step in steps {
+            user.take(step)
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
+    @Test("A script goes to a page that has others in front of it in another tab. They go off its stack until the history leads to them again")
+    func pageBelowOthers() async throws {
+        let user = try await User()
+        let steps: [Step] = [
+            .open(hasTabs: true), .choose(tab: 1), .open(hasTabs: true), .open(hasTabs: true), .open(hasTabs: true), .choose(tab: 0),
+            .go(steps: 1), .go(steps: 2), .back, .choose(tab: 0), .go(steps: 1), .choose(tab: 0), .open(hasTabs: true), .choose(tab: 1), .back,
         ]
         for step in steps {
             user.take(step)
@@ -359,6 +374,9 @@ private struct Model {
         )
     }
 
+    /// Whether the user sees the page that the engine has.
+    var showsFront: Bool { !hasTabs || (top.stacks[top.tab].last ?? front) == front }
+
     private func text(inTab tab: Int, of place: Place) -> String {
         Self.text(of: place.stacks[tab].last ?? place.front, tab: tab)
     }
@@ -559,8 +577,8 @@ private struct Model {
         for tab in [0, 1] where top.stacks[tab].count == 1 { top.stacks[tab] = [] }
     }
 
-    /// A script or the app goes to another page, which appears where it was. The pages that this goes back over go off all stacks. The
-    /// others stay, wherever they are in the history.
+    /// A script or the app goes to another page, which appears where it was. The pages that this goes back over go off all stacks, and so do
+    /// those in front of this page in its stack. The others stay, wherever they are in the history.
     private mutating func goThroughHistory(over gone: Set<Int>) {
         let number = history.pages[history.index]
         let page = pages[number]!
@@ -595,7 +613,11 @@ private struct Model {
             }
         } else if let stack = page.stack, stack.place == top.native {
             top.tab = tab
-            if !top.stacks.contains(where: { $0.dropFirst().contains(number) }) { restore(number, in: stack) }
+            if let place = top.stacks.firstIndex(where: { $0.dropFirst().contains(number) }), let position = top.stacks[place].firstIndex(of: number) {
+                top.stacks[place].removeSubrange((position + 1)...)
+            } else {
+                restore(number, in: stack)
+            }
             top.front = number
         } else if top.front != number {
             cover(with: number, tab: page.tab)
