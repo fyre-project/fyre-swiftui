@@ -284,12 +284,17 @@ struct FyreTransferElement {
         send(FyreTransferDetail(files: records ?? [], success: records != nil), as: event)
     }
 
+    func providers(of payloads: [FyreTransferPayload]) -> [NSItemProvider] {
+        let page = FyreRenderContext(session: session, node: node)
+        return payloads.compactMap { $0.itemProvider(in: page) }
+    }
+
     /// Hands out what the page offers, and tells the page. `nil` if there is nothing.
     func offer(_ payloads: [FyreTransferPayload], as event: String) -> (() -> [NSItemProvider])? {
         if isFrozen || payloads.isEmpty { return nil }
         return {
             session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true, isPress: false)
-            return payloads.map(\.itemProvider)
+            return providers(of: payloads)
         }
     }
 

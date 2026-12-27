@@ -68,13 +68,16 @@ struct FyreElementContext {
     /// Whether nobody can use the page now, because another one covers it.
     let isFrozen: Bool
 
+    @MainActor
+    func page(of node: FyreNode) -> FyreRenderContext {
+        FyreRenderContext(session: session, node: node, namespace: namespace, isFrozenSnapshot: isFrozen)
+    }
+
     /// What a template of `node` shows, such as its context menu.
     @MainActor
     func view(_ template: ViewReference, of node: FyreNode) -> some View {
         template
-            .environment(\.fyreContext, FyreRenderContext(
-                session: session, node: node, namespace: namespace, isFrozenSnapshot: isFrozen
-            ))
+            .environment(\.fyreContext, page(of: node))
             .environment(node)
             .fyreSessionEnvironment(session, namespace: namespace)
             .environment(\.fyreIsFrozenSnapshot, isFrozen)

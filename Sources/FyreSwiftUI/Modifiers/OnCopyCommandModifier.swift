@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Puts something of the page on the clipboard when the user chooses Copy in the Edit menu, and tells the page.
 ///
-/// A page writes `onCopyCommand("item-1", perform: rowCopied)`, or a list such as `["item-1", URL(string: "https://fyre.dev")]`.
+/// A page writes `onCopyCommand("item-1", perform: rowCopied)`, or a list such as `["item-1", URL(string: "/report")]`.
 /// With `nil`, the menu item stays grey. The element or something inside of it needs the keyboard focus.
 enum OnCopyCommandModifier: Sendable {
     case onCopyCommand(payloads: [FyreTransferPayload], perform: String)

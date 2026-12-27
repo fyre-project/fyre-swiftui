@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The document of a screen: `navigationDocument(URL(string: "https://fyre.dev"))`, with
+/// The document of a screen: `navigationDocument(URL(string: "/report"))`, with
 /// `preview: SharePreview("Report", image: Image("cover"), icon: Image(systemName: "doc"))` for how it looks when
 /// people share it. Only an address can be a document, because a page cannot make other Swift types.
 enum NavigationDocumentModifier: @unchecked Sendable {
-    case navigationDocument(Foundation.URL)
-    case previewedDocument(Foundation.URL, title: String, image: SwiftUI.Image?, icon: SwiftUI.Image?)
+    case navigationDocument(FyreStyleAddress)
+    case previewedDocument(FyreStyleAddress, title: String, image: SwiftUI.Image?, icon: SwiftUI.Image?)
 }
 
 extension NavigationDocumentModifier: RuntimeViewModifier {
@@ -14,11 +14,14 @@ extension NavigationDocumentModifier: RuntimeViewModifier {
     init(syntax: ModifierCall) throws {
         let modifier = "NavigationDocumentModifier"
         try syntax.validateArguments(allowedLabels: ["preview"], maxUnlabeled: 1, modifier: modifier)
-        guard let url = syntax.unlabeledArgument(at: 0).flatMap({ Foundation.URL(syntax: $0.expression) }) else {
+        guard let argument = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "url")
         }
+        guard let address = FyreStyleAddress(syntax: argument.expression) else {
+            throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "url", reason: "expected an address, such as URL(string: \"/report\")")
+        }
         guard let preview = syntax.argument(named: "preview") else {
-            self = .navigationDocument(url)
+            self = .navigationDocument(address)
             return
         }
         #if os(tvOS)
@@ -33,32 +36,45 @@ extension NavigationDocumentModifier: RuntimeViewModifier {
         }
         try call.validateArguments(allowedLabels: ["image", "icon"], maxUnlabeled: 1, modifier: modifier)
         self = .previewedDocument(
-            url, title: title,
+            address, title: title,
             image: try call.parseOptionalArgument(named: "image", modifier: modifier),
             icon: try call.parseOptionalArgument(named: "icon", modifier: modifier)
         )
         #endif
     }
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        switch self {
-        case .navigationDocument(let url):
-            content.navigationDocument(url)
-        case .previewedDocument(let url, let title, let image, let icon):
-            #if os(tvOS)
-            content.navigationDocument(url)
-            #else
-            if let image, let icon {
-                content.navigationDocument(url, preview: SharePreview(title, image: image, icon: icon))
-            } else if let image {
-                content.navigationDocument(url, preview: SharePreview(title, image: image))
-            } else if let icon {
-                content.navigationDocument(url, preview: SharePreview(title, icon: icon))
-            } else {
-                content.navigationDocument(url, preview: SharePreview(title))
-            }
-            #endif
+    func body(content: Content) -> some View { NavigationDocumentBody(modifier: self, content: content) }
+}
+
+private struct NavigationDocumentBody<Content: View>: View {
+    let modifier: NavigationDocumentModifier
+    let content: Content
+
+    @Environment(\.fyreContext) private var page
+
+    var body: some View {
+        switch modifier {
+        case .navigationDocument(let address):
+            if let url = page.url(address.text, as: .link) { content.navigationDocument(url) } else { content }
+        case .previewedDocument(let address, let title, let image, let icon):
+            if let url = page.url(address.text, as: .link) { previewed(url, title: title, image: image, icon: icon) } else { content }
         }
+    }
+
+    @ViewBuilder
+    private func previewed(_ url: URL, title: String, image: SwiftUI.Image?, icon: SwiftUI.Image?) -> some View {
+        #if os(tvOS)
+        content.navigationDocument(url)
+        #else
+        if let image, let icon {
+            content.navigationDocument(url, preview: SharePreview(title, image: image, icon: icon))
+        } else if let image {
+            content.navigationDocument(url, preview: SharePreview(title, image: image))
+        } else if let icon {
+            content.navigationDocument(url, preview: SharePreview(title, icon: icon))
+        } else {
+            content.navigationDocument(url, preview: SharePreview(title))
+        }
+        #endif
     }
 }

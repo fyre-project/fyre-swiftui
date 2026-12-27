@@ -256,6 +256,7 @@ FyreRenderContext: @MainActor func mayUse(_ capability: String) -> Bool
 FyreRenderContext: @MainActor func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil)
 FyreRenderContext: @MainActor func report(_ message: String, hint: String? = nil)
 FyreRenderContext: @MainActor func setFocus(_ nodeID: FyreNodeID?)
+FyreRenderContext: @MainActor func url(_ address: String, as use: FyreNode.FyreURLContext) -> URL?
 FyreRenderContext: @MainActor func url(for name: String, of node: FyreNode, as use: FyreNode.FyreURLContext) -> URL?
 FyreRenderContext: @MainActor var isLifecycleScreen: Bool { get }
 FyreRenderContext: let isFrozenSnapshot: Bool

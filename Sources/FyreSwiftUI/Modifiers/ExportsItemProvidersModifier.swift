@@ -33,7 +33,8 @@ extension ExportsItemProvidersModifier: RuntimeViewModifier {
 
 /// Offers something to the services, for `exportsItemProviders` and `exportableToServices`.
 struct FyreExportSource<Content: View>: View {
-    let types: [UTType]
+    /// Without them, those of what the page offers.
+    let types: [UTType]?
     let payloads: [FyreTransferPayload]
     let editEvent: String?
     let content: Content
@@ -42,15 +43,16 @@ struct FyreExportSource<Content: View>: View {
 
     var body: some View {
         let element = target.element
-        let types = element?.isFrozen != false || payloads.isEmpty ? [] : types
+        let offered = element?.isFrozen != false ? [] : element?.providers(of: payloads) ?? []
+        let types = offered.isEmpty ? [] : types ?? offered.flatMap(\.registeredTypeIdentifiers).compactMap { UTType($0) }
         if let editEvent {
             content.exportsItemProviders(types) {
-                payloads.map(\.itemProvider)
+                element?.providers(of: payloads) ?? []
             } onEdit: { providers in
                 element?.receive(providers.map { [$0] }, as: editEvent) ?? false
             }
         } else {
-            content.exportsItemProviders(types) { payloads.map(\.itemProvider) }
+            content.exportsItemProviders(types) { element?.providers(of: payloads) ?? [] }
         }
     }
 }

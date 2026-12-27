@@ -141,7 +141,7 @@ private struct Values {
         case .selectionDisabled(let isDisabled as Bool) as SelectionDisabledModifier:
             isSelectionDisabled = isDisabled
         case let modifier as SystemModifier<ItemProviderModifier>:
-            itemProvider = context.session?.isLifecycleScreen == true ? nil : modifier.modifier.action
+            itemProvider = context.session?.isLifecycleScreen == true ? nil : modifier.modifier.action(in: context.withNode(node))
         case .listRowSeparator(let visibility, let edges) as ListRowSeparatorModifier:
             if edges.contains(.top) { topSeparator = visibility }
             if edges.contains(.bottom) { bottomSeparator = visibility }

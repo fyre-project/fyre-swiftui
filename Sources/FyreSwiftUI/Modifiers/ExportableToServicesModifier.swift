@@ -1,6 +1,5 @@
 #if os(macOS)
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Offers a text, an address or a picture of the page to the Services menu.
 ///
@@ -24,8 +23,7 @@ extension ExportableToServicesModifier: RuntimeViewModifier {
     func body(content: Content) -> some View {
         switch self {
         case .exportableToServices(let payloads, let onEdit):
-            let types = payloads.flatMap(\.itemProvider.registeredTypeIdentifiers).compactMap { UTType($0) }
-            FyreExportSource(types: types, payloads: payloads, editEvent: onEdit, content: content)
+            FyreExportSource(types: nil, payloads: payloads, editEvent: onEdit, content: content)
         }
     }
 }

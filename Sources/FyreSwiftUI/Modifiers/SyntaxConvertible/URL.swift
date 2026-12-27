@@ -1,39 +1,10 @@
 import Foundation
 
+/// A whole address, for a modifier of the app. One that is relative to the page is refused here, because only the `body` knows the page
+/// (``FyreRenderContext/url(_:as:)``).
 extension URL: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        // Handle URL(string: "...") and URL("https://...").
-        // Explicitly reject URL(fileURLWithPath:) and dangerous schemes (file://, javascript:, data:, etc.).
-        if case .call(let functionCall) = syntax {
-            guard functionCall.isInitializerCall(for: ["URL", "Foundation.URL"]),
-                  functionCall.arguments.count == 1 else {
-                return nil
-            }
-
-            if let stringArg = functionCall.argument(named: "string"),
-               let urlString = String(syntax: stringArg.expression),
-               let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
-                self = url
-                return
-            }
-
-            if let firstArg = functionCall.unlabeledArgument(at: 0),
-               let urlString = String(syntax: firstArg.expression),
-               let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
-                self = url
-                return
-            }
-
-            return nil
-        }
-
-        // Handle simple string literal as URL with allowlisted schemes.
-        if let urlString = String(syntax: syntax),
-           let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
-            self = url
-            return
-        }
-
-        return nil
+        guard let text = FyreStyleAddress.text(in: syntax), let url = FyreNode.sanitizedURL(from: text, context: .link) else { return nil }
+        self = url
     }
 }

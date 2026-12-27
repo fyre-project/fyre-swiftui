@@ -4,7 +4,7 @@ import SwiftUI
 /// Puts something of the page on the clipboard when the user chooses Cut in the Edit menu, and tells the page. The page
 /// has to remove what was cut.
 ///
-/// A page writes `onCutCommand("item-1", perform: rowCut)`, or a list such as `["item-1", URL(string: "https://fyre.dev")]`.
+/// A page writes `onCutCommand("item-1", perform: rowCut)`, or a list such as `["item-1", URL(string: "/report")]`.
 /// With `nil`, the menu item stays grey. The element or something inside of it needs the keyboard focus.
 enum OnCutCommandModifier: Sendable {
     case onCutCommand(payloads: [FyreTransferPayload], perform: String)

@@ -5,6 +5,9 @@ import SwiftUI
 /// A modifier of the app gets it from ``FyreArguments``. For a choice of your own, use an enum with a `String` as its raw value, which
 /// does not need this protocol.
 ///
+/// A `URL` is a whole address, such as `https://example.com/`. For one that can also be relative to the page, such as `/terms`, read a `String` and give it
+/// to ``FyreRenderContext/url(_:as:)`` in the `body`.
+///
 /// A `Date` is written as in Swift, `Date("2026-12-26T18:30", strategy: .iso8601)`, or as a text alone. ``FyreDateStrategy`` says which texts are dates.
 public protocol FyreStyleValue {}
 

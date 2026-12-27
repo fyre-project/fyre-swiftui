@@ -110,6 +110,31 @@ public struct FyreRenderContext: @unchecked Sendable {
         node.safeURL(for: name, relativeTo: FyreControlHelpers.pageURL(of: node, in: session), context: use, session: session)
     }
 
+    /// The address that a modifier has from a style, such as `/terms`, for a view that opens it or loads something from there.
+    ///
+    /// Like an address in an attribute, it is complete, and relative to the page with ``node``, also while another page covers that one or is on
+    /// its way. If a page may not use an address for this, or if there is none, this is `nil`, and the author of the page gets a warning, once for
+    /// each element.
+    ///
+    /// Ask in the `body` of the modifier. SwiftUI then updates it when the page gets another address, and a modifier that is read from a style also
+    /// serves other elements and pages.
+    ///
+    /// An offline, loading or error screen has no address of its own. There, it is relative to the page that the screen hides. If no page has been
+    /// there yet, a relative address leads nowhere, and this is `nil`. A whole address, such as `https://example.com/`, needs no page.
+    ///
+    /// The address is also relative to the page if the style comes from a stylesheet on another server, because the engine does not say where a
+    /// style is written.
+    @MainActor
+    public func url(_ address: String, as use: FyreNode.FyreURLContext) -> URL? {
+        let page = node.flatMap { FyreControlHelpers.pageURL(of: $0, in: session) }
+        if let url = FyreNode.sanitizedURL(from: address, relativeTo: page, context: use) { return url }
+        FyreDiagnostics.emit(
+            code: .mod002, message: "Refused the address \"\(address.withoutCredentials)\" in a style.", hint: use.rule, node: node, session: session,
+            dedupeKey: "style-url:\(node?.instanceID.description ?? ""):\(address)", deferSessionRecord: true
+        )
+        return nil
+    }
+
     // MARK: - What a Page May Do
 
     /// Whether this is an offline, loading or error screen of the app, and no page.

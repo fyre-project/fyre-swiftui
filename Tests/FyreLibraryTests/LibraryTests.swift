@@ -24,6 +24,8 @@ struct LibraryTests {
         var titles: [String] = []
         var mayScan: Bool?
         var isLifecycleScreen: Bool?
+        /// Every address that a modifier has got, by the name of its element.
+        var addresses: [String: Set<URL?>] = [:]
         var send: @MainActor ((any Encodable)?) -> Void = { _ in }
     }
 
@@ -181,6 +183,147 @@ struct LibraryTests {
         #expect(await waitUntil { record.titles == ["One", "Two"] }, "\(record.titles)")
         window.close()
         await session.engine.shutdown()
+    }
+
+    // MARK: - Addresses
+
+    /// `opens(url: "/terms")`
+    private struct Opens: ViewModifier {
+        let address: String
+        let use: FyreNode.FyreURLContext
+        let record: Record
+        @Environment(\.fyreContext) private var page
+
+        func body(content: Content) -> some View {
+            let _ = record.addresses[page.node?.attributeValue(for: "name") ?? "", default: []].insert(page.url(address, as: use))
+            content.opacity(0.9)
+        }
+    }
+
+    private func registry(opening use: FyreNode.FyreURLContext) -> FyreElementRegistry {
+        let registry = registry, record = record
+        registry.registerViewModifier("opens") { Opens(address: try $0.value("url"), use: use, record: record) }
+        return registry
+    }
+
+    @Test("The address in a style is relative to the page, as the one in an attribute", arguments: [
+        ("/terms", .navigation, "https://fyre.local/terms"), ("terms?of=sale#end", .navigation, "https://fyre.local/terms?of=sale#end"),
+        ("//cdn.example/a.png", .image, "https://cdn.example/a.png"), ("https://other.example/", .navigation, "https://other.example/"),
+        ("mailto:a@example.com", .link, "mailto:a@example.com"),
+    ] as [(String, FyreNode.FyreURLContext, String)])
+    func address(address: String, use: FyreNode.FyreURLContext, complete: String) async throws {
+        var events: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let (session, window) = try await open("<Rectangle name='it' style='opens(url: \"\(address)\")'/>", registry(opening: use))
+        #expect(await waitUntil { record.addresses["it"] != nil })
+        #expect(record.addresses["it"] == [URL(string: complete)])
+        #expect(events.isEmpty, "\(events)")
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    @Test("Without an address that a page may use, a modifier gets none, and the author reads why, once for each element", arguments: [
+        ("mailto:a@example.com", "mailto:a@example.com"), ("file:///etc/hosts", "file:///etc/hosts"), ("javascript:alert(1)", "javascript:alert(1)"), ("", ""),
+        ("https://me:secret@bank.example/", "https://…@bank.example/"), ("//me:secret@bank.example?a@b", "//…@bank.example?a@b"),
+    ])
+    func refusedAddress(address: String, shown: String) async throws {
+        var events: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let element = "<Rectangle name='it' style='opens(url: \"\(address)\")'/>"
+        let (session, window) = try await open("<VStack>\(element)\(element)</VStack>", registry(opening: .navigation))
+        #expect(await waitUntil { events.count >= 2 })
+        let node = try self.element("Rectangle", in: session)
+        // The view asks again.
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: "name", value: "again")])
+        #expect(await waitUntil { record.addresses["again"] != nil })
+        #expect(record.addresses.values.allSatisfy { $0 == [nil] })
+        #expect(events.map(\.code) == ["FYRE-MOD-002", "FYRE-MOD-002"])
+        #expect(events.allSatisfy { $0.message == "Refused the address \"\(shown)\" in a style." && $0.hint?.contains("https") == true }, "\(events)")
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    @Test("When another page covers this one, an address stays relative to its own page")
+    func coveredAddress() async throws {
+        func page(_ name: String) -> String {
+            "<NavigationStack><Rectangle name='\(name)' style='navigationTitle(\"\(name)\"); opens(url: \"terms\")'/></NavigationStack>"
+        }
+        host.registerRoute("/first/page", vml: page("first"))
+        host.registerRoute("/second/page", vml: page("second"))
+        let engine = FyreEngine(host: host, registry: registry(opening: .navigation))
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/first/page"))
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        #expect(await waitUntil { record.addresses["first"] != nil })
+        session.navigate(to: try #require(URL(string: "https://fyre.local/second/page")), presentationHint: .push)
+        #expect(await waitUntil { record.addresses["second"] != nil })
+        await host.catchUp(with: session)
+        _ = await waitUntilStill { record.addresses }
+        #expect(record.addresses == ["first": [URL(string: "https://fyre.local/first/terms")], "second": [URL(string: "https://fyre.local/second/terms")]])
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("While another page is on its way, an address stays relative to the one that is there")
+    func addressWhileLoading() async throws {
+        host.registerDynamicRoute("/second/page") { _ in .later }
+        let (session, window) = try await open("<Rectangle name='before' style='opens(url: \"terms\")'/>", registry(opening: .navigation))
+        session.navigate(to: try #require(URL(string: "https://fyre.local/second/page")))
+        #expect(await waitUntil { session.isLoading })
+        let node = try element("Rectangle", in: session)
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: "name", value: "meanwhile")])
+        #expect(await waitUntil { record.addresses["meanwhile"] != nil })
+        #expect(session.isLoading)
+        #expect(record.addresses["meanwhile"] == [URL(string: "https://fyre.local/terms")])
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    @Test("A page from a server on this computer opens its own addresses, although it comes over http")
+    func addressOnThisComputer() async throws {
+        host.registerRoute("/page", vml: "<Rectangle name='it' style='opens(url: \"/\")'/>")
+        let engine = FyreEngine(host: host, registry: registry(opening: .navigation))
+        let session = try await engine.openTab(url: URL(string: "http://localhost:4000/page"))
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        #expect(await waitUntil { record.addresses["it"] != nil })
+        #expect(record.addresses["it"] == [URL(string: "http://localhost:4000/")])
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("On a screen of the app, an address is relative to the page that was there, and without one, only a whole address leads anywhere")
+    func addressOnScreen() async throws {
+        let screens = ["connecting", "disconnected"].map {
+            """
+            <VStack template="\($0)" presentation="replace">
+                <Rectangle name="\($0)" style="opens(url: '/terms')"/><Rectangle name="\($0), whole" style="opens(url: 'https://other.example/')"/>
+            </VStack>
+            """
+        }
+        let bundled = "<vml><head>\(screens.joined())</head></vml>", whole = URL(string: "https://other.example/")
+        host.registerRoute("/page", vml: "<Text>Hello</Text>")
+        host.registerDynamicRoute("/later") { _ in .later }
+        let registry = registry(opening: .navigation)
+
+        let loading = FyreEngine(host: host, registry: registry, bundledTemplates: bundled)
+        let first = HostedWindow(FyreView(url: URL(string: "https://fyre.local/later"), engine: loading, loadingIndicatorDelay: .zero), size: Self.size)
+        #expect(await waitUntil { record.addresses.count == 2 })
+        #expect(record.addresses == ["connecting": [nil], "connecting, whole": [whole]])
+        first.close()
+        await loading.shutdown()
+
+        record.addresses = [:]
+        let engine = FyreEngine(host: host, registry: registry, bundledTemplates: bundled)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: nil))
+        #expect(await waitUntil { record.addresses["disconnected"] != nil && record.addresses["disconnected, whole"] != nil })
+        #expect(record.addresses["disconnected"] == [URL(string: "https://fyre.local/terms")])
+        #expect(record.addresses["disconnected, whole"] == [whole])
+        window.close()
+        await engine.shutdown()
     }
 
     // MARK: - What the User Chooses

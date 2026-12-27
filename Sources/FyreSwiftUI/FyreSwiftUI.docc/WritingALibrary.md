@@ -94,6 +94,7 @@ struct RoadmapSymbols: ViewModifier {
 - **A name with several parts,** such as `.star.fill`, is an enum case with the raw value `"star.fill"`.
 - **A list** of your own enums, or of calls, comes from ``FyreArguments/listIfPresent(_:)``. A list of colors or numbers needs only `value`.
 - **A call,** such as `.stride(by: 5)`, comes from ``FyreArguments/callIfPresent(_:named:)``. If the style has something else there, look for the next form that the framework allows.
+- **An address,** such as `url: "/terms"`, is relative to the page. Read it as a `String`, and call ``FyreRenderContext/url(_:as:)`` in the `body` of the modifier. That returns the whole address, or `nil` if a page may not use it. ``FyreRenderContext/url(for:of:as:)`` does the same for an attribute.
 - **`isInherited: true`** in the first example says that this modifier only changes the environment. SwiftUI hands the environment from around a `NavigationStack` to every view in it, and so does the client then.
 
 With `:next` in a style, the page names elements in a template. If your modifier needs content from there and no views, the name is in ``FyreTemplate/name``: `page.content(of: node, in: template.name, as: Milestone.self)`.

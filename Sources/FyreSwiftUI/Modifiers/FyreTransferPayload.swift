@@ -5,14 +5,18 @@ import SwiftUI
 /// a file of the user.
 enum FyreTransferPayload: Sendable {
     case text(String)
-    case address(URL)
+    case address(FyreStyleAddress)
     case image(SwiftUI.Image)
 
-    var itemProvider: NSItemProvider {
+    /// `page` is the one around the element, for its address. Without an address that leads anywhere there, this is `nil`.
+    @MainActor
+    func itemProvider(in page: FyreRenderContext) -> NSItemProvider? {
         let provider = NSItemProvider()
         switch self {
         case .text(let text): provider.register(text)
-        case .address(let address): provider.register(address)
+        case .address(let address):
+            guard let url = page.url(address.text, as: .link) else { return nil }
+            provider.register(url)
         case .image(let image): provider.register(image)
         }
         return provider
@@ -23,7 +27,7 @@ extension FyreTransferPayload: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         if let text = String(syntax: syntax) {
             self = .text(text)
-        } else if let address = URL(syntax: syntax) {
+        } else if let address = FyreStyleAddress(syntax: syntax) {
             self = .address(address)
         } else if let image = SwiftUI.Image(syntax: syntax) {
             self = .image(image)
@@ -58,7 +62,7 @@ extension ModifierCall {
         .invalidArgumentValue(
             modifier: modifier,
             argument: argument,
-            reason: "expected a text, URL(string: \"https://…\") or Image(…)"
+            reason: "expected a text, URL(string: \"/…\") or Image(…)"
         )
     }
 }
