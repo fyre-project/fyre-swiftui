@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Runs the tests of the package on a Mac, three suites at a time, each in a process of its own. Most of these tests wait for
+# SwiftUI and hardly need the processor, so this takes less than half as long as `swift test`, and a suite that crashes or hangs
+# does not take the others with it.
+#
+# A Mac with the oldest macOS that we support, but without Xcode 27, can run them, too, like those of GitHub. Another one packs them.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+BUILD_DIR="${FYRE_TEST_BUILD_DIR:-.build}"
+LOG_DIR="$BUILD_DIR/package-test-logs"
+PACK="$BUILD_DIR/package-tests.tgz"
+# Only there on a Mac that has unpacked the tests.
+UNPACKED="$BUILD_DIR/package-tests"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/test-package.sh build           Build the tests
+  ./scripts/test-package.sh run [SUITE...]  Run them all, or only suites such as FyreSwiftUITests.TypingTests
+  ./scripts/test-package.sh run-tests SUITE Run each test of a suite in a process of its own
+
+  ./scripts/test-package.sh pack            Build the tests, and pack them into .build/package-tests.tgz
+  ./scripts/test-package.sh unpack          Unpack that file on another Mac, in a clone of the same commit. Some tests read
+                                            the sources, so both clones have the same path.
+
+FYRE_TEST_BUILD_DIR names another folder than .build, for example for another version of Swift.
+EOF
+}
+
+build() {
+  swift build --build-tests --scratch-path "$BUILD_DIR"
+}
+
+# Says where the tests are, and what they need of Xcode. `run` starts this script again for each suite, which hears of it, too.
+find_tests() {
+  local platform
+  if [[ -d "$UNPACKED" ]]; then
+    export TESTS="$UNPACKED" HELPER="$UNPACKED/swiftpm-testing-helper" FRAMEWORKS="$UNPACKED" LIBRARIES="$UNPACKED"
+  else
+    platform="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer"
+    TESTS="$(swift build --show-bin-path --scratch-path "$BUILD_DIR")"
+    HELPER="$(dirname "$(dirname "$(xcrun --find swift)")")/libexec/swift/pm/swiftpm-testing-helper"
+    FRAMEWORKS="$platform/Library/Frameworks:$platform/Library/PrivateFrameworks"
+    LIBRARIES="$platform/usr/lib"
+    export TESTS HELPER FRAMEWORKS LIBRARIES
+  fi
+}
+
+pack() {
+  local folder platform
+  build
+  find_tests
+  folder="$(mktemp -d "$BUILD_DIR/pack.XXXX")"
+  platform="${LIBRARIES%/usr/lib}"
+  cp -cR "$TESTS"/*.xctest "$HELPER" "$platform"/Library/Frameworks/{Testing,_Testing_*,XCTest,XCUIAutomation}.framework \
+    "$platform"/Library/PrivateFrameworks/*.framework "$LIBRARIES"/*.dylib "$folder"
+  tar -czf "$PACK" -C "$folder" .
+  rm -rf "$folder"
+}
+
+# start TIME BUNDLE [OPTION...]   Starts the tests of a bundle as `swift test` does, and ends them when the time is over.
+start() {
+  local time="$1" binary="$TESTS/$2.xctest/Contents/MacOS/$2"
+  shift 2
+  ./scripts/limit.sh "$time" env DYLD_FRAMEWORK_PATH="$FRAMEWORKS" DYLD_LIBRARY_PATH="$LIBRARIES" \
+    "$HELPER" --test-bundle-path "$binary" "$binary" --testing-library swift-testing "$@"
+}
+
+# list BUNDLE   Prints its tests, such as FyreSwiftUITests.TypingTests/keys().
+list() {
+  start 5m "$1" --list-tests | grep -E "^$1\." || true
+}
+
+list_suites() {
+  local bundle bundles
+  bundles="$(basename -s .xctest "$TESTS"/*.xctest)"
+  # When the time is over before the end, the pictures are missing. The simulators draw those, too.
+  for bundle in $(printf 'FyreTCKTests\n%s\n%s' "$(grep -v FyreRenderingTests <<< "$bundles")" "$bundles" | awk '!seen[$0]++'); do
+    list "$bundle" | sed 's,/.*,,' | sort -u
+  done
+}
+
+# Reads the names of suites or tests, and runs three at a time.
+run() {
+  local results="$LOG_DIR/results.txt" status=0
+  rm -rf "$LOG_DIR"
+  mkdir -p "$LOG_DIR"
+  xargs -n 1 -P 3 ./scripts/test-package.sh one | tee "$results" || status=1
+  echo "=== $(grep -c '^PASS' "$results") passed, $(grep -c '^FAIL' "$results") failed," \
+    "$(grep -c '^NOT RUN' "$results") not run, in $((SECONDS / 60)) min"
+  grep -E '^(FAIL|NOT RUN)' "$results" || true
+  # No line at all is no success.
+  if [[ ! -s "$results" ]]; then status=1; fi
+  return "$status"
+}
+
+# Runs one suite or one test, and says how that went and how long it took.
+run_one() {
+  local log="$LOG_DIR/${1//\//.}.log" pattern code=0
+  # The dots and brackets of the name are no pattern.
+  pattern="^$(printf '%s' "$1" | sed 's/[.()]/\\&/g')"
+  if [[ "$1" != */* ]]; then pattern+="/"; fi
+  start 20m "${1%%.*}" --filter "$pattern" --attachments-path "$LOG_DIR" > "$log" 2>&1 || code=$?
+  if ((code == 124)); then
+    echo "NOT RUN [$1]: the time was over after $SECONDS s, see $log"
+    return 1
+  fi
+  # A crash can end the tests with the exit code 0.
+  if ((code == 0)) && grep -qE "Test run with [1-9]" "$log"; then
+    echo "PASS [$1]: $(grep -E "Test run with" "$log")"
+  else
+    echo "FAIL [$1], see $log"
+    grep -E "✘|error: " "$log" || tail -n 5 "$log"
+    return 1
+  fi
+}
+
+case "${1:-}" in
+  build) build ;;
+  pack) pack ;;
+  unpack)
+    rm -rf "$UNPACKED"
+    mkdir -p "$UNPACKED"
+    tar -xzf "$PACK" -C "$UNPACKED"
+    ;;
+  run)
+    shift
+    find_tests
+    { if (($# > 0)); then printf '%s\n' "$@"; else list_suites; fi; } | run
+    ;;
+  run-tests)
+    find_tests
+    list "${2%%.*}" | grep -F "$2/" | run
+    ;;
+  one) run_one "$2" ;;
+  -h | --help | help) usage ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac

@@ -10,11 +10,23 @@ import FyreTestSupport
 extension FyreTCKTests {
     // MARK: - Back, Forward and Reload
 
-    /// The commit and the navigation event come one after the other, and SwiftUI can update in between.
-    @Test("After back, forward and a reload, the page shows what the kit expects", arguments: [false, true])
+    @Test("After back, forward and a reload, the page shows what the kit expects")
     @MainActor
-    func backAndForward(updatesInBetween: Bool) async throws {
-        let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/back_and_forward.json")).objects("scenarios")
+    func backAndForward() async throws {
+        try await Self.runHistory(updatesInBetween: false)
+    }
+
+    /// The commit and the navigation event come one after the other. It is a test of its own, so that the kit's runner, which waits
+    /// for five minutes, can have both at the same time.
+    @Test("The same if SwiftUI updates between the commit and the navigation event")
+    @MainActor
+    func backAndForwardWithUpdatesInBetween() async throws {
+        try await Self.runHistory(updatesInBetween: true)
+    }
+
+    @MainActor
+    private static func runHistory(updatesInBetween: Bool) async throws {
+        let scenarios = try Fixture(contentsOf: fixtures("navigation/back_and_forward.json")).objects("scenarios")
         #expect(scenarios.count == 24)
         for scenario in scenarios {
             let tab = try await HistoryTab(
