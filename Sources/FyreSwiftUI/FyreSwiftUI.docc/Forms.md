@@ -9,7 +9,7 @@ A `<WebForm>` sends the values of its controls to a server, as a form in a brows
 ```vml
 <WebForm action="/profile" method="post">
     <Form>
-        <TextField name="email" type="email" required="true">Email</TextField>
+        <TextField name="email" type="email" required>Email</TextField>
         <DatePicker name="birthday" displayedComponents="date">Birthday</DatePicker>
         <Button type="submit">Save</Button>
         <Button type="reset">Undo</Button>

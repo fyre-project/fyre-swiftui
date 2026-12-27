@@ -95,7 +95,7 @@ private struct FyreSpatialSpecComponent: Component {
 /// Renders declarative 3D RealityKit scenes directly from VML child shape primitives.
 ///
 /// ## Supported 3D Child Elements
-/// * `<Box width="0.16" height="0.16" depth="0.16" cornerRadius="0.02" color="#38BDF8" metallic="true" roughness="0.2" x="0" y="0" z="0" rotationX="0" rotationY="30" rotationZ="0" scale="1" />`
+/// * `<Box width="0.16" height="0.16" depth="0.16" cornerRadius="0.02" color="#38BDF8" metallic roughness="0.2" x="0" y="0" z="0" rotationX="0" rotationY="30" rotationZ="0" scale="1" />`
 /// * `<Sphere radius="0.09" color="#A855F7" ... />`
 /// * `<Cylinder height="0.18" radius="0.05" color="#F97316" ... />`
 /// * `<Cone height="0.18" radius="0.07" color="#22C55E" ... />`
