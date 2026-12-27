@@ -23,9 +23,6 @@ extension FyreTabSession {
         openLink(.init(of: link, template: "destination"), in: .client(from: 0))
     }
 
-    /// The user presses the first button of the dialog.
-    func acceptDialog() { respondToDialog(.accepted(text: nil)) }
-
     /// Forgets the pages behind the one in front, as when memory is short.
     func loseCoveredPages() { navigation.dropCoveredPages() }
 

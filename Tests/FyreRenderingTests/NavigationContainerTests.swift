@@ -332,23 +332,31 @@ struct NavigationContainerTests {
     }
 
     /// In SwiftUI, a row stays pressed until the next page begins to slide in. Until a script is done, nobody knows whether one does. Here, the
-    /// script asks the user first.
+    /// test plays the engine, so it decides when the click is over.
     @Test("The row of a link in a list stays pressed until the click is over")
     func pressedRow() async throws {
-        let host = host(link: "destination='/orders'")
-        host.onClicks(areStopped: true) { [weak host] tabID in
-            host?.emitDialog(FyreDialogRequest(id: 1, tabID: tabID, kind: .confirm(message: "Leave the list?")))
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ child: FyreSubtreeNode, attributes: [String: String] = [:]) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: [child])
         }
-        let (session, window) = try await show(host)
+        let link = element(4, "NavigationLink", FyreSubtreeNode(id: 5, kind: .text, textValue: "Orders"), attributes: ["destination": "/orders"])
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "NavigationStack", element(3, "List", link))])),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: size)
         defer { window.close() }
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
         window.selectRow(0)
-        // Without the engine, the client would let go of the row long before the dialog is on the screen.
-        #expect(await waitUntil { window.messageOfDialog != nil && window.hosting.presentedViewController?.isBeingPresented == false })
+        #expect(await waitUntil { host.recordedInputs.contains { $0.event == .activate(nodeID: link.id) } })
+        // By itself, the client would let go of the row within some hundredths of a second.
+        // swiftlint:disable:next fixed_wait
+        try await Task.sleep(for: .milliseconds(300))
         #expect(window.hasSelectedRow)
-        session.acceptDialog()
-        #expect(await waitUntil { !window.hasSelectedRow && window.messageOfDialog == nil })
-        #expect(!session.showsNextPage)
-        await session.engine.shutdown()
+        host.emitClickEnd(tabID: session.id, nodeID: link.id)
+        #expect(await waitUntil { !window.hasSelectedRow })
+        await engine.shutdown()
     }
     #endif
 
