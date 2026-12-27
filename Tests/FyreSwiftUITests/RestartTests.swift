@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
@@ -278,6 +279,137 @@ struct RestartTests {
         #expect(await waitUntil { session.store.root?.descendant(withID: "/orders") != nil && session.navigation.path.count == 1 })
         #expect(session.pageURL == Self.url("/orders"))
         await engine.shutdown()
+    }
+}
+
+/// On a Mac, `scenePhase` changes neither when another app comes to the front nor when this one quits, nor when other windows cover the page.
+@MainActor
+@Suite("When the user leaves an app on a Mac", .oneAtATime)
+struct AppOnMacTests {
+    /// Notes in which order the engine hears what.
+    private final class Listener: HostInFront, Sendable {
+        let inner = LocalVMLMockHost()
+        let heard = Mutex<[String]>([])
+        let saved = Mutex<Data>(Data())
+        /// The engine only finishes to write when this ends.
+        let disk = AsyncStream<Void>.makeStream()
+
+        init(isStuck: Bool) {
+            if !isStuck { disk.continuation.finish() }
+        }
+
+        func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {
+            if case .editControl = event { heard.withLock { $0.append("input") } }
+            await inner.dispatchInput(tabID: tabID, event: event)
+        }
+
+        func setVisibility(tabID: FyreTabID, visible: Bool) async {
+            heard.withLock { $0.append(visible ? "visible" : "hidden") }
+            await inner.setVisibility(tabID: tabID, visible: visible)
+        }
+
+        func flushStorage() async {
+            heard.withLock { $0.append("write") }
+            for await _ in disk.stream {}
+        }
+
+        func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data {
+            let bytes = inner.saveTab(tabID: tabID, maxBytes: maxBytes)
+            saved.withLock { $0 = bytes }
+            return bytes
+        }
+
+        func hasSaved(_ text: String) -> Bool { String(decoding: saved.withLock(\.self), as: UTF8.self).contains(text) }
+    }
+
+    @MainActor
+    private struct App {
+        let host: Listener
+        let engine: FyreEngine
+        let session: FyreTabSession
+        let window: HostedWindow<AnyView>
+        /// Where the app says what happens to it. Nobody else in this process may hear that it ends.
+        let center: NotificationCenter
+
+        var field: FyreNode { get throws { try #require(session.store.root?.descendant(withID: "field")) } }
+
+        init(isStuck: Bool = false) async throws {
+            center = NotificationCenter()
+            FyreAppObserver.center = center
+            host = Listener(isStuck: isStuck)
+            host.inner.registerRoute("/home", vml: #"<VStack><TextField id="field" /></VStack>"#)
+            engine = FyreEngine(host: host)
+            session = try await engine.openTab(url: URL(string: "https://app.example/home"))
+            // Without a scene around it, a view takes the app for one in the background.
+            let view = FyreView(session: session).fyreStateRestoration(session: session).environment(\.scenePhase, .active)
+            window = HostedWindow(AnyView(view), size: CGSize(width: 320, height: 400))
+            #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+            #expect(await waitUntil { host.heard.withLock { $0.last } == "visible" })
+            host.heard.withLock { $0 = [] }
+        }
+
+        func close() async {
+            FyreAppObserver.center = .default
+            host.disk.continuation.finish()
+            window.close()
+            await engine.shutdown()
+        }
+
+        /// The app says that it quits, as AppKit does: outside of any task. Returns how long that has taken.
+        func quit() async -> Duration {
+            await withCheckedContinuation { done in
+                RunLoop.main.perform { [center] in
+                    let start = ContinuousClock.now
+                    center.post(name: NSApplication.willTerminateNotification, object: nil)
+                    done.resume(returning: ContinuousClock.now - start)
+                }
+            }
+        }
+    }
+
+    @Test("A moment after the user has typed, the window is saved. When the app quits, it is too late for that")
+    func typing() async throws {
+        let app = try await App()
+        app.session.editControl(try app.field.id, state: .text(value: "a cup of tea"))
+        #expect(await waitUntil { app.host.hasSaved("a cup of tea") })
+        await app.close()
+    }
+
+    @Test("When another app comes to the front, the window is saved and the storage is written")
+    func anotherApp() async throws {
+        let app = try await App()
+        app.host.saved.withLock { $0 = Data() }
+        app.center.post(name: NSApplication.willResignActiveNotification, object: nil)
+        #expect(await waitUntil { app.host.hasSaved("/home") && app.host.heard.withLock { $0 } == ["write"] })
+        await app.close()
+    }
+
+    @Test("Before the app is gone, the engine has the last input, the page hears that it is hidden, and the storage is written")
+    func quit() async throws {
+        let app = try await App()
+        app.session.editControl(try app.field.id, state: .text(value: "tea"))
+        _ = await app.quit()
+        // Nothing can happen after that.
+        #expect(app.host.heard.withLock { $0 } == ["input", "hidden", "write"])
+        await app.close()
+    }
+
+    @Test("An engine that does not finish holds the app for a second, and not longer")
+    func stuck() async throws {
+        let app = try await App(isStuck: true)
+        let time = await app.quit()
+        #expect(time > .milliseconds(900) && time < .seconds(30))
+        await app.close()
+    }
+
+    @Test("A page is hidden while other windows are in front of all of its window")
+    func covered() async throws {
+        let app = try await App()
+        app.window.setCovered(true)
+        #expect(await waitUntil { app.host.heard.withLock { $0 } == ["hidden"] })
+        app.window.setCovered(false)
+        #expect(await waitUntil { app.host.heard.withLock { $0 } == ["hidden", "visible"] })
+        await app.close()
     }
 }
 #endif
