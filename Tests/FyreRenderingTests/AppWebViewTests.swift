@@ -15,11 +15,11 @@ import FyreTestSupport
 @MainActor
 @Suite("A web view of the app in a page", .oneAtATime)
 struct AppWebViewTests {
-    /// A page with a web view that fills it, and what the engine hears of it.
+    /// A page with a web view, and what the engine hears of it. Without `next`, the web view fills the page.
     @MainActor
     private final class Page {
         let session: FyreTabSession
-        let window: HostedWindow<FyreView>
+        let window: HostedWindow<AnyView>
         private let engine: FyreEngine
         private let heard: Heard
 
@@ -27,12 +27,12 @@ struct AppWebViewTests {
 
         var events: [String] { heard.events.withLock(\.self) }
 
-        /// `style` is for the web view, and for the element around it.
-        init(style: String = "") async throws {
+        /// `style` is for the web view, `around` for the element around it, and `next` is what stands below it.
+        init(style: String = "", around: String = "", next: String = "") async throws {
             let registry = FyreElementRegistry.standard()
             registry.registerView("SignIn") { _ in WebsiteView() }
             let host = LocalVMLMockHost(), heard = Heard()
-            host.registerRoute("/", vml: "<VStack style=\"\(style)\"><SignIn style=\"\(style)\"/></VStack>")
+            host.registerRoute("/", vml: "<VStack spacing=\"0\" style=\"\(around)\"><SignIn style=\"\(style)\"/>\(next)</VStack>")
             engine = FyreEngine(host: host, registry: registry)
             session = try await engine.openTab(url: URL(string: "https://app.example/"))
             self.heard = heard
@@ -42,7 +42,8 @@ struct AppWebViewTests {
             }
             let session = session
             #expect(await waitUntil { session.hasRenderedBody })
-            window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240))
+            // The window is in the background. Without this, no gesture in it hears of the first click, and the tests would prove nothing.
+            window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: 320, height: 240))
             window.ignoreSafeArea()
             #expect(await waitUntil { title == "Ready" })
         }
@@ -64,6 +65,9 @@ struct AppWebViewTests {
         /// The website says with its title what it has heard.
         var title: String? { webView?.title }
 
+        /// Waits for the gesture that the style listens to. A click can wait for a second one first.
+        func hearsGesture() async -> Bool { await waitUntil(timeout: .seconds(1), minimumChecks: 0) { events.contains("heard") } }
+
         func close() async {
             window.close()
             await engine.shutdown()
@@ -71,19 +75,22 @@ struct AppWebViewTests {
     }
 
     #if os(macOS)
-    @Test("The page hears no key, no click and no place of the pointer from the website", arguments: [
+    /// The app of the tests is in the background. There, the first click on a web view only brings the app to the front.
+    private func takeFirstClick(in view: NSView) {
+        let accepts: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+        class_replaceMethod(type(of: view), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(accepts), "c@:@")
+    }
+
+    @Test("The page hears no key and no place of the pointer from the website", arguments: [
         "", "onKeyPress(phases: .all, action: heard)", "onKeyPress(.escape, action: heard)", "onModifierKeysChanged(heard)", "onExitCommand(perform: heard)",
-        "onContinuousHover(perform: heard)", "onTapGesture(coordinateSpace: .local, perform: heard)",
-        "simultaneousGesture(DragGesture(minimumDistance: 0).onChanged(heard))",
+        "onContinuousHover(perform: heard)",
     ])
     func userInside(style: String) async throws {
-        let page = try await Page(style: style), view = try #require(page.webView)
+        let page = try await Page(style: style, around: style), view = try #require(page.webView)
         page.window.send(.keyDown, typing: "b", keyCode: 11)
         #expect(await waitUntil { page.events.contains { $0.contains("KeyB") } }, "Before that, the page hears a key")
         let before = page.events.count
-        // The app of the tests is in the background. There, the first click on a web view only brings the app to the front.
-        let accepts: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
-        class_replaceMethod(type(of: view), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(accepts), "c@:@")
+        takeFirstClick(in: view)
         for x in [150, 160] { page.window.movePointer(to: CGPoint(x: x, y: 120)) }
         page.window.drag(from: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil), along: [])
         #expect(await waitUntil { page.title == "Clicked" })
@@ -94,6 +101,68 @@ struct AppWebViewTests {
         await page.close()
         // As with an `<iframe>`, the page hears that the pointer is over the element, but not where.
         #expect(page.events.dropFirst(before).filter { !$0.hasPrefix("hover(") } == [])
+    }
+
+    /// What the user does with a mouse or a trackpad, and how a page listens to it.
+    enum Gesture: String, CaseIterable {
+        case click = "onTapGesture(perform: heard)"
+        case placedClick = "onTapGesture(coordinateSpace: .local, perform: heard)"
+        case doubleClick = "onTapGesture(count: 2, perform: heard)"
+        case simultaneousClick = "simultaneousGesture(TapGesture().onEnded(heard))"
+        case priorityClick = "highPriorityGesture(TapGesture().onEnded(heard))"
+        case drag = "simultaneousGesture(DragGesture(minimumDistance: 0).onChanged(heard).onEnded(heard))"
+        case longPress = "onLongPressGesture(minimumDuration: 0.3, perform: heard, onPressingChanged: heard)"
+        case simultaneousLongPress = "simultaneousGesture(LongPressGesture(minimumDuration: 0.3).onEnded(heard))"
+        case pinch = "simultaneousGesture(MagnifyGesture().onChanged(heard).onEnded(heard))"
+        case turn = "simultaneousGesture(RotateGesture().onChanged(heard).onEnded(heard))"
+
+        @MainActor
+        func make(at point: NSPoint, in window: HostedWindow<some View>) async {
+            switch self {
+            case .pinch: window.pinch(at: point)
+            case .turn: window.pinch(at: point, .rotate)
+            case .longPress, .simultaneousLongPress:
+                await waitUntilPressCanLast()
+                window.send(.leftMouseDown, at: point)
+                _ = await waitUntil(timeout: .milliseconds(700), minimumChecks: 0) { false }
+                window.send(.leftMouseUp, at: point)
+            case .drag:
+                window.send(.leftMouseDown, at: point)
+                for x in [10, 20] as [CGFloat] { window.send(.leftMouseDragged, at: NSPoint(x: point.x + x, y: point.y)) }
+                window.send(.leftMouseUp, at: NSPoint(x: point.x + 20, y: point.y))
+            case .doubleClick, .click, .placedClick, .simultaneousClick, .priorityClick:
+                for count in 1...(self == .doubleClick ? 2 : 1) {
+                    window.send(.leftMouseDown, at: point, clickCount: count)
+                    window.send(.leftMouseUp, at: point, clickCount: count)
+                }
+            }
+        }
+    }
+
+    @Test("The page hears no gesture in the website, but each one next to it, also right after that", arguments: Gesture.allCases, [true, false])
+    func gesture(_ gesture: Gesture, isAround: Bool) async throws {
+        let page = try await Page(
+            style: "frame(height: 120)" + (isAround ? "" : ".\(gesture.rawValue)"), around: isAround ? gesture.rawValue : "",
+            next: "<Rectangle style=\"frame(height: 120).\(isAround ? "opacity(1)" : gesture.rawValue)\"/>"
+        )
+        let view = try #require(page.webView)
+        takeFirstClick(in: view)
+        let inside = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil), nextToIt = NSPoint(x: inside.x, y: inside.y - 120)
+        for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp] { page.window.send(type, at: inside) }
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0))
+        // Without a window, AppKit counts from the bottom of the screen, and the event from its top.
+        wheel.location = CGPoint(x: inside.x, y: try #require(NSScreen.screens.first).frame.height - inside.y)
+        let turn = try #require(NSEvent(cgEvent: wheel))
+        // A website that is just there does not hear each turn of the wheel yet.
+        #expect(await waitUntil {
+            if page.title != "Turned" { page.window.window.sendEvent(turn) }
+            return page.title == "Turned"
+        })
+        await gesture.make(at: inside, in: page.window)
+        #expect(!(await page.hearsGesture()), "in the website: \(page.events)")
+        await gesture.make(at: nextToIt, in: page.window)
+        #expect(await page.hearsGesture(), "next to it: \(page.events)")
+        await page.close()
     }
     #else
     private final class Touch: UITouch {
@@ -157,7 +226,7 @@ private struct WebsiteView {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.loadHTMLString("""
         <!doctype html><title>Ready</title><input type="password" style="position: fixed; inset: 0; width: 100%; height: 100%"
-          onclick="document.title = 'Clicked'" oninput="document.title = 'Typed ' + value">
+          onclick="document.title = 'Clicked'" onwheel="document.title = 'Turned'" oncontextmenu="return false" oninput="document.title = 'Typed ' + value">
         """, baseURL: nil)
         return view
     }

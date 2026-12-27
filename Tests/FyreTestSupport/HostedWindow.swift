@@ -242,6 +242,25 @@ public final class HostedWindow<Content: View> {
         NSApplication.shared.discardEvents(matching: kinds, before: nil)
         for event in moves where event.eventNumber > last { window.sendEvent(event) }
     }
+
+    /// Sends one event of the mouse as the system does: the app sees it first, and then this window.
+    public func send(_ type: NSEvent.EventType, at point: NSPoint, clickCount: Int = 1) {
+        mouseEventCount += 1
+        let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: mouseEventCount, clickCount: clickCount, pressure: 1
+        )
+        event.map(NSApplication.shared.sendEvent)
+    }
+
+    /// Pinches on a trackpad with the pointer at `point`, or turns two fingers there (`.rotate`). The app sees it first.
+    public func pinch(at point: NSPoint, _ type: NSEvent.EventType = .magnify) {
+        for phase in [NSEvent.Phase.began, .changed, .changed, .ended] {
+            let event = PinchEvent(type, phase, at: point, in: window)
+            NSApplication.shared.sendEvent(event)
+            window.sendEvent(event)
+        }
+    }
 }
 
 /// Each event of the mouse has a number of its own, so that it is clear which ones a control has taken.
@@ -296,6 +315,35 @@ private final class PointerEvent: NSEvent {
     override var trackingArea: NSTrackingArea? { area }
     override var timestamp: TimeInterval { time }
     override var modifierFlags: ModifierFlags { [] }
+}
+
+/// AppKit has no way to make one.
+private final class PinchEvent: NSEvent {
+    private var kind = EventType.magnify
+    private var step = Phase.began
+    private var location = NSPoint.zero
+    private weak var target: NSWindow?
+    private var number = 0
+    private let time = ProcessInfo.processInfo.systemUptime
+
+    @MainActor
+    convenience init(_ kind: EventType, _ step: Phase, at location: NSPoint, in target: NSWindow) {
+        self.init()
+        (self.kind, self.step, self.location, self.target, number) = (kind, step, location, target, target.windowNumber)
+    }
+
+    override var type: EventType { kind }
+    override var subtype: EventSubtype { .applicationActivated }
+    override var phase: Phase { step }
+    override var locationInWindow: NSPoint { location }
+    override var window: NSWindow? { target }
+    override var windowNumber: Int { number }
+    override var timestamp: TimeInterval { time }
+    override var modifierFlags: ModifierFlags { [] }
+    override var magnification: CGFloat { step == .changed ? 0.5 : 0 }
+    override var rotation: Float { step == .changed ? 30 : 0 }
+    // AppKit asks its own events more than is public.
+    @objc(_isTouchesEnded) private var isTouchesEnded: Bool { step == .ended }
 }
 
 /// A window that nobody sees, and that says it has the keyboard focus.
