@@ -629,7 +629,7 @@ struct ChartTests {
         ("chartYScale(domain: 10...0)", "could not parse '10...0' as ScaleValues"),
         ("chartXAxis(content: :none)", "template=\"none\""),
         ("chartXAxis(.nowhere)", "could not parse '.nowhere' as Visibility"),
-        ("chartXSelection(value: 5)", "expected an attribute, such as attr(day)"),
+        ("chartXSelection(value: 5)", "as an attribute, such as attr(day)"),
     ])
     func wrongModifiers(style: String, message: String) async throws {
         let events = try await events(of: "<Chart style='\(style)'>\(Self.twoBars)</Chart>")

@@ -4,6 +4,8 @@ import SwiftUI
 ///
 /// A modifier of the app gets it from ``FyreArguments``. For a choice of your own, use an enum with a `String` as its raw value, which
 /// does not need this protocol.
+///
+/// A `Date` is written as in Swift, `Date("2026-12-26T18:30", strategy: .iso8601)`, or as a text alone. ``FyreDateStrategy`` says which texts are dates.
 public protocol FyreStyleValue {}
 
 // MARK: - Swift
@@ -14,9 +16,11 @@ extension Double: FyreStyleValue {}
 extension CGFloat: FyreStyleValue {}
 extension String: FyreStyleValue {}
 extension URL: FyreStyleValue {}
+extension Date: FyreStyleValue {}
 extension CGPoint: FyreStyleValue {}
 extension CGSize: FyreStyleValue {}
 extension Array: FyreStyleValue where Element: FyreStyleValue {}
+extension ClosedRange: FyreStyleValue where Bound: FyreStyleValue {}
 
 // MARK: - Colors and Shapes
 
@@ -77,7 +81,9 @@ extension FyreEventName: FyreStyleValue {}
 ///
 /// For `card(badge: :new)`, these are the elements with `template="new"` in the one that has the style.
 public struct FyreTemplate: View, FyreStyleValue, SyntaxConvertible {
-    let name: String
+    /// What the page has written after the colon, here `new`. A modifier that needs no views but ``FyreContent`` gets it with this name from
+    /// ``FyreRenderContext/content(of:in:as:)``.
+    public let name: String
     /// The element that has the style, if it is no view. The environment only has the one of the view around it.
     let element: FyreNode?
 

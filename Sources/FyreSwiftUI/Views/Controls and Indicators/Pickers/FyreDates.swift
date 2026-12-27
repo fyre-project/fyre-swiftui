@@ -55,6 +55,12 @@ struct FyreDates {
         }
     }
 
+    /// Writes the day and the time, which only has seconds if there are any.
+    func write(_ date: Date) -> String {
+        guard calendar.component(.second, from: date) > 0 else { return write(date, .dayAndTime) }
+        return "\(write(date, .day))T\(write(date, .timeWithSeconds))"
+    }
+
     /// The first and the last date that the user can choose. The page can also have written them the wrong way round.
     func range(from first: String?, to last: String?, _ parts: Parts) -> (first: Date?, last: Date?) {
         let ends = (first.flatMap { read($0, parts) }, last.flatMap { read($0, parts) })

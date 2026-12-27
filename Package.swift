@@ -40,6 +40,11 @@ let package = Package(
             name: "FyreShowcaseKit",
             targets: ["FyreShowcaseKit"]
         ),
+        // For the tests of a library that brings more elements. No app should link it: scripts/audit-release.sh looks for it.
+        .library(
+            name: "FyreTestSupport",
+            targets: ["FyreTestSupport"]
+        ),
         .executable(
             name: "FyrePreviewApp",
             targets: ["FyrePreviewApp"]
@@ -102,7 +107,7 @@ let package = Package(
                 "FyreShowcaseKit",
             ]
         ),
-        // Shared by the test targets below. No product contains it, so apps never build it.
+        // Shared by the test targets below, and by those of add-on libraries.
         .target(
             name: "FyreTestSupport",
             dependencies: [
@@ -125,6 +130,17 @@ let package = Package(
                 "FyreBridge",
                 "FyreSwiftUI",
             ]
+        ),
+        // Without access to what is `package`, it sees as much as a library in a repository of its own.
+        .testTarget(
+            name: "FyreLibraryTests",
+            dependencies: [
+                "FyreBridge",
+                "FyreCraneMock",
+                "FyreSwiftUI",
+                "FyreTestSupport",
+            ],
+            packageAccess: false
         ),
         .testTarget(
             name: "FyreSwiftUITests",

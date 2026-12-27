@@ -529,11 +529,22 @@ public final class FyreElementRegistry {
     /// is true, whatever the arguments are.
     ///
     /// If there already is a modifier with this name, the new one comes first, and the other one gets the arguments that it refuses.
+    ///
+    /// - Parameters:
+    ///   - isInherited: Whether the modifier only changes the environment, such as `chartLegend(.hidden)`. A view that the page opens in a stack then
+    ///     gets it from around the stack, as in SwiftUI.
+    ///   - attributeLabels: The labels whose `attr(…)` stays an attribute, such as `value` for `chartXSelection(value: attr(day))`. The modifier reads a
+    ///     ``FyreAttribute`` there, so it can tell the page what the user has chosen. Everywhere else, it gets what the attribute holds.
     public func registerViewModifier<Modifier: ViewModifier>(
-        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
+        _ name: String,
+        isInherited: Bool = false,
+        attributeLabels: [String] = [],
+        _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
     ) {
         guard canRegister("modifier '\(name)'") else { return }
         add(name, to: &viewModifiers, Self.factory { AnyRuntimeViewModifier(try make($0)) }) { _ in true }
+        if isInherited { inheritedModifiers.insert(ObjectIdentifier(Modifier.self)) }
+        noteAttributeReferences(attributeLabels, of: name)
     }
 
     /// Registers a modifier for `<Text>` alone, which gives back a `Text`. So it also works for a part of a text.

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The four checks of client-spec 11.4 that a release has to pass:
+# The four checks of client-spec 11.4 that a release has to pass, and one of our own:
 #   1. The code compiles without a warning.
 #   2. SwiftLint has nothing to report.
 #   3. A release build holds no code that belongs in debug builds only.
 #   4. A release build links none of the frameworks that make an app ask for permission (client-spec 8.4).
+#   5. A release build holds nothing of FyreTestSupport, which is only for tests.
 #
 #   ./scripts/audit-release.sh            Check the package and the starter app on macOS
-#   ./scripts/audit-release.sh BINARY...  Run checks 3 and 4 on these binaries
+#   ./scripts/audit-release.sh BINARY...  Run checks 3 to 5 on these binaries
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -19,6 +20,13 @@ DEBUG_ONLY=(
   consoleDiagnostics
   highlightedNodeID
   setHighlightedNode
+)
+
+# Names in FyreTestSupport.
+TEST_ONLY=(
+  HostedWindow
+  OneAtATimeTrait
+  BackgroundApp
 )
 
 # An app that needs one of these adds FyreLocation, FyreMotion or FyreNotifications, or links it itself.
@@ -53,12 +61,15 @@ audit() {
   for name in "${DEBUG_ONLY[@]}"; do
     ! grep -q "$name" "$work_dir/names" || fail "$binary holds the debug-only $name"
   done
+  for name in "${TEST_ONLY[@]}"; do
+    ! grep -q "$name" "$work_dir/names" || fail "$binary holds $name of FyreTestSupport, which is only for tests"
+  done
   otool -L "$binary" > "$work_dir/linked"
   ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS|$PACKAGE_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
     fail "$binary links $linked"
   ! linked="$(nm -u "$binary" | grep -oE "OBJC_CLASS_\\\$_($PRIVACY_CLASSES)$")" ||
     fail "$binary uses $linked"
-  echo "$binary holds no debug-only code, and links no framework that only an add-on needs."
+  echo "$binary holds no code for debug builds or tests, and links no framework that only an add-on needs."
 }
 
 if [[ $# -gt 0 ]]; then
@@ -81,6 +92,12 @@ swift build "${strict[@]}" --scratch-path "$starter" -c release --package-path E
 list_names "$package/debug/FyrePreviewApp" "$work_dir/names"
 for name in "${DEBUG_ONLY[@]}"; do
   grep -q "$name" "$work_dir/names" || fail "the debug build has no $name. Update the list in $0"
+done
+
+# The same for the names in FyreTestSupport, in the tests that link it.
+list_names "$package/debug/FyreLibraryTests.xctest/Contents/MacOS/FyreLibraryTests" "$work_dir/names"
+for name in "${TEST_ONLY[@]}"; do
+  grep -q "$name" "$work_dir/names" || fail "the tests have no $name. Update the list in $0"
 done
 
 audit "$package/release/FyrePreviewApp"

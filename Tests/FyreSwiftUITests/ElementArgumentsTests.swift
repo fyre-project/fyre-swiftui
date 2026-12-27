@@ -1,5 +1,4 @@
 import SwiftUI
-import Synchronization
 import Testing
 import FyreBridge
 import FyreCraneMock
@@ -140,15 +139,13 @@ struct ElementArgumentsTests {
     /// Content for these tests, which is no view.
     private struct Word { let text: String }
 
-    /// What the modifiers of these tests get from the page, and how they tell it what the user wants.
+    /// What the modifier of these tests gets from the page.
     @MainActor
     private final class Record {
         var words: [String] = []
-        var day: String?
-        var pick: (Double?) -> Void = { _ in }
     }
 
-    // SwiftUI never asks for the `body` of a modifier that only gives back its content. So these two change something.
+    // SwiftUI never asks for the `body` of a modifier that only gives back its content. So this one changes something.
     private struct Words: ViewModifier {
         let template: FyreTemplate
         let record: Record
@@ -156,19 +153,6 @@ struct ElementArgumentsTests {
 
         func body(content: Content) -> some View {
             let _ = record.words = template.content(in: page, as: Word.self).map(\.content.text)
-            content.opacity(0.9)
-        }
-    }
-
-    private struct Days: ViewModifier {
-        let choice: FyreChoice
-        let record: Record
-        @Environment(\.fyreContext) private var page
-
-        func body(content: Content) -> some View {
-            let day = choice.text(in: page)
-            let _ = record.day = day
-            let _ = record.pick = { choice.tell($0, isInAttribute: $0 == day.flatMap(Double.init), in: page) }
             content.opacity(0.9)
         }
     }
@@ -181,7 +165,6 @@ struct ElementArgumentsTests {
         registry.registerContent("Word") { arguments, _ in Word(text: try arguments.value("text")) }
         registry.registerContentModifier("loud") { _ in { (word: Word) in Word(text: word.text.uppercased()) } }
         registry.registerViewModifier("words") { Words(template: try $0.value("content"), record: record) }
-        registry.registerViewModifier("days", attributes: ["value"]) { Days(choice: try $0.choice("value"), record: record) }
         host.registerRoute("/page", vml: page)
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
@@ -203,34 +186,6 @@ struct ElementArgumentsTests {
         let first = try #require(session.store.root?.descendant(withID: "first"))
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: first.id, name: "text", value: "Ten")])
         #expect(await waitUntil { record.words == ["Ten", "TWO"] }, "\(record.words) \(session.debugDiagnostics.map(\.message))")
-        window.close()
-        await engine.shutdown()
-    }
-
-    @Test("The page says what is chosen, hears once what the user wants, and nothing changes before it answers")
-    func choice() async throws {
-        let told = Mutex<[String]>([])
-        host.onInput { _, _, event in
-            if case .customEvent(_, "change", let detail?, true) = event { told.withLock { $0.append(detail) } }
-        }
-        let (engine, session, window) = try await open("<Rectangle id='box' day='4' style='days(value: attr(day))'/>")
-        #expect(await waitUntil { record.day == "4" }, "\(session.debugDiagnostics.map(\.message))")
-        record.pick(4)
-        record.pick(7.5)
-        record.pick(7.5)
-        #expect(await waitUntil { told.withLock(\.self) == [#"{"attribute":"day","value":7.5}"#] }, "\(told.withLock(\.self))")
-        #expect(record.day == "4")
-        let box = try #require(session.store.root?.descendant(withID: "box"))
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: box.id, name: "day", value: "7.5")])
-        #expect(await waitUntil { record.day == "7.5" })
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: box.id, name: "day", value: "4")])
-        #expect(await waitUntil { record.day == "4" })
-        // The page has taken it back. So this is something new again.
-        record.pick(7.5)
-        #expect(await waitUntil { told.withLock(\.count) == 2 }, "\(told.withLock(\.self))")
-        record.pick(nil)
-        #expect(await waitUntil { told.withLock(\.last) == #"{"attribute":"day","value":null}"# }, "\(told.withLock(\.self))")
-        #expect(told.withLock(\.count) == 3)
         window.close()
         await engine.shutdown()
     }

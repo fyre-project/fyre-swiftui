@@ -66,6 +66,17 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "FyreLibraryTests"
+               BuildableName = "FyreLibraryTests"
+               BlueprintName = "FyreLibraryTests"
+               ReferencedContainer = "container:../..">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "FyreSwiftUITests"
                BuildableName = "FyreSwiftUITests"
                BlueprintName = "FyreSwiftUITests"

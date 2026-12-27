@@ -12,10 +12,12 @@ Bool: extension Bool : FyreStyleValue
 CGFloat: extension CGFloat : FyreStyleValue
 CGPoint: extension CGPoint : FyreStyleValue
 CGSize: extension CGSize : FyreStyleValue
+ClosedRange: extension ClosedRange : FyreStyleValue where Bound : FyreStyleValue
 Color: extension Color : FyreStyleValue
 ColorScheme: extension ColorScheme : FyreStyleValue
 ContentMode: extension ContentMode : FyreStyleValue
 ControlSize: extension ControlSize : FyreStyleValue
+Date: extension Date : FyreStyleValue
 Double: extension Double : FyreStyleValue
 DynamicTypeSize: extension DynamicTypeSize : FyreStyleValue
 Edge.Set: extension Edge.Set : FyreStyleValue
@@ -31,6 +33,8 @@ Font: extension Font : FyreStyleValue
 FyreArguments: @MainActor final class FyreArguments
 FyreArguments: @MainActor func callIfPresent(_ label: String, named name: String) -> FyreArguments?
 FyreArguments: @MainActor func callIfPresent(at position: Int, named name: String) -> FyreArguments?
+FyreArguments: @MainActor func listIfPresent(_ label: String) -> FyreArguments?
+FyreArguments: @MainActor func listIfPresent(at position: Int) -> FyreArguments?
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : RawRepresentable, Value.RawValue == String
 FyreArguments: @MainActor func value<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue
@@ -39,11 +43,17 @@ FyreArguments: @MainActor func valueIfPresent<Value>(_ label: String, as type: V
 FyreArguments: @MainActor func valueIfPresent<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value? where Value : RawRepresentable, Value.RawValue == String
 FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value? where Value : FyreStyleValue
 FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value? where Value : RawRepresentable, Value.RawValue == String
+FyreAttribute: @MainActor func sendChange(to value: (some Encodable)?, in page: FyreRenderContext)
+FyreAttribute: @MainActor func text(in page: FyreRenderContext) -> String?
+FyreAttribute: struct FyreAttribute : FyreStyleValue
 FyreContent: let content: Content
 FyreContent: let id: AnyHashable
 FyreContent: struct FyreContent<Content> : Identifiable
 FyreCustomCapability: @MainActor func respond(to call: FyrePageCall) async throws -> (any Encodable)?
 FyreCustomCapability: protocol FyreCustomCapability : FyreCapabilityProvider
+FyreDateStrategy: func parse(_ text: String) throws -> Date
+FyreDateStrategy: init()
+FyreDateStrategy: struct FyreDateStrategy : ParseStrategy
 FyreDeepLinkConfiguration: init(customSchemeToOrigin: [String : URL] = [:], presentationHint: FyrePresentationHint? = nil, transform: (@Sendable (URL) -> URL?)? = nil)
 FyreDeepLinkConfiguration: static func == (lhs: FyreDeepLinkConfiguration, rhs: FyreDeepLinkConfiguration) -> Bool
 FyreDeepLinkConfiguration: struct FyreDeepLinkConfiguration : Sendable, Equatable
@@ -119,7 +129,7 @@ FyreElementRegistry: @MainActor func registerImageModifier(_ name: String, _ mak
 FyreElementRegistry: @MainActor func registerShapeModifier(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (any Shape) -> any View)
 FyreElementRegistry: @MainActor func registerTextModifier(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (Text) -> Text)
 FyreElementRegistry: @MainActor func registerView<V>(_ tagName: String, descriptor: FyreElementDescriptor? = nil, _ make: @escaping @MainActor @Sendable (FyreNode) throws -> V) where V : View
-FyreElementRegistry: @MainActor func registerViewModifier<Modifier>(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> Modifier) where Modifier : ViewModifier
+FyreElementRegistry: @MainActor func registerViewModifier<Modifier>(_ name: String, isInherited: Bool = false, attributeLabels: [String] = [], _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> Modifier) where Modifier : ViewModifier
 FyreElementRegistry: @MainActor func unregisterCapability(id: String)
 FyreElementRegistry: @MainActor init()
 FyreElementRegistry: @MainActor static func standard() -> FyreElementRegistry
@@ -173,6 +183,7 @@ FyreNode.FyreURLContext: enum FyreURLContext : String, Sendable, CaseIterable
 FyreNode: @MainActor final class FyreNode : Identifiable
 FyreNode: @MainActor func attributeValue(for name: String) -> String?
 FyreNode: @MainActor func attributeValue<V, S>(for name: String, strategy: S) -> V? where V == S.ParseOutput, S : ParseStrategy, S.ParseInput == String
+FyreNode: @MainActor func attributeValue<Value>(for name: String, expected: String, session: FyreTabSession? = nil, parse: (String) -> Value?) -> Value?
 FyreNode: @MainActor func childNodes(in template: String, default: Bool = false) -> [FyreNode]
 FyreNode: @MainActor func explicitBool(for name: String, session: FyreTabSession? = nil) -> Bool?
 FyreNode: @MainActor func finiteDouble(for name: String, session: FyreTabSession? = nil) -> Double?
@@ -237,9 +248,12 @@ FyreRenderContext: @MainActor func content<Content>(of node: FyreNode, in templa
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String : Any], isFromUser: Bool = false)
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String? = nil, isFromUser: Bool = false)
 FyreRenderContext: @MainActor func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false)
+FyreRenderContext: @MainActor func mayUse(_ capability: String) -> Bool
 FyreRenderContext: @MainActor func navigate(to url: URL, presentationHint: FyrePresentationHint? = nil)
+FyreRenderContext: @MainActor func report(_ message: String, hint: String? = nil)
 FyreRenderContext: @MainActor func setFocus(_ nodeID: FyreNodeID?)
 FyreRenderContext: @MainActor func url(for name: String, of node: FyreNode, as use: FyreNode.FyreURLContext) -> URL?
+FyreRenderContext: @MainActor var isLifecycleScreen: Bool { get }
 FyreRenderContext: let isFrozenSnapshot: Bool
 FyreRenderContext: let node: FyreNode?
 FyreRenderContext: let session: FyreTabSession?
@@ -272,6 +286,7 @@ FyreTabSession: @MainActor var canGoBack: Bool { get }
 FyreTabSession: @MainActor var title: String? { get }
 FyreTabSession: @MainActor var url: URL? { get }
 FyreTabSession: extension FyreTabSession : nonisolated Observable
+FyreTemplate: @MainActor let name: String
 FyreTemplate: @MainActor struct FyreTemplate : View, FyreStyleValue
 FyreTemplate: @MainActor var body: some View { get }
 FyreView: @MainActor init(session: FyreTabSession, reachability: FyreReachabilityMonitor? = nil, deepLinkConfiguration: FyreDeepLinkConfiguration? = nil, autoReloadOnReconnect: Bool = false)

@@ -110,6 +110,37 @@ public struct FyreRenderContext: @unchecked Sendable {
         node.safeURL(for: name, relativeTo: FyreControlHelpers.pageURL(of: node, in: session), context: use, session: session)
     }
 
+    // MARK: - What a Page May Do
+
+    /// Whether this is an offline, loading or error screen of the app, and no page.
+    ///
+    /// Nothing works there but the buttons that lead back to a page. So a view that talks to the system by itself, such as one that sells something,
+    /// has to turn that off: `.disabled(page.isLifecycleScreen)`.
+    @MainActor
+    public var isLifecycleScreen: Bool { session?.isLifecycleScreen == true }
+
+    /// Whether the page may use a capability, such as `FyreCapabilityID.geolocation`: the app has it, and the page is on one of the app's own sites.
+    ///
+    /// Ask this before a view shows something that a page could only find out with the capability. A map, for example, tells a page where the user is, because
+    /// the page knows what is in its middle. Ask in the `body`, and SwiftUI updates the view when the answer changes.
+    @MainActor
+    public func mayUse(_ capability: String) -> Bool {
+        guard let session, !session.isLifecycleScreen else { return false }
+        return session.engine.offers(capability, to: node.map(session.pageURL(of:)) ?? session.pageURL)
+    }
+
+    /// Tells the author of the page what an element cannot do, and why, in the console of the page and in ``FyreDiagnostics``.
+    ///
+    /// The author reads each message once for each element. So a view can call this in its `body`, every time. What is wrong with an attribute
+    /// reports ``FyreNode/attributeValue(for:expected:session:parse:)``, and what is wrong with an argument does ``FyreArguments``.
+    @MainActor
+    public func report(_ message: String, hint: String? = nil) {
+        FyreDiagnostics.emit(
+            code: .view002, message: message, hint: hint, node: node, session: session,
+            dedupeKey: "app:\(node?.instanceID.description ?? ""):\(message)", deferSessionRecord: true
+        )
+    }
+
     // MARK: - Safe Non-Trapping Dispatch Helpers
 
     @MainActor

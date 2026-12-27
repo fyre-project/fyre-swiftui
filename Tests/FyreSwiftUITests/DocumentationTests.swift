@@ -16,11 +16,13 @@ struct DocumentationTests {
     private nonisolated static let documents = ["README.md", "Example/FyreStarter/README.md"]
         + ((try? FileManager.default.contentsOfDirectory(atPath: package.appending(path: catalog).path)) ?? [])
         .filter { $0.hasSuffix(".md") }.sorted().map { "\(catalog)/\($0)" }
-    /// The compiler sees all of them, and the first three only see what is public.
+    /// The compiler sees all of them. Only the one for an engine sees more than what is public.
     private nonisolated static let samples = [
         "Example/FyreStarter/Sources/QuickStart/QuickStartApp.swift",
         "Example/FyreStarter/Sources/FyreStarter/FyreStarterApp.swift",
         "Example/FyreShowcase/Tests/SampleTests.swift",
+        "Tests/FyreLibraryTests/Roadmap.swift",
+        "Tests/FyreLibraryTests/LibraryTests.swift",
         "Tests/FyreOwnEngineTests/CounterEngine.swift",
     ]
 
@@ -40,7 +42,15 @@ struct DocumentationTests {
     @Test("No page in an example has a mistake", arguments: documents + samples.prefix(2))
     func pages(document: String) async throws {
         let registry = FyreElementRegistry.standard()
-        for name in ["StarRating", "SalesChart"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        for name in ["StarRating", "SalesChart", "Roadmap"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        registry.registerViewModifier("roadmapSymbols") { arguments in
+            _ = arguments.listIfPresent(at: 0).map { ($0.callIfPresent(at: 0, named: "flag.fill"), $0.callIfPresent(at: 1, named: "star")) }
+            return EmptyModifier()
+        }
+        registry.registerViewModifier("roadmapSelection", attributeLabels: ["day"]) { arguments in
+            let _: FyreAttribute = try arguments.value("day")
+            return EmptyModifier()
+        }
         registry.registerCharts()
         for page in try Self.pages(in: document) {
             let host = LocalVMLMockHost()
