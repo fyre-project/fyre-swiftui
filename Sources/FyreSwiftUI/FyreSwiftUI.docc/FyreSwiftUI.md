@@ -12,6 +12,7 @@ A ``FyreView`` shows a page that is written in VML, the View Markup Language. Th
 
 - <doc:FirstPage>
 - <doc:ViewsAndModifiers>
+- <doc:WritingALibrary>
 - <doc:CallsFromAPage>
 - <doc:OwnEngine>
 
@@ -36,6 +37,10 @@ A ``FyreView`` shows a page that is written in VML, the View Markup Language. Th
 - ``FyreRenderContext``
 - ``FyreArguments``
 - ``FyreStyleValue``
+- ``FyreAttribute``
+- ``FyreTemplate``
+- ``FyreEventName``
+- ``FyreDateStrategy``
 - ``FyrePageCall``
 - ``FyreCustomCapability``
 

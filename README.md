@@ -132,6 +132,7 @@ For people who build an app:
 
 - [Your First Page](Sources/FyreSwiftUI/FyreSwiftUI.docc/FirstPage.md): what a page looks like, and where it comes from
 - [Views and Modifiers of Your App](Sources/FyreSwiftUI/FyreSwiftUI.docc/ViewsAndModifiers.md): how a page uses your own SwiftUI code
+- [Write an Add-on Library](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md): how a package brings the elements of another framework to a page
 - [Capabilities and Native Functions](Sources/FyreSwiftUI/FyreSwiftUI.docc/CallsFromAPage.md): how a page calls the app
 - [An Engine of Your Own](Sources/FyreSwiftUI/FyreSwiftUI.docc/OwnEngine.md): how another engine takes the place of `crane-mock`
 
@@ -167,11 +168,11 @@ swift run FyrePreviewApp --route /forms
 | `FyreBridge` | The protocol for an engine, and the values that cross it. An app needs it for a few types, such as `FyreClientProfile` |
 | `FyreCharts` | Lets a page show charts, with the marks and axes of Swift Charts ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/Charts.md)). An app without it does not get larger |
 | `FyreLocation`, `FyreMotion`, `FyreNotifications` | Let a page ask for the location, the motion of the device, or notifications. An app without them needs no permission for these |
-| `FyreTestSupport` | Only for tests: what an add-on library needs to compare a page with the same views in Swift. Never add it to an app. It can change at any time |
+| `FyreTestSupport` | Only for tests: what [an add-on library](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md#test-it) needs to compare a page with the same views in Swift. Never add it to an app. It can change at any time |
 
 No library needs another package.
 
-There are no elements for maps, websites and purchases yet. A package of its own can add them, also those that are no views, such as the pins on a map ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/ViewsAndModifiers.md#add-content-that-is-no-view)). Their names then come from that package.
+There are no elements for maps, websites and purchases yet. A package of its own can add them ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)). Their names then come from that package.
 
 ## Versions and Compatibility
 

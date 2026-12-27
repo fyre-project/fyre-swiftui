@@ -20,7 +20,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
 | `Tests/FyreOwnEngineTests` | An app with a small engine of its own. It must not depend on `FyreCraneMock` or `FyreTestSupport`. |
-| `Tests/FyreLibraryTests` | A small add-on library, and what such libraries need from the client. It is compiled without access to what is `package`. |
+| `Tests/FyreLibraryTests` | A small add-on library, and what such libraries need from the client. It is compiled without access to what is `package`. Its code is in the article "Write an Add-on Library". |
 | `Tests/PublicAPI` | Everything that an app can use, one declaration in each line. See "Public API". |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
