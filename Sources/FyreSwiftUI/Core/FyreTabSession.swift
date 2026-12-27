@@ -526,6 +526,7 @@ public final class FyreTabSession: Identifiable {
             return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
+        self.navigation.filesInFront = { [weak self] in self?.pageFiles }
         self.store.hasView = { [registry = engine.registry] in registry.hasView(for: $0) }
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onMove = { [weak self] in self?.leaving.follow($0) }

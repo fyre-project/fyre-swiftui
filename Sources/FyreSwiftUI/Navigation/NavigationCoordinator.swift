@@ -145,6 +145,10 @@ final class NavigationCoordinator {
     /// How many covered pages the client keeps.
     var coveredPageCount: Int { coveredPages.count }
 
+    /// The files of the page in front.
+    @ObservationIgnored
+    var filesInFront: () -> FyrePageFiles? = { nil }
+
     /// How many covered pages the client keeps at most. An older one is empty until the engine has sent it again.
     @ObservationIgnored
     var maxCoveredPages: Int = 16 {
@@ -908,9 +912,19 @@ final class NavigationCoordinator {
     /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.
     func dropCoveredPages() {
         let shown = ([path.last ?? rootEntry].compactMap(\.self) + modals).map { frontEntry(of: $0).entryKey }
-        coveredPages.removeAll { page in
-            !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) } && !hasOpenView(page)
+        coveredPages = coveredPages.compactMap { page in
+            let isShown = shown.contains(page.entryKey) || innerStacks.contains { $0.shows(page.entryKey) } || hasOpenView(page)
+            return isShown ? page : onlyWithFiles(page)
         }
+    }
+
+    /// What is left of a page whose elements go before the page. The engine can still have it with all its scripts, and these know the files that
+    /// the user has given to it (client-spec 8.2). If it is the same document as the one in front, that has them.
+    private func onlyWithFiles(_ page: FyreCoveredPage) -> FyreCoveredPage? {
+        guard page.files.hasFiles, page.files !== filesInFront() else { return nil }
+        var page = page
+        page.dropElements()
+        return page
     }
 
     /// Whether the page has opened a view that is still there. Without its page, that would leave the native stack, and SwiftUI would
@@ -1163,8 +1177,11 @@ final class NavigationCoordinator {
     }
 
     private func dropOldestPages() {
-        while coveredPages.count > max(0, maxCoveredPages), let index = coveredPages.firstIndex(where: { !hasOpenView($0) }) {
-            coveredPages.remove(at: index)
+        func hasOnlyFiles(_ page: FyreCoveredPage) -> Bool { page.root == nil && page.files.hasFiles }
+        while coveredPages.count(where: { !hasOnlyFiles($0) }) > max(0, maxCoveredPages),
+              let index = coveredPages.firstIndex(where: { !hasOnlyFiles($0) && !hasOpenView($0) }) {
+            let page = coveredPages.remove(at: index)
+            onlyWithFiles(page).map { coveredPages.insert($0, at: index) }
         }
     }
 }
