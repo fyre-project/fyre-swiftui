@@ -98,6 +98,15 @@ struct DateTests {
         }
     }
 
+    @Test("A time with seconds always has all three parts", arguments: [
+        ("18:30:15", "18:30:15"), ("18:30", "18:30:00"), ("00:04:31.75", "00:04:31"), ("2026-12-24", "00:00:00"),
+        ("2026-07-01T17:30:15Z", "19:30:15"), ("18:30:60", nil),
+    ])
+    func seconds(text: String, written: String?) throws {
+        let dates = try Self.dates(in: "Europe/Berlin")
+        #expect(dates.read(text, .timeWithSeconds).map { dates.write($0, .timeWithSeconds) } == written)
+    }
+
     @Test("A page can write the ends of a range the wrong way round, and one of them can be wrong")
     func range() throws {
         let dates = try Self.dates(in: "Europe/Berlin")

@@ -18,14 +18,14 @@ extension FyreTCKTests {
             now: Date(fixture.string("now"), strategy: .iso8601)
         )
         let cases = try fixture.objects("cases")
-        #expect(cases.count == 132)
+        #expect(cases.count == 144)
         for testCase in cases {
             let vml = try testCase.string("vml")
             page.load(vml)
             try await page.check(testCase.object("expected"), place: "\(vml)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 15)
+        #expect(scenarios.count == 16)
         for scenario in scenarios {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step)
@@ -61,8 +61,10 @@ extension FyreTCKTests {
             #expect(actual.maxAttributes == element.maxAttributes, name)
             #expect(actual.stepAttributes == element.stepAttributes, name)
             #expect(actual.defaultMin == element.defaultMin && actual.defaultMax == element.defaultMax, name)
-            // `multiple` means the same for every control, also without the manifest.
-            let missing = Set(element.stateAttributes).subtracting(actual.stateAttributes).filter { $0.state != .multiple }
+            // `multiple` means the same for every control, also without the manifest. Only a watch has a picker with seconds.
+            let missing = Set(element.stateAttributes).subtracting(actual.stateAttributes).filter {
+                $0.state != .multiple && $0.value != "hourMinuteAndSecond"
+            }
             #expect(missing.isEmpty, name)
         }
     }

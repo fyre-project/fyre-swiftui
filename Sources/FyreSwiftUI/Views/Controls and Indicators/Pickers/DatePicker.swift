@@ -14,12 +14,18 @@ import FyreBridge
 /// * `selection` / `value` - The date, such as `2026-12-24T18:30`, in the time zone of the user.
 /// * `start` / `min` - The first date that the user can choose.
 /// * `end` / `max` - The last date that the user can choose.
-/// * `displayedComponents` - `date`, `hourAndMinute`, or both (default).
+/// * `displayedComponents` - `date`, `hourAndMinute`, or both (default). On Apple Watch also `hourMinuteAndSecond`.
 /// * `readonly` - Whether the user can only read the date.
 struct DatePicker: View {
     /// What `displayedComponents` can say for a day, or for a time. The engine knows both lists from the manifest.
     static let dayOnly = ["date", ".date", "[date]", "[.date]"]
     static let timeOnly = ["hourAndMinute", ".hourAndMinute", "[hourAndMinute]", "[.hourAndMinute]"]
+    #if os(watchOS)
+    static let timeWithSeconds = ["hourMinuteAndSecond", ".hourMinuteAndSecond", "[hourMinuteAndSecond]", "[.hourMinuteAndSecond]"]
+    #else
+    /// SwiftUI has no such picker here.
+    static let timeWithSeconds: [String] = []
+    #endif
 
     let node: FyreNode
 
@@ -41,17 +47,22 @@ struct DatePicker: View {
         func isWritten(as list: [String]) -> Bool {
             list.contains { $0.caseInsensitiveCompare(displayedComponents ?? "") == .orderedSame }
         }
-        return isWritten(as: dayOnly) ? .day : isWritten(as: timeOnly) ? .time : .dayAndTime
+        if isWritten(as: dayOnly) { return .day }
+        if isWritten(as: timeOnly) { return .time }
+        return isWritten(as: timeWithSeconds) ? .timeWithSeconds : .dayAndTime
     }
 
     private var parts: FyreDates.Parts {
         Self.parts(node.attributeValue(for: "displayedComponents"))
     }
 
-    private var components: DatePickerComponents {
-        switch parts {
+    var components: DatePickerComponents {
+        #if os(watchOS)
+        if parts == .timeWithSeconds { return .hourMinuteAndSecond }
+        #endif
+        return switch parts {
         case .day: .date
-        case .time: .hourAndMinute
+        case .time, .timeWithSeconds: .hourAndMinute
         case .dayAndTime: [.date, .hourAndMinute]
         }
     }

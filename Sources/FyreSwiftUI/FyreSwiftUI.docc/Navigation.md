@@ -132,6 +132,8 @@ With `target="_blank"`, each answer gets a new window. A name means one window:
 
 The first order opens the window, and every other one comes into it and brings it to the front. There, "back" leads to the order before. A name only counts for the pages of one website. A page in such a window can open further ones, too. In an app with a single window, such as on an iPhone, and without `fyreWindowOpenSupport`, the page appears in the tab itself.
 
+A script can also say how a new window should look, as in `window.open("/print", "print", "width=400,height=600")`. ``FyreWindowOpenRequest/features`` has this text, and your app decides what to do with it.
+
 A script can close a window that a script has opened, and no other one. For a window or a sheet of your app that a page may close, pass `isScriptClosable: true` to the ``FyreView``.
 
 ## Before the User Leaves a Page

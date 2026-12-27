@@ -5,12 +5,14 @@
 
 import Foundation
 
-/// Reads and writes dates as client-spec 3.4 says: `2026-12-24`, `18:30` or `2026-12-24T18:30`, in the time zone of the user
-/// and in the Gregorian calendar, whatever calendar the user has.
+/// Reads and writes dates as client-spec 3.4 says: `2026-12-24`, `18:30`, `18:30:15` or `2026-12-24T18:30`, in the time zone of the
+/// user and in the Gregorian calendar, whatever calendar the user has.
 struct FyreDates {
     /// What a control shows.
     enum Parts {
-        case day, time, dayAndTime
+        case day, time, timeWithSeconds, dayAndTime
+
+        var isTime: Bool { self == .time || self == .timeWithSeconds }
     }
 
     let calendar: Calendar
@@ -25,7 +27,7 @@ struct FyreDates {
     /// first minute. A time alone is only enough for a control that shows no day.
     func read(_ text: String, _ parts: Parts = .dayAndTime) -> Date? {
         var reader = DateReader(text)
-        if parts == .time, let time = reader.time(), reader.isAtEnd { return dateOfTime(time) }
+        if parts.isTime, let time = reader.time(), reader.isAtEnd { return dateOfTime(time) }
 
         reader = DateReader(text)
         guard var date = reader.day(), isInCalendar(date) else { return nil }
@@ -38,16 +40,17 @@ struct FyreDates {
             }
         }
         let moment = calendar.date(from: date)
-        return parts == .time ? moment.flatMap { dateOfTime(calendar.dateComponents([.hour, .minute, .second], from: $0)) } : moment
+        return parts.isTime ? moment.flatMap { dateOfTime(calendar.dateComponents([.hour, .minute, .second], from: $0)) } : moment
     }
 
     func write(_ date: Date, _ parts: Parts) -> String {
-        let values = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let values = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let day = String(format: "%04d-%02d-%02d", values.year ?? 0, values.month ?? 0, values.day ?? 0)
         let time = String(format: "%02d:%02d", values.hour ?? 0, values.minute ?? 0)
         return switch parts {
         case .day: day
         case .time: time
+        case .timeWithSeconds: time + String(format: ":%02d", values.second ?? 0)
         case .dayAndTime: "\(day)T\(time)"
         }
     }

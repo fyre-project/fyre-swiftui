@@ -525,11 +525,12 @@ FyreNotificationPermission: enum FyreNotificationPermission : String, Sendable, 
 FyreOpenURLRequest.Target: case browser
 FyreOpenURLRequest.Target: case newWindow
 FyreOpenURLRequest.Target: enum Target : UInt8, Sendable, Equatable
-FyreOpenURLRequest: init(tabID: FyreTabID, url: URL, target: FyreOpenURLRequest.Target, hasUserActivation: Bool, windowName: String? = nil)
+FyreOpenURLRequest: init(tabID: FyreTabID, url: URL, target: FyreOpenURLRequest.Target, hasUserActivation: Bool, windowName: String? = nil, windowFeatures: String = "")
 FyreOpenURLRequest: let hasUserActivation: Bool
 FyreOpenURLRequest: let tabID: FyreTabID
 FyreOpenURLRequest: let target: FyreOpenURLRequest.Target
 FyreOpenURLRequest: let url: URL
+FyreOpenURLRequest: let windowFeatures: String
 FyreOpenURLRequest: let windowName: String?
 FyreOpenURLRequest: struct FyreOpenURLRequest : Sendable, Equatable
 FyreOrientation: case landscape
@@ -635,6 +636,7 @@ FyreStateAttribute.State: case opaque
 FyreStateAttribute.State: case placeholder
 FyreStateAttribute.State: case readOnly
 FyreStateAttribute.State: case required
+FyreStateAttribute.State: case seconds
 FyreStateAttribute.State: case selected
 FyreStateAttribute.State: case timeOnly
 FyreStateAttribute.State: enum State : UInt8, Sendable, CaseIterable

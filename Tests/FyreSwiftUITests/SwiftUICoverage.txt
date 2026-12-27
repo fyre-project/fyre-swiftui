@@ -951,10 +951,10 @@ ControlGroup(_:image:content:)                ios macos tvos visionos           
 ControlGroup(_:systemImage:content:)          ios macos tvos visionos                         | children, :label <Label systemImage>
 ControlGroup(content:)                        ios macos tvos visionos                         | children
 ControlGroup(content:label:)                  ios macos tvos visionos                         | children, :label
-DatePicker(_:selection:displayedComponents:)  ios macos watchos visionos                      | value, displayedComponents, children; missing: hourMinuteAndSecond on Apple Watch
-DatePicker(_:selection:in:displayedComponents:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children; missing: hourMinuteAndSecond on Apple Watch
-DatePicker(selection:displayedComponents:label:)  ios macos watchos visionos                      | value, displayedComponents, children; missing: hourMinuteAndSecond on Apple Watch
-DatePicker(selection:in:displayedComponents:label:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children; missing: hourMinuteAndSecond on Apple Watch
+DatePicker(_:selection:displayedComponents:)  ios macos watchos visionos                      | value, displayedComponents, children
+DatePicker(_:selection:in:displayedComponents:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children
+DatePicker(selection:displayedComponents:label:)  ios macos watchos visionos                      | value, displayedComponents, children
+DatePicker(selection:in:displayedComponents:label:)  ios macos watchos visionos                      | value, min, max, displayedComponents, children
 DebugReplaceableView(erasing:)                ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
 DefaultDocumentGroupLaunchActions()           ios macos visionos                              | SwiftUI makes it
 DefaultGlassEffectShape()                     ios:26 macos:26 tvos:26 watchos:26              | SwiftUI makes it

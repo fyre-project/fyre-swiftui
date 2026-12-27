@@ -469,13 +469,18 @@ public struct FyreOpenURLRequest: Sendable, Equatable {
     public let hasUserActivation: Bool
     /// Every address with the same name comes into the same window. Without a name, each one gets a new window.
     public let windowName: String?
+    /// The third argument of `window.open` as the script has written it, such as `width=400,height=600`. Empty if there was none.
+    public let windowFeatures: String
 
-    public init(tabID: FyreTabID, url: URL, target: Target, hasUserActivation: Bool, windowName: String? = nil) {
+    public init(
+        tabID: FyreTabID, url: URL, target: Target, hasUserActivation: Bool, windowName: String? = nil, windowFeatures: String = ""
+    ) {
         self.tabID = tabID
         self.url = url
         self.target = target
         self.hasUserActivation = hasUserActivation
         self.windowName = windowName
+        self.windowFeatures = windowFeatures
     }
 }
 
@@ -1267,6 +1272,8 @@ public struct FyreStateAttribute: Sendable, Equatable, Hashable {
         case dayOnly, timeOnly
         /// A color that cannot be translucent.
         case opaque
+        /// A time that also has its seconds. It only counts together with `timeOnly`.
+        case seconds
     }
 
     public let state: State
