@@ -10,7 +10,7 @@ struct PublicAPITests {
     private static let writes = ProcessInfo.processInfo.environment["FYRE_WRITE_PUBLIC_API"] != nil
 
     @Test("The compiler exports what the list says", .enabled(if: compiler != nil), arguments: [
-        "FyreBridge", "FyreCraneMock", "FyreSwiftUI", "FyreCharts", "FyreMapKit", "FyreLocation", "FyreMotion", "FyreNotifications",
+        "FyreBridge", "FyreCraneMock", "FyreSwiftUI", "FyreCharts", "FyreLocation", "FyreMotion", "FyreNotifications",
     ])
     func declarations(module: String) async throws {
         let output = FileManager.default.temporaryDirectory.appending(path: "\(module)-\(UUID()).swift")
@@ -95,7 +95,7 @@ struct PublicAPITests {
             }
             let hasMembers = line.hasSuffix(" {")
             if hasMembers { line.removeLast(2) }
-            line = (attributes + line).replacing(/\b(public |Fyre(Bridge|Charts|MapKit|CraneMock|SwiftUI|Location|Motion|Notifications)\.(?=\w))/, with: "")
+            line = (attributes + line).replacing(/\b(public |Fyre(Bridge|Charts|CraneMock|SwiftUI|Location|Motion|Notifications)\.(?=\w))/, with: "")
             attributes = ""
             if hasMembers, let type = line.firstMatch(of: /\b(?:class|struct|enum|protocol|actor|extension) ([\w.]+)/) {
                 types.append(String(type.1))

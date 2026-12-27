@@ -59,9 +59,6 @@ public final class FyreEngine {
     @ObservationIgnored
     private var changedCapabilityIDs: Set<String> = []
 
-    /// How often a capability has come or gone. A view that asks ``offers(_:to:)`` is updated with it.
-    private var capabilityChanges = 0
-
     #if DEBUG
     /// Optional DevTools / MCP server configuration started automatically on ``start()``
     /// and stopped strictly before `host.shutdown()` on ``shutdown()``.
@@ -688,14 +685,7 @@ public final class FyreEngine {
     /// Tells the host that a capability came, went or has another provider.
     func capabilityChanged(id: String) {
         changedCapabilityIDs.insert(id)
-        capabilityChanges += 1
         sendChangedCapabilities()
-    }
-
-    /// Whether a page may use a capability: the app has it, and the page is on one of the app's own sites.
-    func offers(_ capability: String, to page: URL?) -> Bool {
-        _ = capabilityChanges
-        return registry.capability(for: capability) != nil && page.map { isOwnSite($0.absoluteString) } == true
     }
 
     /// Does nothing until the host runs. ``start()`` sends what changed before.
