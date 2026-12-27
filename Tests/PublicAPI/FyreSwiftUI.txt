@@ -29,6 +29,8 @@ Font.Weight: extension Font.Weight : FyreStyleValue
 Font.Width: extension Font.Width : FyreStyleValue
 Font: extension Font : FyreStyleValue
 FyreArguments: @MainActor final class FyreArguments
+FyreArguments: @MainActor func callIfPresent(_ label: String, named name: String) -> FyreArguments?
+FyreArguments: @MainActor func callIfPresent(at position: Int, named name: String) -> FyreArguments?
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue
 FyreArguments: @MainActor func value<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value where Value : RawRepresentable, Value.RawValue == String
 FyreArguments: @MainActor func value<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value where Value : FyreStyleValue
@@ -37,6 +39,9 @@ FyreArguments: @MainActor func valueIfPresent<Value>(_ label: String, as type: V
 FyreArguments: @MainActor func valueIfPresent<Value>(_ label: String, as type: Value.Type = Value.self) throws -> Value? where Value : RawRepresentable, Value.RawValue == String
 FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value? where Value : FyreStyleValue
 FyreArguments: @MainActor func valueIfPresent<Value>(at position: Int, as type: Value.Type = Value.self) throws -> Value? where Value : RawRepresentable, Value.RawValue == String
+FyreContent: let content: Content
+FyreContent: let id: AnyHashable
+FyreContent: struct FyreContent<Content> : Identifiable
 FyreCustomCapability: @MainActor func respond(to call: FyrePageCall) async throws -> (any Encodable)?
 FyreCustomCapability: protocol FyreCustomCapability : FyreCapabilityProvider
 FyreDeepLinkConfiguration: init(customSchemeToOrigin: [String : URL] = [:], presentationHint: FyrePresentationHint? = nil, transform: (@Sendable (URL) -> URL?)? = nil)
@@ -106,6 +111,8 @@ FyreElementDescriptor: let valueIsSecret: Bool
 FyreElementDescriptor: struct FyreElementDescriptor : Sendable, Equatable, Hashable
 FyreElementRegistry: @MainActor final class FyreElementRegistry
 FyreElementRegistry: @MainActor func registerCapability(_ provider: any FyreCapabilityProvider)
+FyreElementRegistry: @MainActor func registerContent<Content>(_ tagName: String, _ make: @escaping @MainActor @Sendable (_ node: FyreNode, _ page: FyreRenderContext) throws -> Content)
+FyreElementRegistry: @MainActor func registerContentModifier<Content>(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (Content) -> Content)
 FyreElementRegistry: @MainActor func registerFunction(_ name: String, handler: @escaping @MainActor @Sendable (FyrePageCall) async throws -> Void)
 FyreElementRegistry: @MainActor func registerFunction<Result>(_ name: String, handler: @escaping @MainActor @Sendable (FyrePageCall) async throws -> Result) where Result : Encodable
 FyreElementRegistry: @MainActor func registerImageModifier(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (Image) -> Image)
@@ -226,6 +233,7 @@ FyreReachabilitySnapshot: static func connected(interfaceKind: FyreNetworkInterf
 FyreReachabilitySnapshot: static let offline: FyreReachabilitySnapshot
 FyreReachabilitySnapshot: struct FyreReachabilitySnapshot : Sendable, Equatable, Hashable
 FyreRenderContext: @MainActor func activate(_ nodeID: FyreNodeID)
+FyreRenderContext: @MainActor func content<Content>(of node: FyreNode, in template: String? = nil, as type: Content.Type = Content.self) -> [FyreContent<Content>]
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String : Any], isFromUser: Bool = false)
 FyreRenderContext: @MainActor func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String? = nil, isFromUser: Bool = false)
 FyreRenderContext: @MainActor func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false)

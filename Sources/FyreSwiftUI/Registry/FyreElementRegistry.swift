@@ -163,6 +163,8 @@ public final class FyreElementRegistry {
     private var attributeReferences: Set<String> = []
     private var inheritedModifiers: Set<ObjectIdentifier> = []
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
+    /// The elements that are no views, and their modifiers, for each type that they have.
+    private var contentKinds: [ObjectIdentifier: any AnyFyreContentKind] = [:]
     private var nativeFunctions: [String: @MainActor (FyrePageCall) async throws -> (any Encodable)?] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
     /// The engines to tell about capabilities that come or go.
@@ -279,24 +281,7 @@ public final class FyreElementRegistry {
         descriptor: FyreElementDescriptor?,
         _ make: @escaping @MainActor (FyreNode, FyreElementSurroundings) throws -> AnyView
     ) {
-        if Self.reservedEnvelopeTags.contains(tagName) {
-            FyreDiagnostics.emit(
-                code: .tag004,
-                message: "Rejected registration of reserved lowercase VML envelope tag '<\(tagName)>'.",
-                hint: "Use a PascalCase component tag name (such as '<Link>' or '<Title>') instead of shadowing reserved lowercase VML envelope tags."
-            )
-            return
-        }
-        // The engine refuses to start with such a name.
-        guard tagName.wholeMatch(of: /[A-Za-z_:][A-Za-z0-9_:.-]*/) != nil else {
-            FyreDiagnostics.emit(
-                code: .tag004,
-                message: "Did not register the element '<\(tagName)>', because no page can write this name.",
-                hint: "Begin with a letter, and use only letters, digits, '-', '_', '.' and ':', as in 'Map3D'."
-            )
-            return
-        }
-        guard canRegister("element '<\(tagName)>'") else { return }
+        guard canRegister(element: tagName) else { return }
         viewBuilders[tagName] = make
         if isPlain { plainViewTags.insert(tagName) } else { plainViewTags.remove(tagName) }
         oneViewTags.remove(tagName)
@@ -315,6 +300,28 @@ public final class FyreElementRegistry {
         guard V.isOneView else { return }
         oneViewTags.insert(tagName)
         if V.hasRowStyle { rowStyleTags.insert(tagName) }
+    }
+
+    /// Whether a page can write this name, and no engine has started yet.
+    private func canRegister(element tagName: String) -> Bool {
+        if Self.reservedEnvelopeTags.contains(tagName) {
+            FyreDiagnostics.emit(
+                code: .tag004,
+                message: "Rejected registration of reserved lowercase VML envelope tag '<\(tagName)>'.",
+                hint: "Use a PascalCase component tag name (such as '<Link>' or '<Title>') instead of shadowing reserved lowercase VML envelope tags."
+            )
+            return false
+        }
+        // The engine refuses to start with such a name.
+        guard tagName.wholeMatch(of: /[A-Za-z_:][A-Za-z0-9_:.-]*/) != nil else {
+            FyreDiagnostics.emit(
+                code: .tag004,
+                message: "Did not register the element '<\(tagName)>', because no page can write this name.",
+                hint: "Begin with a letter, and use only letters, digits, '-', '_', '.' and ':', as in 'Map3D'."
+            )
+            return false
+        }
+        return canRegister("element '<\(tagName)>'")
     }
 
     /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.
@@ -428,6 +435,71 @@ public final class FyreElementRegistry {
         contextSpecificModifierTags.contains(tagName)
     }
 
+    // MARK: - Content That Is No View
+
+    /// Registers an element of the app that is no view but a part of one, such as a mark in a chart or a pin on a map.
+    ///
+    /// ```swift
+    /// registry.registerContent("BarMark") { node, page in
+    ///     AnyChartContent(BarMark(x: .value("x", node.attributeValue(for: "x") ?? ""), y: .value("y", node.finiteDouble(for: "y") ?? 0)))
+    /// }
+    /// ```
+    ///
+    /// `make` returns the type that all such parts have in common, here `AnyChartContent` of Swift Charts. The view around them asks for the same type
+    /// with ``FyreRenderContext/content(of:in:as:)``. Anywhere else on a page, the element shows nothing. If `make` throws an error, only this
+    /// element is missing.
+    ///
+    /// The element has the modifiers that ``registerContentModifier(_:_:)`` has registered for this type, and no others. The same name can also be the one of a view,
+    /// or of another type of content.
+    public func registerContent<Content>(
+        _ tagName: String, _ make: @escaping @MainActor (_ node: FyreNode, _ page: FyreRenderContext) throws -> Content
+    ) {
+        guard canRegister(element: tagName) else { return }
+        newContentKind(Content.self).elements[tagName] = make
+        if lowercasedViewTags[tagName.lowercased()] == nil { lowercasedViewTags[tagName.lowercased()] = tagName }
+    }
+
+    /// Registers a modifier for the elements of ``registerContent(_:_:)`` that have the same type.
+    ///
+    /// ```swift
+    /// registry.registerContentModifier("opacity") { arguments in
+    ///     let opacity: Double = try arguments.value(at: 0)
+    ///     return { (mark: AnyChartContent) in AnyChartContent(mark.opacity(opacity)) }
+    /// }
+    /// ```
+    ///
+    /// ``FyreArguments`` says what happens to arguments that are missing or wrong.
+    public func registerContentModifier<Content>(
+        _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> @MainActor (Content) -> Content
+    ) {
+        guard canRegister("modifier '\(name)'") else { return }
+        newContentKind(Content.self).modifiers[name, default: []].append(make)
+        syntaxValidators[name, default: []].append(RegisteredFactory(typeID: nil) { @Sendable _ in true })
+        modifierGeneration &+= 1
+    }
+
+    /// The elements and modifiers for content of this type, if there are any.
+    func contentKind<Content>(_ type: Content.Type) -> FyreContentKind<Content>? {
+        contentKinds[ObjectIdentifier(type)] as? FyreContentKind<Content>
+    }
+
+    private func newContentKind<Content>(_ type: Content.Type) -> FyreContentKind<Content> {
+        if let kind = contentKind(type) { return kind }
+        let kind = FyreContentKind<Content>()
+        contentKinds[ObjectIdentifier(type)] = kind
+        return kind
+    }
+
+    /// Whether `tagName` is an element that is only a part of a view.
+    func isContent(_ tagName: String) -> Bool {
+        viewBuilders[tagName] == nil && contentKinds.values.contains { $0.elementNames.contains(tagName) }
+    }
+
+    /// The elements with a modifier of this name that are no views.
+    func contentElements(withModifier name: String) -> [String] {
+        contentKinds.values.filter { $0.modifierNames.contains(name) }.flatMap(\.elementNames).sorted()
+    }
+
     // MARK: - Modifiers of the App
 
     /// Registers a modifier of the app, which the styles of a page then use like one of SwiftUI.
@@ -489,12 +561,7 @@ public final class FyreElementRegistry {
     private static func factory<Modifier>(
         _ make: @escaping @MainActor (FyreArguments) throws -> Modifier
     ) -> @MainActor (ModifierCall) throws -> Modifier {
-        { call in
-            let arguments = FyreArguments(call)
-            let modifier = try make(arguments)
-            try arguments.checkAllRead()
-            return modifier
-        }
+        { call in try FyreArguments(call).read(by: make) }
     }
 
     // MARK: - Built-In Modifiers
@@ -765,11 +832,11 @@ public final class FyreElementRegistry {
 
     /// Exact case-sensitive set of all registered element tag names.
     public var registeredElementNames: Set<String> {
-        Set(viewBuilders.keys)
+        contentKinds.values.reduce(into: Set(viewBuilders.keys)) { $0.formUnion($1.elementNames) }
     }
 
     /// Exact case-sensitive set of all registered modifier base names across view, text,
-    /// image, and shape modifier domains.
+    /// image, and shape modifier domains, and of those for content that is no view.
     public var registeredModifierNames: Set<String> {
         var names = Set<String>()
         names.reserveCapacity(
@@ -779,6 +846,7 @@ public final class FyreElementRegistry {
         names.formUnion(textModifiers.keys)
         names.formUnion(imageModifiers.keys)
         names.formUnion(shapeModifiers.keys)
+        for kind in contentKinds.values { names.formUnion(kind.modifierNames) }
         return names
     }
 
@@ -867,7 +935,7 @@ public final class FyreElementRegistry {
     }
 
     private var elementDefinitions: [FyreElementDefinitionSpec] {
-        viewBuilders.keys.sorted().map { tagName in
+        registeredElementNames.sorted().map { tagName in
             let descriptor = elementDescriptors[tagName], events = descriptor?.dispatchedEvents ?? []
             return FyreElementDefinitionSpec(
                 tagName: tagName,

@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import Synchronization
 import Testing
@@ -94,6 +95,35 @@ struct SampleTests {
         }
         try await expectMatch("<Text style='padding(40).closable(perform: noteClosed)'>A note</Text>", registry: registry) {
             Text("A note").padding(40).overlay(alignment: .topTrailing) { Button("Close", systemImage: "xmark") {} }
+        }
+    }
+    #endif
+
+    #if !os(watchOS)
+    @Test("A chart of a package, whose marks are no views")
+    func contentThatIsNoView() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Chart") { node in ChartView(node: node) }
+        registry.registerContent("BarMark") { node, _ in
+            AnyChartContent(BarMark(
+                x: .value("Day", node.attributeValue(for: "x") ?? ""),
+                y: .value("Orders", node.finiteDouble(for: "y") ?? 0)
+            ))
+        }
+        registry.registerContentModifier("cornerRadius") { arguments in
+            let radius: CGFloat = try arguments.value(at: 0)
+            return { (mark: AnyChartContent) in AnyChartContent(mark.cornerRadius(radius)) }
+        }
+        try await expectMatch("""
+        <Chart>
+            <BarMark x="Monday" y="12" style="cornerRadius(6)" />
+            <BarMark x="Tuesday" y="9" />
+        </Chart>
+        """, registry: registry) {
+            Chart {
+                BarMark(x: .value("Day", "Monday"), y: .value("Orders", 12.0)).cornerRadius(6)
+                BarMark(x: .value("Day", "Tuesday"), y: .value("Orders", 9.0))
+            }
         }
     }
     #endif
@@ -227,6 +257,17 @@ struct Closable: ViewModifier {
             Button(label ?? "Close", systemImage: "xmark") {
                 page.dispatchCustomEvent(node.id, name: event.rawValue, isFromUser: true)
             }
+        }
+    }
+}
+
+struct ChartView: View {
+    let node: FyreNode
+    @Environment(\.fyreContext) private var page
+
+    var body: some View {
+        Chart {
+            ForEach(page.content(of: node, as: AnyChartContent.self)) { $0.content }
         }
     }
 }
