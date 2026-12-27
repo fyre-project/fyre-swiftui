@@ -13,6 +13,8 @@ A page is a text in VML, the View Markup Language. Each element is the SwiftUI v
 </VStack>
 ```
 
+An attribute holds data, and never Swift, so any server or script can write it: a number, a word such as `leading`, or several with commas in between, such as `axes="horizontal,vertical"`. A list of things with parts is JSON, as in `<LazyVGrid columns='[{"size": {"adaptive": {"minimum": 120}}}]'>`.
+
 `style` holds modifiers, written as in Swift:
 
 ```xml

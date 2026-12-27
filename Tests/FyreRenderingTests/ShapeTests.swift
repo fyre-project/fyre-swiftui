@@ -195,11 +195,11 @@ struct ShapeTests {
     @Test(arguments: [
         ("", ConcentricRectangle()),
         (#"corners="8""#, ConcentricRectangle(corners: 8)),
-        (#"corners="concentric(minimum: 12)" isUniform="true""#, ConcentricRectangle(corners: .concentric(minimum: 12), isUniform: true)),
-        (#"topLeadingCorner="2" bottomTrailingCorner=".fixed(16)""#, ConcentricRectangle(topLeadingCorner: 2, bottomTrailingCorner: .fixed(16))),
+        (#"corners="concentric" corners:minimum="12" isUniform="true""#, ConcentricRectangle(corners: .concentric(minimum: 12), isUniform: true)),
+        (#"topLeadingCorner="2" bottomTrailingCorner="16""#, ConcentricRectangle(topLeadingCorner: 2, bottomTrailingCorner: .fixed(16))),
         (#"uniformTopCorners="4""#, ConcentricRectangle(uniformTopCorners: 4)),
         (#"uniformLeadingCorners="4" uniformTrailingCorners="18""#, ConcentricRectangle(uniformLeadingCorners: 4, uniformTrailingCorners: 18)),
-        (#"uniformBottomCorners=".concentric(minimum: 4)" topLeadingCorner="2""#, ConcentricRectangle(uniformBottomCorners: .concentric(minimum: 4), topLeadingCorner: 2)),
+        (#"uniformBottomCorners="concentric" uniformBottomCorners:minimum="4" topLeadingCorner="2""#, ConcentricRectangle(uniformBottomCorners: .concentric(minimum: 4), topLeadingCorner: 2)),
         (#"uniformTrailingCorners="14" bottomLeadingCorner="2""#, ConcentricRectangle(uniformTrailingCorners: 14, bottomLeadingCorner: 2)),
     ])
     func concentricRectangle(attributes: String, expected: ConcentricRectangle) async throws {
@@ -217,6 +217,8 @@ struct ShapeTests {
     /// Initializers of SwiftUI don't take these together, so the corners stay concentric.
     @Test(arguments: [
         #"corners="round""#,
+        #"corners=".concentric""#,
+        #"corners="concentric(minimum: 12)""#,
         #"isUniform="true""#,
         #"uniformTopCorners="4" topLeadingCorner="2""#,
         #"corners="4" topLeadingCorner="2""#,

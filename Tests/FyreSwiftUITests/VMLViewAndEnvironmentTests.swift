@@ -47,93 +47,13 @@ struct VMLViewAndEnvironmentTests {
         return try #require(parsed.calls.first)
     }
 
-    // MARK: - 1. FyreNumberParsing.parseNumericRange
-
-    @Test("FyreNumberParsing.parseNumericRange parses closed and half-open ranges and returns nil silently when absent or blank")
-    func parseNumericRangeValidAndAbsent() async throws {
-        let absentNode = FyreNode(id: 95_001, kind: .element, tagName: "Slider")
-        let blankNode = FyreNode(id: 95_002, kind: .element, tagName: "Slider", attributes: ["in": "   \n\t  "])
-
-        let silentEvents = await captureDiagnostics {
-            #expect(FyreNumberParsing.parseNumericRange(node: absentNode) == nil)
-            #expect(FyreNumberParsing.parseNumericRange(node: blankNode) == nil)
-        }
-        #expect(silentEvents.isEmpty)
-
-        let closedNode = FyreNode(id: 95_003, kind: .element, tagName: "Slider", attributes: ["in": " 0 ... 100 "])
-        let closed = try #require(FyreNumberParsing.parseNumericRange(node: closedNode))
-        #expect(closed.lower == 0.0)
-        #expect(closed.upper == 100.0)
-
-        let negativeFloatNode = FyreNode(id: 95_004, kind: .element, tagName: "Slider", attributes: ["in": "-5.5...10.25"])
-        let negativeFloat = try #require(FyreNumberParsing.parseNumericRange(node: negativeFloatNode))
-        #expect(negativeFloat.lower == -5.5)
-        #expect(negativeFloat.upper == 10.25)
-
-        let halfOpenNode = FyreNode(id: 95_005, kind: .element, tagName: "Slider", attributes: ["in": "0..<100"])
-        let halfOpen = try #require(FyreNumberParsing.parseNumericRange(node: halfOpenNode))
-        #expect(halfOpen.lower == 0.0)
-        #expect(halfOpen.upper == (100.0).nextDown)
-        #expect(halfOpen.upper < 100.0)
-        #expect(halfOpen.upper >= 99.0)
-
-        // Inverted closed range passes through (lower, upper) so caller normalizes with existing diagnostics.
-        let invertedClosedNode = FyreNode(id: 95_006, kind: .element, tagName: "Slider", attributes: ["in": "100...0"])
-        let invertedClosed = try #require(FyreNumberParsing.parseNumericRange(node: invertedClosedNode))
-        #expect(invertedClosed.lower == 100.0)
-        #expect(invertedClosed.upper == 0.0)
-    }
-
-    @Test("FyreNumberParsing.parseNumericRange rejects malformed operators, non-finite/hex tokens, and empty/inverted half-open ranges with FYRE-ATTR-001")
-    func parseNumericRangeInvalidDiagnostics() async {
-        let invalidInputs = [
-            "10",
-            "0..10",
-            "0...1...2",
-            "0..<1..<2",
-            "0...1..<2",
-            "0...<1",
-            "0....1",
-            "...10",
-            "0...",
-            "..<10",
-            "0..<",
-            "0x1...10",
-            "0...0x1p4",
-            "NaN...10",
-            "0...NaN",
-            "0...inf",
-            "-infinity...10",
-            "abc...def",
-            "5..<5",
-            "10..<5",
-        ]
-
-        let events = await captureDiagnostics {
-            for (offset, raw) in invalidInputs.enumerated() {
-                let node = FyreNode(
-                    id: FyreNodeID(95_100 + offset),
-                    kind: .element,
-                    tagName: "Slider",
-                    attributes: ["in": raw]
-                )
-                let parsed = FyreNumberParsing.parseNumericRange(node: node)
-                #expect(parsed == nil, "Expected parseNumericRange to reject '\(raw)'")
-            }
-        }
-
-        let attrEvents = events.filter { $0.code == "FYRE-ATTR-001" }
-        #expect(attrEvents.count == invalidInputs.count)
-        #expect(attrEvents.contains { $0.message.contains("Invalid empty or inverted half-open range") })
-    }
-
     #if !os(tvOS)
-    // MARK: - 2. Slider `in=` Conformance (VML §10.2)
+    // MARK: - 2. The Range of a Slider (VML §10.2)
 
     /// The engine reads the range and warns about a wrong one. For a control, `0..<10` means the same as `0...10`.
     @Test("A slider has the range that the engine has read", arguments: [
-        ("in='0...100'", 0...100), ("in='0..&lt;10'", 0...10), ("in='100...0'", 0...100), ("in='NaN...10'", 0...1), ("", 0...1),
-        ("in='0...100' min='20' max='80'", 20...80), ("in='0...100' min='25'", 25...100), ("in='10...100' max='60'", 10...60),
+        ("min='20' max='80'", 20...80), ("min='100' max='0'", 0...100), ("max='60'", 0...60),
+        ("in='0...100'", 0...1), ("lowerBound='0' upperBound='100'", 0...1), ("", 0...1),
     ])
     func rangeOfSlider(attributes: String, range: ClosedRange<Double>) throws {
         let slider = try parseSingleRootElement("<Slider value='25' step='0.5' \(attributes) />")
@@ -143,49 +63,28 @@ struct VMLViewAndEnvironmentTests {
         #expect(Slider.resolveStep(for: slider, in: bounds, session: nil) == 0.5)
     }
 
-    // MARK: - 3. Gauge `in=` Conformance (VML §10.2)
+    // MARK: - 3. The Range of a Gauge (VML §10.2)
 
-    @Test("Gauge resolves closed and half-open in= bounds, respects explicit overrides, and renders safely via ImageRenderer")
-    func gaugeInRangeBoundsAndRendering() async throws {
-        let unitGauge = try parseSingleRootElement(#"<Gauge value="0.75" in="0...1"><Text>Battery</Text></Gauge>"#)
-        #expect(Gauge.resolveBounds(for: unitGauge, session: nil) == 0.0...1.0)
-
-        let halfOpenGauge = try parseSingleRootElement(#"<Gauge value="25" in="10..&lt;50"><Text>Load</Text></Gauge>"#)
-        #expect(halfOpenGauge.attributeValue(for: "in") == "10..<50")
-        let halfOpenBounds = Gauge.resolveBounds(for: halfOpenGauge, session: nil)
-        #expect(halfOpenBounds.lowerBound == 10.0)
-        #expect(halfOpenBounds.upperBound == (50.0).nextDown)
-        #expect(halfOpenBounds.upperBound < 50.0)
-
-        let directHalfOpenGauge = FyreNode(
-            id: 95_250,
-            kind: .element,
-            tagName: "Gauge",
-            attributes: ["value": "25", "in": "10..<50"]
-        )
-        #expect(Gauge.resolveBounds(for: directHalfOpenGauge, session: nil) == halfOpenBounds)
-
-        // Explicit min/max override in=.
-        let overrideGauge = try parseSingleRootElement(#"<Gauge value="30" in="0...100" min="20" max="40"><Text>Temp</Text></Gauge>"#)
-        #expect(Gauge.resolveBounds(for: overrideGauge, session: nil) == 20.0...40.0)
-
-        let partialGauge = try parseSingleRootElement(#"<Gauge value="30" in="10...90" max="50"><Text>Temp</Text></Gauge>"#)
-        #expect(Gauge.resolveBounds(for: partialGauge, session: nil) == 10.0...50.0)
-
-        // Inverted closed in= on Gauge normalizes with FYRE-ATTR-001.
-        let invertedGauge = try parseSingleRootElement(#"<Gauge value="5" in="50...10"><Text>Inverted</Text></Gauge>"#)
-        let events = await captureDiagnostics {
-            #expect(Gauge.resolveBounds(for: invertedGauge, session: nil) == 10.0...50.0)
+    @Test("A gauge has the range between its bounds, and puts wrong ones in order")
+    func rangeOfGauge() async throws {
+        func bounds(_ attributes: String) throws -> ClosedRange<Double> {
+            Gauge.resolveBounds(for: try parseSingleRootElement("<Gauge value='30' \(attributes)><Text>Temp</Text></Gauge>"), session: nil)
         }
+        #expect(try bounds("min='20' max='40'") == 20...40)
+        #expect(try bounds("max='50'") == 0...50)
+        #expect(try bounds("lowerBound='0' upperBound='100'") == 0...1)
+
+        var range: ClosedRange<Double>?
+        let events = await captureDiagnostics { range = try? bounds("min='50' max='10'") }
+        #expect(range == 10...50)
         #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("Normalized inverted Gauge range") })
 
-        // Slider and Gauge draw the ranges that in= names.
         let vml = """
         <VStack spacing="12">
-            <Slider value="40" in="0...100"><Text>Progress</Text></Slider>
-            <Slider value="4" in="0..&lt;10" step="1"><Text>Discrete</Text></Slider>
-            <Gauge value="0.75" in="0...1"><Text>Unit Gauge</Text></Gauge>
-            <Gauge value="25" in="10..&lt;50"><Text>Half-Open Gauge</Text></Gauge>
+            <Slider value="40" min="0" max="100"><Text>Progress</Text></Slider>
+            <Slider value="4" min="0" max="10" step="1"><Text>Discrete</Text></Slider>
+            <Gauge value="0.75" min="0" max="1"><Text>Unit Gauge</Text></Gauge>
+            <Gauge value="25" min="10" max="50"><Text>Load</Text></Gauge>
         </VStack>
         """
         let root = try parseSingleRootElement(vml)
@@ -199,39 +98,27 @@ struct VMLViewAndEnvironmentTests {
                 SwiftUI.Slider(value: .constant(40), in: 0...100) { SwiftUI.Text("Progress") }
                 SwiftUI.Slider(value: .constant(4), in: 0...10, step: 1) { SwiftUI.Text("Discrete") }
                 SwiftUI.Gauge(value: 0.75, in: 0...1) { SwiftUI.Text("Unit Gauge") }
-                SwiftUI.Gauge(value: 25, in: 10...(50.0).nextDown) { SwiftUI.Text("Half-Open Gauge") }
+                SwiftUI.Gauge(value: 25, in: 10...50) { SwiftUI.Text("Load") }
             }
         }
     }
     #endif
 
-    // MARK: - 4. ScrollView `axis=` Alias & Precedence (VML §13.1)
+    // MARK: - 4. The Axes of a ScrollView (VML §13.1)
 
-    @Test("ScrollView supports axis= alias alongside axes= with axes taking precedence")
-    func scrollViewAxisAliasAndAxesPrecedence() async throws {
-        let axisHorizontal = try parseSingleRootElement(#"<ScrollView axis="horizontal"><HStack><Text>A</Text></HStack></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axisHorizontal) == .horizontal)
+    @Test("A scroll view scrolls along the axes that the page names, and up and down without them")
+    func axesOfScrollView() async throws {
+        func axes(_ attributes: String) throws -> Axis.Set {
+            ScrollView.resolveAxes(for: try parseSingleRootElement("<ScrollView \(attributes)><Text>A</Text></ScrollView>"), session: nil)
+        }
+        #expect(try axes("axes='horizontal'") == .horizontal)
+        #expect(try axes("axes=' horizontal , vertical '") == [.horizontal, .vertical])
+        #expect(try axes("axes='all'") == [.horizontal, .vertical])
+        #expect(try axes("") == .vertical)
 
-        let axisDotHorizontal = try parseSingleRootElement(#"<ScrollView axis=".horizontal"><HStack><Text>A</Text></HStack></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axisDotHorizontal) == .horizontal)
-
-        let axisAll = try parseSingleRootElement(#"<ScrollView axis="all"><Text>All</Text></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axisAll) == [.horizontal, .vertical])
-
-        let axisSetArray = try parseSingleRootElement(#"<ScrollView axis="[.horizontal, .vertical]"><Text>Both</Text></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axisSetArray) == [.horizontal, .vertical])
-
-        let axesPrecedence = try parseSingleRootElement(#"<ScrollView axes="vertical" axis="horizontal"><Text>Precedence</Text></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axesPrecedence) == .vertical)
-
-        let axesHorizontal = try parseSingleRootElement(#"<ScrollView axes="horizontal"><Text>Legacy</Text></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: axesHorizontal) == .horizontal)
-
-        let defaultVertical = try parseSingleRootElement(#"<ScrollView><Text>Default</Text></ScrollView>"#)
-        #expect(ScrollView.resolveAxes(for: defaultVertical) == .vertical)
-
+        let horizontal = try parseSingleRootElement(#"<ScrollView axes="horizontal"><HStack><Text>A</Text></HStack></ScrollView>"#)
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
-        let page = NodeView(node: axisHorizontal)
+        let page = NodeView(node: horizontal)
             .environment(engine)
             .environment(engine.modifierParser)
             .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))

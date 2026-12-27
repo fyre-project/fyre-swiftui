@@ -266,7 +266,7 @@ struct ToolbarItem: ToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
+        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
     }
 
     var body: some ToolbarContent {
@@ -292,7 +292,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
+        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
     }
 
     var itemID: String {
@@ -300,7 +300,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     }
 
     private var defaultVisibility: Visibility {
-        node.attributeValue(for: "defaultVisibility", strategy: VisibilityParseStrategy()) ?? .automatic
+        node.words(for: "defaultVisibility", VisibilityParseStrategy(), session: session) ?? .automatic
     }
 
     private var alwaysAvailable: Bool {
@@ -308,7 +308,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     }
 
     private var customizationBehavior: ToolbarCustomizationBehavior {
-        node.attributeValue(for: "customizationBehavior", strategy: ToolbarCustomizationBehaviorParseStrategy()) ?? .default
+        node.words(for: "customizationBehavior", ToolbarCustomizationBehaviorParseStrategy(), session: session) ?? .default
     }
 
     var body: some CustomizableToolbarContent {
@@ -346,9 +346,11 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     }
 }
 
-struct VisibilityParseStrategy: ParseStrategy, Sendable {
+struct VisibilityParseStrategy: PlainWords {
+    static let expected = "automatic, visible or hidden"
+
     func parse(_ value: String) throws -> Visibility {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "automatic":
             return .automatic
         case "hidden":
@@ -356,14 +358,16 @@ struct VisibilityParseStrategy: ParseStrategy, Sendable {
         case "visible":
             return .visible
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }
 
-struct ToolbarCustomizationBehaviorParseStrategy: ParseStrategy, Sendable {
+struct ToolbarCustomizationBehaviorParseStrategy: PlainWords {
+    static let expected = "default, reorderable or disabled"
+
     func parse(_ value: String) throws -> ToolbarCustomizationBehavior {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "default":
             return .default
         case "disabled":
@@ -371,7 +375,7 @@ struct ToolbarCustomizationBehaviorParseStrategy: ParseStrategy, Sendable {
         case "reorderable":
             return .reorderable
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

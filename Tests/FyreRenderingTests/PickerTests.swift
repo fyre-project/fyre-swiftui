@@ -95,7 +95,7 @@ struct PickerTests {
         // The last day belongs to the range, as in a form of HTML. For SwiftUI, it ends before `end`.
         let end = try #require(DateComponents(calendar: calendar, year: 2023, month: 2, day: 1).date)
         try await expectMatch("""
-        <MultiDatePicker start="2023-01-01" end="2023-01-31">
+        <MultiDatePicker min="2023-01-01" max="2023-01-31">
             <Text>Pick some dates</Text>
         </MultiDatePicker>
         """, size: CGSize(width: 390, height: 500)) {

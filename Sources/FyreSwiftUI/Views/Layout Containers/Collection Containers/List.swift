@@ -179,17 +179,10 @@ struct List: View {
 
     @MainActor
     static func explicitMultipleSelectionPreference(for node: FyreNode) -> Bool? {
-        if let rawMode = node.attributeValue(for: "selectionMode") {
-            switch FyreContainerParsing.normalizeToken(rawMode) {
-            case "multiple":
-                return true
-            case "single":
-                return false
-            default:
-                break
-            }
+        let mode = node.attributeValue(for: "selectionMode", expected: "single or multiple", session: nil) {
+            ["single": false, "multiple": true][$0]
         }
-        return node.explicitBool(for: "allowsMultipleSelection")
+        return mode ?? node.explicitBool(for: "allowsMultipleSelection")
             ?? (node.attributeValue(for: "multiple") == nil ? nil : node.presenceBool(for: "multiple"))
     }
 

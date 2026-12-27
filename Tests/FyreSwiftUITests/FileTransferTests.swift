@@ -302,11 +302,11 @@ struct FileTransferTests {
         let clipboard = Clipboard(["a text" as NSString])
         defer { clipboard.close() }
         var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
-        await page.show("<PasteButton id='texts' supportedContentTypes='[.png]'/>")
+        await page.show("<PasteButton id='texts' supportedContentTypes='png'/>")
         #expect(await waitUntil { button?.isEnabled == false })
 
         clipboard.put([NSPasteboardItem([.png: Data("picture".utf8)])])
-        await page.show("<PasteButton id='pictures' supportedContentTypes='[.png]'/>")
+        await page.show("<PasteButton id='pictures' supportedContentTypes='png'/>")
         #expect(await waitUntil { button?.isEnabled == true })
         page.window.click(content: page.window.hosting.bounds)
         #expect(await page.event("paste")?.files.map(\.type) == ["image/png"])

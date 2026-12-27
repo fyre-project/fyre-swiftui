@@ -83,7 +83,7 @@ struct IndicatorTests {
         try await expectMatch(#"<Gauge value="0.25">25%</Gauge>"#) {
             Gauge(value: 0.25) { Text("25%") }
         }
-        try await expectMatch(#"<Gauge value="0.25" lowerBound="0.1" upperBound="2">0.25</Gauge>"#) {
+        try await expectMatch(#"<Gauge value="0.25" min="0.1" max="2">0.25</Gauge>"#) {
             Gauge(value: 0.25, in: 0.1...2) { Text("0.25") }
         }
     }

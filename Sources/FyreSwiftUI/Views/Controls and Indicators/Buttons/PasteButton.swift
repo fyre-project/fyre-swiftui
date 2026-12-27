@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Gives the page the files and texts on the clipboard, in a `paste` event.
 ///
 /// ## Attributes
-/// * `supportedContentTypes` - The types that it takes, such as `[.png, .pdf]`. Without it, everything that a page can get.
+/// * `supportedContentTypes` - The types that it takes, such as `png,pdf`. Without it, everything that a page can get.
 struct PasteButton: View {
     let node: FyreNode
 
@@ -13,9 +13,12 @@ struct PasteButton: View {
 
     var body: some View {
         let element = target.element(for: node)
-        let types: [UTType]? = node.syntaxValue(
-            for: "supportedContentTypes", expected: "a list of types, such as [.png, .pdf]", session: element?.session
-        )
+        let types: [UTType]? = node.attributeValue(
+            for: "supportedContentTypes", expected: "types such as png,pdf, or com.example.recipe", session: element?.session
+        ) { text in
+            let words = text.words, types = words.compactMap { $0.contains(".") ? UTType($0) : UTType(syntax: .member(name: $0)) }
+            return types.count == words.count ? types : nil
+        }
         SwiftUI.PasteButton(supportedContentTypes: types ?? element?.readableTypes ?? []) { providers in
             guard !FyreControlHelpers.isDisabled(node) else { return }
             element?.session.finishTyping(before: node.id)

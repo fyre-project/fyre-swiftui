@@ -18,7 +18,8 @@ import SwiftUI
 /// - `UnevenRoundedRectangle`
 /// - `ContainerRelativeShape`: the shape that `containerShape` gives to a view around it. It has no attributes.
 /// - `Path`: `string` is the text of `Path(_:)`, such as `"10 10 m 90 10 l h"`.
-/// - `ConcentricRectangle`: attributes named as the labels of its initializers, such as `corners` or `uniformTopCorners`.
+/// - `ConcentricRectangle`: attributes named as the labels of its initializers, such as `corners` or `uniformTopCorners`. Each is a radius, or `concentric`,
+///   which can have a smallest radius, as in `corners:minimum="8"`.
 /// - `ButtonBorderShape`: the automatic shape, which follows `buttonBorderShape` around it. It has no attributes.
 /// - `TextInputBorderShape`: as `ButtonBorderShape`, for `textInputBorderShape`.
 struct ShapeView: View {
@@ -77,24 +78,7 @@ struct ShapeView: View {
 
 @MainActor
 private func resolveCornerStyle(for node: FyreNode, session: FyreTabSession?) -> RoundedCornerStyle {
-    guard let raw = node.attributeValue(for: "cornerStyle") else {
-        return .continuous
-    }
-    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return .continuous }
-    if let parsed = try? RoundedCornerStyleParseStrategy().parse(trimmed) {
-        return parsed
-    }
-    FyreDiagnostics.emit(
-        code: .attr001,
-        message: "Ignored invalid cornerStyle=\"\(trimmed)\" on <\(node.tagName)> (expected 'circular' or 'continuous').",
-        hint: "Use cornerStyle=\"circular\" or cornerStyle=\"continuous\".",
-        node: node,
-        session: session,
-        dedupeKey: "shape-corner-style:\(node.id):\(trimmed)",
-        deferSessionRecord: true
-    )
-    return .continuous
+    node.words(for: "cornerStyle", RoundedCornerStyleParseStrategy(), session: session) ?? .continuous
 }
 
 extension SwiftUI.RoundedRectangle {
@@ -311,8 +295,12 @@ extension SwiftUI.ConcentricRectangle {
         func takes(_ labels: String...) -> Bool { given.allSatisfy(labels.contains) }
 
         func corner(_ name: String) -> Edge.Corner.Style {
-            node.syntaxValue(for: name, expected: "a radius, concentric or concentric(minimum: 8)", session: session)
-                ?? .concentric
+            node.attributeValue(for: name, expected: "a radius such as 8, or concentric", session: session) { text in
+                if let radius = FyreNumberParsing.parseNonNegativeCGFloat(text) { return .fixed(radius) }
+                guard text == "concentric" else { return nil }
+                let minimum = node.nonNegativeCGFloat(for: "\(name):minimum", session: session)
+                return minimum.map { .concentric(minimum: .fixed($0)) } ?? .concentric
+            } ?? .concentric
         }
 
         if given.contains("corners"), takes("corners", "isUniform") {
@@ -362,17 +350,17 @@ extension SwiftUI.ConcentricRectangle {
 }
 
 /// A style for rounded corners (`circular` or `continuous`).
-struct RoundedCornerStyleParseStrategy: ParseStrategy, Sendable {
+struct RoundedCornerStyleParseStrategy: PlainWords {
+    static let expected = "circular or continuous"
+
     func parse(_ value: String) throws -> RoundedCornerStyle {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
+        switch value.word {
         case "circular":
             return .circular
         case "continuous":
             return .continuous
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

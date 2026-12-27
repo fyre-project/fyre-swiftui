@@ -133,10 +133,10 @@ extension ShowcaseFixtures {
             <Label systemImage="square.grid.2x2.fill" style="font(.headline).foregroundStyle(.mint)">
               <Text>Adaptive LazyVGrid</Text>
             </Label>
-            <Text style="font(.caption).foregroundStyle(.secondary)">columns="adaptive(120)" automatically reflows across 2 to 5 tracks.</Text>
+            <Text style="font(.caption).foregroundStyle(.secondary)">Adaptive columns of at least 120 points reflow across 2 to 5 tracks.</Text>
           </VStack>
 
-          <LazyVGrid columns="adaptive(120)" spacing="12">
+          <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 120}}}]' spacing="12">
             <VStack alignment="leading" spacing="8" style="padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.blue.opacity(0.14), in: .rect(cornerRadius: 14))">
               <Image systemName="square.stack.3d.up.fill" style="font(.title2).foregroundStyle(.blue)" />
               <Text style="font(.subheadline).bold()">Stacks</Text>

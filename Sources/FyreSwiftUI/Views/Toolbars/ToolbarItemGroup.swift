@@ -13,7 +13,7 @@ struct ToolbarItemGroup: ToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
+        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
     }
 
     var body: some ToolbarContent {
@@ -47,10 +47,16 @@ struct ToolbarItemGroup: ToolbarContent {
     }
 }
 
-struct ToolbarItemPlacementParseStrategy: ParseStrategy, Sendable {
+struct ToolbarItemPlacementParseStrategy: PlainWords {
+    static let expected = "a placement such as primaryAction"
+    /// Those that only some systems have.
+    private static let places: Set = [
+        "principal", "navigation", "secondaryAction", "status", "keyboard", "topBarLeading", "navigationBarLeading", "topBarTrailing",
+        "navigationBarTrailing", "bottomBar", "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle",
+    ]
+
     func parse(_ value: String) throws -> ToolbarItemPlacement {
-        let name = FyreContainerParsing.normalizeToken(value)
-        switch name {
+        switch value.word {
         case "automatic":
             return .automatic
         #if !os(watchOS)
@@ -101,8 +107,11 @@ struct ToolbarItemPlacementParseStrategy: ParseStrategy, Sendable {
         case "largeSubtitle":
             return .largeSubtitle
         #endif
+        case let place where Self.places.contains(place):
+            // Another system has it.
+            return .automatic
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }

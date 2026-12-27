@@ -14,9 +14,8 @@ import FyreBridge
 /// * `markdown`
 /// * `date` (`2026-12-24` or `2026-12-24T18:30`, in the time zone of the user or in one that it names, such as `Z`)
 /// * `dateStyle` (`time`, `date`, `relative`, `offset`, `timer`)
-/// * `date:start` / `dateStart` and `date:end` / `dateEnd`
-/// * `timerInterval:start` / `timerIntervalStart` and `timerInterval:end` / `timerIntervalEnd`, with `pauseTime`,
-///   `countsDown` and `showsHours`, as `Text(timerInterval:)`
+/// * `date:start` and `date:end`
+/// * `timerInterval:start` and `timerInterval:end`, with `pauseTime`, `countsDown` and `showsHours`, as `Text(timerInterval:)`
 /// * `value`
 /// * `format` (`dateTime`, `url`, `iso8601`, `number`, `percent`, `currency`, `name`)
 /// * `currencyCode`
@@ -79,11 +78,11 @@ struct TextView: View {
     }
 
     private var dateStart: Date? {
-        readDate("date:start") ?? readDate("dateStart")
+        readDate("date:start")
     }
 
     private var dateEnd: Date? {
-        readDate("date:end") ?? readDate("dateEnd")
+        readDate("date:end")
     }
 
     private func readDate(_ name: String) -> Date? {
@@ -99,11 +98,11 @@ struct TextView: View {
     }
 
     private var nameStyle: PersonNameComponents.FormatStyle.Style {
-        node.attributeValue(for: "nameStyle", strategy: PersonNameComponentsFormatStyleStyleParseStrategy()) ?? .medium
+        node.words(for: "nameStyle", PersonNameComponentsFormatStyleStyleParseStrategy(), session: surroundings.context.session) ?? .medium
     }
 
     private var dateStyle: SwiftUI.Text.DateStyle {
-        node.attributeValue(for: "dateStyle", strategy: DateStyleParseStrategy()) ?? .date
+        node.words(for: "dateStyle", DateStyleParseStrategy(), session: surroundings.context.session) ?? .date
     }
 
     var body: some View {
@@ -249,6 +248,7 @@ struct TextView: View {
         fonts: FyrePageFonts? = nil,
         links: Links
     ) -> ResolvedTextResult {
+        node.reportUnknown("dateStart", "dateEnd", instead: "date:start and date:end", session: session)
         if let content {
             return ResolvedTextResult(text: SwiftUI.Text(content), plainText: content)
         } else if let verbatim {
@@ -265,8 +265,8 @@ struct TextView: View {
             } else {
                 FyreDiagnostics.emit(
                     code: .attr001,
-                    message: "Normalized inverted date range on <Text> (dateStart > dateEnd).",
-                    hint: "Ensure 'date:start'/'dateStart' is less than or equal to 'date:end'/'dateEnd'.",
+                    message: "Normalized inverted date range on <Text> (date:start > date:end).",
+                    hint: "Ensure 'date:start' is earlier than or equal to 'date:end'.",
                     node: node,
                     session: session,
                     dedupeKey: "text-daterange:\(node.id):\(dateStart.timeIntervalSinceReferenceDate):\(dateEnd.timeIntervalSinceReferenceDate)",
@@ -557,11 +557,11 @@ private struct PageLinks: ViewModifier {
 /// * `relative`
 /// * `offset`
 /// * `timer`
-struct DateStyleParseStrategy: ParseStrategy, Sendable {
+struct DateStyleParseStrategy: PlainWords {
+    static let expected = "time, date, relative, offset or timer"
+
     func parse(_ value: String) throws -> SwiftUI.Text.DateStyle {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
+        switch value.word {
         case "time":
             return .time
         case "date":
@@ -573,16 +573,16 @@ struct DateStyleParseStrategy: ParseStrategy, Sendable {
         case "timer":
             return .timer
         default:
-            throw FyreControlParseError()
+            throw PlainWordsError.unknown
         }
     }
 }
 
-struct PersonNameComponentsFormatStyleStyleParseStrategy: ParseStrategy, Sendable {
+struct PersonNameComponentsFormatStyleStyleParseStrategy: PlainWords {
+    static let expected = "abbreviated, short, medium or long"
+
     func parse(_ value: String) throws -> PersonNameComponents.FormatStyle.Style {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        switch normalized {
+        switch value.word {
         case "abbreviated":
             return .abbreviated
         case "long":
@@ -592,7 +592,7 @@ struct PersonNameComponentsFormatStyleStyleParseStrategy: ParseStrategy, Sendabl
         case "short":
             return .short
         default:
-            throw FyreControlParseError()
+            throw PlainWordsError.unknown
         }
     }
 }

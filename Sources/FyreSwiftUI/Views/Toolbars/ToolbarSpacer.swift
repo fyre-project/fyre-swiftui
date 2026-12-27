@@ -24,7 +24,7 @@ struct ToolbarSpacer: CustomizableToolbarContent {
     }
 
     private var placement: ToolbarItemPlacement {
-        node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
+        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
     }
 
     var body: some CustomizableToolbarContent {

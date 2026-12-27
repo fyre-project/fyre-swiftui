@@ -397,7 +397,7 @@ extension ShowcaseFixtures {
               </HStack>
               <Text style="font(.caption).foregroundStyle(.secondary)">Independent SwiftUI KeyframeTracks animate offsetX/Y, squash-and-stretch scaleX/Y, rotation, 3D flip, and opacity in parallel.</Text>
 
-              <LazyVGrid columns="adaptive(122)" spacing="12">
+              <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 122}}}]' spacing="12">
                 <VStack spacing="10" style="padding(12).frame(maxWidth: .infinity).background(.blue.opacity(0.10), in: .rect(cornerRadius: 14))">
                   <ZStack id="anim-kf-jelly" tick="0" style="frame(width: 52, height: 52).background(.linearGradient(colors: [.blue, .cyan], startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 14)).keyframeAnimator(.jellyBounce, trigger: tick)">
                     <Image systemName="drop.fill" style="font(.title2).foregroundStyle(.white)" />
@@ -455,7 +455,7 @@ extension ShowcaseFixtures {
                 <Text>4. Continuous PhaseAnimator &amp; Rolling Odometer</Text>
               </Label>
 
-              <LazyVGrid columns="adaptive(130)" spacing="12">
+              <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 130}}}]' spacing="12">
                 <VStack spacing="10" style="padding(14).frame(maxWidth: .infinity).background(.cyan.opacity(0.10), in: .rect(cornerRadius: 14))">
                   <Image systemName="paperplane.fill" style="font(.title).foregroundStyle(.cyan).phaseAnimator(.float)" />
                   <Text style="font(.caption).bold()">.float</Text>

@@ -275,8 +275,8 @@ struct AccessibilityElementsTests {
     func stepper() async throws {
         let page = try await Page("""
         <VStack>
-            <Stepper value="3" in="0...20"><Text>Size</Text></Stepper>
-            <Stepper value="20" lowerBound="0" upperBound="20"><Text>Most</Text></Stepper>
+            <Stepper value="3" min="0" max="20"><Text>Size</Text></Stepper>
+            <Stepper value="20" min="0" max="20"><Text>Most</Text></Stepper>
             <Stepper value="-1"><Text>Free</Text></Stepper>
             <Stepper value="0.5" step="0.25"><Text>Ratio</Text></Stepper>
         </VStack>

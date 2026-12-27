@@ -187,7 +187,7 @@ extension ShowcaseFixtures {
             <VStack alignment="leading" spacing="12" style="padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: .rect(cornerRadius: 16, style: .continuous)).shadow(color: Color(white: 0, opacity: 0.08), radius: 14, x: 0, y: 4)">
                 <Text style="font(.headline)">Buttons of the System</Text>
                 <RenameButton id="btn-system-rename" style="renameAction(action: rename)" />
-                <SignInWithAppleButton id="btn-system-apple" type="continue" requestedScopes="[.fullName, .email]" style="signInWithAppleButtonStyle(.black).frame(maxWidth: 280, minHeight: 44, maxHeight: 44)" />
+                <SignInWithAppleButton id="btn-system-apple" type="continue" requestedScopes="fullName,email" style="signInWithAppleButtonStyle(.black).frame(maxWidth: 280, minHeight: 44, maxHeight: 44)" />
                 <PasteButton id="btn-system-paste" />
                 <PhotosPicker id="btn-system-photos" selection="[]" matching="images">Choose Photos</PhotosPicker>
                 <Text id="buttons-system-status" style="font(.caption).monospaced().foregroundStyle(.secondary)">Sign in with Apple needs an app with that entitlement</Text>
@@ -231,12 +231,12 @@ extension ShowcaseFixtures {
             <Toggle id="form-toggle" isOn="true">
                 <Text>Live Sync Enabled</Text>
             </Toggle>
-            <Slider id="form-slider" value="42" lowerBound="0" upperBound="100" step="1">
+            <Slider id="form-slider" value="42" min="0" max="100" step="1">
                 <Text template="label">Opacity</Text>
                 <Text template="minimumValueLabel">0</Text>
                 <Text template="maximumValueLabel">100</Text>
             </Slider>
-            <Stepper id="form-stepper" value="3" lowerBound="0" upperBound="20" step="1">
+            <Stepper id="form-stepper" value="3" min="0" max="20" step="1">
                 <Text id="form-stepper-label">Batch Size: 3</Text>
             </Stepper>
             <Picker id="form-picker" selection="swiftui">
@@ -381,7 +381,7 @@ extension ShowcaseFixtures {
 
                 <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">
                     <Text style="font(.caption).foregroundStyle(.secondary)">Drag the slider to update all three gauges simultaneously</Text>
-                    <Slider id="ind-gauge-slider" value="72" lowerBound="0" upperBound="100" step="1">
+                    <Slider id="ind-gauge-slider" value="72" min="0" max="100" step="1">
                         <Text template="label">Gauge Value</Text>
                         <Text template="minimumValueLabel">0</Text>
                         <Text template="maximumValueLabel">100</Text>
@@ -392,7 +392,7 @@ extension ShowcaseFixtures {
 
                 <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">
                     <Text style="font(.caption).monospaced().foregroundStyle(.secondary)">gaugeStyle(.accessoryLinear)</Text>
-                    <Gauge id="ind-gauge-linear" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.accessoryLinear).tint(.blue)">
+                    <Gauge id="ind-gauge-linear" value="72" min="0" max="100" style="gaugeStyle(.accessoryLinear).tint(.blue)">
                         <Text template="label">Load</Text>
                         <Text id="ind-gauge-val-1" template="currentValueLabel">72</Text>
                         <Text template="minimumValueLabel">0</Text>
@@ -408,7 +408,7 @@ extension ShowcaseFixtures {
                         <Text style="font(.caption).monospaced().foregroundStyle(.secondary)">gaugeStyle(.accessoryCircular)</Text>
                     </VStack>
                     <Spacer />
-                    <Gauge id="ind-gauge-circular" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.accessoryCircular).tint(.green)">
+                    <Gauge id="ind-gauge-circular" value="72" min="0" max="100" style="gaugeStyle(.accessoryCircular).tint(.green)">
                         <Text template="label">CPU</Text>
                         <Text id="ind-gauge-val-2" template="currentValueLabel">72</Text>
                         <Text template="minimumValueLabel">0</Text>
@@ -420,7 +420,7 @@ extension ShowcaseFixtures {
 
                 <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">
                     <Text style="font(.caption).monospaced().foregroundStyle(.secondary)">gaugeStyle(.linearCapacity)</Text>
-                    <Gauge id="ind-gauge-capacity" value="72" lowerBound="0" upperBound="100" style="gaugeStyle(.linearCapacity).tint(.orange)">
+                    <Gauge id="ind-gauge-capacity" value="72" min="0" max="100" style="gaugeStyle(.linearCapacity).tint(.orange)">
                         <Text template="label">Capacity</Text>
                         <Text id="ind-gauge-val-3" template="currentValueLabel">72</Text>
                         <Text template="minimumValueLabel">0</Text>

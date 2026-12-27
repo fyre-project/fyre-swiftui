@@ -84,10 +84,7 @@ struct LabeledContent: View {
             return .verbatim(rawValue)
         }
 
-        let normalizedFormat = node.attributeValue(for: "format")
-            .map(FyreContainerParsing.normalizeToken) ?? ""
-
-        switch normalizedFormat {
+        switch node.attributeValue(for: "format")?.word ?? "" {
         case "dateTime":
             if let parsedDate = FyreDates(in: timeZone).read(trimmed)
                 ?? (try? Date(trimmed, strategy: .dateTime))
@@ -126,27 +123,11 @@ struct LabeledContent: View {
             return .verbatim(rawValue)
         case "name":
             if let components = try? PersonNameComponents(trimmed) {
-                return .name(components, style: parseNameStyle(node.attributeValue(for: "nameStyle")))
+                return .name(components, style: node.words(for: "nameStyle", PersonNameComponentsFormatStyleStyleParseStrategy(), session: nil) ?? .medium)
             }
             return .verbatim(rawValue)
         default:
             return .verbatim(rawValue)
-        }
-    }
-
-    private static func parseNameStyle(_ raw: String?) -> PersonNameComponents.FormatStyle.Style {
-        guard let raw else { return .medium }
-        switch FyreContainerParsing.normalizeToken(raw) {
-        case "abbreviated":
-            return .abbreviated
-        case "long":
-            return .long
-        case "medium":
-            return .medium
-        case "short":
-            return .short
-        default:
-            return .medium
         }
     }
 }

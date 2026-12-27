@@ -7,8 +7,8 @@ import FyreBridge
 /// modifier `photosPicker` does on a button. With `photosPickerStyle(.inline)` or `.compact`, the picker stands in the page.
 ///
 /// ## Attributes
-/// The arguments of SwiftUI: `selection`, `maxSelectionCount`, `selectionRange`, `selectionBehavior`, `matching` and
-/// `preferredItemEncoding`. The children are the label.
+/// The arguments of SwiftUI: `selection`, `maxSelectionCount`, `selectionRange:min` and `selectionRange:max`, `selectionBehavior`,
+/// `matching`, such as `images` or `images,videos`, and `preferredItemEncoding`. The children are the label.
 struct PhotosPickerView: View {
     let node: FyreNode
 
@@ -130,43 +130,40 @@ private struct PhotosPickerInPage: View {
 #endif
 
 extension PhotosPickerArguments {
-    /// The attributes of `<PhotosPicker>`, written as the arguments of SwiftUI. A wrong one is reported, and left out.
+    /// The attributes of `<PhotosPicker>`. A wrong one is reported, and left out.
     @MainActor
     init(attributesOf element: FyreTransferElement) {
-        let node = element.node
-        let session = element.session
-        func value<Value: SyntaxConvertible>(_ name: String, _ expected: String) -> Value? {
-            node.syntaxValue(for: name, expected: expected, session: session)
+        let node = element.node, session = element.session
+        let count = node.attributeValue(for: "maxSelectionCount", expected: "a number of at least 1", session: session) { text in
+            Int(text).flatMap { $0 >= 1 ? $0 : nil }
         }
-        // `nil` is also a number here: then there is no limit.
-        let count: Int?? = node.attributeValue(
-            for: "maxSelectionCount", expected: "a number of at least 1, or nil", session: session
-        ) { text -> Int?? in
-            if text == "nil" { return .some(nil) }
-            guard let number = Int(text), number >= 1 else { return nil }
-            return number
+        func end(_ name: String, from lowest: Int) -> Int? {
+            let expected = "a number of at least \(lowest), without maxSelectionCount, on iOS, macOS or visionOS 27.3"
+            return node.attributeValue(for: "selectionRange:\(name)", expected: expected, session: session) { text in
+                guard count == nil, PhotosPickerSelectionRange.isAvailable else { return nil }
+                return Int(text).flatMap { $0 >= lowest ? $0 : nil }
+            }
         }
-        let range: PhotosPickerSelectionRange? = node.attributeValue(
-            for: "selectionRange",
-            expected: "a range such as 1...3, without maxSelectionCount, on iOS, macOS or visionOS 27.3",
-            session: session
-        ) { text in
-            guard count == nil, PhotosPickerSelectionRange.isAvailable else { return nil }
-            return ModifierSyntaxParser.parseExpression(text).flatMap { PhotosPickerSelectionRange(syntax: $0) }
-        }
-        let behavior: PhotosPickerSelectionBehavior? = value(
-            "selectionBehavior", "default, ordered, continuous or continuousAndOrdered"
+        node.reportUnknown("selectionRange", instead: "selectionRange:min and selectionRange:max", session: session)
+        let fewest = end("min", from: 0)
+        // It has to leave a photo to choose.
+        let range = PhotosPickerSelectionRange(from: fewest, through: end("max", from: max(fewest ?? 1, 1)))
+        let behavior: PhotosPickerSelectionBehavior? = node.value(
+            for: "selectionBehavior", expected: "default, ordered, continuous or continuousAndOrdered", session: session
         )
-        let hasNoFilter = node.attributeValue(for: "matching") == "nil"
+        let filters: [PHPickerFilter]? = node.attributeValue(for: "matching", expected: "photo filters such as images,videos", session: session) { text in
+            let words = text.words, filters = words.compactMap { PHPickerFilter(syntax: .member(name: $0)) }
+            return filters.count == words.count ? filters : nil
+        }
 
         self.init(
             selection: NodeAttributeReference(attributeName: "selection"),
             allowsSeveral: count != nil || range != nil || behavior != nil,
-            maxSelectionCount: count ?? nil,
+            maxSelectionCount: count,
             selectionRange: range,
             selectionBehavior: behavior ?? .default,
-            filter: hasNoFilter ? nil : value("matching", "a photo filter such as images"),
-            preferredItemEncoding: value("preferredItemEncoding", "automatic, current or compatible") ?? .automatic
+            filter: filters.flatMap(PHPickerFilter.init(anyOf:)),
+            preferredItemEncoding: node.value(for: "preferredItemEncoding", expected: "automatic, current or compatible", session: session) ?? .automatic
         )
     }
 }

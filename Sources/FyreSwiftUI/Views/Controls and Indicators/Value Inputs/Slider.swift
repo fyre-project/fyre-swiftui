@@ -12,9 +12,7 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `value`
-/// * `in` (`"0...1"` or `"0..<100"`)
-/// * `lowerBound` / `min`
-/// * `upperBound` / `max`
+/// * `min` and `max`, `0` and `1` without them
 /// * `step`
 ///
 /// ## Children
@@ -46,6 +44,7 @@ struct Slider: View {
 
     @MainActor
     static func resolveBounds(for node: FyreNode, session: FyreTabSession?) -> ClosedRange<Double> {
+        node.reportUnknown("in", "lowerBound", "upperBound", instead: "min and max", session: session)
         guard case let .numeric(_, low?, high?, _) = node.controlState else { return 0...1 }
         if low < high, (high - low).isFinite {
             return low...high
@@ -54,7 +53,7 @@ struct Slider: View {
         FyreDiagnostics.emit(
             code: .attr001,
             message: "Widened degenerate or non-finite Slider range (\(low)...\(high)).",
-            hint: "Ensure 'lowerBound' is strictly less than 'upperBound' with a finite span on <Slider>.",
+            hint: "Ensure 'min' is strictly less than 'max' with a finite span on <Slider>.",
             node: node,
             session: session,
             dedupeKey: "slider-span:\(node.id):\(low):\(high)",
@@ -80,7 +79,7 @@ struct Slider: View {
             FyreDiagnostics.emit(
                 code: .attr001,
                 message: "Ignored invalid or excessive Slider step=\"\(rawStep)\" for range \(bounds.lowerBound)...\(bounds.upperBound) (step count must be <= \(Int(Self.maxStepCount))).",
-                hint: "Provide a positive step <= (upperBound - lowerBound) producing at most \(Int(Self.maxStepCount)) steps.",
+                hint: "Provide a positive step <= (max - min) producing at most \(Int(Self.maxStepCount)) steps.",
                 node: node,
                 session: session,
                 dedupeKey: "slider-step:\(node.id):\(rawStep):\(bounds.lowerBound):\(bounds.upperBound)",

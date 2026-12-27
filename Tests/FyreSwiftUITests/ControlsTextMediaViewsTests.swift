@@ -93,12 +93,18 @@ struct ControlsTextMediaViewsTests {
         #expect(SwiftUI.Color(fromNamedOrCSSHex: "BLUE") == .blue)
         #expect(SwiftUI.Color(fromNamedOrCSSHex: "AccentColor") == .accentColor)
 
-        // ParseStrategy trimming & dot-prefix stripping.
-        #expect(try RGBColorSpaceParseStrategy().parse(" .displayP3 ") == .displayP3)
-        #expect(try ButtonRoleParseStrategy().parse(" .destructive ") == .destructive)
-        #expect(try RoundedCornerStyleParseStrategy().parse(" .continuous ") == .continuous)
-        #expect(try AxisParseStrategy().parse(" .vertical ") == .vertical)
-        #expect(try DateStyleParseStrategy().parse(" .relative ") == .relative)
+        // A <ColorPicker> writes a translucent color like this.
+        let rawPicked = SwiftUI.Color(fromNamedOrCSSHex: "color(srgb 1 0.501961 0 / 0.4)")
+        let picked = try #require(rawPicked).resolve(in: env)
+        #expect(abs(picked.red - 1) < 0.01 && abs(picked.green - 0.5) < 0.01 && picked.blue < 0.01 && abs(picked.opacity - 0.4) < 0.01)
+        #expect(SwiftUI.Color(fromNamedOrCSSHex: "color(srgb one)") == nil)
+
+        // White space around a word does not count.
+        #expect(try RGBColorSpaceParseStrategy().parse(" displayP3 ") == .displayP3)
+        #expect(try ButtonRoleParseStrategy().parse(" destructive ") == .destructive)
+        #expect(try RoundedCornerStyleParseStrategy().parse(" continuous ") == .continuous)
+        #expect(try AxisParseStrategy().parse(" vertical ") == .vertical)
+        #expect(try DateStyleParseStrategy().parse(" relative ") == .relative)
     }
 
     // MARK: - 4. FyreTextDraftState
@@ -139,7 +145,7 @@ struct ControlsTextMediaViewsTests {
         ])
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
         let window = HostedWindow(
-            VStack(node: page)
+            VStack(node: page, session: nil)
                 .environment(engine)
                 .environment(engine.modifierParser)
                 .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine)),
@@ -205,7 +211,7 @@ struct ControlsTextMediaViewsTests {
         try await expectMatch("""
             <VStack>
                 <Text \(attributes)/>
-                <Text timerIntervalStart="2000-01-01T12:00:00Z" timerIntervalEnd="2000-01-01T14:00:00Z" countsDown="false"/>
+                <Text timerInterval:start="2000-01-01T12:00:00Z" timerInterval:end="2000-01-01T14:00:00Z" countsDown="false"/>
                 <Text \(attributes) countsDown="false" showsHours="false"/>
                 <Text \(attributes) pauseTime="2000-01-01T12:01:00Z"/>
             </VStack>
@@ -496,7 +502,7 @@ struct ControlsTextMediaViewsTests {
         let token = FyreDiagnostics.addObserver { events.append($0) }
         defer { FyreDiagnostics.removeObserver(token) }
 
-        let page = VStack(node: root)
+        let page = VStack(node: root, session: nil)
             .environment(engine)
             .environment(engine.modifierParser)
             .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))

@@ -11,8 +11,7 @@ import FyreBridge
 /// ## Attributes
 /// * `value`
 /// * `total` / `max`
-/// * `timerInterval:start` / `timerIntervalStart`
-/// * `timerInterval:end` / `timerIntervalEnd`
+/// * `timerInterval:start` and `timerInterval:end`
 /// * `countsDown`
 ///
 /// ## Children

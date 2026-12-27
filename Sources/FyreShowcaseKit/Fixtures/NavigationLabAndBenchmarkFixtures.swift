@@ -420,14 +420,14 @@ extension ShowcaseFixtures {
             badgeLabel = "FYRE-ATTR-001"
             badgeColor = ".indigo"
             sandboxBody = """
-                        <Text style="font(.caption).monospaced().foregroundStyle(.secondary)">Injected: &lt;Slider value="NaN" lowerBound="100" upperBound="0"&gt;</Text>
+                        <Text style="font(.caption).monospaced().foregroundStyle(.secondary)">Injected: &lt;Slider value="NaN" min="100" max="0"&gt;</Text>
                         <VStack alignment="leading" spacing="12" style="padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.quinary, in: .rect(cornerRadius: 10, style: .continuous))">
-                            <Slider id="lab-nan-slider" value="NaN" lowerBound="100" upperBound="0">
+                            <Slider id="lab-nan-slider" value="NaN" min="100" max="0">
                                 <Text template="label">Sanitized Slider</Text>
                                 <Text template="minimumValueLabel">0</Text>
                                 <Text template="maximumValueLabel">100</Text>
                             </Slider>
-                            <Gauge id="lab-nan-gauge" value="NaN" lowerBound="100" upperBound="0">
+                            <Gauge id="lab-nan-gauge" value="NaN" min="100" max="0">
                                 <Text template="label">Sanitized Gauge (NaN in 100...0)</Text>
                             </Gauge>
                             <Text style="font(.caption).foregroundStyle(.secondary)">NaN values and inverted bounds (100...0) normalized cleanly to safe finite ranges with zero traps.</Text>
@@ -544,7 +544,7 @@ extension ShowcaseFixtures {
                             <Image systemName="slider.horizontal.below.rectangle" style="font(.title3).foregroundStyle(.indigo)" />
                             <VStack alignment="leading" spacing="2">
                                 <Text style="font(.subheadline).bold()">Inject NaN &amp; Inverted Ranges</Text>
-                                <Text style="font(.caption).foregroundStyle(.secondary)">&lt;Slider value="NaN" lowerBound="100" upperBound="0"&gt; triggers FYRE-ATTR-001 with zero crash</Text>
+                                <Text style="font(.caption).foregroundStyle(.secondary)">&lt;Slider value="NaN" min="100" max="0"&gt; triggers FYRE-ATTR-001 with zero crash</Text>
                             </VStack>
                             <Spacer />
                             <Text style="font(.caption).bold().foregroundStyle(.indigo).padding(.horizontal, 10).padding(.vertical, 4).background(.indigo.opacity(0.14), in: .capsule)">Inject</Text>
@@ -644,7 +644,7 @@ extension ShowcaseFixtures {
                 </HStack>
             </VStack>
 
-            <LazyVGrid columns="adaptive(150)" spacing="10" style="frame(maxWidth: .infinity)">
+            <LazyVGrid columns='[{"size": {"adaptive": {"minimum": 150}}}]' spacing="10" style="frame(maxWidth: .infinity)">
                 <VStack alignment="leading" spacing="4" style="padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: .rect(cornerRadius: 12, style: .continuous))">
                     <Text style="font(.caption).foregroundStyle(.secondary).lineLimit(1)">Last Burst</Text>
                     <Text id="bench-hud-last" style="font(.title3).bold().monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)">-- ms</Text>

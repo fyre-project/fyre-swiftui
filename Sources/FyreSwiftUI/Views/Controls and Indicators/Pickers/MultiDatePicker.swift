@@ -12,8 +12,8 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `selection` / `value` - JSON array or comma-separated list of days, such as `2026-12-24`.
-/// * `start` / `min` - The first day that the user can choose.
-/// * `end` / `max` - The last day that the user can choose.
+/// * `min` - The first day that the user can choose.
+/// * `max` - The last day that the user can choose.
 struct MultiDatePicker: View {
     let node: FyreNode
 
@@ -53,9 +53,10 @@ struct MultiDatePicker: View {
     }
 
     var body: some View {
+        let _ = node.reportUnknown("start", "end", instead: "min and max", session: session ?? fyreContext.session)
         let (first, last) = dates.range(
-            from: node.attributeValue(for: "start") ?? node.attributeValue(for: "min"),
-            to: node.attributeValue(for: "end") ?? node.attributeValue(for: "max"),
+            from: node.attributeValue(for: "min"),
+            to: node.attributeValue(for: "max"),
             .day
         )
         // The end of the range is the first day that the user cannot choose.

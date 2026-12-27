@@ -230,11 +230,11 @@ struct FormDataTests {
             <TextEditor name="note" value="Hello" style="frame(height: 60)" />
             <Toggle id="news" name="news" value="weekly">News</Toggle>
             <Picker name="plan" style="pickerStyle(.segmented)"><Text tag="1">Free</Text><Text>Team</Text></Picker>
-            <Slider name="size" in="0...10" step="1">Size</Slider>
+            <Slider name="size" min="0" max="10" step="1">Size</Slider>
             <Stepper name="guests" value="3">Guests</Stepper>
             <DatePicker name="party" value="2026-12-24T17:30:00Z">Party</DatePicker>
             <DatePicker name="birthday" displayedComponents="date" value="2026-12-24">Birthday</DatePicker>
-            <DatePicker name="alarm" displayedComponents=".hourAndMinute" value="18:30">Alarm</DatePicker>
+            <DatePicker name="alarm" displayedComponents="hourAndMinute" value="18:30">Alarm</DatePicker>
             <ColorPicker name="color" selection="rebeccapurple">Color</ColorPicker>
             <MultiDatePicker name="days" selection="2026-12-24" min="2026-12-01" max="2026-12-31">Days</MultiDatePicker>
             <List id="rows" name="row" selection="" style="frame(height: 120)"><Text id="a">A</Text><Text id="b">B</Text></List>

@@ -21,7 +21,7 @@ struct FollowerTests {
         "<Button>Text</Button>",
         "<Button role='destructive' style='padding(4)'><Text>Text</Text></Button>",
         "<HStack><VStack alignment='leading'><Text>One</Text><Text>Two</Text></VStack><Spacer /></HStack>",
-        "<Group><ZStack><Rectangle style='fill(.red)' /><Color name='red' /><LinearGradient colors='[.red, .blue]' /></ZStack></Group>",
+        "<Group><ZStack><Rectangle style='fill(.red)' /><Color name='red' /><LinearGradient colors='red,blue' /></ZStack></Group>",
         "<Grid><GridRow><Text>One</Text><Text>Two</Text></GridRow></Grid>",
         "<GroupBox title='Title'><LabeledContent value='1'>Label</LabeledContent></GroupBox>",
         "<Link href='https://fyre.example/'><Label systemImage='star'>Text</Label></Link>",

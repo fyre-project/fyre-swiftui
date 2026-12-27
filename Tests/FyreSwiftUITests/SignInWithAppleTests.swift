@@ -24,7 +24,7 @@ struct SignInWithAppleTests {
         let ada = PersonNameComponents(givenName: "Ada", familyName: "Lovelace")
         let event = try await event(
             after: .success(Credential(state: "the-state", fullName: ada, email: "ada@example.com")),
-            attributes: ["requestedScopes": "[.fullName, .email]", "nonce": "the-nonce", "state": "the-state"]
+            attributes: ["requestedScopes": "fullName, email", "nonce": "the-nonce", "state": "the-state"]
         ) { request in
             #expect(request.requestedScopes == [.fullName, .email])
             #expect(request.nonce == "the-nonce")
@@ -46,9 +46,9 @@ struct SignInWithAppleTests {
         #expect(event == Event("success", #"{"authorization":{"code":"the-code","id_token":"the-token"}}"#))
     }
 
-    @Test("A page can ask for one scope", arguments: [".email", "email", "[.email]"])
-    func oneScope(attribute: String) async throws {
-        _ = try await event(after: .success(Credential()), attributes: ["requestedScopes": attribute]) { request in
+    @Test("A page can ask for one scope")
+    func oneScope() async throws {
+        _ = try await event(after: .success(Credential()), attributes: ["requestedScopes": "email"]) { request in
             #expect(request.requestedScopes == [.email])
         }
     }
@@ -70,10 +70,10 @@ struct SignInWithAppleTests {
         var warnings: [String] = []
         let token = FyreDiagnostics.addObserver { warnings.append("\($0.code) \($0.message)") }
         defer { FyreDiagnostics.removeObserver(token) }
-        _ = try await event(after: .success(Credential()), attributes: ["type": "login", "requestedScopes": "[.name]"])
+        _ = try await event(after: .success(Credential()), attributes: ["type": "login", "requestedScopes": "name"])
         #expect(await waitUntil { warnings.count == 2 })
         #expect(warnings.sorted() == [
-            #"FYRE-ATTR-001 Ignored invalid attribute requestedScopes="[.name]" (expected [.fullName, .email])."#,
+            #"FYRE-ATTR-001 Ignored invalid attribute requestedScopes="name" (expected fullName, email, or both with a comma)."#,
             #"FYRE-ATTR-001 Ignored invalid attribute type="login" (expected signIn, signUp or continue)."#,
         ])
     }

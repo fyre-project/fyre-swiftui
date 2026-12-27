@@ -894,8 +894,8 @@ TextField(onEditingChanged:)                  visionos                          
 [initializers]
 AngularGradient(colors:center:angle:)         ios macos tvos watchos visionos                 | colors, center, angle
 AngularGradient(colors:center:startAngle:endAngle:)  ios macos tvos watchos visionos                 | colors, center, startAngle, endAngle
-AngularGradient(gradient:center:angle:)       ios macos tvos watchos visionos                 | gradient, center, angle
-AngularGradient(gradient:center:startAngle:endAngle:)  ios macos tvos watchos visionos                 | gradient, center, startAngle, endAngle
+AngularGradient(gradient:center:angle:)       ios macos tvos watchos visionos                 | colors, center, angle
+AngularGradient(gradient:center:startAngle:endAngle:)  ios macos tvos watchos visionos                 | colors, center, startAngle, endAngle
 AngularGradient(stops:center:angle:)          ios macos tvos watchos visionos                 | stops, center, angle
 AngularGradient(stops:center:startAngle:endAngle:)  ios macos tvos watchos visionos                 | stops, center, startAngle, endAngle
 AnyShape(_:)                                  ios macos tvos watchos visionos                 | takes code
@@ -978,7 +978,7 @@ DocumentLaunchView(_:for:backgroundStyle:_:onDocumentOpen:overlayAccessoryView:)
 EditButton()                                  ios visionos                                    | empty element
 Ellipse()                                     ios macos tvos watchos visionos                 | empty element
 EllipticalGradient(colors:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos                 | colors, center, startRadiusFraction, endRadiusFraction
-EllipticalGradient(gradient:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos                 | gradient, center, startRadiusFraction, endRadiusFraction
+EllipticalGradient(gradient:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos                 | colors, center, startRadiusFraction, endRadiusFraction
 EllipticalGradient(stops:center:startRadiusFraction:endRadiusFraction:)  ios macos tvos watchos visionos                 | stops, center, startRadiusFraction, endRadiusFraction
 EmptyView()                                   ios macos tvos watchos visionos                 | empty element
 EquatableView(content:)                       ios macos tvos watchos visionos                 | takes code
@@ -992,10 +992,10 @@ ForEach(sections:content:)                    ios macos tvos watchos visionos   
 ForEach(subviews:content:)                    ios macos tvos watchos visionos                 | takes code
 Form(_:)                                      ios macos tvos watchos visionos                 | SwiftUI makes it
 Form(content:)                                ios macos tvos watchos visionos                 | children
-Gauge(value:in:label:)                        ios macos watchos visionos                      | value, in, children
-Gauge(value:in:label:currentValueLabel:)      ios macos watchos visionos                      | value, in, children, :currentValueLabel
+Gauge(value:in:label:)                        ios macos watchos visionos                      | value, min, max, children
+Gauge(value:in:label:currentValueLabel:)      ios macos watchos visionos                      | value, min, max, children, :currentValueLabel
 Gauge(value:in:label:currentValueLabel:markedValueLabels:)  ios macos watchos visionos                      | missing: markedValueLabels
-Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, in, children, :currentValueLabel, :minimumValueLabel, :maximumValueLabel
+Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, min, max, children, :currentValueLabel, :minimumValueLabel, :maximumValueLabel
 Gauge(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)  ios macos watchos visionos                      | missing: markedValueLabels
 GeometryReader(content:)                      ios macos tvos watchos visionos                 | takes code
 GeometryReader3D(content:)                    visionos                                        | takes code
@@ -1045,7 +1045,7 @@ LazyHStack(alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visio
 LazyVGrid(columns:alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos                 | columns, alignment, spacing, pinnedViews, children
 LazyVStack(alignment:spacing:pinnedViews:content:)  ios macos tvos watchos visionos                 | alignment, spacing, pinnedViews, children
 LinearGradient(colors:startPoint:endPoint:)   ios macos tvos watchos visionos                 | colors, startPoint, endPoint
-LinearGradient(gradient:startPoint:endPoint:)  ios macos tvos watchos visionos                 | gradient, startPoint, endPoint
+LinearGradient(gradient:startPoint:endPoint:)  ios macos tvos watchos visionos                 | colors, startPoint, endPoint
 LinearGradient(stops:startPoint:endPoint:)    ios macos tvos watchos visionos                 | stops, startPoint, endPoint
 Link(_:destination:)                          ios macos tvos watchos visionos                 | destination, children
 Link(destination:label:)                      ios macos tvos watchos visionos                 | destination, children
@@ -1127,14 +1127,14 @@ PhotosPicker(_:selection:matching:preferredItemEncoding:)  ios macos watchos vis
 PhotosPicker(_:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | selection, matching, preferredItemEncoding, children; takes code: a photo library of the app
 PhotosPicker(_:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:)  ios macos watchos visionos                      | selection, maxSelectionCount, selectionBehavior, matching, preferredItemEncoding, children
 PhotosPicker(_:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | selection, maxSelectionCount, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
-PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange, selectionBehavior, matching, preferredItemEncoding, children
-PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
+PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange:min, selectionRange:max, selectionBehavior, matching, preferredItemEncoding, children
+PhotosPicker(_:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange:min, selectionRange:max, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
 PhotosPicker(selection:matching:preferredItemEncoding:label:)  ios macos watchos visionos                      | selection, matching, preferredItemEncoding, children
 PhotosPicker(selection:matching:preferredItemEncoding:photoLibrary:label:)  ios macos visionos                              | selection, matching, preferredItemEncoding, children; takes code: a photo library of the app
 PhotosPicker(selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:label:)  ios macos watchos visionos                      | selection, maxSelectionCount, selectionBehavior, matching, preferredItemEncoding, children
 PhotosPicker(selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:label:)  ios macos visionos                              | selection, maxSelectionCount, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
-PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:label:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange, selectionBehavior, matching, preferredItemEncoding, children
-PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:label:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
+PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:label:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange:min, selectionRange:max, selectionBehavior, matching, preferredItemEncoding, children
+PhotosPicker(selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:label:)  ios:27.3 macos:27.3 visionos:27.3               | selection, selectionRange:min, selectionRange:max, selectionBehavior, matching, preferredItemEncoding, children; takes code: a photo library of the app
 Picker(_:image:selection:content:)            ios macos tvos watchos visionos                 | selection, :label <Label image>, children
 Picker(_:image:selection:content:currentValueLabel:)  ios macos tvos watchos visionos                 | missing: currentValueLabel
 Picker(_:image:sources:selection:content:)    ios macos tvos watchos visionos                 | missing: sources, one control for several values
@@ -1162,7 +1162,7 @@ ProgressView(value:total:)                    ios macos tvos watchos visionos   
 ProgressView(value:total:label:)              ios macos tvos watchos visionos                 | value, total, children
 ProgressView(value:total:label:currentValueLabel:)  ios macos tvos watchos visionos                 | value, total, children, :currentValueLabel
 RadialGradient(colors:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | colors, center, startRadius, endRadius
-RadialGradient(gradient:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | gradient, center, startRadius, endRadius
+RadialGradient(gradient:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | colors, center, startRadius, endRadius
 RadialGradient(stops:center:startRadius:endRadius:)  ios macos tvos watchos visionos                 | stops, center, startRadius, endRadius
 RealityView()                                 ios macos tvos visionos                         | <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; takes code: any other content of the scene
 RealityView(attachments:)                     visionos                                        | <Box>, <Sphere>, <Cylinder>, <Cone>, <Text3D>; missing: attachments, views that stand in the scene
@@ -1203,24 +1203,24 @@ SharePreview(_:icon:)                         ios macos watchos visionos        
 SharePreview(_:image:)                        ios macos watchos visionos                      | title, :image <Image>
 SharePreview(_:image:icon:)                   ios macos watchos visionos                      | title, :image <Image>, :icon <Image>
 SignInWithAppleButton(_:)                     ios macos tvos watchos visionos                 | type, requestedScopes, nonce, state
-Slider(value:in:)                             ios macos watchos visionos                      | value, in
-Slider(value:in:label:)                       ios macos watchos visionos                      | value, in, children
-Slider(value:in:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, in, children, :minimumValueLabel, :maximumValueLabel
+Slider(value:in:)                             ios macos watchos visionos                      | value, min, max
+Slider(value:in:label:)                       ios macos watchos visionos                      | value, min, max, children
+Slider(value:in:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, min, max, children, :minimumValueLabel, :maximumValueLabel
 Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | missing: neutralValue, enabledBounds and currentValueLabel
 Slider(value:in:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:ticks:)  ios macos watchos visionos                      | missing: ticks, neutralValue, enabledBounds and currentValueLabel
-Slider(value:in:step:)                        ios macos watchos visionos                      | value, in, step
-Slider(value:in:step:label:)                  ios macos watchos visionos                      | value, in, step, children
-Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, in, step, children, :minimumValueLabel, :maximumValueLabel
+Slider(value:in:step:)                        ios macos watchos visionos                      | value, min, max, step
+Slider(value:in:step:label:)                  ios macos watchos visionos                      | value, min, max, step, children
+Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | value, min, max, step, children, :minimumValueLabel, :maximumValueLabel
 Slider(value:in:step:neutralValue:enabledBounds:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)  ios macos watchos visionos                      | missing: neutralValue, enabledBounds and currentValueLabel
 Spacer(minLength:)                            ios macos tvos watchos visionos                 | minLength
 Stepper(_:)                                   ios macos watchos visionos                      | value, children
-Stepper(_:value:in:step:)                     ios macos watchos visionos                      | value, in, step, children
-Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | value, in, step, format, currencyCode, children
+Stepper(_:value:in:step:)                     ios macos watchos visionos                      | value, min, max, step, children
+Stepper(_:value:in:step:format:)              ios macos watchos visionos                      | value, min, max, step, format, currencyCode, children
 Stepper(_:value:step:)                        ios macos watchos visionos                      | value, step, children
 Stepper(_:value:step:format:)                 ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(label:)                               ios macos watchos visionos                      | value, children
-Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | value, in, step, format, currencyCode, children
-Stepper(value:in:step:label:)                 ios macos watchos visionos                      | value, in, step, children
+Stepper(value:in:step:format:label:)          ios macos watchos visionos                      | value, min, max, step, format, currencyCode, children
+Stepper(value:in:step:label:)                 ios macos watchos visionos                      | value, min, max, step, children
 Stepper(value:step:format:label:)             ios macos watchos visionos                      | value, step, format, currencyCode, children
 Stepper(value:step:label:)                    ios macos watchos visionos                      | value, step, children
 StrokeBorderShapeView(shape:style:strokeStyle:isAntialiased:background:)  ios macos tvos watchos visionos                 | SwiftUI makes it

@@ -989,18 +989,8 @@ struct ModifiersAndViewsTests {
         #expect(clampedRGB.b == 0.0)
         #expect(clampedRGB.a == 1.0)
 
-        // 2. LazyHGrid / GridItemParseStrategy accepts single JSON {...} object
-        let singleGridItem = try GridItemParseStrategy().parse(#"{"size": {"fixed": 80}, "spacing": 12}"#)
-        #expect(singleGridItem.count == 1)
-        if case .fixed(let size) = singleGridItem[0].size {
-            #expect(size == 80)
-            #expect(singleGridItem[0].spacing == 12)
-        } else {
-            Issue.record("Expected single JSON object to parse as .fixed(80)")
-        }
-
         #if !os(tvOS)
-        // 3. GroupBox empty title="" preserves label template
+        // 2. GroupBox empty title="" preserves label template
         let groupBoxNode = FyreNode(
             id: 92_600,
             kind: .element,

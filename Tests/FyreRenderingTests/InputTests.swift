@@ -165,7 +165,7 @@ struct InputTests {
         try await expectMatch("<Slider />") {
             Slider(value: .constant(0))
         }
-        try await expectMatch(#"<Slider value="25" lowerBound="0" upperBound="100" />"#) {
+        try await expectMatch(#"<Slider value="25" min="0" max="100" />"#) {
             Slider(value: .constant(25), in: 0...100)
         }
     }
@@ -197,7 +197,7 @@ struct InputTests {
     /// At each end of its range, one of its buttons is disabled.
     @Test(arguments: [1, 5, 10])
     func stepperWithARange(value: Int) async throws {
-        try await expectMatch(#"<Stepper value="\#(value)" in="1...10">Stepper Label</Stepper>"#) {
+        try await expectMatch(#"<Stepper value="\#(value)" min="1" max="10">Stepper Label</Stepper>"#) {
             Stepper("Stepper Label", value: .constant(value), in: 1...10)
         }
     }
@@ -207,7 +207,7 @@ struct InputTests {
         try await expectMatch(#"<Stepper value="1234.5" format="number">Count</Stepper>"#) {
             Stepper("Count", value: .constant(1234.5), format: .number)
         }
-        try await expectMatch(#"<Stepper value="0.5" step="0.1" in="0...1" format="percent">Volume</Stepper>"#) {
+        try await expectMatch(#"<Stepper value="0.5" step="0.1" min="0" max="1" format="percent">Volume</Stepper>"#) {
             Stepper("Volume", value: .constant(0.5), in: 0...1, step: 0.1, format: .percent)
         }
         try await expectMatch(#"<Stepper value="1234.5" format="currency" currencyCode="EUR">Price</Stepper>"#) {

@@ -57,7 +57,7 @@ struct PhotosPickerElementTests {
     #if compiler(>=6.4.4)
     @available(macOS 27.3, *)
     @Test("`selectionRange` says how many photos the user chooses, on the button and on the modifier", arguments: [
-        #"<PhotosPicker selectionRange="2...3">Choose</PhotosPicker>"#,
+        #"<PhotosPicker selectionRange:min="2" selectionRange:max="3">Choose</PhotosPicker>"#,
         #"<Button id="choose" open="false" style="photosPicker(isPresented: attr(open), selection: attr(photo), selectionRange: 2..&lt;4)">Choose</Button>"#,
     ])
     func selectionRange(element: String) async throws {

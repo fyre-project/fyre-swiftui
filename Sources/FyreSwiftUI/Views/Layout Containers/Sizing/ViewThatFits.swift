@@ -8,9 +8,10 @@ import SwiftUI
 /// Chooses the first child that fits in the available space.
 struct ViewThatFits: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var axes: Axis.Set {
-        node.attributeValue(for: "axes", strategy: AxisSetParseStrategy()) ?? [.horizontal, .vertical]
+        node.words(for: "axes", AxisSetParseStrategy(), session: session) ?? [.horizontal, .vertical]
     }
 
     var body: some View {

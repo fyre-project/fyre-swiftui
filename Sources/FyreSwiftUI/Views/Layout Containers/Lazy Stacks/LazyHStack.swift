@@ -8,9 +8,10 @@ import SwiftUI
 /// Horizontal stack that creates views lazily.
 struct LazyHStack: View {
     let node: FyreNode
+    let session: FyreTabSession?
 
     private var alignment: VerticalAlignment {
-        node.attributeValue(for: "alignment", strategy: VerticalAlignmentParseStrategy()) ?? .center
+        node.words(for: "alignment", VerticalAlignmentParseStrategy(), session: session) ?? .center
     }
 
     private var spacing: CGFloat? {
@@ -18,7 +19,7 @@ struct LazyHStack: View {
     }
 
     private var pinnedViews: PinnedScrollableViews {
-        node.attributeValue(for: "pinnedViews", strategy: PinnedScrollableViewsParseStrategy()) ?? []
+        node.words(for: "pinnedViews", PinnedScrollableViewsParseStrategy(), session: session) ?? []
     }
 
     var body: some View {
@@ -32,13 +33,11 @@ struct LazyHStack: View {
     }
 }
 
-enum FyreContainerParseError: Error, Sendable {
-    case invalidValue(String)
-}
+struct VerticalAlignmentParseStrategy: PlainWords {
+    static let expected = "top, center, bottom, firstTextBaseline or lastTextBaseline"
 
-struct VerticalAlignmentParseStrategy: ParseStrategy, Sendable {
     func parse(_ value: String) throws -> VerticalAlignment {
-        switch FyreContainerParsing.normalizeToken(value) {
+        switch value.word {
         case "bottom":
             return .bottom
         case "center":
@@ -50,21 +49,18 @@ struct VerticalAlignmentParseStrategy: ParseStrategy, Sendable {
         case "lastTextBaseline":
             return .lastTextBaseline
         default:
-            throw FyreContainerParseError.invalidValue(value)
+            throw PlainWordsError.unknown
         }
     }
 }
 
-struct PinnedScrollableViewsParseStrategy: ParseStrategy, Sendable {
-    func parse(_ value: String) throws -> PinnedScrollableViews {
-        let tokens = FyreContainerParsing.splitOptionTokens(value)
-        guard !tokens.isEmpty else {
-            throw FyreContainerParseError.invalidValue(value)
-        }
+struct PinnedScrollableViewsParseStrategy: PlainWords {
+    static let expected = "sectionHeaders, sectionFooters, both with a comma, or all"
 
+    func parse(_ value: String) throws -> PinnedScrollableViews {
         var result: PinnedScrollableViews = []
-        for token in tokens {
-            switch token {
+        for word in value.words {
+            switch word {
             case "sectionFooters":
                 result.insert(.sectionFooters)
             case "sectionHeaders":
@@ -72,7 +68,7 @@ struct PinnedScrollableViewsParseStrategy: ParseStrategy, Sendable {
             case "all":
                 result.insert([.sectionFooters, .sectionHeaders])
             default:
-                throw FyreContainerParseError.invalidValue(value)
+                throw PlainWordsError.unknown
             }
         }
         return result

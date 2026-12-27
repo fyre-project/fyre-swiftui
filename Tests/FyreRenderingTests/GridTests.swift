@@ -143,13 +143,18 @@ struct GridTests {
         }
     }
 
-    @Test(arguments: [
-        #"[{"size":{"flexible":{"minimum":0,"maximum":1}}},{"size":{"fixed":1}},{"size":{"flexible":{"minimum":0}}}]"#,
-        "flexible(minimum: 0, maximum: 1), fixed(1), flexible(minimum: 0)",
-    ])
-    func narrowColumns(columns: String) async throws {
+    @Test func noColumns() async throws {
+        try await expectMatch("<VStack><LazyVGrid columns='[]'><Text>A</Text></LazyVGrid><Text>B</Text></VStack>") {
+            VStack {
+                LazyVGrid(columns: []) { Text("A") }
+                Text("B")
+            }
+        }
+    }
+
+    @Test func narrowColumns() async throws {
         try await expectMatch("""
-        <LazyVGrid columns='\(columns)'>
+        <LazyVGrid columns='[{"size":{"flexible":{"minimum":0,"maximum":1}}},{"size":{"fixed":1}},{"size":{"flexible":{"minimum":0}}}]'>
             <Rectangle /><Rectangle /><Rectangle />
         </LazyVGrid>
         """) {

@@ -378,7 +378,7 @@ struct WrongValueTests {
             case .days:
                 #"<MultiDatePicker id="wrong" name="a" selection="" required="true" min="2026-12-01" max="2026-12-31">"#
                     + "Days</MultiDatePicker>"
-            case .slider: #"<Slider id="wrong" name="a" in="0...10" step="1">Size</Slider>"#
+            case .slider: #"<Slider id="wrong" name="a" min="0" max="10" step="1">Size</Slider>"#
             case .stepper: #"<Stepper id="wrong" name="a" value="1">Guests</Stepper>"#
             case .date: #"<DatePicker id="wrong" name="a" value="2026-12-24T17:30:00Z">Date</DatePicker>"#
             case .color: #"<ColorPicker id="wrong" name="a" selection="red">Color</ColorPicker>"#

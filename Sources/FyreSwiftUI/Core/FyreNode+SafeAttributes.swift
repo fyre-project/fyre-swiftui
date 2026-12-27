@@ -23,16 +23,13 @@ extension FyreNode {
         bool(for: name, isPresence: false, session: session)
     }
 
-    /// The interval of a `<ProgressView>` or `<Text>` that runs by itself, from `timerInterval:start` and
-    /// `timerInterval:end`, or `timerIntervalStart` and `timerIntervalEnd`.
+    /// The interval of a `<ProgressView>` or `<Text>` that runs by itself, from `timerInterval:start` to `timerInterval:end`.
     func timerInterval(in timeZone: TimeZone, session: FyreTabSession?) -> ClosedRange<Date>? {
         func date(_ name: String) -> Date? {
             attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
         }
-        guard let start = date("timerInterval:start") ?? date("timerIntervalStart"),
-              let end = date("timerInterval:end") ?? date("timerIntervalEnd") else {
-            return nil
-        }
+        reportUnknown("timerIntervalStart", "timerIntervalEnd", instead: "timerInterval:start and timerInterval:end", session: session)
+        guard let start = date("timerInterval:start"), let end = date("timerInterval:end") else { return nil }
         if start > end {
             FyreDiagnostics.emit(
                 code: .attr001,
@@ -365,16 +362,31 @@ extension FyreNode {
         return nil
     }
 
-    /// Reads an attribute whose value is written as in a `style`, such as `[.red, .blue]`. `top` is the same as `.top`.
-    func syntaxValue<Value: SyntaxConvertible>(
-        for name: String,
-        expected: String,
-        session: FyreTabSession?
-    ) -> Value? {
-        attributeValue(for: name, expected: expected, session: session) {
-            ModifierSyntaxParser.parseExpression($0).flatMap { expression in
-                if case .identifier(let name) = expression { Value(syntax: .member(name: name)) } else { Value(syntax: expression) }
-            }
+    /// Reads what an attribute says in plain words, such as `leading`, or `horizontal,vertical`.
+    func words<Strategy: PlainWords>(for name: String, _ strategy: Strategy, session: FyreTabSession?) -> Strategy.ParseOutput? {
+        attributeValue(for: name, expected: Strategy.expected, session: session) { try? strategy.parse($0) }
+    }
+
+    /// Reads a word that stands for the value with this name in SwiftUI, such as `perceptual`.
+    func value<Value: SyntaxConvertible>(for name: String, expected: String, session: FyreTabSession?) -> Value? {
+        attributeValue(for: name, expected: expected, session: session) { Value(syntax: .member(name: $0)) }
+    }
+
+    /// Tells the author of the page that these attributes mean nothing, and which ones count instead.
+    func reportUnknown(_ names: String..., instead: String, session: FyreTabSession?) {
+        for name in names {
+            guard let raw = attributeValue(for: name) else { continue }
+            FyreDiagnostics.emit(
+                code: .attr001, message: "Ignored \(name)=\"\(raw)\", because <\(tagName)> has no such attribute.", hint: "Write \(instead).",
+                node: self, session: session, dedupeKey: "attr-unknown:\(id):\(name)", deferSessionRecord: true
+            )
+        }
+    }
+
+    /// Reads a list of values with parts, which stands in the attribute as JSON, such as `[{"color": "red", "location": 0}]`.
+    func json<Value: Decodable>(for name: String, example: String, session: FyreTabSession?) -> Value? {
+        attributeValue(for: name, expected: "JSON such as \(example)", session: session) {
+            try? JSONDecoder().decode(Value.self, from: Data($0.utf8))
         }
     }
 
@@ -413,124 +425,5 @@ extension FyreNode {
         case 0x61...0x66: return byte - 0x61 + 10
         default: return nil
         }
-    }
-}
-
-// MARK: - Numeric Range Parsing
-
-extension FyreNumberParsing {
-    /// Parses a numeric range attribute of the form `"lower...upper"` (closed) or
-    /// `"lower..<upper"` (half-open) into `(lower: Double, upper: Double)`.
-    ///
-    /// - Returns `nil` silently when the attribute is absent or whitespace-only.
-    /// - Emits a `FYRE-ATTR-001` warning and returns `nil` when the range operator is missing or
-    ///   duplicated, either bound is non-numeric / hex-float / `NaN` / non-finite, or a half-open
-    ///   range is empty or inverted (`upper <= lower`).
-    /// - For closed ranges (`a...b`), returns `(lower: a, upper: b)` so callers normalize inverted
-    ///   (`a > b`) or degenerate (`a == b`) ranges with their existing diagnostics.
-    /// - For half-open ranges (`a..<b` with `b > a`), returns `(lower: a, upper: b.nextDown)`.
-    @MainActor
-    static func parseNumericRange(
-        node: FyreNode,
-        attribute: String = "in",
-        session: FyreTabSession? = nil
-    ) -> (lower: Double, upper: Double)? {
-        guard let raw = node.attributeValue(for: attribute) else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        func emitInvalid(_ message: String, hint: String) {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: message,
-                hint: hint,
-                node: node,
-                session: session,
-                dedupeKey: "attr-range:\(node.id):\(attribute):\(trimmed)",
-                deferSessionRecord: true
-            )
-        }
-
-        let closedMatch = trimmed.range(of: "...")
-        let halfOpenMatch = trimmed.range(of: "..<")
-
-        let operatorRange: Range<String.Index>
-        let isHalfOpen: Bool
-
-        switch (closedMatch, halfOpenMatch) {
-        case (let range?, nil):
-            guard !trimmed[range.upperBound...].contains("...") else {
-                emitInvalid(
-                    "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (multiple range operators).",
-                    hint: "Provide a single numeric range such as '0...100' or '0..<100' for '\(attribute)'."
-                )
-                return nil
-            }
-            operatorRange = range
-            isHalfOpen = false
-
-        case (nil, let range?):
-            guard !trimmed[range.upperBound...].contains("..<") else {
-                emitInvalid(
-                    "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (multiple range operators).",
-                    hint: "Provide a single numeric range such as '0...100' or '0..<100' for '\(attribute)'."
-                )
-                return nil
-            }
-            operatorRange = range
-            isHalfOpen = true
-
-        case (nil, nil):
-            emitInvalid(
-                "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (missing '...' or '..<' range operator).",
-                hint: "Provide a numeric range using '...' or '..<' for '\(attribute)' (e.g. '0...100')."
-            )
-            return nil
-
-        case (_?, _?):
-            emitInvalid(
-                "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (multiple or ambiguous range operators).",
-                hint: "Provide a single numeric range such as '0...100' or '0..<100' for '\(attribute)'."
-            )
-            return nil
-        }
-
-        let lhsSlice = trimmed[..<operatorRange.lowerBound]
-        let rhsSlice = trimmed[operatorRange.upperBound...]
-
-        guard !lhsSlice.hasSuffix("."), !rhsSlice.hasPrefix(".") else {
-            emitInvalid(
-                "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (malformed range operator).",
-                hint: "Provide a numeric range using '...' or '..<' for '\(attribute)' (e.g. '0...100')."
-            )
-            return nil
-        }
-
-        guard let parsedLower = parseDouble(String(lhsSlice)),
-              let parsedUpper = parseDouble(String(rhsSlice))
-        else {
-            emitInvalid(
-                "Ignored invalid numeric range attribute \(attribute)=\"\(trimmed)\" (expected finite decimal bounds).",
-                hint: "Provide finite decimal numbers on both sides of '\(isHalfOpen ? "..<" : "...")' for '\(attribute)'."
-            )
-            return nil
-        }
-
-        let lower = parsedLower == 0 ? 0.0 : parsedLower
-        let upper = parsedUpper == 0 ? 0.0 : parsedUpper
-
-        if isHalfOpen {
-            guard upper > lower else {
-                emitInvalid(
-                    "Invalid empty or inverted half-open range \(attribute)=\"\(trimmed)\" (upper bound must be strictly greater than lower bound).",
-                    hint: "Ensure the lower bound is strictly less than the upper bound for '\(attribute)' (e.g. '0..<100')."
-                )
-                return nil
-            }
-            let adjustedUpper = upper.nextDown
-            return (lower: lower, upper: adjustedUpper == 0 ? 0.0 : adjustedUpper)
-        }
-
-        return (lower: lower, upper: upper)
     }
 }
