@@ -81,7 +81,7 @@ private final class TextFieldPage {
             #expect([range.location, range.location + range.length] == (try expected.get("selection_utf16")), place)
         }
         let edits = page.host.recordedInputs.compactMap { input -> UInt64? in
-            if case .editControl(_, _, let revision, _) = input.event { revision } else { nil }
+            if case .editControl(_, _, let revision, _, _) = input.event { revision } else { nil }
         }
         let sentRevision = edits.dropFirst(seenEdits).last
         let expectedRevision = try expected.optional("sent_edit_revision", as: NSNumber.self)?.uint64Value

@@ -155,7 +155,7 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var shownTab: String?
 
-    /// What the engine has said about this `<TabView>`, if it shows the tab of the page before instead.
+    /// What the page itself has selected in this `<TabView>`, if that shows another tab, of which the engine has not heard yet.
     @ObservationIgnored
     var stateOfEngine: FyreControlState?
 
@@ -1209,7 +1209,6 @@ public final class FyreNode: Identifiable {
             secrets: secrets
         )
         copy.takeView(of: self)
-        copy.stateOfEngine = stateOfEngine
         copy.isClientStack = isClientStack
         copy.treePaintOrder = treePaintOrder
         copy.outboundEditRevision = outboundEditRevision

@@ -774,6 +774,7 @@ public final class FyreTabSession: Identifiable {
         }
         switch result {
         case .applied:
+            if !isNewPage, !isNewPageWaiting { tellEngineOfTabs() }
             wrongValues.pageChanged()
             refreshes.noteChange(in: refreshed)
             for node in shrunkElements where store.node(for: node.id) === node {
@@ -1049,7 +1050,10 @@ public final class FyreTabSession: Identifiable {
             }
         } else if hasViews {
             if let pageBefore { shownPage(at: navigation.topPlace).takeSelectedTabs(from: pageBefore) }
-            waitForEngine { $0.returnToPage() }
+            waitForEngine {
+                $0.returnToPage()
+                $0.tellEngineOfTabs()
+            }
         } else if arrival == .inFront, event.kind != .committed {
             // The page is a copy of the one before, and that one still has its stacks and what it has opened.
             store.root?.takeNewViews()
@@ -1064,6 +1068,7 @@ public final class FyreTabSession: Identifiable {
         // A new page can come late, when the user is already in another tab.
         if arrival != .inSharedStack { showTabOfPage() }
         if isReloaded, let main = lastPage?.mainScrollView { scrollReloadedPageToStart(main) }
+        tellEngineOfTabs()
         lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
@@ -1236,6 +1241,20 @@ public final class FyreTabSession: Identifiable {
         guard let shown = stacks.first(where: \.isInSelectedTab), lastPage(in: shown) != nil,
               let stack = stacks.first(where: { lastPage(in: $0) == navigation.topEntry }) else { return }
         stack.selectTabs()
+    }
+
+    /// When another page comes, only the client knows in which tab the user stays, or that it has gone to another one. So the engine hears of
+    /// that, and a script finds the right tab. The page hears no event, because the user has done nothing on it (client-spec 9.1).
+    private func tellEngineOfTabs() {
+        for tabView in store.navigationContainers {
+            guard let stateOfPage = tabView.stateOfEngine else { continue }
+            if TabView.lacksShownTab(tabView) {
+                // Then the one that the page has selected counts.
+                (tabView.shownTab, tabView.controlState, tabView.stateOfEngine) = (nil, stateOfPage, nil)
+            } else {
+                send(tabView.controlState, of: tabView, isFinal: true, isFromUser: false)
+            }
+        }
     }
 
     /// Shows a new page without its navigation event.
@@ -1732,24 +1751,27 @@ public final class FyreTabSession: Identifiable {
         #endif
         outboundEditRevision &+= 1
         if outboundEditRevision == 0 { outboundEditRevision = 1 }
-        let editRevision: UInt64
-        if let node = store.node(for: nodeID) {
-            if case .text = state {
-                node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
-                editedTextControlID = isFinal ? nil : nodeID
-            }
-            node.outboundEditRevision &+= 1
-            if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
-            editRevision = node.outboundEditRevision
-            node.stateOfEngine = nil
-            if node.controlState != state {
-                node.controlState = state
-                wrongValues.end()
-            }
-        } else {
-            editRevision = outboundEditRevision
+        guard let node = store.node(for: nodeID) else {
+            return dispatchInput(.editControl(nodeID: nodeID, state: state, editRevision: outboundEditRevision, isFinal: isFinal))
         }
-        dispatchInput(.editControl(nodeID: nodeID, state: state, editRevision: editRevision, isFinal: isFinal))
+        if case .text = state {
+            node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
+            editedTextControlID = isFinal ? nil : nodeID
+        }
+        if node.controlState != state {
+            node.controlState = state
+            wrongValues.end()
+        }
+        send(state, of: node, isFinal: isFinal, isFromUser: true)
+    }
+
+    private func send(_ state: FyreControlState, of node: FyreNode, isFinal: Bool, isFromUser: Bool) {
+        node.outboundEditRevision &+= 1
+        if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
+        node.stateOfEngine = nil
+        dispatchInput(.editControl(
+            nodeID: node.id, state: state, editRevision: node.outboundEditRevision, isFinal: isFinal, isFromUser: isFromUser
+        ))
     }
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
@@ -2780,7 +2802,7 @@ public final class FyreTabSession: Identifiable {
         if case .editControl = event { edits += 1 }
         #endif
         switch event {
-        case .activate(let nodeID), .editControl(let nodeID, _, _, _), .customEvent(let nodeID, _, _, true):
+        case .activate(let nodeID), .editControl(let nodeID, _, _, _, true), .customEvent(let nodeID, _, _, true):
             lastUsedNode = store.node(for: nodeID)
             // As in a browser, the page hears `focus` before `input` or `click`.
             if store.firstFocusNodeID == nodeID { tellFirstFocus(at: nodeID) }
@@ -2809,7 +2831,7 @@ private extension FyreInputEvent {
     var nodeID: FyreNodeID? {
         switch self {
         case let .activate(nodeID),
-             let .editControl(nodeID, _, _, _),
+             let .editControl(nodeID, _, _, _, _),
              let .ime(nodeID, _, _),
              let .hover(nodeID, _),
              let .customEvent(nodeID, _, _, _):

@@ -1,8 +1,9 @@
 #if !os(watchOS)
 import FyreBridge
-import FyreCraneMock
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import SwiftUI
+import Synchronization
 import Testing
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -42,6 +43,42 @@ struct TabHistoryTests {
         #expect(app.session.debugDiagnostics.isEmpty)
         await app.close()
     }
+
+    @Test("A script finds the tab that the user sees, also on the next page, and hears no event for that (#423)", arguments: [nil, FyrePresentationHint.push])
+    func tabForScripts(hint: FyrePresentationHint?) async throws {
+        let app = try await TabbedApp(selection: "inbox")
+        try app.choose("settings")
+        app.session.navigate(to: TabbedApp.url("mail"), presentationHint: hint)
+        #expect(await app.shows("mail", in: "settings"))
+        #expect(await waitUntil { app.selectionForScripts == "settings" })
+        // These are from the tap on the page before.
+        #expect(app.events == ["input", "change"])
+
+        // The page can still select another one, and the user as well.
+        app.host.emitOps(tabID: app.session.id, ops: [
+            .setControlState(nodeID: try #require(app.tabView).id, state: .selection(values: ["inbox"]), acknowledgedEditRevision: 0),
+        ])
+        #expect(await app.shows("mail", in: "inbox"))
+        app.session.goBack()
+        #expect(await app.shows("start", in: "inbox"))
+        #expect(await waitUntil { app.selectionForScripts == "inbox" })
+        try app.choose("settings")
+        #expect(await app.shows("start", in: "settings"))
+        #expect(await waitUntil { app.selectionForScripts == "settings" && app.events == ["input", "change", "input", "change"] })
+        #expect(app.session.debugDiagnostics.isEmpty)
+        await app.close()
+    }
+
+    @Test("If the next page does not have the tab of the user, it shows the one that it has selected itself")
+    func missingTab() async throws {
+        let app = try await TabbedApp(selection: "inbox")
+        try app.choose("settings")
+        #expect(await app.shows("start", in: "settings"))
+        app.session.navigate(to: TabbedApp.url("without-settings"))
+        #expect(await app.shows("without-settings", in: "inbox"))
+        #expect(await waitUntil { app.selectionForScripts == "inbox" })
+        await app.close()
+    }
 }
 
 /// An app with two tabs. Each page has a color of its own, in both of them.
@@ -49,6 +86,7 @@ struct TabHistoryTests {
 private final class TabbedApp {
     private static let colors: [String: (red: UInt8, green: UInt8, blue: UInt8)] = [
         "start": (0, 0, 0), "mail": (255, 0, 0), "account": (0, 255, 0), "name": (0, 0, 255), "other": (255, 255, 0),
+        "without-settings": (255, 0, 255),
     ]
     private static let size = CGSize(width: 400, height: 600)
 
@@ -56,14 +94,26 @@ private final class TabbedApp {
     let engine: FyreEngine
     let session: FyreTabSession
     private let window: HostedWindow<FyreView>
+    private let heard = Heard()
+
+    /// What the pages have heard of their tabs.
+    private final class Heard: Sendable {
+        let events = Mutex<[String]>([])
+    }
 
     static func url(_ page: String) -> URL { URL(string: "https://fyre.local/\(page)")! }
 
-    init() async throws {
+    /// `selection` is the tab that each page selects itself.
+    init(selection: String? = nil) async throws {
         for (page, color) in Self.colors {
             let color = "<Color red='\(color.red / 255)' green='\(color.green / 255)' blue='\(color.blue / 255)' />"
-            let tabs = ["inbox", "settings"].map { "<Tab title='\($0)' value='\($0)'><NavigationStack id='\($0)'>\(color)</NavigationStack></Tab>" }
-            host.registerRoute("/\(page)", vml: "<TabView>\(tabs.joined())</TabView>")
+            let names = page == "without-settings" ? ["help", "inbox"] : ["inbox", "settings"]
+            let tabs = names.map { "<Tab title='\($0)' value='\($0)'><NavigationStack id='\($0)'>\(color)</NavigationStack></Tab>" }
+            host.registerRoute("/\(page)", vml: "<TabView\(selection.map { " selection='\($0)'" } ?? "")>\(tabs.joined())</TabView>")
+        }
+        host.onPageEvent { [heard] _, name in
+            if ["input", "change"].contains(name) { heard.events.withLock { $0.append(name) } }
+            return false
         }
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: Self.url("start"))
@@ -73,12 +123,20 @@ private final class TabbedApp {
     }
 
     private var page: FyreShownPage { session.shownPage(at: session.navigation.topPlace) }
-    private var tabView: FyreNode? { page.containers.first { $0.tagName == "TabView" } }
+    var tabView: FyreNode? { page.containers.first { $0.tagName == "TabView" } }
+
+    var events: [String] { heard.events.withLock(\.self) }
+
+    /// The tab that is selected for the scripts of the page in front.
+    var selectionForScripts: String? {
+        guard let page = host.currentRoot(for: session.id), case .selection(let tabs)? = page.first("TabView")?.controlState else { return nil }
+        return tabs.first
+    }
 
     func choose(_ tab: String) throws {
         let tabView = try #require(tabView)
         guard TabView.shownTab(of: tabView) != tab else { return }
-        session.editControl(tabView.id, state: .selection(values: [tab]))
+        session.editControl(tabView.id, state: .selection(values: [tab]), isFinal: true)
         session.userHasChosen(tab: tab, of: tabView)
     }
 
@@ -107,6 +165,12 @@ private final class TabbedApp {
     func close() async {
         window.close()
         await engine.shutdown()
+    }
+}
+
+private extension FyreSubtreeNode {
+    func first(_ tagName: String) -> FyreSubtreeNode? {
+        self.tagName == tagName ? self : children.lazy.compactMap { $0.first(tagName) }.first
     }
 }
 #endif

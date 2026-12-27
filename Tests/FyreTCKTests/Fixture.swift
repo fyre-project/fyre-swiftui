@@ -184,7 +184,8 @@ extension Fixture {
             nodeID: try number("node_id"),
             state: try object("state").controlState(),
             editRevision: try number("edit_revision"),
-            isFinal: try bool("is_final")
+            isFinal: try bool("is_final"),
+            isFromUser: try bool("is_from_user")
         )
         case "key": .key(
             nodeID: try optional("node_id", as: NSNumber.self)?.uint64Value,

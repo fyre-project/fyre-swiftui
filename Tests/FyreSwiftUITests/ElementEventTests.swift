@@ -136,7 +136,7 @@ struct ElementEventTests {
         for input in page.heard {
             switch input {
             case .activate: events.insert("click")
-            case let .editControl(_, state, _, isFinal):
+            case let .editControl(_, state, _, isFinal, _):
                 if state != value { events.insert("input") }
                 value = state
                 if isFinal { events.insert("change") }
