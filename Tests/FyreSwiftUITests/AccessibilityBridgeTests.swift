@@ -102,6 +102,48 @@ struct AccessibilityBridgeTests {
     }
 
     #if os(macOS)
+    /// Most texts have no layer for any of this around them. When one comes or goes, the page must not hear of that.
+    @Test("A text appears once, also if it is disabled later, and a live region says the same only once")
+    @MainActor
+    func textKeepsItsView() async throws {
+        @MainActor final class Heard {
+            var appeared = 0
+            var announced: [String] = []
+        }
+        struct Counted: ViewModifier {
+            let heard: Heard
+            func body(content: Content) -> some View { content.onAppear { heard.appeared += 1 } }
+        }
+        let heard = Heard()
+        FyreAccessibilityAnnouncementDispatcher.onAnnounce = { text, _ in heard.announced.append(text) }
+        defer { FyreAccessibilityAnnouncementDispatcher.onAnnounce = nil }
+        let registry = FyreElementRegistry.standard()
+        registry.registerViewModifier("counted") { _ in Counted(heard: heard) }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<VStack><Text id='text' style='counted()'>One</Text><Text id='live' aria-live='polite'>Saved</Text></VStack>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 200))
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared && heard.appeared == 1 && heard.announced == ["Saved"] })
+        let nodes = try #require(session.store.root).nodesOfPage.values
+        let text = try #require(nodes.first { $0.explicitID == "text" }), live = try #require(nodes.first { $0.explicitID == "live" })
+
+        for isDisabled in [true, false] {
+            host.emitOps(tabID: session.id, ops: [
+                isDisabled ? .setAttribute(nodeID: text.id, name: "disabled", value: "") : .removeAttribute(nodeID: text.id, name: "disabled"),
+                .setAttribute(nodeID: live.id, name: "aria-live", value: isDisabled ? "off" : "polite"),
+            ])
+            #expect(await waitUntil { text.isDisabled == isDisabled })
+            // Only when SwiftUI has shown the change, the elements say where they are.
+            await session.measurement.measure()
+            window.layout()
+            #expect(heard.appeared == 1, "disabled: \(isDisabled)")
+            #expect(heard.announced == ["Saved"], "disabled: \(isDisabled)")
+        }
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("Live FyreView announces aria-live mutations, propagates Dynamic Type to CSS env, and tracks DOM focus")
     @MainActor
     func liveFyreViewAccessibilityIntegration() async throws {
