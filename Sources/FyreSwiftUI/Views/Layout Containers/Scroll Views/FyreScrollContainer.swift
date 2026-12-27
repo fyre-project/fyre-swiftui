@@ -43,6 +43,8 @@ private struct FyreScrollContainer: ViewModifier {
     private struct Position: Equatable {
         let metrics: FyreScrollMetrics
         let topInset: Double
+        /// Before its first layout, a scroll view has none.
+        var hasSize = true
 
         /// A list at its start also shows what is above its first row, so that row says nothing.
         var isAtStart: Bool { metrics.offsetX <= 0 && metrics.offsetY <= 0 }
@@ -63,6 +65,8 @@ private struct FyreScrollContainer: ViewModifier {
         var lastCommandBefore: UInt64 = 0
         /// Waits until the view has come to rest.
         var rest: Task<Void, Never>?
+        /// The last command, if all of its scrolls were over before the view had a size.
+        var commandWithoutSize: FyreScrollCommand?
     }
 
     /// What `<ScrollView scrollPosition="row-20" scrollPositionAnchor="top">` asks for.
@@ -125,10 +129,18 @@ private struct FyreScrollContainer: ViewModifier {
                 .scrollPosition($position, anchor: rowPosition?.anchor)
                 .onEveryChange(of: position) { reportRow() }
                 .onScrollGeometryChange(for: Position.self) {
-                    Position(metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top)
+                    Position(
+                        metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top,
+                        hasSize: $0.containerSize.width > 0 && $0.containerSize.height > 0
+                    )
                 } action: { _, position in
                     report(position)
                     goToStart(from: position.metrics)
+                    if position.hasSize, let command = movement.commandWithoutSize {
+                        movement.commandWithoutSize = nil
+                        scrollByPage()
+                        scrollToElement(of: command, with: proxy)
+                    }
                 }
                 .onReturn(to: node, isFrozen: liveSession == nil) {
                     movement.phase = .idle
@@ -346,6 +358,7 @@ private struct FyreScrollContainer: ViewModifier {
         rowExchange.isPlaceOfPage = true
         repetition?.cancel()
         correction = nil
+        movement.commandWithoutSize = nil
         scrollByPage()
         if let target = node.descendant(withID: row) {
             position.scrollTo(id: target.baseRenderID, anchor: rowPosition.anchor)
@@ -389,6 +402,7 @@ private struct FyreScrollContainer: ViewModifier {
             rowExchange.isPlaceOfPage = false
             repetition?.cancel()
             correction = nil
+            movement.commandWithoutSize = nil
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
@@ -410,15 +424,21 @@ private struct FyreScrollContainer: ViewModifier {
                         if !$0.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) }
                     }
                 }
-            case let .node(nodeID, anchor):
-                guard let target = liveSession.store.node(for: nodeID) else { continue }
-                clearPosition()
-                // The view of a container inside this one may only exist after this one has scrolled to it.
-                let inner = container(insideFor: command, in: liveSession)
-                scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
-                    inner.map { liveSession.pass(command, to: $0) }
-                }
+            case .node:
+                scrollToElement(of: command, with: proxy)
             }
+        }
+    }
+
+    private func scrollToElement(of command: FyreScrollCommand, with proxy: ScrollViewProxy) {
+        guard case let .node(nodeID, anchor) = command.target, let liveSession, let target = liveSession.store.node(for: nodeID) else { return }
+        clearPosition()
+        // The view of a container inside this one may only exist after this one has scrolled to it.
+        let inner = container(insideFor: command, in: liveSession)
+        scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: command.animated ? .default : nil, with: proxy) {
+            // Before the first layout, SwiftUI does not know where anything is. Then this has to come once more.
+            if command.id == lastCommandID, movement.position?.hasSize == false { movement.commandWithoutSize = command }
+            inner.map { liveSession.pass(command, to: $0) }
         }
     }
 
@@ -449,6 +469,21 @@ private struct FyreScrollContainer: ViewModifier {
         }
     }
 
+    /// Another row of the same stack, at this part of the way to the element of a command. `nil` if SwiftUI has built the row of the element.
+    private func detour(to path: [FyreNode], part: Int) -> FyreNode? {
+        guard !node.hasRows, movement.position?.hasSize != false,
+              let missing = path.first(where: { NodeContent.isMeasured($0) && !$0.lastReportedIsRendered }) else { return nil }
+        var stack = missing.parent
+        while let next = stack, next !== node, !NodeContent.isMeasured(next) { stack = next.parent }
+        // A group or a section has no view of its own, so its rows are those of the stack.
+        func rows(of node: FyreNode) -> [FyreNode] {
+            node.renderableNonTemplateChildren().flatMap { NodeContent.isMeasured($0) ? [$0] : rows(of: $0) }
+        }
+        let all = stack.map(rows) ?? []
+        guard let index = all.firstIndex(where: { $0 === missing }), index > 0 else { return nil }
+        return all[index / part]
+    }
+
     private func scroll(
         to target: FyreNode,
         anchor: UnitPoint?,
@@ -457,9 +492,10 @@ private struct FyreScrollContainer: ViewModifier {
         completion: @escaping () -> Void
     ) {
         let path = target.path(in: node) + ([.top, nil].contains(anchor) ? target.pathToFirstRow : [])
+        var animation = animation
         #if os(macOS)
         // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
-        let animation = node.tagName == "List" && !target.lastReportedIsRendered ? nil : animation
+        if node.tagName == "List", !target.lastReportedIsRendered { animation = nil }
         #endif
         let commandID = lastCommandID
         func scroll(completion: @escaping () -> Void = {}) {
@@ -474,8 +510,24 @@ private struct FyreScrollContainer: ViewModifier {
         }
         /// Once the row has been built, its height and what is inside it are known. All of this happens in one go. A scroll that
         /// comes any later would undo what the user has scrolled in the meantime.
-        func scroll(times: Int) {
-            scroll { if times > 1, commandID == lastCommandID { scroll(times: times - 1) } else { completion() } }
+        func scroll(times: Int, completion: @escaping () -> Void) {
+            scroll {
+                if times > 1, commandID == lastCommandID { scroll(times: times - 1, completion: completion) } else { completion() }
+            }
+        }
+        /// For some heights of its rows, a lazy stack stops before the last ones and never builds them, also in stock SwiftUI. It is then at the
+        /// end of what it has guessed as its length. It guesses anew when it has built other rows, so this goes to one of them first. The next
+        /// guess can be a bad one, too, but hardly several of them.
+        func scrollUntilThere(times: Int, detours: Int = 0, completion: @escaping () -> Void = {}) {
+            scroll(times: times) {
+                guard commandID == lastCommandID, detours < 4, let row = detour(to: path, part: detours + 2) else { return completion() }
+                animation = nil
+                withAnimation(nil, completionCriteria: .logicallyComplete) {
+                    proxy.scrollTo(row, anchor: anchor)
+                } completion: {
+                    scrollUntilThere(times: 3, detours: detours + 1, completion: completion)
+                }
+            }
         }
         #if os(macOS)
         if ["List", "Table"].contains(node.tagName) {
@@ -496,11 +548,11 @@ private struct FyreScrollContainer: ViewModifier {
         } completion: {
             guard commandID == lastCommandID else { return completion() }
             if animation == nil {
-                scroll(times: 3)
+                scrollUntilThere(times: 3, completion: completion)
                 scrollAgain { _ in scroll() }
             } else {
                 scroll(completion: completion)
-                correction = { scroll() }
+                correction = { scrollUntilThere(times: 1) }
             }
         }
     }

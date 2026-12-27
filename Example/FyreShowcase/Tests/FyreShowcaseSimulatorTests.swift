@@ -1742,6 +1742,68 @@ struct ScrollCommandTests {
         #expect(distanceToEnd() < 1)
         await engine.shutdown()
     }
+
+    /// On a busy iPhone, a page can get its command and do all of it before its first layout. This window has no size until then.
+    @Test("A command that comes before the page has a size gets to its row")
+    func withoutSize() async throws {
+        let rows = (0..<200).map { "<Text id='row-\($0)' style='frame(height: \([40, 90, 200][$0 % 3]))'>Row \($0)</Text>" }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        var nextID: FyreNodeID = 1
+        let root = try LocalVMLParser.parse("<ScrollView><LazyVStack>\(rows.joined())</LazyVStack></ScrollView>", manifest: .standard, startingNodeID: &nextID)
+        let window = HostedWindow(FyreView(session: session), size: .zero)
+        defer { window.close() }
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
+        #expect(await waitUntil { session.store.root?.descendant(withID: "row-150") != nil })
+        let row = try #require(session.store.root?.descendant(withID: "row-150"))
+        host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: row.id, anchor: .center)])
+        #expect(await waitUntil { session.lastScrollCommandID > 0 && session.scrollCommands.isEmpty })
+        _ = await waitUntilStill { window.views(UIScrollView.self).first?.contentOffset }
+
+        window.window.frame.size = SimulatorTestSupport.defaultHostSize
+        window.layout()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        func isOnScreen() -> Bool {
+            guard session.geometry.isRendered(row.id), let box = session.geometry.layoutBox(for: row.id) else { return false }
+            return box.height > 0 && box.y >= 0 && box.y + box.height <= window.window.bounds.height
+        }
+        #expect(await waitUntil(condition: isOnScreen))
+        _ = await waitUntilStill { session.geometry.layoutBox(for: row.id) }
+        #expect(isOnScreen())
+        await engine.shutdown()
+    }
+
+    /// For some heights of the rows, SwiftUI stops before the last ones and never builds them. The numbers are formulas for which this happened on
+    /// an iPhone. The view has a size of its own, because the size counts, too.
+    @Test("A command gets to the last row, also with heights for which SwiftUI stops before it", arguments: [
+        (8, [199]), (9, [199]), (110, [199]), (117, [199]), (44, [150, 20, 199]), (47, [150, 20, 199]), (95, [150, 20, 199]),
+    ])
+    func lastRow(factor: Int, targets: [Int]) async throws {
+        let rows = (0..<200).map { "<Text id='row-\($0)' style='frame(height: \(30 + $0 * factor % 190))'>Row \($0)</Text>" }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        var nextID: FyreNodeID = 1
+        let page = "<ScrollView style='frame(width: 300, height: 600)'><LazyVStack>\(rows.joined())</LazyVStack></ScrollView>"
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &nextID)),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize)
+        defer { window.close() }
+        #expect(await waitUntil { session.store.root?.descendant(withID: "row-0")?.lastReportedIsRendered == true })
+        var scrollView: UIScrollView? { window.views(UIScrollView.self).first }
+        for target in targets {
+            let row = try #require(session.store.root?.descendant(withID: "row-\(target)"))
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: row.id, anchor: .center)])
+            #expect(await waitUntil { row.lastReportedIsRendered }, "Row \(target)")
+            _ = await waitUntilStill { scrollView?.contentOffset }
+            #expect(row.lastReportedIsRendered, "Row \(target)")
+        }
+        let view = try #require(scrollView)
+        #expect(view.contentSize.height - view.bounds.maxY < 1)
+        await engine.shutdown()
+    }
 }
 
 private extension HostedWindow {
