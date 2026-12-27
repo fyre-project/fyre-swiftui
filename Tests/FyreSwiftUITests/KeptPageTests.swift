@@ -47,6 +47,12 @@ struct KeptPageTests {
         }
     }
 
+    private static let move: Comment = "On macOS 26, a page with a lazy stack goes to its next row (#431)"
+
+    private static func moves(_ container: Container) -> Bool {
+        if #available(macOS 27, *) { false } else { container == .lazyVStack }
+    }
+
     @Test("After a push and back, the page is where it was", arguments: Container.allCases, Change.allCases)
     func pushAndBack(container: Container, change: Change) async throws {
         for goesBackByHand in [false, true] {
@@ -66,13 +72,35 @@ struct KeptPageTests {
             #expect(await waitUntil { tab.scrollViews.first === scrollView })
             await tab.settle()
             #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
-            #expect(jumps.positions.isEmpty)
             // The engine hears where the new nodes are. The header of a table covers its top.
             let node = try #require(tab.node(where: \.isScrollContainer))
             let offset = 1500 + Double(scrollView.contentView.contentInsets.top)
-            #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == offset })
+            // With a banner, it only moves in one of the two ways.
+            await withKnownIssue(Self.move, isIntermittent: change == .bannerInFront) {
+                #expect(jumps.positions.isEmpty)
+                #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == offset })
+            } when: {
+                Self.moves(container)
+            }
             await tab.close()
         }
+    }
+
+    @Test("A page with high rows is where it was, also if the next row is near the edge")
+    func rowNearTheEdge() async throws {
+        let rows = (0..<300).map { "<Text style='frame(height: 71)'>Row \($0)</Text>" }.joined()
+        let home = TestTab.Markup.stack("<ScrollView><LazyVStack spacing=\"0\">\(rows)</LazyVStack></ScrollView>")
+        let tab = try await TestTab(home)
+        let scrollView = try #require(tab.scrollViews.first)
+        // The next row begins 22 points further down.
+        let jumps = tab.scroll(scrollView, to: 1540)
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
+        try tab.show(home, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && tab.scrollViews.first === scrollView })
+        await tab.settle()
+        withKnownIssue(Self.move) { #expect(jumps.positions.isEmpty) } when: { Self.moves(.lazyVStack) }
+        await tab.close()
     }
 
     @Test("A list of ten thousand rows is where it was")
@@ -124,7 +152,7 @@ struct KeptPageTests {
         #expect(await waitUntil { !tab.session.page(for: tab.session.navigation.rootEntry).isFrozen })
         await tab.settle()
         #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
-        #expect(jumps.positions.isEmpty)
+        withKnownIssue(Self.move) { #expect(jumps.positions.isEmpty) } when: { Self.moves(container) }
         await tab.close()
     }
 
