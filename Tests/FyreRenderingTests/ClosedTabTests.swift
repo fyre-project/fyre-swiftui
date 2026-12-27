@@ -215,7 +215,7 @@ struct GonePageTests {
         """
         let app = SmallApp(page: page)
         let session = try await app.engine.openTab(url: app.address)
-        await app.show(FyreView(session: session), size: UIScreen.main.bounds.size)
+        await app.show(FyreView(session: session), size: sceneOfApp.screen.bounds.size)
         let window = try #require(app.window)
         for _ in 0..<3 {
             #expect(await waitUntil { app.shown.pixels != nil })
