@@ -764,6 +764,9 @@ struct ModifierCollection: ViewModifier, Sendable {
     /// Whether the view has room for a scale and a rotation, also while it has none.
     var hasEffect: Bool { !viewState.isEmpty }
 
+    /// Whether something in it can ask for its element or for the page. When that changes, SwiftUI builds the view again anyway.
+    var needsEnvironment: Bool { hasEffect || !Self.decompose(modifiers, hasEffect: false).dynamic.isEmpty }
+
     nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
         // So that ``FyreFastStyleLayer`` can take both. This draws the same, unless the blur is opaque.

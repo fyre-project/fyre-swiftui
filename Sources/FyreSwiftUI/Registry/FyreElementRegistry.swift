@@ -429,6 +429,9 @@ public final class FyreElementRegistry {
             || shapeModifiers[name] != nil
     }
 
+    /// Whether the element is a `<Text>` with the view of the client, and not with one of the app.
+    func isBuiltInText(_ tagName: String) -> Bool { tagName == "Text" && plainViewTags.contains(tagName) }
+
     /// Returns `true` if the view for `tagName` applies its own context-specific
     /// modifiers (such as `Text`, `Image`, or `Shape` views).
     func isContextSpecificModifierView(_ tagName: String) -> Bool {
@@ -1017,6 +1020,19 @@ public final class FyreElementRegistry {
 struct FyreElementSurroundings {
     var context = FyreRenderContext.detached
     var timeZone = TimeZone.current
+    /// Only ``NodeContent`` knows it.
+    var environment: FyreElementEnvironment?
+}
+
+/// What the style of an element, and the views in it, find in the environment.
+struct FyreElementEnvironment: ViewModifier {
+    let node: FyreNode
+    let context: FyreRenderContext
+    let zOrder: Int
+
+    func body(content: Content) -> some View {
+        content.environment(node).environment(\.fyreContext, context).environment(\.fyreZOrder, zOrder)
+    }
 }
 
 /// A view that is otherwise a part of ``NodeContent``, inside of another view.

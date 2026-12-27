@@ -313,7 +313,10 @@ struct NodeContent: View {
         zOrderBase: Int
     ) -> some View {
         let boundContext = nodeContext
-        let surroundings = FyreElementSurroundings(context: boundContext, timeZone: timeZone)
+        let surroundings = FyreElementSurroundings(
+            context: boundContext, timeZone: timeZone,
+            environment: FyreElementEnvironment(node: node, context: boundContext, zOrder: zOrderBase)
+        )
         let renderResult = registry.renderViewResult(for: node, in: surroundings, onError: { error in
             FyreDiagnostics.emit(
                 code: .view001,
@@ -344,9 +347,11 @@ struct NodeContent: View {
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
+            } else if registry.isBuiltInText(node.tagName) {
+                // It applies its style itself, too, and puts the environment only where the style needs that.
+                rendered
             } else if registry.isContextSpecificModifierView(node.tagName) {
-                // A text, an image or a shape applies its style itself. With a second, empty layer around each text, a long page would need a
-                // tenth more time to open.
+                // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
                     .environment(\.fyreGroupZIndex, groupZIndex)
                     .zIndex(groupZIndex)
@@ -451,8 +456,6 @@ struct NodeContent: View {
         if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
             let content = SwiftUI.Text(text)
-                .environment(node)
-                .environment(\.fyreContext, nodeContext)
                 .modifier(
                     NodeGeometryTrackingModifier(
                         node: node,

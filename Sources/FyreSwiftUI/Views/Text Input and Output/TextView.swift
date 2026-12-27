@@ -128,7 +128,9 @@ struct TextView: View {
             }
         }()
 
-        let view = Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant).modifier(viewModifiers.on(node))
+        let view = Self.styled(
+            Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant), with: viewModifiers.on(node), in: surroundings.environment
+        )
         if links.nodes.isEmpty, !links.hasMarkdown {
             view
         } else {
@@ -156,6 +158,16 @@ struct TextView: View {
             session: session
         )
         return .discarded
+    }
+
+    /// Most texts have a style that asks for nothing. With the environment around each of them, a long page would open later.
+    @ViewBuilder
+    private static func styled(_ text: some View, with modifiers: ModifierCollection, in environment: FyreElementEnvironment?) -> some View {
+        if let environment, modifiers.needsEnvironment {
+            text.modifier(modifiers).modifier(environment)
+        } else {
+            text.modifier(modifiers)
+        }
     }
 
     @ViewBuilder

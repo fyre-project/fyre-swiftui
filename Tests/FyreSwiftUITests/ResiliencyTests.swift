@@ -1381,6 +1381,31 @@ struct FyreDiagnosticsTests {
         await engine.shutdown()
     }
 
+    /// A text without a style puts nothing into the environment.
+    @Test("The style of a text finds its element, also if it comes later", arguments: [false, true])
+    func styleOfTextFindsElement(comesLater: Bool) async throws {
+        let recorder = EnvProbeRecorder()
+        NodeEnvProbeModifier.activeRecorder = recorder
+        defer { NodeEnvProbeModifier.activeRecorder = nil }
+        let registry = FyreElementRegistry.standard()
+        registry.registerViewModifier(NodeEnvProbeModifier.self)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<VStack><Text \(comesLater ? "" : "style='nodeEnvProbe()'")>Text</Text></VStack>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 200))
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
+        let text = try #require(session.store.root?.nodesOfPage.values.first { $0.tagName == "Text" })
+        if comesLater {
+            #expect(recorder.modifierNodeIDs.isEmpty)
+            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: text.id, name: "style", value: "nodeEnvProbe()")])
+        }
+        #expect(await waitUntil { !recorder.modifierNodeIDs.isEmpty })
+        #expect(Set(recorder.modifierNodeIDs) == [text.id] && Set(recorder.contextNodeIDs) == [text.id])
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("NodeView applies .disabled(node.isDisabled) centrally from attribute and interactionStates")
     func nodeViewAppliesDisabledCentrally() async throws {
         let recorder = EnvProbeRecorder()
