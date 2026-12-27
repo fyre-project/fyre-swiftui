@@ -24,7 +24,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Tests/PublicAPI` | Everything that an app can use, one declaration in each line. See "Public API". |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
-| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. It is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. A release build of the package builds it, too, so it cannot use `@testable`. What it needs from the inside of the client is `package`. |
+| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). A product, because add-on libraries test themselves with it, but no app may link it. It is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. A release build of the package builds it, too, so it cannot use `@testable`. What it needs from the inside of the client is `package`. |
 
 ## Build, Test & Showcase Commands
 

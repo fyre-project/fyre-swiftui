@@ -167,6 +167,7 @@ swift run FyrePreviewApp --route /forms
 | `FyreBridge` | The protocol for an engine, and the values that cross it. An app needs it for a few types, such as `FyreClientProfile` |
 | `FyreCharts` | Lets a page show charts, with the marks and axes of Swift Charts ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/Charts.md)). An app without it does not get larger |
 | `FyreLocation`, `FyreMotion`, `FyreNotifications` | Let a page ask for the location, the motion of the device, or notifications. An app without them needs no permission for these |
+| `FyreTestSupport` | Only for tests: what an add-on library needs to compare a page with the same views in Swift. Never add it to an app. It can change at any time |
 
 No library needs another package.
 
