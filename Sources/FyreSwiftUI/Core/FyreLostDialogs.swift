@@ -44,9 +44,10 @@ struct FindsLostDialogs: ViewModifier {
     /// the system has a dialog of its own in front, because the app is not active then.
     private var placeWithoutDialog: FyreDialogHost? {
         guard let window = host.view?.window, window.windowScene?.activationState == .foregroundActive, let root = window.rootViewController else { return nil }
-        let controllers = Array(sequence(first: root, next: \.presentedViewController))
-        guard let front = controllers.last, !(front is UIAlertController), !controllers.contains(where: { $0.isBeingPresented || $0.isBeingDismissed })
-        else { return nil }
+        let controllers = session.controllers(from: root)
+        // On a Vision Pro, what a tab has opened can be next to an alert, and not in front of it.
+        let hasAlert = controllers.contains { $0 is UIAlertController && $0.presentedViewController == nil }
+        guard let front = controllers.last, !hasAlert, !controllers.contains(where: { $0.isBeingPresented || $0.isBeingDismissed }) else { return nil }
         return session.dialogHosts.last { $0.view?.isDescendant(of: front.view) == true }
     }
 
