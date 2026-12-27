@@ -163,8 +163,7 @@ struct NodeContent: View {
             EmptyView()
         case "vml":
             if let bodyNode = node.children.first(where: { $0.kind == .element && $0.tagName == "body" }) {
-                // Without `AnyView`, the type of this body would lead back to itself, and iOS 18 would crash.
-                AnyView(NodeView(node: bodyNode))
+                NodeView(node: bodyNode)
             } else {
                 ForEach(FyreNode.disambiguatedChildren(node.renderableNonTemplateChildren())) { item in
                     NodeView(node: item.node)

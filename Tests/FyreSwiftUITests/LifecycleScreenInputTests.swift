@@ -277,6 +277,8 @@ private final class Screen {
         let window = HostedWindow(FyreView(session: session), size: Self.size)
         self.window = window
         #expect(await waitUntil { window.hasAppeared })
+        // On macOS 26, a `<Link>` only hears a click a moment after it has appeared.
+        _ = await waitUntilStill { window.hosting.frame }
     }
 
     func close() async {

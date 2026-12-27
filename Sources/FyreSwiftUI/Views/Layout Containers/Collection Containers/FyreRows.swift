@@ -366,10 +366,5 @@ private struct FyreTypedRow: View {
             .modifier(style.passingOn(children.first))
             .tag(children.first?.stringTag ?? row.node.rowValue ?? "")
         }
-
-        /// Before version 26, SwiftUI does not get this from the type of the body, and would build every row of a list.
-        nonisolated static func _viewListCount(
-            inputs: _ViewListCountInputs, body: (_ViewListCountInputs) -> Int?
-        ) -> Int? { 1 }
     }
 }
