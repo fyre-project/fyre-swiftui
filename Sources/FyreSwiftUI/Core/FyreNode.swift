@@ -1155,8 +1155,9 @@ public final class FyreNode: Identifiable {
         viewID = previous.viewID
         viewGeneration = previous.viewGeneration
         contentGeneration = previous.contentGeneration
-        // What the view is built from may only grow, or SwiftUI builds it again.
-        viewState.formUnion(previous.viewState)
+        // What the view is built from may only grow, or SwiftUI builds it again. If an element of another page holds nothing, that does no
+        // harm. With the room for the state of the last page, it would stand at a whole pixel, because of its ``StyleEffect``.
+        if id == previous.id || !viewState.isEmpty { viewState.formUnion(previous.viewState) }
         hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
         hasHadFocus = hasHadFocus || previous.hasHadFocus
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
