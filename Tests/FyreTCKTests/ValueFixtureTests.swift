@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
@@ -25,7 +26,7 @@ extension FyreTCKTests {
             try await page.check(testCase.object("expected"), place: "\(vml)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 16)
+        #expect(scenarios.count == 18)
         for scenario in scenarios {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step)
@@ -76,6 +77,12 @@ private final class ControlPage {
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
+    private let heard = Heard()
+
+    /// What the page has heard about its control since the last step.
+    private final class Heard: Sendable {
+        let events = Mutex<[String]>([])
+    }
 
     init(elements: [FyreElementDefinitionSpec], timeZone: String, now: Date) async throws {
         let registry = FyreElementRegistry()
@@ -98,6 +105,10 @@ private final class ControlPage {
             registry.registerView(element.tagName, descriptor: descriptor) { _ in SwiftUI.EmptyView() }
         }
         host.setTime(now)
+        host.onPageEvent { [heard] _, name in
+            if ["input", "change"].contains(name) { heard.events.withLock { $0.append(name) } }
+            return false
+        }
         engine = FyreEngine(host: host, registry: registry)
         engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", timeZone: timeZone))
         engine.additionalSites = ["https://app.example"]
@@ -125,8 +136,17 @@ private final class ControlPage {
         let control = try #require(control)
         if step.has("user_changes") {
             let edits = control.acknowledgedEditRevision
-            try session.editControl(control.id, state: step.object("user_changes").controlState(), isFinal: true)
+            try session.editControl(control.id, state: step.object("user_changes").controlState())
             #expect(await waitUntil { control.acknowledgedEditRevision > edits })
+        } else if step.has("client_keeps") {
+            // The client itself only says this of tabs.
+            let state = try step.object("client_keeps").controlState()
+            control.outboundEditRevision += 1
+            let revision = control.outboundEditRevision
+            await host.dispatchInput(tabID: session.id, event: .editControl(
+                nodeID: control.id, state: state, editRevision: revision, isFinal: true, isFromUser: false
+            ))
+            #expect(await waitUntil { control.acknowledgedEditRevision == revision })
         } else if step.has("script_changes") {
             let state = try step.object("script_changes").controlState()
             host.emitOps(tabID: session.id, ops: [
@@ -150,6 +170,8 @@ private final class ControlPage {
         session.clearDiagnostics()
 
         #expect(try control?.controlState == expected.object("control_state").controlState(), place)
+        let events = heard.events.withLock { events in defer { events = [] }; return events }
+        #expect(try events == expected.optional("events") ?? [], place)
         let warnings = try expected.objects("warnings")
         #expect(messages.count == warnings.count, "\(place): \(messages.map(\.message))")
         for (message, warning) in zip(messages, warnings) {

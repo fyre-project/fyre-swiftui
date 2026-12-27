@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 FIXTURES_DIR="$ROOT_DIR/Tests/FyreTCKTests/fyre-tck"
 REPOSITORY="https://github.com/fyre-project/fyre-tck"
 # To use another commit, change this line and run `./scripts/tck.sh sync`.
-COMMIT="6d472ad023d7de9ba080524abc89ebf798e68793"
+COMMIT="f0b4b246c9111e5dd20ff135c9e227b737f2bdd7"
 
 usage() {
   cat <<'EOF'
