@@ -194,6 +194,56 @@ extension FyreTemplate {
     }
 }
 
+// MARK: - Views in a Chart
+
+// Swift Charts of version 26 builds a view in a chart once without anything from around the chart, to find out how large it is. A label of an axis never
+// gets more. So the views bring their page along. Swift Charts also asks for the size only once, until the `body` with the view runs again. So on
+// version 26, that `body` follows the elements in the view, too.
+
+extension FyreTemplate {
+    /// The elements in the template, for a part of a chart. Call this in the `body` that makes the chart. `page` is the one around the modifier.
+    @MainActor
+    package func views(in page: FyreRenderContext) -> some View {
+        let node = element ?? page.node
+        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) { node?.childNodes(in: name).followAll() }
+        return environment(page: node.map(page.withNode) ?? page)
+    }
+}
+
+extension FyreRenderContext {
+    /// The children of `node`, for a part of a chart. Call this in the `body` that makes the chart.
+    @MainActor
+    package func views(of node: FyreNode) -> some View {
+        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) { node.children.followAll() }
+        return node.childrenViews().environment(page: withNode(node))
+    }
+}
+
+extension [FyreNode] {
+    /// Reads whatever can change the size of these elements and of those inside, so that the `body` that calls this runs again after such a change.
+    @MainActor
+    fileprivate func followAll() {
+        var rest = self
+        while let node = rest.popLast() {
+            _ = (node.textValue, node.attributes, node.resolvedStyleStatements, node.controlState)
+            rest += node.children
+        }
+    }
+}
+
+extension View {
+    @MainActor
+    fileprivate func environment(page: FyreRenderContext) -> some View {
+        environment(page.node)
+            .environment(page.session)
+            .environment(page.engine)
+            .environment(page.modifierParser)
+            .environment(\.fyreNamespace, page.namespace)
+            .environment(\.fyreIsFrozenSnapshot, page.isFrozenSnapshot)
+            .environment(\.fyreContext, page)
+    }
+}
+
 // MARK: - What the User Chooses
 
 extension FyreElementRegistry {

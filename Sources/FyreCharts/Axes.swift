@@ -207,7 +207,7 @@ private func axisValueLabel(_ attributes: FyreArguments, _ page: FyreRenderConte
         return AnyAxisMark(AxisValueLabel(
             centered: centered, anchor: anchor, multiLabelAlignment: alignment, collisionResolution: collisions,
             offsetsMarks: offsetsMarks, orientation: orientation, horizontalSpacing: horizontal, verticalSpacing: vertical
-        ) { node.childrenViews() })
+        ) { page.views(of: node) })
     }
     return switch try attributes.valueIfPresent("format", as: ChartFormat.self) {
     case .number(let format): formatted(format)
