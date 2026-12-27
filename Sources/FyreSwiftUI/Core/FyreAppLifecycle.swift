@@ -761,9 +761,23 @@ private struct FyreStateRestorationModifier: ViewModifier {
             .onEveryChange(of: scenePhase) { _, newPhase in
                 guard newPhase == .inactive || newPhase == .background else { return }
                 persistCurrentState()
-                // What the user has typed last can still be on its way to the engine.
-                session.enqueueOutbound { await persistCurrentState() }
+                persistLastInput()
             }
+            #if os(macOS)
+            // There, the phase does not change when another app comes to the front or when this one quits. And when it quits, it is too late:
+            // the system has already read what the window wants to keep.
+            .onReceive(FyreAppObserver.center.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+                persistCurrentState()
+                persistLastInput()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didEndLiveScrollNotification)) { note in
+                if (note.object as? NSView)?.window === session.window { session.edits += 1 }
+            }
+            .task(every: session.edits) {
+                guard session.edits > 0, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                persistLastInput()
+            }
+            #endif
 
         #if !os(tvOS) && !os(watchOS)
         if let activityType, !activityType.isEmpty {
@@ -789,6 +803,9 @@ private struct FyreStateRestorationModifier: ViewModifier {
     private func persistCurrentState() {
         storedStateData = restorer.captureEncodedData(from: session) ?? storedStateData
     }
+
+    /// What the user has typed last can still be on its way to the engine.
+    private func persistLastInput() { session.enqueueOutbound { await persistCurrentState() } }
 }
 
 extension View {

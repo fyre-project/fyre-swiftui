@@ -100,6 +100,10 @@ public struct FyreView: View {
     @State private var keyboardHeight: Double = 0
     @State private var display = FyreDisplay.current
     @State private var windowProfile: FyreClientProfile?
+    #if os(macOS)
+    /// Whether other windows are in front of all of its window. `scenePhase` does not say that.
+    @State private var isCovered = false
+    #endif
 
     @Namespace private var fyreNamespace
 
@@ -312,14 +316,21 @@ public struct FyreView: View {
         .onAppear {
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             session.noteFyreViewMounted(true)
-            session.setVisibility(scenePhase == .active)
+            reportVisibility(of: session, in: scenePhase)
         }
         .onDisappear {
             session.noteFyreViewMounted(false)
-            session.setVisibility(session.isMountedInFyreView && scenePhase == .active)
+            reportVisibility(of: session, in: scenePhase)
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard let window = note.object as? NSWindow, window === session.window else { return }
+            isCovered = !window.occlusionState.contains(.visible)
+        }
+        .onEveryChange(of: isCovered) { reportVisibility(of: session, in: scenePhase) }
+        #endif
         .onEveryChange(of: scenePhase) { _, newPhase in
-            session.setVisibility(session.isMountedInFyreView && newPhase == .active)
+            reportVisibility(of: session, in: newPhase)
             if newPhase == .background {
                 engine.flushStorage()
             }
@@ -417,6 +428,16 @@ public struct FyreView: View {
             FyreLoggers.navigation.error("Failed to open tab at \(url?.schemeAndHost ?? "<none>", privacy: .public): \(description, privacy: .private)")
             startupError = description
         }
+    }
+
+    /// Tells the page whether the user can see it.
+    private func reportVisibility(of session: FyreTabSession, in phase: ScenePhase) {
+        #if os(macOS)
+        let isCovered = isCovered
+        #else
+        let isCovered = false
+        #endif
+        session.setVisibility(session.isMountedInFyreView && phase == .active && !isCovered)
     }
 
     private func updateViewport(for session: FyreTabSession, size: CGSize) {
