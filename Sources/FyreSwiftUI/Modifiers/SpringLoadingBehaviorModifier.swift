@@ -24,3 +24,7 @@ extension SpringLoadingBehaviorModifier: RuntimeViewModifier {
         }
     }
 }
+
+extension SpringLoadingBehaviorModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+}

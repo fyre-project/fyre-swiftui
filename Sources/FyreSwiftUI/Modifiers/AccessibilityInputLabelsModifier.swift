@@ -79,3 +79,7 @@ extension AccessibilityInputLabelsModifier: RuntimeViewModifier {
         }
     }
 }
+
+extension AccessibilityInputLabelsModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+}

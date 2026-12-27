@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 import FyreBridge
+#if os(watchOS)
+import WatchKit
+#endif
 
 // MARK: - Environment Keys
 
@@ -334,6 +337,26 @@ enum FyreAccessibilityAnnouncementDispatcher {
     }
 }
 
+// MARK: - Screen Reader
+
+/// VoiceOver and Switch Control have a focus of their own, which goes along with that of the page.
+@MainActor
+enum FyreScreenReader {
+    /// What a test says, in place of the system.
+    static var isOnInTest: Bool?
+
+    static var isOn: Bool {
+        if let isOnInTest { return isOnInTest }
+        #if os(macOS)
+        return NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled
+        #elseif os(watchOS)
+        return WKAccessibilityIsVoiceOverRunning()
+        #else
+        return UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        #endif
+    }
+}
+
 // MARK: - Dynamic Type Scale
 
 /// Maps SwiftUI `DynamicTypeSize` settings to continuous CSS `env(preferred-text-scale)` ratios
@@ -500,7 +523,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     ///
     /// In a menu or a control group, SwiftUI on iOS leaves out a button that has this modifier. Those of the client go without
     /// it (`fyreItemEnvironment`), but an app can also put elements into its own. So an element only gets it with its first
-    /// focus. A field or a scroll view always has it, because its view must stay the same.
+    /// focus, and only while a screen reader is on, because its view does not stay the same. A field or a scroll view always has it.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
         if canHaveFocus {

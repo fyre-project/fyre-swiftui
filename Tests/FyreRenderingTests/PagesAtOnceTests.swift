@@ -104,7 +104,7 @@ private final class Tab {
         }
         host.registerRoute("/0", vml: hasColumns ? """
         <NavigationSplitView columnVisibility="all">
-            <VStack template="sidebar">\(opener("first", 0, opens: 1))\(opener("second", 0, opens: 2))</VStack>
+            <VStack template="sidebar" spacing="0">\(opener("first", 0, opens: 1))\(opener("second", 0, opens: 2))</VStack>
             <VStack template="detail">\(Self.color(0))</VStack>
         </NavigationSplitView>
         """ : """

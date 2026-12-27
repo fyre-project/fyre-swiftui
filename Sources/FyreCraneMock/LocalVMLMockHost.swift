@@ -280,6 +280,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let page = try? decoder.readBeforeUnload() {
                 delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
             }
+        case UInt32(CRANE_EVENT_ACTIVATED.rawValue):
+            if let end = try? decoder.readClickEnd() {
+                delegate.hostDidFinishClick(tabID: end.tabID, nodeID: end.nodeID)
+            }
         case UInt32(CRANE_EVENT_REFRESHED.rawValue):
             if let end = try? decoder.readRefreshEnd() {
                 delegate.hostDidFinishRefresh(tabID: end.tabID, nodeID: end.nodeID, hasWaited: end.hasWaited)
@@ -1098,6 +1102,19 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             withCraneBytes(url.absoluteString) { url in
                 withCraneBytes(encoder.bytes) { crane_mock_host_return_to_entry(handle, tabID, key, url, $0) }
             }
+        }
+    }
+
+    public func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data {
+        var saved = crane_owned_bytes_t()
+        defer { crane_bytes_free(saved) }
+        _ = crane_mock_host_save_tab(handle, tabID, max(0, maxBytes), &saved)
+        return saved.ptr.map { Data(bytes: $0, count: saved.len) } ?? Data()
+    }
+
+    public func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool {
+        withCraneBytes(saved) { bytes in
+            withCraneBytes(entryKey) { crane_mock_host_restore_tab(handle, tabID, bytes, $0) == CRANE_MOCK_OK }
         }
     }
 

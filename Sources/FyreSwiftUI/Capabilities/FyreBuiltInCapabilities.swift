@@ -550,18 +550,23 @@ struct FyreSavedFile: FileDocument {
 struct FyreSavedDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.data]
 
-    let data: Data
+    let text: String
+    let page: URL
 
-    init(data: Data) {
-        self.data = data
+    init(_ text: String, from page: URL) {
+        (self.text, self.page) = (text, page)
     }
 
-    init(configuration: ReadConfiguration) {
-        data = configuration.file.regularFileContents ?? Data()
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
     }
 
-    func fileWrapper(configuration: WriteConfiguration) -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let file = FileWrapper(regularFileWithContents: Data(text.utf8))
+        #if os(macOS)
+        file.fileAttributes = try FyreFileMark.attributes(from: page)
+        #endif
+        return file
     }
 }
 #endif

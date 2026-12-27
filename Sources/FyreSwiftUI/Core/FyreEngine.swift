@@ -335,7 +335,7 @@ public final class FyreEngine {
         url: URL?, isScriptClosable: Bool = false, windowProfile: () -> FyreClientProfile?
     ) async throws -> FyreTabSession {
         func latestProfile() -> FyreClientProfile {
-            windowProfile() ?? defaultClientProfile ?? .current()
+            windowProfile() ?? defaultClientProfile ?? profileOfFrontWindow
         }
 
         pruneDeadSessions()
@@ -763,6 +763,15 @@ public final class FyreEngine {
         }
     }
 
+    /// What a tab without a view knows about the device. The front window can show what a page asks for with `preferredColorScheme`. Then the
+    /// tab of that page knows what the user has chosen, in the system or in the app.
+    private var profileOfFrontWindow: FyreClientProfile {
+        var profile = FyreClientProfile.current()
+        let shown = sessions.values.compactMap(\.value).filter(\.isMountedInFyreView).max { $0.id < $1.id }
+        if let shown { profile.colorScheme = shown.clientProfile.colorScheme }
+        return profile
+    }
+
     /// Returns the active ``FyreTabSession`` for `tabID`, if still alive and open.
     public func session(for tabID: FyreTabID) -> FyreTabSession? {
         guard let box = sessions[tabID] else { return nil }
@@ -784,8 +793,16 @@ public final class FyreEngine {
 
     // MARK: - Host Event Delivery (Strict FIFO on MainActor)
 
-    fileprivate func drainHostEvents() {
+    /// UIKit ends the app if a page goes while its search opens (#417). So the events wait until it is open, but not for more than a second.
+    fileprivate func drainHostEvents(triesLeft: Int = 60) {
         guard !isDrainingEvents, let bridge = delegateBridge else { return }
+        if triesLeft > 0, sessions.values.contains(where: { $0.value?.isSearchOpening == true }) {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(16))
+                self?.drainHostEvents(triesLeft: triesLeft - 1)
+            }
+            return
+        }
         isDrainingEvents = true
         defer { isDrainingEvents = false }
 
@@ -854,7 +871,7 @@ public final class FyreEngine {
         case .fileProgress(let progress):
             routeTabEvent(event, tabID: progress.tabID)
 
-        case .pageCanAsk(let tabID, _), .refreshEnd(let tabID, _, _), .tabDestroyed(let tabID):
+        case .pageCanAsk(let tabID, _), .clickEnd(let tabID, _), .refreshEnd(let tabID, _, _), .tabDestroyed(let tabID):
             routeTabEvent(event, tabID: tabID)
 
         case .invalidControls(let invalid):
@@ -886,6 +903,10 @@ public final class FyreEngine {
     }
 
     private func deliver(_ event: FyreHostQueuedEvent, to session: FyreTabSession) {
+        if let key = session.restoredKey {
+            guard case .navigationStart(let start) = event, start.entryKey == key else { return }
+            session.restoredKey = nil
+        }
         switch event {
         case .commit(let commit):
             session.receiveCommit(commit)
@@ -921,6 +942,8 @@ public final class FyreEngine {
             session.receiveProgress(progress)
         case .pageCanAsk(_, let entryIndex):
             session.navigation.entryThatCanAsk = entryIndex
+        case .clickEnd(_, let nodeID):
+            session.receiveClickEnd(of: nodeID)
         case .refreshEnd(_, let nodeID, let hasWaited):
             session.refreshes.pageIsDone(with: nodeID, hasWaited: hasWaited)
         case .tabDestroyed:
@@ -1286,6 +1309,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case file(FyreFileOffer)
     case fileProgress(FyreFileProgress)
     case pageCanAsk(tabID: FyreTabID, entryIndex: Int?)
+    case clickEnd(tabID: FyreTabID, nodeID: FyreNodeID)
     case refreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool)
     case tabDestroyed(FyreTabID)
     case invalidControls(FyreInvalidControls)
@@ -1393,6 +1417,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
         enqueue(.pageCanAsk(tabID: tabID, entryIndex: entryIndex))
+    }
+
+    func hostDidFinishClick(tabID: FyreTabID, nodeID: FyreNodeID) {
+        enqueue(.clickEnd(tabID: tabID, nodeID: nodeID))
     }
 
     func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {

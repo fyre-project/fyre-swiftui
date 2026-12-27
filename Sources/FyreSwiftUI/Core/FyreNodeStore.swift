@@ -55,6 +55,24 @@ public final class FyreNodeStore {
     /// because the user moves the focus in them.
     private(set) var focusRequest: FocusRequest?
 
+    /// The element with a focus that nobody has moved there, and that the page does not know of (client-spec 10.4). An Apple TV gives each
+    /// new page one, and a list keeps it when the next page takes over its view.
+    @ObservationIgnored
+    var firstFocusNodeID: FyreNodeID?
+
+    /// Whether the user or the page has moved the focus since the page began, or since it has removed the element with the focus.
+    @ObservationIgnored
+    var hasMovedFocus = false
+
+    /// Whether the element that the page wants the focus for has not got it yet. While a dialog closes or a page slides in, an Apple TV moves
+    /// no focus.
+    @ObservationIgnored
+    private(set) var awaitsFocus = false
+
+    /// The lists that have the focus, or that something with the focus is in.
+    @ObservationIgnored
+    var focusedLists: Set<FyreNodeID> = []
+
     /// Observable total number of live nodes indexed in this store.
     public private(set) var nodeCount: Int = 0
 
@@ -278,7 +296,8 @@ public final class FyreNodeStore {
             }
             geometry?.removeNodes(removed.map(\.id))
             if isNewPage {
-                noteFocus(nil)
+                forgetFocus()
+                focusedLists = []
                 // On a page that comes back, the same element has the focus.
                 if let focusedNode = nodesByID.values.first(where: { $0.interactionStates.contains(.focus) }) {
                     setFocus(focusedNode.id)
@@ -286,7 +305,7 @@ public final class FyreNodeStore {
                     focusedNode.isWaitingForFocus = !known.isEmpty || focusedNode.selectedPositions != nil
                 }
             } else if let focusedNodeID, nodesByID[focusedNodeID] == nil {
-                noteFocus(nil)
+                forgetFocus()
             }
             if isNewPage {
                 paintOrder = FyrePaintOrder()
@@ -406,10 +425,38 @@ public final class FyreNodeStore {
 
     /// The page moves the focus.
     private func setFocus(_ nodeID: FyreNodeID?) {
+        let previous = (focusedNodeID ?? firstFocusNodeID).flatMap { nodesByID[$0] }, next = nodeID.flatMap { nodesByID[$0] }
+        let isWaiting = next !== previous || awaitsFocus
         noteFocus(nodeID)
-        let goal = nodeID.flatMap { nodesByID[$0] }?.firstForVoiceOver
-        focusRequest = FocusRequest(nodeID: nodeID, voiceOverNodeID: goal?.id)
-        if let goal, !goal.hasHadFocus { goal.hasHadFocus = true }
+        awaitsFocus = next != nil && isWaiting
+        let goal = next?.firstForVoiceOver
+        let request = FocusRequest(nodeID: nodeID, voiceOverNodeID: goal?.id)
+        focusRequest = request
+        // Only the views of these two have to update.
+        for node in [previous, next] { node?.focusRequest = request }
+        // A screen reader goes there, too. For that, SwiftUI builds the view of the element again, and one with the focus would lose it.
+        if FyreScreenReader.isOn, let goal, goal !== previous, !goal.hasHadFocus { goal.hasHadFocus = true }
+    }
+
+    /// The element that the page wants the focus for asks for it once more, and that is the last time.
+    func repeatFocusRequest() {
+        awaitsFocus = false
+        guard let last = focusRequest, let node = last.nodeID.flatMap({ nodesByID[$0] }) else { return }
+        let request = FocusRequest(nodeID: last.nodeID, voiceOverNodeID: last.voiceOverNodeID)
+        focusRequest = request
+        node.focusRequest = request
+    }
+
+    /// The view of an element has the focus now.
+    func focusArrived(at nodeID: FyreNodeID) {
+        if nodeID == focusedNodeID { awaitsFocus = false }
+    }
+
+    /// The page is new, or has removed the element that had the focus. Then nothing has it, as in a browser, also if the system of an Apple TV
+    /// chooses another element.
+    private func forgetFocus() {
+        noteFocus(nil)
+        hasMovedFocus = false
     }
 
     /// A text control has a new view, and gets the focus and the cursor back that it had.
@@ -421,6 +468,9 @@ public final class FyreNodeStore {
 
     /// The focus has moved, and not because the page wants it. So what the page has wanted before does not count any more.
     func noteFocus(_ nodeID: FyreNodeID?) {
+        firstFocusNodeID = nil
+        hasMovedFocus = true
+        awaitsFocus = false
         if focusRequest != nil { focusRequest = nil }
         guard focusedNodeID != nodeID else { return }
         if nodeID != nil { focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false }
@@ -678,7 +728,7 @@ public final class FyreNodeStore {
             navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
-            noteFocus(nil)
+            forgetFocus()
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)
@@ -738,7 +788,7 @@ public final class FyreNodeStore {
             navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
-            noteFocus(nil)
+            forgetFocus()
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)

@@ -69,6 +69,22 @@ extension SwipeActionsModifier: RuntimeViewModifier {
     }
 }
 
+extension SwipeActionsModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+
+    func problem(on tagName: String) -> (message: String, hint: String)? {
+        #if os(watchOS)
+        ("A <\(tagName)> has no swipe actions on Apple Watch.", "Leave them out on Apple Watch.")
+        #else
+        if case .swipeActions(_, _, _, .some) = self {
+            ("A <\(tagName)> does not say when its swipe actions show.", "Take out 'onPresentationChanged'.")
+        } else {
+            nil
+        }
+        #endif
+    }
+}
+
 #if !os(tvOS)
 private struct SwipeActionsHost<Content: View>: View {
     let edge: SwiftUICore.HorizontalEdge

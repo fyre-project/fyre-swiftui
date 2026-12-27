@@ -115,6 +115,7 @@ struct NodeContent: View {
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
+    @Environment(\.fyreButtonsTakeFocus) private var buttonsTakeFocus
     @Environment(\.timeZone) private var timeZone
 
     private var activeSession: FyreTabSession? { fyreContext.session }
@@ -252,13 +253,10 @@ struct NodeContent: View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = fyreContext.engine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let content = focusingWrongControl(
-                resolvedElementView(
-                    registry: registry,
-                    modifierCollection: styleAndZOrder.modifierCollection,
-                    zOrderBase: styleAndZOrder.zOrderBase
-                ),
-                registry: registry
+            let content = resolvedElementView(
+                registry: registry,
+                modifierCollection: styleAndZOrder.modifierCollection,
+                zOrderBase: styleAndZOrder.zOrderBase
             )
             .modifier(
                 FyreAccessibilityBridgeModifier(
@@ -305,16 +303,10 @@ struct NodeContent: View {
         }
     }
 
-    /// A control of a form takes the focus when its value is wrong. A text field has its own focus for that.
-    @ViewBuilder
-    private func focusingWrongControl(_ content: some View, registry: FyreElementRegistry) -> some View {
-        if registry.elementDescriptor(for: node.tagName)?.formRole == .control,
-           !node.isTextField, node.isInWebForm
-        {
-            content.modifier(FyreWrongValueFocus(node: node))
-        } else {
-            content
-        }
+    /// Inside the style of the element, so that nothing else is in what has the focus.
+    private func withFocus(_ control: AnyView, registry: FyreElementRegistry) -> AnyView {
+        guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: buttonsTakeFocus) else { return control }
+        return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
     }
 
     @ViewBuilder
@@ -338,30 +330,36 @@ struct NodeContent: View {
         })
 
         switch renderResult {
-        case .rendered(let rendered):
+        case .rendered(let view):
+            let rendered = withFocus(view, registry: registry)
             // Always apply `.modifier(modifierCollection)` on the same structural branch so
             // toggling `style=""` <-> `style="opacity(0.5)"` never flips `_ConditionalContent`
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            // An element that applies its style itself has the effects there, too.
-            let style = registry.isContextSpecificModifierView(node.tagName)
-                ? modifierCollection.keeping(node.stateToKeep)
-                : modifierCollection.on(node)
             let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
                 rendered
                     .modifier(FyreControlAttributes(node: node))
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(style)
+                    .modifier(modifierCollection.on(node))
+                    .environment(node)
+                    .environment(\.fyreContext, boundContext)
+                    .environment(\.fyreZOrder, zOrderBase)
+            } else if registry.isContextSpecificModifierView(node.tagName) {
+                // A text, an image or a shape applies its style itself. With a second, empty layer around each text, a long page would need a
+                // tenth more time to open.
+                rendered
+                    .environment(\.fyreGroupZIndex, groupZIndex)
+                    .zIndex(groupZIndex)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(style)
+                    .modifier(modifierCollection.on(node))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)

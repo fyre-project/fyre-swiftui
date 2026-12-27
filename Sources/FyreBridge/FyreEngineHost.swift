@@ -224,6 +224,10 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
     /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
     func hostDidRequestDismissal(_ dismissal: FyreDismissal)
+    /// The page has heard the `click` of a ``FyreInputEvent/activate(nodeID:)``, and what comes of it has begun. There is exactly one for each
+    /// of them, whatever has come of it, unless the tab closes. If the click leads to another page, ``hostDidStartNavigation(_:)`` or
+    /// ``hostDidEmitNavigation(_:)`` comes before this.
+    func hostDidFinishClick(tabID: FyreTabID, nodeID: FyreNodeID)
     /// The page is done with a `refresh`, which the client has sent as ``FyreInputEvent/customEvent(nodeID:name:detailJSON:isFromUser:)`` when
     /// the user has pulled an element down. There is exactly one for each of them, unless the tab closes. With `hasWaited`, a script has said
     /// with `event.waitUntil(promise)` how long it needs, and that is over now. Without it, no script has said that. Then this comes at once,
@@ -265,6 +269,8 @@ public extension FyreHostDelegate {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {}
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
+
+    func hostDidFinishClick(tabID: FyreTabID, nodeID: FyreNodeID) {}
 
     func hostDidFinishRefresh(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {}
 
@@ -325,6 +331,13 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     ) async throws -> FyreTabID
     /// With `promptUnload`, the pages of the tab can ask the user first. If the user wants to stay, nothing happens.
     func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
+
+    /// The history of a tab for the time after a restart, as only this engine can read it: each entry with its state, what the user has typed
+    /// there, and the places of its scroll views. It never has more than `maxBytes`, and it is empty if there is nothing to save.
+    func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data
+    /// Puts this history in place of the one that the tab has, and loads the page of `entryKey`. Every other page loads when somebody goes
+    /// there. Returns `false` if the engine cannot read `saved`. Then nothing has changed.
+    func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool
 
     /// Opens an address for the app, such as a deep link. A page that has a hint of its own counts more than `presentationHint`.
     func navigate(tabID: FyreTabID, url: URL, presentationHint: FyrePresentationHint?) async
@@ -398,6 +411,10 @@ public extension FyreEngineHost {
     func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? { nil }
 
     func stopDevTools() async {}
+
+    /// Without this, only the page in front comes back after a restart.
+    func saveTab(tabID: FyreTabID, maxBytes: Int) -> Data { Data() }
+    func restoreTab(tabID: FyreTabID, saved: Data, entryKey: String) async -> Bool { false }
 
     /// Opens a tab that only the user can close, with the default profile unless there is another one.
     func createTab(

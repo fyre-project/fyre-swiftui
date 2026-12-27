@@ -24,6 +24,25 @@ struct LinkTests {
         }
     }
 
+    /// Notes which row of a list the user sees marked from now on, and -1 for none. The list itself does not say that.
+    @MainActor
+    private final class MarkedRows {
+        private(set) var all: [Int] = []
+        private nonisolated(unsafe) var observer: CFRunLoopObserver?
+
+        init(of table: NSTableView) {
+            // The end of each turn, after the window has been drawn.
+            observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { [weak self, weak table] _, _ in
+                MainActor.assumeIsolated {
+                    if let self, let table, self.all.last != table.selectedRow { self.all.append(table.selectedRow) }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+
+        deinit { observer.map(CFRunLoopObserverInvalidate) }
+    }
+
     private let browser = Browser()
 
     /// The engine of this page only remembers what it hears.
@@ -145,6 +164,26 @@ struct LinkTests {
         await tab.close()
     }
 
+    @Test("In a list, the user selects a <DisclosureGroup> without following a link in it")
+    func linksInDisclosureGroup() async throws {
+        let tab = try await TestTab(.plain("""
+        <List id="list" selection="none">
+            <DisclosureGroup tag="folder" isExpanded="true">
+                <Text template="label">Folder</Text>
+                <NavigationLink id="a" destination="/a">Ada</NavigationLink><NavigationLink id="b" destination="/b">Bob</NavigationLink>
+            </DisclosureGroup>
+        </List>
+        """))
+        let table = try #require(await waitUntil { tab.window.all(NSTableView.self).first?.numberOfRows == 3 }
+            ? tab.window.all(NSTableView.self).first : nil)
+        for (row, value) in ["folder", "a", "b"].enumerated() {
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            #expect(await waitUntil { tab.node { $0.explicitID == "list" }?.selectedValues == [value] && tab.taps.count == row })
+        }
+        #expect(tab.taps.map { id in tab.node { $0.id == id }?.explicitID } == ["a", "b"])
+        await tab.close()
+    }
+
     @Test("In a sidebar, the row of a link stays selected on the next page, until the user comes back")
     func selectedRow() async throws {
         let page = TestTab.Markup.plain("""
@@ -160,10 +199,11 @@ struct LinkTests {
         let table = try #require(tab.window.all(NSTableView.self).first)
         try await click("b", in: tab)
         #expect(await waitUntil { tab.taps.count == 1 && table.selectedRow == 1 })
+        let marked = MarkedRows(of: table)
         try tab.show(page, key: "b", index: 1, source: tab.taps.first)
         #expect(await waitUntil { tab.shows("b") })
         await tab.settle()
-        #expect(table.selectedRow == 1)
+        #expect(marked.all == [1])
 
         // Another website opens in the browser, but not with the arrow keys.
         try await click("news", in: tab)
@@ -176,6 +216,40 @@ struct LinkTests {
 
         try tab.show(page, key: "home", index: 0)
         #expect(await waitUntil { tab.shows("home") && table.selectedRow == -1 })
+        await tab.close()
+    }
+
+    /// The next page has new links, and SwiftUI on macOS 26 crashes if the list asks one that is gone (#427).
+    @Test("In a sidebar, the server can mark the link of its page, and no page comes without a marked row", arguments: [
+        ("b", [1]), ("news", [2]), ("", []), (#"["b"]"#, [1]), (#"["a", "b"]"#, [0, 1]), ("[]", []),
+    ] as [(String, IndexSet)])
+    func rowMarkedByServer(selection: String, rows: IndexSet) async throws {
+        func page(_ selection: String) -> TestTab.Markup {
+            .plain("""
+            <NavigationSplitView>
+                <List template="sidebar" selection='\(selection)'>
+                    <NavigationLink id="a" destination="/a">Ada</NavigationLink><NavigationLink id="b" destination="/b">Bob</NavigationLink>
+                    <NavigationLink id="news" destination="https://news.example/">News</NavigationLink>
+                </List>
+                <Text template="detail">Letter</Text>
+            </NavigationSplitView>
+            """)
+        }
+        let first = page(selection.hasPrefix("[") ? #"["a"]"# : "a")
+        let tab = try await TestTab(first)
+        let table = try #require(tab.window.all(NSTableView.self).first)
+        #expect(await waitUntil { table.selectedRow == 0 })
+        let marked = MarkedRows(of: table)
+        #expect(await waitUntil { marked.all == [0] })
+        for (key, isNext) in [("one", true), ("two", false), ("three", true)] {
+            try tab.show(isNext ? page(selection) : first, key: key, index: 0, hint: .replace)
+            #expect(await waitUntil { tab.shows(key) && table.selectedRowIndexes == (isNext ? rows : [0]) })
+        }
+        await tab.settle()
+        let next = rows.first ?? -1
+        #expect(marked.all == (next == 0 ? [0] : [0, next, 0, next]))
+        // Nobody has clicked anything.
+        #expect(tab.taps.isEmpty)
         await tab.close()
     }
 
@@ -251,6 +325,25 @@ struct LinkTests {
         #expect(splitView()?.shownColumn == next ?? .sidebar)
         #expect(tab.session.navigation.path.isEmpty)
         #expect(tab.session.navigation.innerStacks.contains { !$0.path.isEmpty } == (next == nil))
+        await tab.close()
+    }
+
+    @Test("After a link, a small screen shows the column that the next page asks for, if it is another one than before", arguments: [
+        (nil, NavigationSplitViewColumn.detail), ("sidebar", .detail), ("content", .content),
+    ] as [(String?, NavigationSplitViewColumn)])
+    func preferredColumn(next: String?, shown: NavigationSplitViewColumn) async throws {
+        func page(_ column: String?) -> TestTab.Markup {
+            .plain("""
+            <NavigationSplitView \(column.map { "preferredCompactColumn='\($0)'" } ?? "")>
+                <NavigationLink id="link" template="sidebar" destination="/letter">Ada</NavigationLink>
+                <Text template="detail">Letter</Text>
+            </NavigationSplitView>
+            """)
+        }
+        let tab = try await TestTab(page("sidebar"))
+        try tab.show(page(next), key: "letter", index: 1, source: tab.node { $0.explicitID == "link" }?.id)
+        #expect(await waitUntil { tab.session.navigation.activeCommittedEntryKey == "letter" })
+        #expect(tab.node { $0.tagName == "NavigationSplitView" }?.shownColumn == shown)
         await tab.close()
     }
 

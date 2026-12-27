@@ -296,6 +296,73 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A picture inside of a link stays in a rich text, too", arguments: [
+        (0..<0, "xOur shop: [![a map](/map.png)](/shop)."), (13..<13, "Our shop: [![a mxap](/map.png)](/shop)."),
+        (16..<16, "Our shop: [![a map](/map.png)](/shop).x"), (10..<15, "Our shop: [x](/shop)."),
+    ])
+    func keepsLinkedPictures(selection: Range<Int>, markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("Our shop: [![a map](/map.png)](/shop).", to: 0)
+        #expect(page.text == "Our shop: a map.")
+        await page.select(selection)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
+        await page.close()
+    }
+
+    @Test("Links and pictures keep their titles in a rich text", arguments: [
+        (0..<0, #"x[Terms](/terms "Valid from May") ![a map](/map.png 'Here')."#), (3..<3, #"[Terxms](/terms "Valid from May") ![a map](/map.png 'Here')."#),
+        (8..<8, #"[Terms](/terms "Valid from May") ![a xmap](/map.png 'Here')."#),
+    ])
+    func keepsTitles(selection: Range<Int>, markdown: String) async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer(#"[Terms](/terms "Valid from May") ![a map](/map.png 'Here')."#, to: 0)
+        #expect(page.text == "Terms a map.")
+        await page.select(selection)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit(markdown, revision: 1)])
+        await page.close()
+    }
+
+    @Test("The words of a link keep their formats in a rich text")
+    func keepsFormatsInLink() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("Read [the **new** `terms`](/terms)", to: 0)
+        #expect(page.text == "Read the new terms")
+        await page.select(0..<0)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit("xRead [the **new** `terms`](/terms)", revision: 1)])
+        await page.close()
+    }
+
+    @Test("Code in a link that the user pastes stays code")
+    func pastesCodeInLink() async throws {
+        let text = NSMutableAttributedString(string: "Call ", attributes: [.link: "/start"])
+        text.append(NSAttributedString(string: "start", attributes: [.link: "/start", .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]))
+        let clipboard = Clipboard([text])
+        defer { clipboard.close() }
+        let page = try await Page(.richTextEditor)
+        page.editor?.paste(nil)
+        await page.settle()
+        #expect(await page.edits().last?.text == "[Call `start`](/start)")
+        await page.close()
+    }
+
+    @Test("Each of several equal pictures stays in a rich text")
+    func keepsEqualPictures() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("![star](/star.png)![star](/star.png) of 5", to: 0)
+        #expect(page.text == "starstar of 5")
+        await page.select(13..<13)
+        await page.type("x")
+        let edits = await page.edits()
+        #expect(edits == [Edit("![star](/star.png)![star](/star.png) of 5x", revision: 1)])
+        await page.close()
+    }
+
     @Test("A picture goes with its words to another place, and a copy of some letters is only a text")
     func movesPicture() async throws {
         let clipboard = Clipboard()

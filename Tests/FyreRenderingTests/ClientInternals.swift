@@ -42,11 +42,11 @@ extension FyreTabSession {
 }
 
 extension LocalVMLMockHost {
-    /// Lets a script of the page stop each click. `heard` runs then.
-    func stopClicks(_ heard: @escaping @Sendable () -> Void) {
-        onPageEvent { _, name in
-            if name == "click" { heard() }
-            return name == "click"
+    /// `heard` runs in the middle of each click. If `areStopped`, a script of the page stops them.
+    func onClicks(areStopped: Bool, _ heard: @escaping @Sendable (FyreTabID) -> Void) {
+        onPageEvent { tabID, name in
+            if name == "click" { heard(tabID) }
+            return areStopped && name == "click"
         }
     }
 }

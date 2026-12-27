@@ -413,6 +413,27 @@ struct CollectionTests {
         }
     }
 
+    @Test("The style of a table column aligns it")
+    func tableColumnAlignment() async throws {
+        // A narrow table shows only its first column, so that one is not leading.
+        try await expectMatch("""
+        <Table>
+            <TableColumn title="Trailing" style="alignment(.trailing)" />
+            <TableColumn title="Center" style="alignment(.center)" />
+            <TableColumn title="Leading" style="alignment(.leading)" />
+            <TableColumn title="Numeric" style="alignment(.numeric)" />
+            <TableRow id="1"><Text>1</Text><Text>2</Text><Text>3</Text><Text>4</Text></TableRow>
+        </Table>
+        """, size: CGSize(width: 600, height: 300)) {
+            Table([Item(id: 1)]) {
+                TableColumn("Trailing") { _ in Text("1") }.alignment(.trailing)
+                TableColumn("Center") { _ in Text("2") }.alignment(.center)
+                TableColumn("Leading") { _ in Text("3") }.alignment(.leading)
+                TableColumn("Numeric") { _ in Text("4") }.alignment(.numeric)
+            }
+        }
+    }
+
     @Test func tableColumnOnTwoLines() async throws {
         try await expectMatch("""
         <Table>

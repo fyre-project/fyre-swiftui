@@ -18,9 +18,31 @@ struct List: View {
     @Environment(\.fyreIsInStackOrColumn) private var isInStackOrColumn
 
     @State private var latchedMultiSelect: Bool
-    /// The link that the user has chosen last, and which entry of the history was open then. As in SwiftUI on a Mac, its row stays selected
-    /// until the user comes back.
-    @State private var choice: (link: FyreLinkInList, entryIndex: Int)?
+    /// The link that the user has chosen last. As in SwiftUI on a Mac, its row stays selected until the user comes back.
+    ///
+    /// It also stays if the click is over and no page has come. The selection says what the user has chosen, and not that something loads. Many
+    /// routers stop the click, load the page themselves, and open it long after that.
+    @State private var choice: Choice?
+
+    /// It knows by itself when the user has come back. If the list took the selection away afterwards, the links of the new page would be there
+    /// already, and SwiftUI on macOS 26 crashes when it asks the old one (#427).
+    @MainActor
+    private final class Choice {
+        private let link: FyreLinkInList
+        /// Which entry of the history was open when the user has chosen the link.
+        let entryIndex: Int
+        private var lastIndex: Int
+        private var isOver = false
+
+        init(_ link: FyreLinkInList, at entryIndex: Int) { (self.link, self.entryIndex, lastIndex) = (link, entryIndex, entryIndex) }
+
+        /// The link whose row is selected while this entry is open.
+        func link(at index: Int) -> FyreLinkInList? {
+            if index < lastIndex, index <= entryIndex { isOver = true }
+            lastIndex = index
+            return isOver ? nil : link
+        }
+    }
 
     init(node: FyreNode) {
         self.node = node
@@ -61,15 +83,17 @@ struct List: View {
     }
 
     private var linkSelection: Binding<FyreLinkInList?> {
-        Binding(get: { choice?.link }, set: { link in
+        Binding(get: { chosenLink }, set: { link in
             let last = choice
-            choice = link.map { ($0, entryIndex) }
+            choice = link.map { Choice($0, at: entryIndex) }
             guard let activeSession, let link = link.flatMap(node.link) else { return }
             follow(link)
             // After a click on a link to another website, the user is still where they were.
             if activeSession.hasJustActivated, !activeSession.opensPage(link) { Task { choice = last } }
         })
     }
+
+    private var chosenLink: FyreLinkInList? { choice?.link(at: entryIndex) }
 
     private var entryIndex: Int { activeSession?.navigation.currentEntryIndex ?? 0 }
 
@@ -97,11 +121,12 @@ struct List: View {
                 SwiftUI.List { rows }
             }
         }
-        .environment(\.fyreSelectedRows, usesSelection ? .values(node.selectedValues) : .link(choice?.link))
+        .environment(\.fyreSelectedRows, usesSelection ? .values(node.selectedValues) : .link(chosenLink))
         .scrollContainer(for: node)
         .onEveryChange(of: node.id) { _, _ in
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
         }
+        // While another page covers it, a list can miss that the user has come back.
         .onEveryChange(of: choice == nil ? 0 : entryIndex) { last, index in
             if let choice, index < last, index <= choice.entryIndex { self.choice = nil }
         }
@@ -192,10 +217,10 @@ extension FyreNode {
         attributeValue(for: "tag") ?? explicitID.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// The first link in this row, without those in a menu or in something else that opens.
+    /// The first link in this row, without those in a menu, in something else that opens, or in a row of its own.
     var linkInRow: FyreNode? {
         firstElement(where: { $0.tagName == "NavigationLink" }, in: { node in
-            node.tagName == "Menu" ? [] : node.shownChildren.filter { $0.templateName == nil }
+            ["Menu", "DisclosureGroup"].contains(node.tagName) ? [] : node.shownChildren.filter { $0.templateName == nil }
         })
     }
 

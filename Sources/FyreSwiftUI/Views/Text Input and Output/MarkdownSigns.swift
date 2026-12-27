@@ -69,14 +69,14 @@ struct MarkdownSigns {
     }
 
     /// Ends a link or a picture.
-    mutating func closeLink(to address: URL) {
-        var text = address.absoluteString.replacing(/&(?=#?\w+;)/, with: "&amp;"), depth = 0
+    mutating func closeLink(to address: MarkdownAddress) {
+        var text = address.url.absoluteString.replacing(/&(?=#?\w+;)/, with: "&amp;"), depth = 0
         let isBalanced = text.allSatisfy {
             depth += $0 == "(" ? 1 : $0 == ")" ? -1 : 0
             return depth >= 0
         }
         if !isBalanced || depth > 0 { text = text.replacing("(", with: "\\(").replacing(")", with: "\\)") }
-        append("](\(text))".unicodeScalars, as: .other)
+        append("](\(text)\(address.title.map { " \($0)" } ?? ""))".unicodeScalars, as: .other)
         openMarks.removeLast()
     }
 
@@ -185,10 +185,10 @@ struct MarkdownSigns {
         row.lowerBound > 0 && condition(signs[row.lowerBound - 1]) || row.upperBound < signs.count && condition(signs[row.upperBound])
     }
 
-    /// A star next to a tilde would see what is behind it, such as a space.
+    /// A star next to a tilde would see what is behind it, such as a space. And Foundation does not say where a link is that ends with one.
     private mutating func protectTildes(next rows: [Row]) {
         for row in rows where signs[row.lowerBound].scalar == "~" && signs[row.lowerBound].role == .text {
-            if isNext(to: row, { $0.role == .opening || $0.role == .closing }) { escape(row) }
+            if isNext(to: row, { $0.role == .opening || $0.role == .closing || $0.role == .other && $0.scalar == "]" }) { escape(row) }
         }
     }
 

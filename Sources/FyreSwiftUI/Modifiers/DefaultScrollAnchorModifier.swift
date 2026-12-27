@@ -45,11 +45,26 @@ extension DefaultScrollAnchorModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .defaultScrollAnchor(let anchor):
-            _content.defaultScrollAnchor(anchor)
+            _content.defaultScrollAnchor(anchor).environment(\.fyreScrollAnchors, FyreScrollAnchors(start: anchor, sizeChanges: anchor))
         case .anchorForRole(let anchor, let role):
-            _content.defaultScrollAnchor(anchor, for: role)
+            _content.defaultScrollAnchor(anchor, for: role).transformEnvironment(\.fyreScrollAnchors) {
+                if role == .initialOffset { $0.start = anchor }
+                if role == .sizeChanges { $0.sizeChanges = anchor }
+            }
         }
     }
+}
+
+/// What the page has said with `defaultScrollAnchor`. SwiftUI only tells its own scroll views.
+struct FyreScrollAnchors: Equatable {
+    /// Where a scroll view starts.
+    var start: UnitPoint?
+    /// What stays in its place when the content or the view gets another size.
+    var sizeChanges: UnitPoint?
+}
+
+extension EnvironmentValues {
+    @Entry var fyreScrollAnchors = FyreScrollAnchors()
 }
 
 extension ScrollAnchorRole: SyntaxConvertible {

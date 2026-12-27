@@ -16,3 +16,19 @@ extension AdaptableTabBarPlacement: SyntaxConvertible {
         }
     }
 }
+
+extension ModifierCall {
+    /// The places that `for:` names after the first argument. As in SwiftUI, there can be any number of them.
+    func tabBarPlacements(modifier: String) throws -> [AdaptableTabBarPlacement] {
+        try arguments.dropFirst().enumerated().map { index, argument in
+            guard argument.label == (index == 0 ? "for" : nil),
+                  let placement = AdaptableTabBarPlacement(syntax: argument.expression)
+            else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: modifier, argument: "for", reason: "expected .automatic, .tabBar or .sidebar"
+                )
+            }
+            return placement
+        }
+    }
+}

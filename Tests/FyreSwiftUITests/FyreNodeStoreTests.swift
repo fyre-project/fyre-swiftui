@@ -478,8 +478,10 @@ struct FyreNodeStoreTests {
         #expect(geometry.trackedNodeCount == 2)
     }
 
-    @Test("An element is connected with VoiceOver from its first focus on")
-    func rememberFocus() throws {
+    @Test("An element is connected with VoiceOver from its first focus on, if VoiceOver runs", arguments: [true, false])
+    func rememberFocus(isVoiceOverOn: Bool) throws {
+        FyreScreenReader.isOnInTest = isVoiceOverOn
+        defer { FyreScreenReader.isOnInTest = nil }
         let store = FyreNodeStore()
         let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [
             FyreSubtreeNode(id: 2, kind: .element, tagName: "Button"),
@@ -487,7 +489,7 @@ struct FyreNodeStoreTests {
         ])
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: page), .setFocus(nodeID: 2)])) == .applied)
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.setFocus(nodeID: nil)])) == .applied)
-        #expect([2, 3].map { store.node(for: $0)?.hasHadFocus } == [true, false])
+        #expect([2, 3].map { store.node(for: $0)?.hasHadFocus } == [isVoiceOverOn, false])
     }
 
     /// The `goal` can also be a text without an element, such as "Prices".
@@ -506,6 +508,8 @@ struct FyreNodeStoreTests {
         (#"<HStack id="place"><Divider /></HStack>"#, nil),
     ])
     func goalOfVoiceOver(vml: String, goal: String?) throws {
+        FyreScreenReader.isOnInTest = true
+        defer { FyreScreenReader.isOnInTest = nil }
         let store = FyreNodeStore()
         var nextID: FyreNodeID = 1
         let page = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
@@ -516,6 +520,89 @@ struct FyreNodeStoreTests {
         let node = store.focusRequest?.voiceOverNodeID.flatMap(store.node(for:))
         #expect(node?.explicitID ?? node?.textValue.trimmingCharacters(in: .whitespaces) == goal)
         #expect(node?.hasHadFocus ?? true)
+    }
+
+    @Test("Only the element that gets the focus and the one that had it hear what the page wants")
+    func focusRequests() {
+        FyreScreenReader.isOnInTest = true
+        defer { FyreScreenReader.isOnInTest = nil }
+        let store = FyreNodeStore()
+        let buttons = (2...4).map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Button") }
+        func apply(_ ops: [RenderOp]) {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: ops)) == .applied)
+        }
+        /// Which elements know what the page has wanted last.
+        func hearers() -> [FyreNodeID] { (2...4).filter { store.node(for: $0)?.focusRequest == store.focusRequest } }
+
+        apply([.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: buttons)), .setFocus(nodeID: 2)])
+        #expect(hearers() == [2])
+        // The user goes on, and the page wants the focus somewhere else.
+        store.noteFocus(3)
+        apply([.setFocus(nodeID: 4)])
+        #expect(hearers() == [3, 4])
+        apply([.setFocus(nodeID: nil)])
+        #expect(hearers() == [4])
+        // An element that the user is at keeps its view.
+        store.noteFocus(3)
+        apply([.setFocus(nodeID: 3)])
+        #expect(hearers() == [3])
+        #expect((2...4).map { store.node(for: $0)?.hasHadFocus } == [true, false, true])
+    }
+
+    @Test("A page waits for the focus that it wants until the element has it, and the element can ask once more")
+    func awaitedFocus() {
+        let store = FyreNodeStore()
+        let buttons = (2...4).map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Button") }
+        func apply(_ ops: [RenderOp]) {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: ops)) == .applied)
+        }
+        apply([.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: buttons)), .setFocus(nodeID: 2)])
+        store.focusArrived(at: 3)
+        #expect(store.awaitsFocus)
+        store.focusArrived(at: 2)
+        #expect(!store.awaitsFocus)
+        // It has it already.
+        apply([.setFocus(nodeID: 2)])
+        #expect(!store.awaitsFocus)
+
+        apply([.removeNode(nodeID: 2), .setFocus(nodeID: 4)])
+        #expect(store.awaitsFocus)
+        let request = store.focusRequest
+        store.repeatFocusRequest()
+        #expect(store.focusRequest != request && store.focusRequest?.nodeID == 4)
+        #expect(store.node(for: 4)?.focusRequest == store.focusRequest)
+        #expect(!store.awaitsFocus && store.focusedNodeID == 4)
+
+        apply([.setFocus(nodeID: 3)])
+        store.noteFocus(4)
+        #expect(!store.awaitsFocus)
+    }
+
+    @Test("A page can begin with a focus that it does not know, and one that comes back can have one that it knows")
+    func firstFocus() {
+        let store = FyreNodeStore()
+        func apply(_ ops: [RenderOp]) {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: ops)) == .applied)
+        }
+        func page(_ id: FyreNodeID, states: FyreInteractionStates = []) -> RenderOp {
+            let buttons = [FyreSubtreeNode(id: id + 1, kind: .element, tagName: "Button", interactionStates: states)]
+                + [FyreSubtreeNode(id: id + 2, kind: .element, tagName: "Button")]
+            return .resetDocument(root: FyreSubtreeNode(id: id, kind: .element, tagName: "VStack", children: buttons))
+        }
+        apply([page(10)])
+        #expect(store.focusedNodeID == nil && !store.hasMovedFocus)
+        // An element with such a focus also hears that the page wants it somewhere else.
+        store.firstFocusNodeID = 11
+        apply([.setFocus(nodeID: 12)])
+        #expect(store.node(for: 11)?.focusRequest == store.focusRequest)
+        #expect(store.firstFocusNodeID == nil && store.hasMovedFocus)
+        apply([page(20)])
+        #expect(store.focusedNodeID == nil && !store.hasMovedFocus)
+        apply([page(30, states: .focus)])
+        #expect(store.focusedNodeID == 31 && store.hasMovedFocus)
+        // Without this element, nothing has it, as on a new page.
+        apply([.removeNode(nodeID: 31)])
+        #expect(store.focusedNodeID == nil && !store.hasMovedFocus)
     }
 
     @Test("removeNode clears focusedNodeID when focused node or ancestor is removed, keeps unrelated focus")

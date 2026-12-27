@@ -67,7 +67,7 @@ struct FyreShownPage {
 }
 
 /// Whether a page has a stack, tabs or columns. That decides in which native stack it is, and whether it has a bar.
-enum FyrePageKind {
+enum FyrePageKind: String, Codable {
     case plain
     /// A `<NavigationStack>` that stands for the one of the client.
     case stack

@@ -6,9 +6,6 @@ import FyreBridge
 extension FyreTCKTests {
     // MARK: - Wire
 
-    /// The client does not read these yet.
-    private static let notReadYet: Set<String> = ["Activated"]
-
     @Test("Every valid record of the kit is read as its JSON says, and written back as the same bytes")
     func validRecords() throws {
         let folder = try Self.fixtures("wire")
@@ -17,7 +14,7 @@ extension FyreTCKTests {
 
         let entries = try manifest.objects("valid")
         #expect(entries.count == 48)
-        for entry in entries where try !Self.notReadYet.contains(entry.string("record_kind")) {
+        for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
             let json = try Fixture(contentsOf: folder.appending(path: entry.string("json")))
@@ -130,6 +127,10 @@ extension FyreTCKTests {
             let request = try decode(bytes) { try $0.readMeasurementRequest() }
             #expect(try request.tabID == json.number("tab_id"))
             #expect(try request.mode == json.choice("mode", of: [.stop, .once, .untilStopped]))
+        case "Activated":
+            let end = try decode(bytes) { try $0.readClickEnd() }
+            #expect(try end.tabID == json.number("tab_id"))
+            #expect(try end.nodeID == json.number("node_id"))
         case "TabDestroyed":
             #expect(try decode(bytes) { try $0.readU64() } == json.number("tab_id"))
         case "ClientProfile":

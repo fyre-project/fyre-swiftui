@@ -114,7 +114,9 @@ extension FyreElementRegistry {
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                observedAttributes: [
+                    "selection", "selectionMode", "allowsMultipleSelection", "disabled", "columnCustomization",
+                ],
                 formRole: .control,
                 formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,
@@ -303,7 +305,7 @@ extension FyreElementRegistry {
         registerView(
             "NavigationSplitView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["columnVisibility"],
+                observedAttributes: ["columnVisibility", "preferredCompactColumn"],
                 defaultAriaRole: "navigation",
                 templateSlots: ["sidebar", "content", "detail"],
                 dispatchedEvents: ["change"]

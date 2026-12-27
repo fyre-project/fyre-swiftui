@@ -66,6 +66,7 @@ enum CraneRecordedNavAction: Sendable, Equatable {
     case retry(isFromUser: Bool)
     case stop
     case close(promptUnload: Bool)
+    case restoreTab(saved: Data, key: String)
 }
 
 extension FyrePresentationHint? {
@@ -493,6 +494,11 @@ struct CraneWireEncoder {
     mutating func writeNavigationAbort(tabID: FyreTabID, reason: FyreNavigationAbortReason) {
         writeU64(tabID)
         writeU8(reason.rawValue)
+    }
+
+    mutating func writeClickEnd(tabID: FyreTabID, nodeID: FyreNodeID) {
+        writeU64(tabID)
+        writeU64(nodeID)
     }
 
     mutating func writeRefreshEnd(tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
@@ -1445,6 +1451,8 @@ struct CraneWireDecoder {
         return (tabID: tabID, reason: reason)
     }
 
+    mutating func readClickEnd() throws -> (tabID: FyreTabID, nodeID: FyreNodeID) { (tabID: try readU64(), nodeID: try readU64()) }
+
     mutating func readRefreshEnd() throws -> (tabID: FyreTabID, nodeID: FyreNodeID, hasWaited: Bool) {
         (tabID: try readU64(), nodeID: try readU64(), hasWaited: try readBool())
     }
@@ -1852,6 +1860,7 @@ struct CraneWireDecoder {
             case 5: action = .returnToEntry(key: try readString(), url: try readString(), left: try readStringList())
             case 6: action = .forgetEntry(key: try readString())
             case 7: action = .stop
+            case 8: action = .restoreTab(saved: try readRawBytes(), key: try readString())
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))

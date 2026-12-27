@@ -25,7 +25,7 @@ extension FyreElementRegistry {
         registerView(
             "PasteButton",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["disabled"],
+                observedAttributes: ["supportedContentTypes", "disabled"],
                 defaultAriaRole: "button",
                 dispatchedEvents: ["paste"]
             )
@@ -241,7 +241,9 @@ extension FyreElementRegistry {
         registerView(
             "Stepper",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                observedAttributes: [
+                    "value", "in", "min", "max", "lowerBound", "upperBound", "step", "format", "currencyCode", "disabled",
+                ],
                 formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
@@ -386,20 +388,23 @@ enum FyreControlHelpers {
         node.isDisabled
     }
 
+    /// Returns whether the page hears a click.
     @MainActor
+    @discardableResult
     static func activate(
         _ node: FyreNode,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
-    ) {
+    ) -> Bool {
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
-            guard !activeSession.drops("click", of: node, if: isFrozen) else { return }
+            guard !activeSession.drops("click", of: node, if: isFrozen) else { return false }
             activeSession.activate(node.id)
-        } else if !isFrozen {
-            fyreContext.withNode(node).activate(node.id)
+            return !activeSession.isInvalidated
         }
+        if !isFrozen { fyreContext.withNode(node).activate(node.id) }
+        return false
     }
 
     @MainActor
@@ -691,7 +696,7 @@ struct FyreUnwrappedElementModifier: ViewModifier {
             FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
         }
         let ofElement = parsed.allAsViewModifiers.modifiers.filter {
-            !(($0.modifier as? any FyreElementModifier).map { type(of: $0).tagNames.contains(node.tagName) } ?? false)
+            !($0.elementModifier.map { type(of: $0).tagNames.contains(node.tagName) } ?? false)
         }
         return ofElement.count == parsed.allAsViewModifiers.modifiers.count
             ? parsed.allAsViewModifiers

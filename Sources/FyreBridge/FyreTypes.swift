@@ -325,7 +325,7 @@ public struct RenderCommit: Sendable, Equatable {
 }
 
 /// How the client shows a new entry of the history. Without a hint, it comes in place of the last one, without a transition.
-public enum FyrePresentationHint: String, Sendable, Equatable, Hashable {
+public enum FyrePresentationHint: String, Codable, Sendable, Equatable, Hashable {
     case push
     case replace
     case sheet

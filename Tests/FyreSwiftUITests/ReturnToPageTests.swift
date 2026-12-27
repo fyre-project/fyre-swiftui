@@ -18,6 +18,8 @@ struct ReturnToPageTests {
     /// What is gone when the user comes back.
     enum Loss: CaseIterable {
         case nothing, views, viewsAndPageOfEngine
+        /// The system has ended the app and started it again.
+        case app
     }
 
     enum Way: CaseIterable {
@@ -761,25 +763,53 @@ private final class NextMove: NSObject {
 
 /// A tab in a window, and the engine that keeps its pages. The first page is "/home".
 @MainActor
-private final class EngineTab {
+final class EngineTab {
+    nonisolated static let home = URL(string: "https://app.example/home")!
     nonisolated static let help = URL(string: "https://app.example/help")!
     nonisolated static let moreHelp = URL(string: "https://app.example/more-help")!
 
-    let host = LocalVMLMockHost()
-    let engine: FyreEngine
-    let session: FyreTabSession
-    let window: HostedWindow<FyreView>
+    private(set) var host = LocalVMLMockHost()
+    private(set) var engine: FyreEngine
+    private(set) var session: FyreTabSession
+    private(set) var window: HostedWindow<FyreView>
+    /// What the server has at each path.
+    private let pages: [String: String]
     /// How many times the client waits for something now.
     private var waits = 0
 
     static func stack(_ children: String) -> String { "<NavigationStack>\(children)</NavigationStack>" }
 
-    init(_ children: String) async throws {
-        host.registerRoute("/home", vml: Self.stack(children))
-        for page in [Self.help, Self.moreHelp] { host.registerRoute(page.path, vml: Self.stack("<Text>Help</Text>")) }
-        engine = FyreEngine(host: host)
-        session = try await engine.openTab(url: URL(string: "https://app.example/home"))
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+    convenience init(_ children: String) async throws {
+        let help = Self.stack("<Text>Help</Text>")
+        try await self.init(pages: ["/home": Self.stack(children), Self.help.path: help, Self.moreHelp.path: help])
+    }
+
+    init(pages: [String: String]) async throws {
+        self.pages = pages
+        (engine, session, window) = try await Self.launch(host, pages)
+        await watch()
+    }
+
+    private static func launch(
+        _ host: LocalVMLMockHost, _ pages: [String: String], saved: Data? = nil
+    ) async throws -> (FyreEngine, FyreTabSession, HostedWindow<FyreView>) {
+        for (path, vml) in pages { host.registerRoute(path, vml: vml) }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: home)
+        FyreSessionStateRestorer().restoreIfNeeded(into: session, from: saved, defaultURL: home)
+        return (engine, session, HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400)))
+    }
+
+    /// The system ends the app and starts it again. Only the server is the same, and what the window has saved.
+    func restart(from saved: Data? = nil) async throws {
+        let saved = try #require(saved ?? FyreSessionStateRestorer().captureEncodedData(from: session))
+        await close()
+        host = LocalVMLMockHost()
+        (engine, session, window) = try await Self.launch(host, pages, saved: saved)
+        await watch()
+    }
+
+    private func watch() async {
         let wait = session.sleep
         session.sleep = { [weak self] in
             self?.waits += 1
@@ -814,6 +844,7 @@ private final class EngineTab {
         case .viewsAndPageOfEngine:
             engine.handleMemoryPressure(.critical)
             await engine.maintenanceTask?.value
+        case .app: try await restart()
         }
         await settle()
     }

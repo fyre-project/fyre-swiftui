@@ -5,6 +5,19 @@
 
 import SwiftUI
 
+extension FyreNode {
+    /// The column of this `<NavigationSplitView>` that is on the screen if there is only room for one, as on an iPhone.
+    var shownColumn: NavigationSplitViewColumn {
+        get { chosenColumn ?? preferredColumn ?? .sidebar }
+        set { chosenColumn = newValue }
+    }
+
+    /// The column that the page asks for.
+    var preferredColumn: NavigationSplitViewColumn? {
+        attributeValue(for: "preferredCompactColumn", strategy: NavigationSplitViewColumnParseStrategy())
+    }
+}
+
 /// Multi-column navigation container supporting 2-column and 3-column layouts.
 struct NavigationSplitView: View {
     let node: FyreNode
@@ -58,13 +71,29 @@ struct NavigationSplitView: View {
             }
             .onEveryChange(of: node.attributeValue(for: "columnVisibility")) { chosenVisibility = nil }
             .onEveryChange(of: columnVisibility.wrappedValue) { _, newValue in
-                guard node.attributes["columnVisibility"] != nil, let session = session ?? fyreContext.session,
-                      !session.drops("change", of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot) else { return }
-                NodeAttributeReference<String>(attributeName: "columnVisibility").report(
+                report(
                     Self.serializeVisibility(newValue), insteadOf: requestedVisibility.map(Self.serializeVisibility),
-                    to: node, in: session, isFromUser: false
+                    as: "columnVisibility"
                 )
             }
+            .onEveryChange(of: node.preferredColumn) { _, newValue in
+                if newValue != nil { node.chosenColumn = nil }
+            }
+            .onEveryChange(of: node.shownColumn) { _, newValue in
+                report(
+                    Self.serializeColumn(newValue), insteadOf: node.preferredColumn.map(Self.serializeColumn),
+                    as: "preferredCompactColumn"
+                )
+            }
+    }
+
+    /// Tells the page what the user has done, if it has the attribute for it.
+    private func report(_ value: String, insteadOf requested: String?, as attribute: String) {
+        guard node.attributes[attribute] != nil, let session = session ?? fyreContext.session,
+              !session.drops("change", of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot) else { return }
+        NodeAttributeReference<String>(attributeName: attribute).report(
+            value, insteadOf: requested, to: node, in: session, isFromUser: false
+        )
     }
 
     @ViewBuilder
@@ -165,6 +194,25 @@ struct NavigationSplitView: View {
             return "automatic"
         default:
             return "automatic"
+        }
+    }
+
+    private static func serializeColumn(_ column: NavigationSplitViewColumn) -> String {
+        switch column {
+        case .content: "content"
+        case .detail: "detail"
+        default: "sidebar"
+        }
+    }
+}
+
+struct NavigationSplitViewColumnParseStrategy: ParseStrategy, Sendable {
+    func parse(_ value: String) throws -> NavigationSplitViewColumn {
+        switch FyreContainerParsing.normalizeToken(value) {
+        case "sidebar": .sidebar
+        case "content": .content
+        case "detail": .detail
+        default: throw FyreContainerParseError.invalidValue(value)
         }
     }
 }

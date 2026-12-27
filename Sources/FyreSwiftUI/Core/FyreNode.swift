@@ -116,7 +116,7 @@ public final class FyreNode: Identifiable {
     private static var nextChildIdentityVersion: UInt64 = 0
     private static var nextServerControlSyncRevision: UInt64 = 0
 
-    private static func allocateInstanceID() -> UInt64 {
+    static func allocateInstanceID() -> UInt64 {
         nextInstanceID &+= 1
         if nextInstanceID == 0 {
             nextInstanceID = 1
@@ -159,8 +159,8 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var stateOfEngine: FyreControlState?
 
-    /// The column of a `<NavigationSplitView>` that is on the screen if there is only room for one, as on an iPhone.
-    var shownColumn = NavigationSplitViewColumn.sidebar
+    /// The column of a `<NavigationSplitView>` to which the user has gone. See ``shownColumn``.
+    var chosenColumn: NavigationSplitViewColumn?
 
     /// Whether this `<NavigationStack>` stands for the stack that the client keeps around every page. The ``FyreNodeStore``
     /// decides it once.
@@ -286,7 +286,7 @@ public final class FyreNode: Identifiable {
     /// Whether an ARIA attribute describes the element, or has done so before. A wrong value describes it, too.
     var hasBeenDescribed: Bool
 
-    /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
+    /// Whether the element has, or once had, the focus of the page while a screen reader was on. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
 
     /// How often another page has brought an element with the same `id` to the same place, which has to get a new view. For SwiftUI,
@@ -297,6 +297,9 @@ public final class FyreNode: Identifiable {
     /// The same for what is in a scroll view. The view around it stays then, with all that the style of the element has put there.
     @ObservationIgnored
     private(set) var contentGeneration = 0
+
+    /// What the page has last wanted for the focus, if this element had it then or should get it. The ``FyreNodeStore`` sets it.
+    var focusRequest: FyreNodeStore.FocusRequest?
 
     /// What the engine has found wrong with the control, while the client shows it.
     var wrongValue: FyreWrongValue?
@@ -729,13 +732,10 @@ public final class FyreNode: Identifiable {
 
     // MARK: - Layout
 
+    var isList: Bool { tagName == "List" || tagName == "Table" }
+
     /// Whether this element only holds others: a `<Group>`, or a `<WebForm>`, which is a group with values to send.
     var isGroup: Bool { tagName == "Group" || tagName == "WebForm" }
-
-    /// Whether a `<WebForm>` sends the value of this element, and so the engine checks it.
-    var isInWebForm: Bool {
-        attributes["form"] != nil || sequence(first: self, next: \.parent).contains { $0.tagName == "WebForm" }
-    }
 
     /// The nearest element around this one that has no view of its own. It is as large as what it shows.
     var enclosingElementWithoutView: FyreNode? {
@@ -1161,7 +1161,7 @@ public final class FyreNode: Identifiable {
         takeChoice(of: previous)
     }
 
-    /// The user stays in the same tab, unless this page asks for another one than the page before it, and in the same column.
+    /// The user stays in the same tab and the same column, unless this page asks for another one than the page before it.
     func takeChoice(of previous: FyreNode) {
         if tagName == "TabView" {
             shownTab = previous.shownTab
@@ -1169,7 +1169,7 @@ public final class FyreNode: Identifiable {
                 stateOfEngine = stateOfEngine ?? controlState
                 controlState = previous.controlState
             }
-        } else if tagName == "NavigationSplitView" {
+        } else if tagName == "NavigationSplitView", [nil, previous.preferredColumn].contains(preferredColumn) {
             shownColumn = previous.shownColumn
         }
     }

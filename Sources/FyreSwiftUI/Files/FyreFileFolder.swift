@@ -119,6 +119,17 @@ package enum FyreFileMark {
         }
     }
 
+    #if os(macOS)
+    /// The attributes of a file with the mark. A file that somebody writes with them has it from the start.
+    static func attributes(from address: URL) throws -> [String: Any] {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data().write(to: file)
+        try action.withLock { $0 }(file, address)
+        return try FileWrapper(url: file).fileAttributes
+    }
+    #endif
+
     private static let system: Action = { file, address in
         #if os(macOS)
         let values = [

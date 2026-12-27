@@ -134,6 +134,8 @@ public final class FyreTabSession: Identifiable {
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
+    /// Whether ``activeDialog`` is away for a moment, so that SwiftUI opens it as a new one.
+    private(set) var isDialogAway = false
 
     /// The message at a control of a form whose value is wrong.
     @ObservationIgnored
@@ -150,6 +152,10 @@ public final class FyreTabSession: Identifiable {
     /// Says when the spinners go of the elements that the user has pulled down.
     @ObservationIgnored
     let refreshes = FyreRefreshes()
+
+    /// How each link that the user has tapped looks as before again. The engine says when the click is over, whatever comes of it.
+    @ObservationIgnored
+    var letGoOfLink: [FyreNodeID: @MainActor () -> Void] = [:]
 
     /// Whether a script can close the tab, as in a window that a script has opened.
     @ObservationIgnored
@@ -270,6 +276,11 @@ public final class FyreTabSession: Identifiable {
     /// What the page hears of the keyboard.
     @ObservationIgnored
     private(set) lazy var keyboard = PageKeyboard(session: self)
+    #endif
+
+    #if os(macOS)
+    /// Whether the user can go to buttons with the keyboard, too. ``PageKeyboard`` finds that out.
+    var buttonsTakeFocus = PageKeyboard.isNavigationOn
     #endif
 
     /// What the Return key has reached, until it is sent.
@@ -419,6 +430,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var hasLeftNextScreen = false
 
+    /// The entry with which a restored tab begins. Until the engine loads its page, everything is about the one that the tab has opened before.
+    @ObservationIgnored
+    var restoredKey: String?
+
     /// Lets time pass. A test has a clock of its own.
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -566,6 +581,7 @@ public final class FyreTabSession: Identifiable {
         wrongValues.end()
         leaving.tabIsGone()
         refreshes.endAll()
+        for id in letGoOfLink.keys { receiveClickEnd(of: id) }
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -770,6 +786,8 @@ public final class FyreTabSession: Identifiable {
                 // The events with its fonts come before the one that says whether the user has come back.
                 pageFiles = store.root.flatMap { navigation.coveredPage(withDocument: $0.id) }?.files
                     ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
+                // After a restart, there can be pages in its stacks before it has come.
+                if previousRoot == nil { takeStacks() }
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
@@ -1032,6 +1050,17 @@ public final class FyreTabSession: Identifiable {
         lastPage = nil
         if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
+        if event.kind == .committed { navigation.openRestoredModals() }
+    }
+
+    /// The tab gets another history, so nobody sees its page any more. The next one has this address.
+    func forgetPage(for url: URL) {
+        store.reset()
+        pageFiles.close()
+        hasRenderedBody = false
+        (isNewPageWaiting, lastPage, lastUsedNode) = (false, nil, nil)
+        pageURL = url
+        setInitialOrigin(for: url)
     }
 
     // MARK: - Going Back to a Page
@@ -1075,7 +1104,10 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         let covered = uncover()
         changesInPlace += 1
-        guard let previous = pageBefore.root else { return takeChoices(of: covered, after: pageBefore) }
+        guard let previous = pageBefore.root else {
+            takeChoices(of: covered, after: pageBefore)
+            return takeStacks()
+        }
         #if !os(tvOS) && !os(watchOS)
         if last?.isTyping == true {
             KeyboardFocus.endWord(in: self)
@@ -1126,7 +1158,8 @@ public final class FyreTabSession: Identifiable {
         if !isWhereItWas { store.root?.forgetViews() }
         let page = isWhereItWas ? covered : nil
         guard let root = store.root, let previous = pageBefore?.root ?? page?.root else {
-            return takeChoices(of: covered, after: pageBefore)
+            takeChoices(of: covered, after: pageBefore)
+            return takeStacks()
         }
         root.takeViews(from: previous) { stack in
             guard let inner = navigation.innerStack(stack.viewID) else { return stack === sharedStack ? nil : stack }
@@ -1674,6 +1707,8 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.activate(nodeID: nodeID))
     }
 
+    func receiveClickEnd(of nodeID: FyreNodeID) { letGoOfLink.removeValue(forKey: nodeID)?() }
+
     /// Dispatches a live form control edit with a monotonic per-node `editRevision` and
     /// mirrors the in-flight control state locally without ever mutating DOM attributes.
     ///
@@ -1818,6 +1853,10 @@ public final class FyreTabSession: Identifiable {
     public func setFocus(_ nodeID: FyreNodeID?) {
         // The alert about a wrong value takes the focus from the control and gives it back. The page hears of neither.
         if nodeID == nil, wrongValues.isInAlert { return }
+        #if os(tvOS)
+        if nodeID == nil, isFocusBehindDialog { return }
+        if let nodeID, isChoiceOfSystem(nodeID) { return }
+        #endif
         if pendingFocusNodeID != nodeID {
             wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.
@@ -1829,18 +1868,57 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.focus(nodeID: nodeID))
     }
 
-    /// An element has lost the focus. The page hears that nothing has it, unless something else gets it, or a script wants it
-    /// back in this element. Both only show a moment later.
+    #if os(tvOS)
+    /// Whether another dialog, or what a style has opened, is in front of the element that had the focus. It gives it back, too.
+    private var isFocusBehindDialog: Bool {
+        guard let node = pendingFocusNodeID.flatMap(store.node(for:)) else { return false }
+        return activeDialog != nil || contentsOfStyles.allObjects.contains { $0.isOpen && !$0.contains(node) }
+    }
+
+    /// Whether the system itself has chosen this element, for example on a new page. As in a browser, the page takes it that nothing has the
+    /// focus, until somebody moves it or uses the element (client-spec 10.4).
+    private func isChoiceOfSystem(_ nodeID: FyreNodeID) -> Bool {
+        if store.awaitsFocus, let wanted = store.focusedNodeID.flatMap(store.node(for:)), wanted.id != nodeID,
+           FyreControlFocus.canHaveFocus(wanted, in: engine.registry)
+        {
+            // It has only chosen because it could not yet do what the page wants.
+            store.repeatFocusRequest()
+        } else {
+            let first = store.firstFocusNodeID.flatMap(store.node(for:))?.id ?? nodeID
+            guard !store.hasMovedFocus, first == nodeID else { return false }
+        }
+        store.firstFocusNodeID = nodeID
+        return true
+    }
+    #endif
+
+    /// The user uses this element, or its value is wrong and the client moves the focus there. If it has the focus already and the page
+    /// does not know that, it hears it now.
+    func tellFirstFocus(at nodeID: FyreNodeID) {
+        store.hasMovedFocus = true
+        if store.firstFocusNodeID == nodeID { setFocus(nodeID) }
+    }
+
+    /// An element has lost the focus. The page hears that nothing has it, or only the list around it, unless something else gets
+    /// it, or a script wants it back in this element. Both only show a moment later.
     func loseFocus(_ nodeID: FyreNodeID, isFocused: @escaping @MainActor () -> Bool) {
         let request = store.focusRequest
         Task {
             guard !isFocused(), pendingFocusNodeID == nodeID, store.focusRequest == request else { return }
-            setFocus(nil)
+            setFocus(store.node(for: nodeID)?.ancestors.first { store.focusedLists.contains($0.id) }?.id)
+        }
+    }
+
+    /// Whether this element has the focus, or something in it, as far as the page or the client knows.
+    func hasFocus(in node: FyreNode) -> Bool {
+        [pendingFocusNodeID, store.firstFocusNodeID].contains { id in
+            id.flatMap(store.node(for:))?.ancestors.contains { $0 === node } == true
         }
     }
 
     func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {
         if hasFocus {
+            store.focusArrived(at: nodeID)
             lastTextControlID = nodeID
         } else if lastTextControlID == nodeID {
             lastTextControlID = nil
@@ -2069,6 +2147,16 @@ public final class FyreTabSession: Identifiable {
     /// it before, so everything that opens content calls this once the content has gone.
     func removeClosedDialogHosts() {
         dialogHosts.removeAll { !$0.isOpen() }
+    }
+
+    /// ``activeDialog`` is not on the screen. So it comes once more, on `place`. What the page has opened in front of that is not there, and no
+    /// alert of a style either.
+    func openDialogAgain(on place: FyreDialogHost) async {
+        while let last = dialogHosts.last, last !== place { dialogHosts.removeLast() }
+        place.openAlerts = []
+        isDialogAway = true
+        try? await Task.sleep(for: .milliseconds(100))
+        isDialogAway = false
     }
 
     /// The `onDismiss` of a sheet or a cover of `node`: the page hears `event`, if the element is still on it.
@@ -2623,7 +2711,7 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Private Serialized Outbound FIFO Pump
 
-    private func enqueueOutbound(
+    func enqueueOutbound(
         from nodeID: FyreNodeID? = nil,
         _ operation: @escaping @Sendable () async -> Void
     ) {
@@ -2671,6 +2759,8 @@ public final class FyreTabSession: Identifiable {
         switch event {
         case .activate(let nodeID), .editControl(let nodeID, _, _, _), .customEvent(let nodeID, _, _, true):
             lastUsedNode = store.node(for: nodeID)
+            // As in a browser, the page hears `focus` before `input` or `click`.
+            if store.firstFocusNodeID == nodeID { tellFirstFocus(at: nodeID) }
         default: break
         }
         let host = engine.host

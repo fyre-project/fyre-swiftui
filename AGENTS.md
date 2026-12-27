@@ -212,7 +212,7 @@ The files of a form come from the events with a `FyreTransferDetail`, and the cl
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
-A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac.
+A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac. Every other control and every link gets `FyreControlFocus` by itself if its descriptor has a `formRole`, or the `defaultAriaRole` of a button or a link. The manifest then also names `focus` and `blur` among its events. An element of SwiftUI that can have the focus only with the keyboard navigation of the system, such as a button, goes into `FyreControlFocus.buttons`, because the modifier makes long pages open slower.
 
 A button, a toggle or a menu can also stand in a `<ControlGroup>`. Its label is a `ControlLabel`, and the view that makes the control runs again only if it has to (`StableButton`). Otherwise, SwiftUI builds the whole group again, and on Vision Pro its text gets another color.
 

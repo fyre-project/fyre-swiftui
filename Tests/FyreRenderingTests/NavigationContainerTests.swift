@@ -1,4 +1,5 @@
 #if !os(watchOS)
+import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
@@ -64,6 +65,58 @@ struct NavigationContainerTests {
         }
     }
 
+    #if os(iOS)
+    /// UIKit ends an app that gives it one name twice. On iOS 26, SwiftUI also gives the name of a section to a tab without one,
+    /// and since iOS 27 a number.
+    @Test("A page can use a customizationID twice", arguments: [
+        ["same", "same", "one"], ["a", "one", "one"], ["a", "", "one"], ["", "b", "one"] + (0...30).map(String.init),
+    ])
+    func doubledCustomizationID(names: [String]) async throws {
+        func style(_ name: String) -> String { name.isEmpty ? "" : "customizationID('\(name)')" }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <TabView style="tabViewStyle(.sidebarAdaptable)">
+            <Tab title="A" value="a" style="\(style(names[0]))"><Text>One</Text></Tab>
+            <Tab title="B" value="b" style="\(style(names[1]))"><Text>Two</Text></Tab>
+            <TabSection header="More" style="\(style(names[2]))">
+                <Tab title="C" value="c" style="\(style(names[1]))"><Text>Three</Text></Tab>
+            </TabSection>
+            \(names.dropFirst(3).map { "<Tab title='\($0)' value='\($0)' style=\"\(style($0))\" />" }.joined())
+        </TabView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 900, height: 600))
+        defer { window.close() }
+        func tabs(in controller: UIViewController?) -> UITabBarController? {
+            controller as? UITabBarController ?? controller?.children.lazy.compactMap { tabs(in: $0) }.first
+        }
+        let hasTabs = await waitUntil { tabs(in: window.window.rootViewController) != nil }
+        #expect(hasTabs)
+        tabs(in: window.window.rootViewController)?.sidebar.isHidden = false
+        let drawing = await settledDrawing(patience: patience) { window.draw() }
+        #expect(drawing?.isBlank == false)
+        await engine.shutdown()
+    }
+    #endif
+
+    @Test("A prominent tab looks like one in SwiftUI")
+    func prominentTab() async throws {
+        // SwiftUI has this role from version 27 on.
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        try await expectMatch("""
+        <TabView selection="mail">
+            <Tab title="Mail" systemImage="envelope" value="mail"><Text>Letters</Text></Tab>
+            <Tab title="Write" systemImage="square.and.pencil" value="write" role="prominent"><Text>New</Text></Tab>
+        </TabView>
+        """, size: size, patience: patience) {
+            TabView(selection: .constant("mail")) {
+                Tab("Mail", systemImage: "envelope", value: "mail") { Text("Letters") }
+                Tab("Write", systemImage: "square.and.pencil", value: "write", role: .prominent) { Text("New") }
+            }
+        }
+    }
+
     /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
     @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
     func formAroundStack() async throws {
@@ -95,6 +148,19 @@ struct NavigationContainerTests {
             } detail: {
                 NavigationStack { Text("Hello").navigationTitle("Letter") }
             }
+        }
+    }
+
+    @Test("A small screen shows the column that the page prefers", arguments: ["sidebar", "content", "detail"])
+    func preferredCompactColumn(name: String) async throws {
+        let columns: [String: NavigationSplitViewColumn] = ["sidebar": .sidebar, "content": .content, "detail": .detail]
+        let column = try #require(columns[name])
+        try await expectMatch("""
+        <NavigationSplitView preferredCompactColumn="\(name)">
+            <Text template="sidebar">Boxes</Text><Text template="content">Letters</Text><Text template="detail">Letter</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
+            StockColumns(column: column)
         }
     }
 
@@ -205,7 +271,8 @@ struct NavigationContainerTests {
     func viewOfLink() async throws {
         let expected = try await drawing(size: size) { isPushed in
             NavigationStack {
-                Text("First").navigationDestination(isPresented: isPushed) {
+                // On macOS 26, a stack is as large as its page, and where the next one stands depends on the height of this one.
+                Text("First").padding(30).navigationDestination(isPresented: isPushed) {
                     VStack {
                         Text("Text")
                         Button("Button") {}
@@ -275,22 +342,86 @@ struct NavigationContainerTests {
     }
 
     #if os(iOS)
-    @Test("A tap on a link in a list opens nothing by itself, and the row is free again")
-    func tappedRow() async throws {
+    /// What comes of a tap on a link, if no page slides in.
+    enum EndOfClick: CaseIterable {
+        case stopped, noAddress, wrongAddress, website, placeOnPage, file, noPage
+
+        var link: String {
+            switch self {
+            case .stopped: "destination='/orders'"
+            case .noAddress: "value='5'"
+            case .wrongAddress: "destination='javascript:alert(1)'"
+            case .website: "destination='https://news.example/'"
+            case .placeOnPage: "destination='#there'"
+            case .file: "destination='/report'"
+            case .noPage: "destination='/nothing'"
+            }
+        }
+    }
+
+    private func host(link: String) -> LocalVMLMockHost {
         let host = LocalVMLMockHost()
-        host.registerRoute("/", vml: "<NavigationStack><List><NavigationLink destination='/orders'>Orders</NavigationLink></List></NavigationStack>")
+        host.registerRoute("/", vml: """
+        <NavigationStack><List><NavigationLink \(link)>Orders</NavigationLink><Text id="there">The end</Text></List></NavigationStack>
+        """)
+        host.registerRoute("/orders", vml: "<Text>All orders</Text>")
+        host.registerDynamicRoute("/nothing") { _ in FyreRouteResponse(status: 204) }
+        host.registerDynamicRoute("/report") { _ in
+            FyreRouteResponse(contentType: "application/pdf", headers: ["Content-Disposition": "attachment; filename=\"report.pdf\""], body: Data("PDF".utf8))
+        }
+        return host
+    }
+
+    /// Shows the page of `host`. No browser opens, and nobody gets a file.
+    private func show(_ host: LocalVMLMockHost) async throws -> (session: FyreTabSession, window: HostedWindow<some View>) {
+        let engine = FyreEngine(host: host)
+        engine.onFile = { _ in .refuse }
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session).environment(\.openURL, OpenURLAction { _ in .handled }), size: size)
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
+        return (session, window)
+    }
+
+    @Test("Whatever comes of a tap on a link in a list, the row is free again", arguments: EndOfClick.allCases)
+    func tappedRow(end: EndOfClick) async throws {
+        let host = host(link: end.link)
         let clicks = Mutex(0)
-        host.stopClicks { clicks.withLock { $0 += 1 } }
-        let session = try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/"))
+        host.onClicks(areStopped: end == .stopped) { _ in clicks.withLock { $0 += 1 } }
+        let (session, window) = try await show(host)
+        defer { window.close() }
+        for count in 1...2 {
+            window.selectRow(0)
+            #expect(await waitUntil { clicks.withLock(\.self) == count && !window.hasSelectedRow && !session.showsNextPage })
+        }
+        await session.engine.shutdown()
+    }
+
+    /// In SwiftUI, a row stays pressed until the next page begins to slide in. Until a script is done, nobody knows whether one does. Here, the
+    /// test plays the engine, so it decides when the click is over.
+    @Test("The row of a link in a list stays pressed until the click is over")
+    func pressedRow() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ child: FyreSubtreeNode, attributes: [String: String] = [:]) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: [child])
+        }
+        let link = element(4, "NavigationLink", FyreSubtreeNode(id: 5, kind: .text, textValue: "Orders"), attributes: ["destination": "/orders"])
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "NavigationStack", element(3, "List", link))])),
+        ])
         let window = HostedWindow(FyreView(session: session), size: size)
         defer { window.close() }
         #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
-        for count in 1...2 {
-            window.selectRow(0)
-            #expect(await waitUntil { clicks.withLock(\.self) == count && !window.hasSelectedRow })
-        }
-        #expect(!session.showsNextPage)
-        await session.engine.shutdown()
+        window.selectRow(0)
+        #expect(await waitUntil { host.recordedInputs.contains { $0.event == .activate(nodeID: link.id) } })
+        // By itself, the client would let go of the row within some hundredths of a second.
+        // swiftlint:disable:next fixed_wait
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(window.hasSelectedRow)
+        host.emitClickEnd(tabID: session.id, nodeID: link.id)
+        #expect(await waitUntil { !window.hasSelectedRow })
+        await engine.shutdown()
     }
     #endif
 
@@ -503,6 +634,22 @@ private final class Count {
 @Observable
 private final class Push {
     var isPushed = false
+}
+
+/// With a constant for its columns, a Mac hides the sidebar.
+private struct StockColumns: View {
+    @State var column: NavigationSplitViewColumn
+    @State private var visibility = NavigationSplitViewVisibility.automatic
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
+            Text("Boxes")
+        } content: {
+            Text("Letters")
+        } detail: {
+            Text("Letter")
+        }
+    }
 }
 
 private struct PushView<Content: View>: View {

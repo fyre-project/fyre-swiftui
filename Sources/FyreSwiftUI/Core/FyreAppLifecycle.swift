@@ -401,53 +401,6 @@ extension View {
 
 // MARK: - State Restoration (`@SceneStorage` + `NSUserActivity`)
 
-/// Codable, finite scroll offset snapshot stored inside ``FyreRestorableSessionState``.
-struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
-    var x: Double
-    var y: Double
-    /// The first row on screen, for a list, table or form. SwiftUI cannot scroll all of them to a position.
-    var row: String?
-
-    init(x: Double, y: Double, row: String? = nil) {
-        self.x = x.isFinite ? max(0, x) : 0
-        self.y = y.isFinite ? max(0, y) : 0
-        self.row = row
-    }
-
-    #if canImport(CoreGraphics)
-    init(_ point: CGPoint) {
-        self.init(x: Double(point.x), y: Double(point.y))
-    }
-
-    var cgPoint: CGPoint {
-        CGPoint(x: x, y: y)
-    }
-    #endif
-
-    private enum CodingKeys: String, CodingKey {
-        case x
-        case y
-        case row
-    }
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let decodedX = try container.decode(Double.self, forKey: .x)
-        let decodedY = try container.decode(Double.self, forKey: .y)
-        guard decodedX.isFinite, decodedY.isFinite else {
-            throw DecodingError.dataCorrupted(
-                DecodingError.Context(
-                    codingPath: decoder.codingPath,
-                    debugDescription: "Scroll offset coordinates must be finite numbers."
-                )
-            )
-        }
-        self.x = max(0, decodedX)
-        self.y = max(0, decodedY)
-        self.row = try container.decodeIfPresent(String.self, forKey: .row)
-    }
-}
-
 /// Errors reported by strict state-restoration encoding or decoding.
 enum FyreStateRestorationError: Error, Sendable, Equatable {
     case payloadTooLarge(byteCount: Int, limit: Int)
@@ -456,14 +409,14 @@ enum FyreStateRestorationError: Error, Sendable, Equatable {
     case corruptPayload
 }
 
-/// Bounded, `Codable` snapshot of a tab session's restorable URL, title, and scroll offsets.
+/// What a window saves for the time after a restart: the page in front, and with ``tab`` everything behind it, too.
 ///
 /// Payloads larger than ``maxEncodedByteCount`` (64 KB), corrupt JSON blobs, unsupported
 /// schema versions, and URLs without `https` are cleanly rejected during both encoding and decoding.
 /// `http` counts for a server on this computer.
-struct FyreRestorableSessionState: Codable, Sendable, Equatable {
+struct FyreRestorableSessionState: Codable, Sendable {
     /// Current serialized schema version.
-    static let currentSchemaVersion: Int = 1
+    static let currentSchemaVersion: Int = 2
 
     /// Maximum allowed encoded payload size in bytes (64 KB).
     static let maxEncodedByteCount: Int = 65_536
@@ -471,34 +424,33 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     /// `NSUserActivity.userInfo` key storing encoded ``FyreRestorableSessionState`` data.
     static let userActivityStateKey: String = "dev.fyre.swiftui.restorableSessionState"
 
-    private static let maxCapturedScrollContainers = 64
-
     let schemaVersion: Int
     var currentURL: URL
     var title: String?
-    var scrollOffsets: [String: FyreSavedScrollOffset]
     var timestamp: Date
+    /// Another device never gets it: this is what the user has typed, and where they have been.
+    var tab: FyreSavedTab?
 
     init(
         currentURL: URL,
         title: String? = nil,
-        scrollOffsets: [String: FyreSavedScrollOffset] = [:],
         timestamp: Date = Date(),
+        tab: FyreSavedTab? = nil,
         schemaVersion: Int = Self.currentSchemaVersion
     ) {
         self.schemaVersion = schemaVersion
         self.currentURL = currentURL
         self.title = title
-        self.scrollOffsets = scrollOffsets
         self.timestamp = timestamp
+        self.tab = tab
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion
         case currentURL
         case title
-        case scrollOffsets
         case timestamp
+        case tab
     }
 
     init(from decoder: any Decoder) throws {
@@ -512,7 +464,6 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
             throw FyreStateRestorationError.unsafeURLScheme(url.scheme)
         }
         let title = try container.decodeIfPresent(String.self, forKey: .title)
-        let scrollOffsets = try container.decodeIfPresent([String: FyreSavedScrollOffset].self, forKey: .scrollOffsets) ?? [:]
         let timestamp = try container.decode(Date.self, forKey: .timestamp)
         guard timestamp.timeIntervalSinceReferenceDate.isFinite else {
             throw FyreStateRestorationError.corruptPayload
@@ -521,8 +472,8 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         self.schemaVersion = version
         self.currentURL = url
         self.title = title
-        self.scrollOffsets = scrollOffsets
         self.timestamp = timestamp
+        tab = try container.decodeIfPresent(FyreSavedTab.self, forKey: .tab)
     }
 
     /// Encodes this state to JSON, returning `nil` if the URL is unsafe or the resulting
@@ -539,13 +490,17 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         guard Self.isSafeRestorableURL(currentURL) else {
             throw FyreStateRestorationError.unsafeURLScheme(currentURL.scheme)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(self)
+        let data = try encoded()
         guard data.count <= maxByteCount else {
             throw FyreStateRestorationError.payloadTooLarge(byteCount: data.count, limit: maxByteCount)
         }
         return data
+    }
+
+    private func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(self)
     }
 
     /// Decodes a ``FyreRestorableSessionState`` from `data`, cleanly returning `nil` for
@@ -581,66 +536,18 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         }
     }
 
-    /// Captures the active URL, title, and current scroll container offsets from `session`.
+    /// What the user sees in `session`, and with `hasTab` everything behind it. `nil` if there is no page, or if the engine still works on the
+    /// last restart.
     @MainActor
-    static func capture(from session: FyreTabSession) -> FyreRestorableSessionState? {
-        guard let activeEntry = activeNavigationEntry(in: session.navigation),
-              isSafeRestorableURL(activeEntry.url)
-        else {
-            return nil
+    static func capture(from session: FyreTabSession, hasTab: Bool = true) -> FyreRestorableSessionState? {
+        guard session.restoredKey == nil, let page = session.navigation.topEntry, isSafeRestorableURL(page.url) else { return nil }
+        let state = FyreRestorableSessionState(currentURL: page.url, title: page.title)
+        guard hasTab else { return state }
+        func with(_ tab: FyreSavedTab) -> FyreRestorableSessionState {
+            FyreRestorableSessionState(currentURL: state.currentURL, title: state.title, timestamp: state.timestamp, tab: tab)
         }
-
-        var offsets: [String: FyreSavedScrollOffset] = [:]
-        for (node, metrics, row) in scrolledContainers(in: session) {
-            offsets[elementKey(for: node)] = FyreSavedScrollOffset(
-                x: metrics.offsetX,
-                y: metrics.offsetY,
-                row: row.map(elementKey)
-            )
-        }
-
-        return FyreRestorableSessionState(
-            currentURL: activeEntry.url,
-            title: activeEntry.title,
-            scrollOffsets: offsets,
-            timestamp: Date()
-        )
-    }
-
-    /// What the user has scrolled on the page of the engine. A container with rows also says which one is the first.
-    @MainActor
-    static func scrolledContainers(
-        in session: FyreTabSession
-    ) -> [(node: FyreNode, metrics: FyreScrollMetrics, row: FyreNode?)] {
-        var containers: [(FyreNode, FyreScrollMetrics, FyreNode?)] = []
-        var stack = [session.store.root].compactMap(\.self)
-        while let node = stack.popLast(), containers.count < Self.maxCapturedScrollContainers {
-            if node.isScrollContainer,
-               let metrics = session.geometry.scrollPosition(for: node.id),
-               metrics.offsetX > 0 || metrics.offsetY > 0
-            {
-                // The user can leave while a list still moves.
-                containers.append((node, metrics, node.hasRows ? node.firstRow ?? node.firstRowOnScreen : nil))
-            }
-            stack.append(contentsOf: node.children.reversed())
-        }
-        return containers
-    }
-
-    @MainActor
-    static func activeNavigationEntry(in navigation: NavigationCoordinator) -> NavigationCoordinator.StackEntry? {
-        navigation.activeFullScreenCover
-            ?? navigation.activeSheet
-            ?? navigation.path.last
-            ?? navigation.rootEntry
-    }
-
-    @MainActor
-    static func elementKey(for node: FyreNode) -> String {
-        if let explicitID = node.explicitID, !explicitID.isEmpty {
-            return "id:\(explicitID)"
-        }
-        return "node:\(node.id)"
+        let tab = session.savedTab(maxBytes: maxEncodedByteCount) { try? with($0).encoded().count }
+        return tab.map(with) ?? state
     }
 
     static func isSafeRestorableURL(_ url: URL) -> Bool {
@@ -653,7 +560,6 @@ struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 @MainActor
 final class FyreSessionStateRestorer {
     private var hasAttemptedRestore: Bool = false
-    private var pendingScrollOffsets: [String: FyreSavedScrollOffset] = [:]
 
     init() {}
 
@@ -671,9 +577,9 @@ final class FyreSessionStateRestorer {
         return data
     }
 
-    /// Restores a previously persisted session URL into `session` on initial relaunch when
+    /// Restores a previously persisted session into `session` on initial relaunch when
     /// `explicitOverrideURL == nil` and the current URL is unset or still equals `defaultURL`.
-    /// `deepLinkConfiguration` has to accept the URL.
+    /// `deepLinkConfiguration` has to accept the URL. The user was already on the pages behind it, so these only have to belong to the app.
     @discardableResult
     func restoreIfNeeded(
         into session: FyreTabSession,
@@ -697,67 +603,23 @@ final class FyreSessionStateRestorer {
             return nil
         }
 
-        let currentURL = FyreRestorableSessionState.activeNavigationEntry(in: session.navigation)?.url
+        let currentURL = session.navigation.topEntry?.url
         let canRestoreURL = (currentURL == nil || currentURL == defaultURL)
         guard canRestoreURL,
               let restoredURL = deepLinkConfiguration.resolveOrReport(restored.currentURL, session: session)
         else {
             return nil
         }
+
+        if restoredURL == restored.currentURL, let tab = restored.tab,
+           tab.stacks.urls.allSatisfy({ session.engine.isOwnSite($0.absoluteString) })
+        {
+            session.restore(tab, orOpen: restoredURL)
+        } else if restoredURL != currentURL {
+            session.navigate(to: restoredURL)
+        }
         restored.currentURL = restoredURL
-
-        pendingScrollOffsets = restored.scrollOffsets
-        if restored.currentURL != currentURL {
-            FyreLoggers.navigation.info(
-                "Restoring session \(session.id) to persisted URL \(restored.currentURL.schemeAndHost, privacy: .public)"
-            )
-            session.navigate(to: restored.currentURL)
-        } else {
-            applyPendingScrollOffsetsIfPossible(to: session)
-        }
         return restored
-    }
-
-    /// Applies any pending restored scroll offsets once the matching elements have arrived.
-    func applyPendingScrollOffsetsIfPossible(to session: FyreTabSession) {
-        guard !pendingScrollOffsets.isEmpty, let root = session.store.root else { return }
-
-        var matchedKeys: [String] = []
-        var stack: [FyreNode] = [root]
-        while let node = stack.popLast() {
-            if node.isScrollContainer {
-                let key = FyreRestorableSessionState.elementKey(for: node)
-                if let saved = pendingScrollOffsets[key], restore(saved, of: node, in: session) {
-                    matchedKeys.append(key)
-                }
-            }
-            if !node.children.isEmpty {
-                for child in node.children.reversed() {
-                    stack.append(child)
-                }
-            }
-        }
-
-        for key in matchedKeys {
-            pendingScrollOffsets.removeValue(forKey: key)
-        }
-    }
-
-    /// Returns `false` if the row has not arrived yet.
-    private func restore(_ saved: FyreSavedScrollOffset, of container: FyreNode, in session: FyreTabSession) -> Bool {
-        guard let rowKey = saved.row else {
-            session.scrollTo(containerNodeID: container.id, x: saved.x, y: saved.y, animated: false)
-            return true
-        }
-        var stack = container.children
-        while let node = stack.popLast() {
-            if FyreRestorableSessionState.elementKey(for: node) == rowKey {
-                session.scroll(container, toRow: node)
-                return true
-            }
-            stack.append(contentsOf: node.children)
-        }
-        return false
     }
 
     /// Extracts a restorable URL from an incoming `NSUserActivity` (from Handoff or Spotlight)
@@ -775,7 +637,6 @@ final class FyreSessionStateRestorer {
         else {
             return nil
         }
-        pendingScrollOffsets = state?.scrollOffsets ?? [:]
         session.navigate(to: url)
         return url
     }
@@ -801,7 +662,7 @@ final class FyreSessionStateRestorer {
     /// What follows the path of its address can hold a login token. It stays in the app, unless
     /// `isEligibleForSearch` is `true`.
     func advertise(_ session: FyreTabSession, in activity: NSUserActivity, isEligibleForSearch: Bool) {
-        guard var state = FyreRestorableSessionState.capture(from: session),
+        guard var state = FyreRestorableSessionState.capture(from: session, hasTab: false),
               var address = URLComponents(url: state.currentURL, resolvingAgainstBaseURL: true)
         else {
             return
@@ -869,7 +730,7 @@ private struct FyreStateRestorationModifier: ViewModifier {
     }
 
     private var navigationFingerprint: NavigationFingerprint {
-        let activeEntry = FyreRestorableSessionState.activeNavigationEntry(in: session.navigation)
+        let activeEntry = session.navigation.topEntry
         return NavigationFingerprint(
             entryKey: session.navigation.activeEntryKey,
             url: activeEntry?.url,
@@ -894,15 +755,12 @@ private struct FyreStateRestorationModifier: ViewModifier {
             }
             .onEveryChange(of: fingerprint) { _, _ in
                 persistCurrentState()
-                restorer.applyPendingScrollOffsetsIfPossible(to: session)
-            }
-            .onEveryChange(of: session.store.lastSequence) { _, _ in
-                restorer.applyPendingScrollOffsetsIfPossible(to: session)
             }
             .onEveryChange(of: scenePhase) { _, newPhase in
-                if newPhase == .inactive || newPhase == .background {
-                    persistCurrentState()
-                }
+                guard newPhase == .inactive || newPhase == .background else { return }
+                persistCurrentState()
+                // What the user has typed last can still be on its way to the engine.
+                session.enqueueOutbound { await persistCurrentState() }
             }
 
         #if !os(tvOS) && !os(watchOS)
@@ -932,10 +790,11 @@ private struct FyreStateRestorationModifier: ViewModifier {
 }
 
 extension View {
-    /// Persists `session`'s active URL, title, and scroll offsets in `@SceneStorage` whenever
-    /// navigation updates or the scene backgrounds, restoring on relaunch when no explicit
-    /// override URL is supplied. With an `activityType`, also advertises and continues an
-    /// `NSUserActivity` for Handoff and macOS/iPadOS/visionOS scene restoration.
+    /// Brings the pages of a window back after a restart, as a browser does with a tab: the one in front, all those behind it, what the user
+    /// has typed there, and where they were scrolled. Only the page in front loads at once.
+    ///
+    /// All this is in the `@SceneStorage` of the app, with at most 64 KB. Passwords, codes and the numbers of cards are never there. With an
+    /// `activityType`, the page in front also gets an `NSUserActivity` for Handoff, which only has its address and its title.
     ///
     /// - Parameters:
     ///   - deepLinkConfiguration: The rules that a restored or continued URL has to pass, usually the

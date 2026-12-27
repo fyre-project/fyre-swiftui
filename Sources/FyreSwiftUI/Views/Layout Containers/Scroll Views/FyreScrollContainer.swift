@@ -10,6 +10,25 @@ extension View {
     }
 }
 
+/// Lets a scroll view start exactly where the page wants it with `defaultScrollAnchor(_:for: .initialOffset)`.
+///
+/// SwiftUI only counts the first layout for that. When the bar of a stack gets its height after it, the view stands up to 106 points past its
+/// end, or before it. So while the view is new, the same anchor also counts when its size changes.
+///
+/// This is not as in stock SwiftUI, on purpose: there, a page with a bar stops 52 points past its end on an iPhone (FB26135579).
+private struct StartAnchor: ViewModifier {
+    let anchors: FyreScrollAnchors
+    let isNew: Bool
+
+    func body(content: Content) -> some View {
+        if anchors == FyreScrollAnchors() {
+            content
+        } else {
+            content.defaultScrollAnchor(isNew ? anchors.start ?? anchors.sizeChanges : anchors.sizeChanges, for: .sizeChanges)
+        }
+    }
+}
+
 /// Lets a `<ScrollView>`, `<List>`, `<Table>` or `<Form>` follow the scroll commands of the page and report its position.
 private struct FyreScrollContainer: ViewModifier {
     let node: FyreNode
@@ -19,6 +38,7 @@ private struct FyreScrollContainer: ViewModifier {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreFormScrolls) private var formScrolls
     @Environment(\.fyreRowPosition) private var rowPosition
+    @Environment(\.fyreScrollAnchors) private var anchors
 
     private struct Position: Equatable {
         let metrics: FyreScrollMetrics
@@ -77,6 +97,8 @@ private struct FyreScrollContainer: ViewModifier {
         var isPlaceOfPage = true
     }
 
+    /// Whether the bar around the view can still get another height, because the view has just come.
+    @State private var isNew = true
     @State private var position = ScrollPosition()
     @State private var rowExchange = RowExchange()
     @State private var movement = Movement()
@@ -99,6 +121,7 @@ private struct FyreScrollContainer: ViewModifier {
             content
                 // It is for this scroll view, and not for others inside.
                 .environment(\.fyreRowPosition, nil)
+                .modifier(StartAnchor(anchors: anchors, isNew: isNew))
                 .scrollPosition($position, anchor: rowPosition?.anchor)
                 .onEveryChange(of: position) { reportRow() }
                 .onScrollGeometryChange(for: Position.self) {
@@ -125,6 +148,11 @@ private struct FyreScrollContainer: ViewModifier {
                     correction = nil
                 }
                 .onAppear {
+                    Task {
+                        // The bar has its place with one of the next frames.
+                        try? await Task.sleep(for: .milliseconds(100))
+                        isNew = false
+                    }
                     if movement.viewID != node.viewID { scrollToAttributeTarget(with: proxy) }
                     scrollToRequestedRow()
                     carryOutCommands(with: proxy, hasJustAppeared: true)
@@ -227,6 +255,7 @@ private struct FyreScrollContainer: ViewModifier {
 
     /// The page or the client is going to scroll.
     private func scrollByPage() {
+        isNew = false
         setMover(.pageOrClient)
         waitForRest(.milliseconds(100))
     }

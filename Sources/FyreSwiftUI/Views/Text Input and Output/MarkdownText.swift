@@ -18,9 +18,9 @@ struct MarkdownText {
 
     private struct Style: Equatable {
         var formats: Formats = []
-        /// Foundation finds no marks in a link or a picture, so they go around it.
-        var link: URL?
-        var picture: URL?
+        var link: MarkdownAddress?
+        /// Foundation finds no marks in the words of a picture, so they go around it.
+        var picture: MarkdownAddress?
         var isCode = false
         /// HTML that the page has written into its Markdown.
         var isHTML = false
@@ -31,6 +31,8 @@ struct MarkdownText {
         var range: Range<Int>
         var style: Style
         var isWord = true
+        /// The formats whose marks are not inside of a link: what all words of the link have.
+        var aroundLink: Formats = []
     }
 
     private(set) var text = ""
@@ -42,26 +44,36 @@ struct MarkdownText {
         let characters = Array(attributed.unicodeScalars)
         let runs = Self.runs(of: attributed, pictures: (pictures ?? MarkdownPictures(in: attributed)).all, fontContext: fontContext)
         let pieces = Self.pieces(of: runs, in: characters)
-        var signs = MarkdownSigns(), open: [(format: Formats, mark: String)] = [], link: URL?
+        var signs = MarkdownSigns(), open: [(format: Formats, mark: String)] = [], link: MarkdownAddress?
+        /// How many of the open marks are around the link, and not inside of it.
+        var outside = 0
+        func close(allBut formats: Formats) {
+            while open.contains(where: { !formats.contains($0.format) }) { signs.close(open.removeLast().mark) }
+        }
+        func openMarks(for formats: Formats, at index: Int) {
+            for (format, mark) in Formats.marks where formats.contains(format) && !open.contains(where: { $0.format == format }) {
+                let mark = format == .italic && Self.touchesOtherEmphasis(at: index, in: pieces) ? "_" : mark
+                signs.open(mark)
+                open.append((format, mark))
+            }
+        }
         func closeLink() {
-            if let address = link { signs.closeLink(to: address) }
+            guard let address = link else { return }
+            while open.count > outside { signs.close(open.removeLast().mark) }
+            signs.closeLink(to: address)
             link = nil
         }
         for (index, piece) in pieces.enumerated() {
-            let (formats, known) = (piece.style.formats, open.reduce(into: Formats()) { $0.formUnion($1.format) })
-            if link != piece.style.link || !known.isSubset(of: formats) || piece.isWord && known != formats { closeLink() }
-            while open.contains(where: { !formats.contains($0.format) }) { signs.close(open.removeLast().mark) }
-            if piece.isWord {
-                for (format, mark) in Formats.marks where formats.contains(format) && !open.contains(where: { $0.format == format }) {
-                    let mark = format == .italic && Self.touchesOtherEmphasis(at: index, in: pieces) ? "_" : mark
-                    signs.open(mark)
-                    open.append((format, mark))
-                }
-            }
+            let formats = piece.style.formats
+            if link != piece.style.link { closeLink() }
             if link == nil, let address = piece.style.link {
+                close(allBut: piece.aroundLink)
+                openMarks(for: piece.aroundLink, at: index)
                 signs.openLink()
-                link = address
+                (link, outside) = (address, open.count)
             }
+            close(allBut: formats)
+            if piece.isWord { openMarks(for: formats, at: index) }
             if let picture = piece.style.picture {
                 signs.openLink(isPicture: true)
                 signs.append(wordsOfPicture: characters[piece.range])
@@ -93,7 +105,7 @@ struct MarkdownText {
         for picture in pictures {
             // Foundation finds no formats in the words, so all of them get those of the first letter.
             guard var style = runs.first(where: { $0.range.contains(picture.words.lowerBound) })?.style else { continue }
-            style.picture = picture.url
+            style.picture = picture.address
             let others = [0..<picture.words.lowerBound, picture.words.upperBound..<start]
             runs = runs.flatMap { run in others.map { Piece(range: run.range.clamped(to: $0), style: run.style) } }.filter { !$0.range.isEmpty }
             runs.append(Piece(range: picture.words, style: style))
@@ -106,8 +118,8 @@ struct MarkdownText {
         if let font = run.font, let fontContext {
             intent.formUnion(InlinePresentationIntent(font, in: fontContext))
         }
-        // The marks of code cannot go around a link.
-        var style = Style(link: run.link, isCode: intent.contains(.code) && run.link == nil, isHTML: intent.contains(.inlineHTML))
+        let link = run.link.map { MarkdownAddress(url: $0, title: run[MarkdownAddress.LinkTitle.self]) }
+        var style = Style(link: link, isCode: intent.contains(.code), isHTML: intent.contains(.inlineHTML))
         if intent.contains(.strikethrough) || run.strikethroughStyle != nil { style.formats.insert(.strikethrough) }
         if intent.contains(.stronglyEmphasized) { style.formats.insert(.bold) }
         if intent.contains(.emphasized) { style.formats.insert(.italic) }
@@ -135,16 +147,38 @@ struct MarkdownText {
                 append(line.endIndex..<index, Style(), isWord: false)
             }
         }
-        // The spaces between two words only have the formats that all of them have.
+        // The spaces between two words are only in a link if both words are, and only have the formats that all of them have.
+        let words = pieces.indices.filter { pieces[$0].isWord }, gaps = zip(words, words.dropFirst()).filter { $0 + 1 < $1 }
+        let styles = gaps.map { start, end in
+            let around = pieces[start...end], link = pieces[start].style.link
+            return Style(
+                formats: around.reduce(pieces[start].style.formats) { $0.intersection($1.style.formats) },
+                link: around.allSatisfy { $0.style.link == link } ? link : nil
+            )
+        }
+        for index in pieces.indices where !pieces[index].isWord { pieces[index].style = Style() }
+        for ((start, end), style) in zip(gaps, styles) { for index in start + 1..<end { pieces[index].style = style } }
+
         var start = 0
         while start < pieces.count {
-            let end = pieces[start...].dropFirst().firstIndex(where: \.isWord) ?? pieces.count
-            var formats: Formats = []
-            if pieces[start].isWord, end < pieces.count {
-                formats = pieces[start...end].reduce(pieces[start].style.formats) { $0.intersection($1.style.formats) }
+            let link = pieces[start].style.link, end = pieces[start...].firstIndex { $0.style.link != link } ?? pieces.count
+            let common = pieces[start..<end].filter(\.isWord).reduce(pieces[start].style.formats) { $0.intersection($1.style.formats) }
+            for index in start..<end {
+                pieces[index].aroundLink = link == nil ? pieces[index].style.formats : common
+                pieces[index].style.formats.formUnion(pieces[index].aroundLink)
             }
-            for index in start..<end where !pieces[index].isWord { pieces[index].style = Style(formats: formats) }
             start = end
+        }
+        // The marks of a format that ends or starts inside of a link are inside, too. So they do not go around the spaces next to it.
+        for (start, end) in gaps where pieces[start + 1].style.link == nil {
+            let formats = pieces[start].aroundLink.intersection(pieces[end].aroundLink)
+            for index in start + 1..<end { pieces[index].style.formats.formIntersection(formats) }
+        }
+        // At the start of a text, "[`a]: b`](c)" is the address for a link somewhere else, and code can have no backslash. So it is no code there.
+        if let first = pieces.first, let link = first.style.link, first.aroundLink.isEmpty {
+            for index in pieces.indices.prefix(while: { pieces[$0].style.link == link }) where pieces[index].style.isCode {
+                pieces[index].style.isCode = !zip(characters[pieces[index].range], characters[pieces[index].range].dropFirst()).contains { $0 == "]" && $1 == ":" }
+            }
         }
         return pieces
     }

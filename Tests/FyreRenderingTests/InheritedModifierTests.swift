@@ -92,6 +92,7 @@ struct InheritedModifierTests {
         "contentToolbar(for: .tabViewSidebar, content: :slot)", "contentTransition(.opacity)",
         "continuityDevicePicker(isPresented: attr(on))", "coordinateSpace(.scrollView)", "defaultFocus(attr(text), 'a')",
         "defersSystemGestures(on: .top)", "dialogSuppressionToggle(isSuppressed: attr(on))", "digitalCrownRotation(attr(number))",
+        "disabledCustomizationBehavior(.resize)",
         "dismissalConfirmationDialog('a', shouldPresent: false, actions: :slot)",
         "distortionEffect(ShaderLibrary.a(), maxSampleOffset: CGSize(width: 2, height: 2))", "dragContainerSelection(['a'])",
         "dragPreviewsFormation(.pile)", "dropConfiguration(operation: .move)", "dropPreviewsFormation(.pile)",

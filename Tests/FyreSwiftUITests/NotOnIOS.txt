@@ -25,6 +25,7 @@ FyreTCKTests/LeavingFixtureTests.swift
 FyreTCKTests/LoadingFixtureTests.swift
 FyreTCKTests/PageFixtureTests.swift
 FyreTCKTests/RefreshFixtureTests.swift
+FyreTCKTests/RestartFixtureTests.swift
 FyreTCKTests/StackFixtureTests.swift
 FyreTCKTests/StoreFixtureTests.swift
 FyreTCKTests/TransitionFixtureTests.swift

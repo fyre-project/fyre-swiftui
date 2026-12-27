@@ -599,7 +599,7 @@ extension TestTab {
     fileprivate var knowsWhatUserHasDone: Bool {
         window.layout()
         let field = session.pendingFocusNodeID.flatMap(session.store.node(for:))
-        return field?.selectedPositions == 1..<1 && !FyreRestorableSessionState.scrolledContainers(in: session).isEmpty
+        return field?.selectedPositions == 1..<1 && !session.scrolledContainers.isEmpty
     }
 
     /// What the user sees in the form now.

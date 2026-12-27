@@ -113,7 +113,7 @@ extension FyreTabSession {
 }
 
 /// What a native page shows without a page: what the link has for that, or else the `connecting` screen of the site. If the page does not
-/// come, it is the `error` screen.
+/// come, it is the `error` screen. A page of the history that only loads now, for example after a restart, has the `connecting` screen, too.
 struct NextScreenView: View {
     let session: FyreTabSession
     let entry: NavigationCoordinator.StackEntry?
@@ -134,21 +134,37 @@ struct NextScreenView: View {
         if let next = screen {
             SwiftUI.Group {
                 if let failure = next.failure {
-                    failed(failure, hint: next.hint)
+                    failed(failure, hint: next.hint).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let link = next.link, link.hasTemplate("destination") {
+                    // It is only as large as it needs, as the page will be. On macOS 26, a stack puts a small page somewhere else than one
+                    // that fills it.
                     ViewOfElement(view: FyreOpenedView(
                         id: .init(of: link, template: "destination"), stackID: next.stackID.map(FyreStackID.element) ?? .client(from: 0),
                         node: link, isPresented: nil, destination: ViewReference(reference: "destination")
                     ), session: session, isFrozen: true)
-                } else if let template = template(.connecting, for: next.entry.url) {
-                    screen(template, FyreLifecycleRenderContext(url: next.entry.url))
                 } else {
-                    LateSpinner()
+                    waiting(for: next.entry.url).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            SwiftUI.Color.clear
+            SwiftUI.ZStack {
+                if let title = entry?.title {
+                    // The back button of the page in front names it.
+                    SwiftUI.Color.clear.navigationTitle(title)
+                } else {
+                    SwiftUI.Color.clear
+                }
+                if session.isLoading, let entry, entry == session.navigation.topEntry { waiting(for: entry.url) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func waiting(for url: URL) -> some View {
+        if let template = template(.connecting, for: url) {
+            screen(template, FyreLifecycleRenderContext(url: url))
+        } else {
+            LateSpinner()
         }
     }
 

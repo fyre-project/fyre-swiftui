@@ -96,7 +96,7 @@ A ``FyreView`` can be anywhere in your app: in a window, on a sheet, in a tab, o
 
 ## Deep Links, and Pages After a Restart
 
-A deep link opens in a ``FyreView`` that has a ``FyreDeepLinkConfiguration``. With this one, `planets://mars` opens `https://app.example/mars`. `fyreStateRestoration` brings the page back that the user has seen last:
+A deep link opens in a ``FyreView`` that has a ``FyreDeepLinkConfiguration``. With this one, `planets://mars` opens `https://app.example/mars`. The system often ends an app that waits in the background. With `fyreStateRestoration`, the user then finds everything as before: the page, all pages behind it with a sheet or a cover, what they have typed, and where they have scrolled to:
 
 ```swift
 FyreView(session: session, deepLinkConfiguration: FyreDeepLinkConfiguration(
@@ -105,7 +105,7 @@ FyreView(session: session, deepLinkConfiguration: FyreDeepLinkConfiguration(
 .fyreStateRestoration(session: session)
 ```
 
-Both only open pages of the app's own sites.
+Both only open pages of the app's own sites. After a restart, only the page in front loads at once, and every other one when the user goes back to it. The scripts of a page find `history.state` and `sessionStorage` again, as in a browser. Passwords, one-time codes and the numbers of cards are never saved.
 
 ## Several Windows
 

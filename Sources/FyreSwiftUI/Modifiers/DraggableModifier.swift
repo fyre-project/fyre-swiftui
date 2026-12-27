@@ -58,6 +58,19 @@ extension DraggableModifier: RuntimeViewModifier {
     }
 }
 
+extension DraggableModifier: FyreElementModifier {
+    static var tagNames: [String] { ["TableRow", "Tab", "TabSection"] }
+
+    func problem(on tagName: String) -> (message: String, hint: String)? {
+        switch self {
+        case .draggable(_, nil): nil
+        case .draggable: ("A <\(tagName)> cannot be dragged with a preview.", "Take out 'preview'.")
+        case .containerItem:
+            ("A <\(tagName)> cannot be an item of a dragContainer().", "Write draggable with a text, an address or a picture.")
+        }
+    }
+}
+
 struct DraggableModifierBody<Content: View>: View {
     let modifier: DraggableModifier
     /// Whether the page has written `onDrag`.

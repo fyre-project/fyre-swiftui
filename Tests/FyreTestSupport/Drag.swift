@@ -14,7 +14,7 @@ public final class Drag: NSObject, @MainActor NSDraggingInfo {
     public let draggingSourceOperationMask: NSDragOperation = [.move, .copy, .generic]
     public let draggedImageLocation = NSPoint.zero
     public let draggedImage: NSImage? = nil
-    public let draggingSource: Any? = nil
+    public var draggingSource: Any?
     public let draggingSequenceNumber = 1
     public var draggingFormation = NSDraggingFormation.default
     public var animatesToDestination = false

@@ -12,6 +12,8 @@ struct MarkdownFormats: AttributedTextFormattingDefinition {
         let strikethroughStyle: AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute
         let inlinePresentationIntent: AttributeScopes.FoundationAttributes.InlinePresentationIntentAttribute
         let link: AttributeScopes.FoundationAttributes.LinkAttribute
+        let linkTitle: MarkdownAddress.LinkTitle
+        let pictureTitle: MarkdownAddress.PictureTitle
     }
 
     let fontContext: Font.Context
@@ -29,8 +31,7 @@ struct MarkdownFormats: AttributedTextFormattingDefinition {
         let context: Font.Context
 
         func constrain(_ container: inout Attributes) {
-            guard var formats = container.font.map({ InlinePresentationIntent($0, in: context) }) else { return }
-            if container.link != nil { formats.remove(.code) }
+            guard let formats = container.font.map({ InlinePresentationIntent($0, in: context) }) else { return }
             var font = Font.default
             if formats.contains(.stronglyEmphasized) { font = font.bold() }
             if formats.contains(.emphasized) { font = font.italic() }

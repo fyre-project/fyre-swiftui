@@ -13,7 +13,8 @@ struct FyreRowContainer: Equatable {
     var followsLinks = false
     /// Whether this is a `<Form>`. It gives a control its place only if the control is not inside a stack.
     var isForm = false
-    /// The `<Group>` and `<Section>` elements around the rows. What their style says about rows is for each row.
+    /// The `<Group>`, `<Section>` and `<DisclosureGroup>` elements around the rows. What their style says about rows is for
+    /// each row.
     var groups: [FyreNode] = []
 
     static func == (a: Self, b: Self) -> Bool {
@@ -149,7 +150,9 @@ struct FyreRows: View {
     @ViewBuilder
     private func openRow(_ child: FyreNode) -> some View {
         let holdsRows = child.kind == .element && (child.tagName == "Section" || child.isGroup)
-        var childContainer = holdsRows ? container : nil
+        // A `<DisclosureGroup>` is a row itself, and what it holds are rows too. Each needs its tag for the selection.
+        let isOutline = child.tagName == "DisclosureGroup" && container?.isSelectable == true
+        var childContainer = holdsRows || isOutline ? container : nil
         let _ = childContainer?.groups.append(child)
         let row = NodeView(node: child)
             .environment(\.fyreRowContainer, childContainer)

@@ -56,10 +56,16 @@ struct FyreRowStyle: ViewModifier {
             .zIndex(values.zIndex)
     }
 
+    /// As in SwiftUI, a row without a tag of its own has the one of the `<DisclosureGroup>` around it.
+    private var isWithoutTag: Bool {
+        row.rowValue == nil && view?.stringTag == nil
+            && !container.groups.contains { $0.tagName == "DisclosureGroup" && $0.rowValue != nil }
+    }
+
     /// For SwiftUI the innermost modifier counts. So the ones further inside replace the values of the others.
     private var values: Values {
         var values = Values()
-        values.isSelectionDisabled = container.followsLinks ? row.linkInRow == nil : row.rowValue == nil && view?.stringTag == nil
+        values.isSelectionDisabled = container.followsLinks ? row.linkInRow == nil : isWithoutTag
         for node in container.groups + [row] where node.hasEffectiveStyle {
             let parsed = (modifierParser ?? fyreContext.modifierParser)?.parse(for: node)
                 ?? ModifierParser.parseStatic(for: node)

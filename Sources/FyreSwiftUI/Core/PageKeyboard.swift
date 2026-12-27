@@ -24,6 +24,9 @@ struct PageKeyboardModifier: ViewModifier {
             .onEveryChange(of: hasFocus) { place.hasFocus = hasFocus }
             .onEveryChange(of: isCovered, initial: true) { place.isCovered = isCovered }
             .environment(\.fyreIsCovered, isCovered)
+            #if os(macOS)
+            .environment(\.fyreButtonsTakeFocus, session.buttonsTakeFocus)
+            #endif
             .background { PageAnchor(session: session, place: place, isPage: isPage) }
     }
     #else
@@ -103,6 +106,10 @@ final class PageKeyboard {
         if anchor.isPage { session.window = anchor.window }
         if observers.isEmpty { listen() }
         anchors.add(anchor)
+        #if os(macOS)
+        // Not right away, because the window is just getting its views.
+        Task { _ = checkNavigation() }
+        #endif
     }
 
     private func remove(_ anchor: AnchorView) {
@@ -122,6 +129,12 @@ final class PageKeyboard {
             forName: NSScrollView.didLiveScrollNotification, object: nil, queue: nil
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.lastScroll = .now }
+        })
+        // Perhaps the user comes back from the settings.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.checkNavigation() }
         })
         observe([NSText.didBeginEditingNotification]) { keyboard, control in
             // The text is still as it was before the first word.
@@ -185,6 +198,29 @@ final class PageKeyboard {
         composition = nil
     }
 
+    #if os(macOS)
+    // MARK: - Keyboard navigation
+
+    /// What a test says about the keyboard navigation, in place of the system.
+    static var navigationInTest: Bool?
+
+    /// Whether the user has turned on "Keyboard navigation" in the settings of the Mac. Only then, buttons can have the focus.
+    static var isNavigationOn: Bool {
+        if let navigationInTest { return navigationInTest }
+        // Without an app, as in a command line tool, there is none.
+        let app: NSApplication? = NSApp
+        return app?.isFullKeyboardAccessEnabled == true
+    }
+
+    /// Returns whether the user has turned it on or off since the last time. The system does not say when that happens. So the client asks
+    /// at each key, and when the app comes to the front.
+    private func checkNavigation() -> Bool {
+        guard let session, session.buttonsTakeFocus != Self.isNavigationOn else { return false }
+        session.buttonsTakeFocus.toggle()
+        return true
+    }
+    #endif
+
     // MARK: - Keys
 
     /// `isHeard` says whether the page has the keyboard. It hears that a key goes up if it has heard that it went down,
@@ -192,6 +228,10 @@ final class PageKeyboard {
     private func report(
         _ keyCode: Int, typing typed: String, isDown: Bool, modifiers: FyreKeyModifiers, isHeard: Bool
     ) {
+        #if os(macOS)
+        // The key can move the focus right after this.
+        if checkNavigation() { _ = session?.layOut() }
+        #endif
         let wasPressed = pressedKeys.remove(keyCode) != nil
         guard let session, isDown ? isHeard : wasPressed else { return }
         if isDown { pressedKeys.insert(keyCode) }

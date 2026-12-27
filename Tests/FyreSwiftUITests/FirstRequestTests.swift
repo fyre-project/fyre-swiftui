@@ -140,8 +140,10 @@ struct FirstRequestTests {
         await engine.shutdown()
     }
 
-    @Test("A tab that the app opens follows its window", arguments: [false, true])
+    @Test("A tab that the app opens follows its window, which can be dark while the Mac is light", arguments: [false, true])
     func appOpensTab(engineRunsAlready: Bool) async throws {
+        NSApplication.shared.appearance = NSAppearance(named: .aqua)
+        defer { NSApplication.shared.appearance = nil }
         if engineRunsAlready { try await engine.start() }
         let textSize = TextSize(.large)
         let window = HostedWindow(
@@ -195,6 +197,10 @@ struct FirstRequestTests {
         #expect(await waitUntil { shown == appearance(other)?.name })
         await tab.settle()
         #expect(tab.host.clientProfileHistory.dropFirst(before).allSatisfy { $0.profile.colorScheme == user })
+        // The next tab does not take it from the window either.
+        let next = try await tab.engine.openTab()
+        #expect(next.clientProfile.colorScheme == user)
+        await tab.engine.closeTab(next)
 
         // The user changes it in the system.
         NSApplication.shared.appearance = appearance(other)

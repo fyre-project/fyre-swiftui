@@ -13,29 +13,36 @@ import FyreTestSupport
 struct LayoutFormTests {
     @Test("A scroll view starts at the end that the page names, and centres what does not fill it")
     func scrollAnchorRoles() async throws {
+        let bottom = "defaultScrollAnchor(.bottom, for: .initialOffset)"
         let rows = (0..<30).map { "<Text>Row \($0)</Text>" }.joined()
+        // With `for: .initialOffset`, SwiftUI itself stops too far down, because the window or the bar gets another height after the
+        // first layout.
+        for (color, isThere) in [("", false), ("<Color name='blue' style='frame(height: 20)' />", true)] {
+            try await expectMatch("<ScrollView style='\(bottom)'><VStack>\(color)\(rows)</VStack></ScrollView>") {
+                Rows(hasColor: isThere).defaultScrollAnchor(.bottom)
+            }
+        }
         try await expectMatch(
-            #"<ScrollView style="defaultScrollAnchor(.bottom, for: .initialOffset)"><VStack>\#(rows)</VStack></ScrollView>"#
+            "<NavigationStack><ScrollView style='\(bottom).navigationTitle(\"Rows\")'><VStack>\(rows)</VStack></ScrollView></NavigationStack>"
         ) {
-            inStackOfClient(
-                ScrollView { VStack { ForEach(0..<30, id: \.self) { Text(verbatim: "Row \($0)") } } }
-                    .defaultScrollAnchor(.bottom, for: .initialOffset)
-            )
+            NavigationStack { Rows().defaultScrollAnchor(.bottom).navigationTitle("Rows") }
         }
         try await expectMatch(#"<ScrollView style="defaultScrollAnchor(.center, for: .alignment)"><Text>A</Text></ScrollView>"#) {
             ScrollView { Text("A") }.defaultScrollAnchor(.center, for: .alignment)
         }
     }
 
-    /// The client keeps a navigation stack around every page. Except on a Mac, SwiftUI first lays a view in a stack out with
-    /// room for the bar, also if the bar is hidden. A scroll view that has started at its end does not move after that.
-    @ViewBuilder
-    private func inStackOfClient(_ view: some View) -> some View {
-        #if os(macOS)
-        view
-        #else
-        SwiftUI.NavigationStack { view.toolbarVisibility(.hidden, for: .navigationBar) }
-        #endif
+    private struct Rows: View {
+        var hasColor = false
+
+        var body: some View {
+            ScrollView {
+                VStack {
+                    if hasColor { Color.blue.frame(height: 20) }
+                    ForEach(0..<30, id: \.self) { Text(verbatim: "Row \($0)") }
+                }
+            }
+        }
     }
 
     @Test("`ignoresSafeArea(alignment:)` places what reaches into the safe area as SwiftUI does")
