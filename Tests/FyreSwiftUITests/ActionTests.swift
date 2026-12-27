@@ -197,7 +197,7 @@ struct ActionTests {
         let heard = Heard()
         host.registerRoute("/", vml: #"<Stepper value="1">Count</Stepper>"#)
         host.onInput { [heard] _, _, event in
-            if case .editControl(_, _, _, let isFinal) = event { heard.edits.withLock { $0.append(isFinal) } }
+            if case .editControl(_, _, _, let isFinal, _) = event { heard.edits.withLock { $0.append(isFinal) } }
         }
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))

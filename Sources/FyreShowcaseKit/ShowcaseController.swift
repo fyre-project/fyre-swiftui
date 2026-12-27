@@ -980,7 +980,7 @@ final class ShowcaseController {
             }
             await handleActivation(elementID: elementID, tabID: tabID, session: session)
 
-        case let .editControl(nodeID, controlState, _, _):
+        case let .editControl(nodeID, controlState, _, _, _):
             guard let element = session.store.node(for: nodeID),
                   let elementID = element.explicitID ?? element.attributes["id"]
             else {

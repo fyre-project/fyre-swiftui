@@ -312,7 +312,7 @@ private final class AutofillPage {
         }
         host.onInput { [server] _, _, event in
             switch event {
-            case .editControl(let nodeID, .text(let text, _, _), _, let isFinal):
+            case .editControl(let nodeID, .text(let text, _, _), _, let isFinal, _):
                 server.heard.withLock { $0.append(isFinal ? .change(nodeID, text) : .input(nodeID, text)) }
             case .activate:
                 server.heard.withLock { $0.append(.activate) }

@@ -452,6 +452,12 @@ struct TabView: View {
         return (resolveTabNodes(in: node) + fallbackTabChildren(in: node)).first { tabValue(for: $0) == shownTab }
     }
 
+    /// Whether there are tabs, but not the one that `node` should show.
+    @MainActor
+    static func lacksShownTab(_ node: FyreNode) -> Bool {
+        shownTabNode(of: node) == nil && !(resolveTabNodes(in: node) + fallbackTabChildren(in: node)).isEmpty
+    }
+
     /// The value of the tab that `node` shows.
     @MainActor
     static func shownTab(of node: FyreNode) -> String? {

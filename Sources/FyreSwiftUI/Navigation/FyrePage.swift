@@ -276,6 +276,7 @@ extension FyreNode {
     func selectTabs() {
         for (tabView, tab) in hiddenTabs {
             tabView.shownTab = tab
+            tabView.stateOfEngine = tabView.stateOfEngine ?? tabView.controlState
             tabView.controlState = .selection(values: [tab])
         }
     }

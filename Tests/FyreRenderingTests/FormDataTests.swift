@@ -196,7 +196,7 @@ struct FormDataTests {
             host.onInput { [server] _, _, event in
                 let entry: String? = switch event {
                 case .activate: "activate"
-                case .editControl(_, .text(let text, _, _), _, isFinal: true): text
+                case .editControl(_, .text(let text, _, _), _, isFinal: true, _): text
                 case .customEvent(_, let name, _, _): name
                 default: nil
                 }

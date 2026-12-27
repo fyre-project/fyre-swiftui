@@ -571,7 +571,7 @@ struct WrongValueTests {
         /// What the user has changed, apart from the text of fields.
         var edits: [FyreInputEvent] {
             inputs.filter {
-                if case .editControl(_, let state, _, _) = $0, case .text = state { return false }
+                if case .editControl(_, let state, _, _, _) = $0, case .text = state { return false }
                 if case .editControl = $0 { return true }
                 return false
             }

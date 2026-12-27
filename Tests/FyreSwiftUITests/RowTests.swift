@@ -703,7 +703,7 @@ private final class ListPage {
     /// What people have selected, in order.
     var selected: [String] {
         host.recordedInputs.flatMap {
-            guard case .editControl(_, .selection(let values), _, _) = $0.event else { return [String]() }
+            guard case .editControl(_, .selection(let values), _, _, _) = $0.event else { return [String]() }
             return values
         }
     }

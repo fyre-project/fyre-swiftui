@@ -832,7 +832,7 @@ private final class Page {
         host.recordedInputs.compactMap { input in
             switch input.event {
             case .activate: "activate"
-            case let .editControl(_, state, _, isFinal): Self.value(of: state) + (isFinal ? " final" : "")
+            case let .editControl(_, state, _, isFinal, _): Self.value(of: state) + (isFinal ? " final" : "")
             case let .focus(nodeID): nodeID.map { "focus \($0)" } ?? "blur"
             case let .customEvent(nodeID, name, _, isFromUser):
                 // `TypingTests` has the selection. On a Mac, Return selects the text, too.

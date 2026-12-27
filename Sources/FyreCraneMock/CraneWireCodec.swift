@@ -715,12 +715,13 @@ struct CraneWireEncoder {
         case let .activate(nodeID):
             writeU8(0)
             writeU64(nodeID)
-        case let .editControl(nodeID, state, editRevision, isFinal):
+        case let .editControl(nodeID, state, editRevision, isFinal, isFromUser):
             writeU8(1)
             writeU64(nodeID)
             writeControlState(state)
             writeU64(editRevision)
             writeBool(isFinal)
+            writeBool(isFromUser)
         case let .key(nodeID, key, code, isDown, modifiers):
             writeU8(2)
             writeOptU64(nodeID)
@@ -1736,7 +1737,8 @@ struct CraneWireDecoder {
             let state = try readControlState()
             let editRevision = try readU64()
             let isFinal = try readBool()
-            return .editControl(nodeID: nodeID, state: state, editRevision: editRevision, isFinal: isFinal)
+            let isFromUser = try readBool()
+            return .editControl(nodeID: nodeID, state: state, editRevision: editRevision, isFinal: isFinal, isFromUser: isFromUser)
         case 2:
             let nodeID = try readOptU64()
             let key = try readString()

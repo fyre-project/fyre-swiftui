@@ -93,7 +93,7 @@ final class TestTab {
     /// The texts that the user has typed.
     var texts: [String] {
         host.recordedInputs.compactMap { input in
-            if case .editControl(_, .text(let text, _, _), _, _) = input.event { text } else { nil }
+            if case .editControl(_, .text(let text, _, _), _, _, _) = input.event { text } else { nil }
         }
     }
 

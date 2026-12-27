@@ -239,7 +239,7 @@ private final class HistoryTab {
 
         func revision() -> UInt64? {
             host.recordedInputs.lazy.compactMap { input in
-                if case .editControl(id, .text(text, _, _), let revision, _) = input.event { revision } else { nil }
+                if case .editControl(id, .text(text, _, _), let revision, _, _) = input.event { revision } else { nil }
             }.first
         }
         #expect(await waitUntil { revision() != nil }, place)

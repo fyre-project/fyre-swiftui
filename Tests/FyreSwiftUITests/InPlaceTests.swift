@@ -83,7 +83,7 @@ struct InPlaceTests {
             tab.host.recordedInputs.compactMap { input in
                 switch input.event {
                 case .focus(let nodeID) where nodeID == list.id: "focus"
-                case .editControl(let nodeID, _, _, _) where nodeID == list.id: "input"
+                case .editControl(let nodeID, _, _, _, _) where nodeID == list.id: "input"
                 default: nil
                 }
             }
@@ -314,7 +314,7 @@ struct InPlaceTests {
         let node = try #require(tab.node { $0.isTextField })
         func textsOfPage() -> [String] {
             tab.host.recordedInputs.compactMap { input in
-                if case .editControl(node.id, .text(let text, _, _), _, _) = input.event { text } else { nil }
+                if case .editControl(node.id, .text(let text, _, _), _, _, _) = input.event { text } else { nil }
             }
         }
         #expect(editor?.hasMarkedText() != true)

@@ -1647,7 +1647,7 @@ private final class FocusPage {
         host.recordedInputs.compactMap {
             switch $0.event {
             case .focus(let id): "focus \(name(id) ?? "nothing")"
-            case .editControl(let id, _, _, _): "input \(name(id) ?? "nothing")"
+            case .editControl(let id, _, _, _, _): "input \(name(id) ?? "nothing")"
             case .activate(let id): "click \(name(id) ?? "nothing")"
             default: nil
             }
@@ -1932,7 +1932,7 @@ struct ComposedWordTests {
         let inputs = host.recordedInputs.compactMap { input -> String? in
             switch input.event {
             case .ime(2, let phase, let text): "\(phase) \(text)"
-            case .editControl(2, .text(let text, _, _), _, let isFinal): isFinal ? "final \(text)" : text
+            case .editControl(2, .text(let text, _, _), _, let isFinal, _): isFinal ? "final \(text)" : text
             default: nil
             }
         }
@@ -1981,7 +1981,7 @@ struct ComposedWordTests {
         let heard = host.recordedInputs.compactMap { input -> String? in
             switch input.event {
             case .ime(3, let phase, let text): "\(phase) \(text)"
-            case .editControl(3, .text(let text, _, _), _, _): text
+            case .editControl(3, .text(let text, _, _), _, _, _): text
             default: nil
             }
         }

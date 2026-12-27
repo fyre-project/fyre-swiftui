@@ -853,8 +853,9 @@ public enum FyreIMEPhase: String, Sendable, Equatable {
 /// (`InputEvent` tags `0..6` on the wire).
 public enum FyreInputEvent: Sendable, Equatable {
     case activate(nodeID: FyreNodeID)
-    /// `isFinal` says that the user is done with this change, for example by leaving the text field.
-    case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false)
+    /// `isFinal` says that the user is done with this change, for example by leaving the text field. Without `isFromUser`, the client only says
+    /// what a control shows already, such as the tab that has stayed selected from the page before. The page hears no event then.
+    case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false, isFromUser: Bool = true)
     case key(nodeID: FyreNodeID?, key: String, code: String, isDown: Bool, modifiers: FyreKeyModifiers)
     case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)
     case focus(nodeID: FyreNodeID?)

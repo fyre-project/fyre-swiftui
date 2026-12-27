@@ -399,7 +399,7 @@ FyreIMEPhase: case update
 FyreIMEPhase: enum FyreIMEPhase : String, Sendable, Equatable
 FyreInputEvent: case activate(nodeID: FyreNodeID)
 FyreInputEvent: case customEvent(nodeID: FyreNodeID, name: String, detailJSON: String?, isFromUser: Bool = false)
-FyreInputEvent: case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false)
+FyreInputEvent: case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false, isFromUser: Bool = true)
 FyreInputEvent: case focus(nodeID: FyreNodeID?)
 FyreInputEvent: case hover(nodeID: FyreNodeID, isHovering: Bool)
 FyreInputEvent: case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)

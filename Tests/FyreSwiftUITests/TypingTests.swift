@@ -744,7 +744,7 @@ struct TypingTests {
         let heard = await page.inputs().compactMap { input -> String? in
             switch input {
             case .ime(_, let phase, let text): "\(phase) \(text)"
-            case .editControl(_, .text(let text, _, _), _, let isFinal): "\(isFinal ? "last edit" : "edit") \(text)"
+            case .editControl(_, .text(let text, _, _), _, let isFinal, _): "\(isFinal ? "last edit" : "edit") \(text)"
             case .focus(let nodeID): nodeID == nil ? "blur" : "focus"
             default: nil
             }
@@ -1210,7 +1210,7 @@ private final class Page {
 
     func edits() async -> [Edit] {
         await inputs().compactMap { input in
-            guard case let .editControl(Self.controlID, .text(text, _, _), revision, _) = input else { return nil }
+            guard case let .editControl(Self.controlID, .text(text, _, _), revision, _, _) = input else { return nil }
             return Edit(text, revision: revision)
         }
     }
@@ -1218,7 +1218,7 @@ private final class Page {
     /// The selection that came with each edit.
     func editSelections() async -> [Range<Int>?] {
         await inputs().compactMap { input in
-            guard case let .editControl(Self.controlID, .text(_, start, end), _, _) = input else { return nil }
+            guard case let .editControl(Self.controlID, .text(_, start, end), _, _, _) = input else { return nil }
             return .some(start.flatMap { start in end.map { start..<$0 } })
         }
     }

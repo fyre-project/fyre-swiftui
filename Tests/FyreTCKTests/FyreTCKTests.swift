@@ -239,7 +239,7 @@ struct FyreTCKTests {
                     let encoded = FyreWireCodec.encodeInputEvent(recorded.event)
                     #expect(encoded.first == 1, "Expected InputEvent tag 1 (edit_control)")
                     #expect(encoded.first != 7, "Forbidden tag 7 emitted")
-                    if case let .editControl(evNodeID, _, rev, _) = recorded.event {
+                    if case let .editControl(evNodeID, _, rev, _, _) = recorded.event {
                         #expect(evNodeID == nodeID)
                         #expect(rev == UInt64(idx + 1))
                     } else {
