@@ -97,16 +97,16 @@ struct PageInPlaceTests {
     }
 
     private func knownIssue(_ contents: [Content], place: Place, difference: Int) -> Comment? {
+        #if os(tvOS)
         guard place == .pushedPage else { return nil }
-        #if os(iOS)
-        // The page stands one pixel too high.
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        return isPhone && [[.tabs, .plain], [.stack, .plain]].contains(contents) && difference < 20_000 ? "#387" : nil
-        #elseif os(tvOS)
         // The selected tab has another color.
         if contents == [.tabs, .tabs], difference < 700_000 { return "#390" }
         // The white of the whole window is 249 in place of 255 in one of the pictures. Nobody sees that.
         return contents == [.plain, .tabs] && difference < 1_000 ? "Another white" : nil
+        #elseif os(iOS)
+        // The page is right at once. Only the glass of the back button takes a moment longer to lose the grey of the last page.
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone, comesFromList = [[.tabs, .plain], [.stack, .plain]].contains(contents)
+        return place == .pushedPage && isPhone && comesFromList && difference < 2_000 ? "#387" : nil
         #else
         return nil
         #endif
