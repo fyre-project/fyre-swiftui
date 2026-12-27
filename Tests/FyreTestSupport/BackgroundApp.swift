@@ -17,6 +17,7 @@ enum BackgroundApp {
         NSApplication.shared.finishLaunching()
         hideWindows()
         hidePointer()
+        chooseScrollBars()
         noteReleases()
         keepRunning()
         return true
@@ -72,6 +73,19 @@ enum BackgroundApp {
         }
     }
 
+    /// The scroll bars that a test has chosen with ``withScrollBars(_:_:)``.
+    fileprivate(set) static var scrollBars: NSScroller.Style?
+
+    private static func chooseScrollBars() {
+        typealias GetStyle = @convention(c) (AnyClass, Selector) -> NSScroller.Style
+        let getStyle = #selector(getter: NSScroller.preferredScrollerStyle)
+        // A class method belongs to the class of the class.
+        guard let owner = object_getClass(NSScroller.self) else { return }
+        replace(getStyle, in: owner, of: GetStyle.self) { real in
+            { scrollBars ?? real($0, getStyle) } as @convention(block) (AnyClass) -> NSScroller.Style
+        }
+    }
+
     private static func hideWindows() {
         // AppKit also changes these two after it has created a window.
         typealias SetAlpha = @convention(c) (NSWindow, Selector, CGFloat) -> Void
@@ -112,5 +126,15 @@ enum BackgroundApp {
         let real = unsafeBitCast(method_getImplementation(method), to: type)
         method_setImplementation(method, imp_implementationWithBlock(makeBlock(real)))
     }
+}
+
+/// Gives every scroll view that is new while `body` runs these scroll bars, whatever this Mac has. With a mouse, or with the setting "Show scroll bars:
+/// Always", they are always there and take room (`legacy`). With a trackpad, they lie on the page while somebody scrolls (`overlay`).
+@MainActor
+public func withScrollBars(_ style: NSScroller.Style, _ body: @MainActor () async throws -> Void) async rethrows {
+    let last = BackgroundApp.scrollBars
+    BackgroundApp.scrollBars = style
+    defer { BackgroundApp.scrollBars = last }
+    try await body()
 }
 #endif
