@@ -16,57 +16,86 @@ final class FocusByAppKit {
 
     /// Is behind the control, so it finds it.
     fileprivate weak var anchor: NSView?
+    private var startWait: (() -> Void)?
     private var wait: Task<Void, Never>?
     private var monitor: Any?
+    /// Hears when something gets the keyboard, or loses it.
+    private var moves: NSKeyValueObservation?
     private var takeBack: (() -> Void)?
+    /// What had the keyboard at the request. After a click, it can be what the user wants to have it.
+    private weak var owner: NSResponder?
 
-    /// The client has asked SwiftUI to give `node` the focus. If the control has no keyboard a moment later, and nobody has moved the focus since,
+    /// The client has asked SwiftUI to give `node` the focus. If the control has had no keyboard a moment later, and nobody has moved the focus since,
     /// it gets it once. Otherwise `takeBack` tells SwiftUI that nobody wants that any more.
+    ///
+    /// Once the control has had the keyboard, this is over for good: whoever takes it away after that has the last word (#454).
     func expectFocus(on node: FyreNode, in session: FyreTabSession, takeBack: @escaping () -> Void) {
         stop()
         guard let request = session.store.focusRequest, request.nodeID == node.id else { return }
         // The page can still be on its way into the window.
-        let window = anchor?.window ?? session.window
-        let responder = window?.firstResponder
+        owner = (anchor?.window ?? session.window)?.keyboardOwner
         self.takeBack = takeBack
         // A key does not count: until the control has the keyboard, what somebody types goes nowhere and moves nothing.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            self?.giveUp()
+            // It can move the focus right after this, and SwiftUI must not answer the old request then. If it moves nothing, the wait goes on.
+            self?.takeRequestBack()
+            self?.owner = nil
             return event
         }
-        wait = Task { [weak self, weak session, weak node, weak window, weak responder] in
-            await session?.sleep(Self.patience)
-            guard !Task.isCancelled, let self else { return }
-            guard let session, let node, let window, session.store.focusRequest == request, session.store.node(for: node.id) === node,
-                  !node.isDisabled, let control = control(in: window),
-                  // Without a focus, the window itself is the first responder, for example when the page that has closed had it.
-                  control.hasKeyboard || window.firstResponder === window || window.firstResponder === responder else { return giveUp() }
-            stop()
-            if !control.hasKeyboard { window.makeFirstResponder(control) }
+        startWait = { [weak self, weak session, weak node] in
+            self?.wait = Task {
+                await session?.sleep(Self.patience)
+                guard !Task.isCancelled, let self else { return }
+                guard let session, let node, session.store.focusRequest == request, session.store.node(for: node.id) === node, !node.isDisabled,
+                      let control = self.control, let window = control.window,
+                      // Without a focus, the window itself is the first responder, for example when the page that has closed had it.
+                      window.keyboardOwner === window || window.keyboardOwner === self.owner else { return self.giveUp() }
+                self.stop()
+                window.makeFirstResponder(control)
+            }
         }
+        if anchor?.window != nil { controlIsInWindow() }
+    }
+
+    /// The time only counts from here. On a slow Mac, a page can need longer than that until it is in the window.
+    fileprivate func controlIsInWindow() {
+        guard let startWait else { return }
+        self.startWait = nil
+        // SwiftUI can have been quicker than the client.
+        if control?.hasKeyboard == true { return stop() }
+        moves = anchor?.window?.observe(\.firstResponder) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                if self?.control?.hasKeyboard == true { self?.stop() }
+            }
+        }
+        startWait()
     }
 
     /// The control does not have to get the focus any more.
     func giveUp() {
-        guard let takeBack else { return }
-        let hasKeyboard = anchor?.window.flatMap(control(in:))?.hasKeyboard == true
+        takeRequestBack()
         stop()
-        if !hasKeyboard { takeBack() }
+    }
+
+    private func takeRequestBack() {
+        guard let takeBack, control?.hasKeyboard != true else { return }
+        self.takeBack = nil
+        takeBack()
     }
 
     private func stop() {
         wait?.cancel()
         monitor.map(NSEvent.removeMonitor)
-        (wait, monitor, takeBack) = (nil, nil, nil)
+        moves?.invalidate()
+        (startWait, wait, monitor, moves, takeBack, owner) = (nil, nil, nil, nil, nil, nil)
     }
 
     isolated deinit { stop() }
 
     /// The control that stands where the anchor is.
-    private func control(in window: NSWindow) -> NSView? {
-        guard let anchor, anchor.window === window else { return nil }
-        let place = anchor.convert(anchor.bounds, to: nil)
-        return sequence(first: anchor, next: \.superview).dropFirst().lazy.compactMap { $0.textControl(at: place) }.first
+    private var control: NSView? {
+        guard let anchor, anchor.window != nil else { return nil }
+        return sequence(first: anchor, next: \.superview).dropFirst().lazy.compactMap { $0.textControl(over: anchor) }.first
     }
 }
 
@@ -74,23 +103,50 @@ final class FocusByAppKit {
 struct FocusAnchor: NSViewRepresentable {
     let focus: FocusByAppKit
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    final class AnchorView: NSView {
+        weak var focus: FocusByAppKit?
 
-    func updateNSView(_ view: NSView, context: Context) { focus.anchor = view }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { focus?.controlIsInWindow() }
+        }
+    }
+
+    func makeNSView(context: Context) -> AnchorView { AnchorView() }
+
+    func updateNSView(_ view: AnchorView, context: Context) {
+        view.focus = focus
+        focus.anchor = view
+    }
+}
+
+private extension NSWindow {
+    /// What has the keyboard. All fields of a window share one editor, so that says nothing by itself.
+    var keyboardOwner: NSResponder? {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder else { return firstResponder }
+        return field
+    }
 }
 
 private extension NSView {
-    /// Whether the user types into this control now. A field does that with an editor of its window.
-    var hasKeyboard: Bool {
-        guard let responder = window?.firstResponder else { return false }
-        return responder === self || (responder as? NSTextView)?.delegate === self
+    /// Whether the user types into this control now.
+    var hasKeyboard: Bool { window?.keyboardOwner === self }
+
+    /// The first control in this view that takes text and stands where `anchor` is, also if both are scrolled out of sight. In another scroll view,
+    /// one can be at the same place without anyone seeing it there.
+    func textControl(over anchor: NSView) -> NSView? {
+        if let area = textArea, area.enclosingScrollView === anchor.enclosingScrollView {
+            let middle = anchor.convert(NSPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
+            if area.convert(area.bounds, to: nil).contains(middle) { return self }
+        }
+        return subviews.lazy.compactMap { $0.textControl(over: anchor) }.first
     }
 
-    /// The first control in this view that takes text and is seen at `place` in the window.
-    func textControl(at place: NSRect) -> NSView? {
-        let takesText = (self as? NSTextField)?.isEditable == true || (self as? NSTextView).map { $0.isEditable && !$0.isFieldEditor } == true
-        if takesText, convert(visibleRect, to: nil).intersects(place) { return self }
-        return subviews.lazy.compactMap { $0.textControl(at: place) }.first
+    /// What a control that takes text covers. An editor scrolls its text in a view of its own.
+    private var textArea: NSView? {
+        if let field = self as? NSTextField { return field.isEditable ? field : nil }
+        guard let editor = self as? NSTextView, editor.isEditable, !editor.isFieldEditor else { return nil }
+        return editor.enclosingScrollView ?? editor
     }
 }
 #endif

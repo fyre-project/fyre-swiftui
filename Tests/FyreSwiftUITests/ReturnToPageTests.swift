@@ -69,7 +69,7 @@ struct ReturnToPageTests {
         await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         #expect(await tab.isBack())
         #expect(tab.field === field)
-        #expect(await waitUntil { tab.fieldWithKeyboard === field })
+        #expect(await tab.keepsKeyboard(in: field))
         await tab.close()
     }
 
@@ -85,9 +85,62 @@ struct ReturnToPageTests {
         await tab.openHelp(at: EngineTab.moreHelp)
         await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         #expect(await tab.isBack())
-        #expect(await waitUntil { tab.window.window.firstResponder === view || tab.fieldWithKeyboard === view })
+        #expect(await tab.keepsKeyboard(in: view))
         tab.window.press("x")
         #expect(await waitUntil { ((view as? NSTextField)?.stringValue ?? (view as? NSTextView)?.string) == "x" })
+        await tab.close()
+    }
+
+    /// What the user or a script does to get back to the page.
+    enum Return: CaseIterable {
+        case backButton, historyBack, historyBackTwice, sheetCloses
+    }
+
+    /// With `isLate`, the client looks for the keyboard before SwiftUI has given it to anyone, as on a slow Mac.
+    @Test("A field out of sight has the keyboard again, too, and the page stays where it is", arguments: Return.allCases, [false, true])
+    func fieldOutOfSight(way: Return, isLate: Bool) async throws {
+        let rows = (1...60).map { "<Text>Row \($0)</Text>" }.joined()
+        let tab = try await EngineTab("<ScrollView><VStack><TextField id='field' />\(rows)</VStack></ScrollView>")
+        try await tab.type("tea")
+        let field = try #require(tab.field)
+        await tab.scroll(by: 300)
+        let place = try #require(tab.scrollView).contentView.bounds.minY
+        #expect(!field.visibleRect.intersects(field.bounds))
+
+        if way == .sheetCloses {
+            tab.session.navigate(to: EngineTab.help, presentationHint: .sheet)
+            #expect(await waitUntil { tab.window.window.sheets.count == 1 && tab.session.navigation.modals.count == 1 && !tab.isFrozen })
+        } else {
+            await tab.openHelp()
+            if way == .historyBackTwice { await tab.openHelp(at: EngineTab.moreHelp) }
+        }
+        if isLate {
+            let wait = tab.session.sleep
+            tab.session.sleep = { if $0 != .milliseconds(300) { await wait($0) } }
+        }
+        switch way {
+        case .backButton: try await tab.window.pressBack()
+        case .historyBack: await tab.host.goHistory(tabID: tab.session.id, delta: -1)
+        case .historyBackTwice: await tab.host.goHistory(tabID: tab.session.id, delta: -2)
+        case .sheetCloses: tab.session.navigation.modals.removeLast()
+        }
+        #expect(await tab.isBack())
+        #expect(await waitUntil { tab.window.window.sheets.isEmpty })
+        #expect(await tab.keepsKeyboard(in: field))
+        #expect(tab.scrollView?.contentView.bounds.minY == place)
+        await tab.close()
+    }
+
+    @Test("A field that a script has just focused keeps the keyboard when the page jumps away from it")
+    func jump() async throws {
+        let rows = (1...60).map { "<Text>Row \($0)</Text>" }.joined()
+        let tab = try await EngineTab("<ScrollView><VStack><TextField id='field' />\(rows)</VStack></ScrollView>")
+        let field = try #require(tab.field), node = try #require(tab.node("field")), scrollNode = try #require(tab.scrollNode)
+        tab.host.emitOps(tabID: tab.session.id, ops: [.setFocus(nodeID: node.id)])
+        #expect(await waitUntil { tab.fieldWithKeyboard === field })
+        tab.host.emitOps(tabID: tab.session.id, ops: [.scrollTo(nodeID: scrollNode.id, x: 0, y: 300)])
+        #expect(await waitUntil { !field.visibleRect.intersects(field.bounds) })
+        #expect(await tab.keepsKeyboard(in: field))
         await tab.close()
     }
 
@@ -96,6 +149,7 @@ struct ReturnToPageTests {
         case nothing, key, clickOnNothing, clickOnOther, script
     }
 
+    /// SwiftUI can have answered before that, on macOS 26 more often than not. The end is the same then.
     @Test("A field that gets the keyboard late takes it from nobody", arguments: Meanwhile.allCases)
     func lateKeyboard(meanwhile: Meanwhile) async throws {
         let tab = try await EngineTab("<VStack><TextField id='other' /><TextField id='field' /><Text>Form</Text></VStack>")
@@ -115,30 +169,24 @@ struct ReturnToPageTests {
         }
         await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         #expect(await waitUntil { isWaiting && other.window != nil })
-        #expect(tab.fieldWithKeyboard == nil)
         switch meanwhile {
         case .nothing: break
         case .key: tab.window.send(.keyDown, typing: "x", keyCode: kVK_ANSI_X)
-        case .clickOnNothing: tab.clickNothing()
-        case .clickOnOther:
+        case .clickOnNothing, .clickOnOther:
             // The app sees each click before the window does, but one of a test goes only to the window.
             tab.clickNothing()
-            tab.click(other, x: 6)
+            if meanwhile == .clickOnOther { tab.click(other, x: 6) } else { tab.window.click(content: CGRect(x: 2, y: 390, width: 2, height: 2)) }
         case .script:
             let node = try #require(tab.node("other"))
             tab.host.emitOps(tabID: tab.session.id, ops: [.setFocus(nodeID: node.id)])
         }
-        let goal: NSTextField? = switch meanwhile {
-        case .nothing, .key: field
-        case .clickOnNothing: nil
+        let goal = switch meanwhile {
+        case .nothing, .key, .clickOnNothing: field
         case .clickOnOther, .script: other
         }
-        #expect(await waitUntil { tab.fieldWithKeyboard === goal })
         // Nothing moves it afterwards. SwiftUI could still answer an older request.
-        #expect(await waitUntil { !tab.isWaiting })
-        await tab.settle()
-        #expect(tab.fieldWithKeyboard === goal)
-        if let goal { #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node(goal === field ? "field" : "other")?.id }) }
+        #expect(await tab.keepsKeyboard(in: goal))
+        #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node(goal === field ? "field" : "other")?.id })
         await tab.close()
     }
 
@@ -245,6 +293,7 @@ struct ReturnToPageTests {
         tab.session.goBack()
         #expect(await tab.isBack())
         #expect(await waitUntil { tab.field?.stringValue == "tea" })
+        #expect(await tab.keepsKeyboard(in: tab.field))
         try await tab.type("pot")
         #expect(await waitUntil { tab.textOfEngine == "teapot" })
         await tab.close()
@@ -1129,8 +1178,17 @@ final class EngineTab {
             window.window.firstResponder === textView && textView?.selectedRange() == NSRange(location: position, length: 0)
         }
         guard await waitUntil(condition: isThere) else { return false }
-        await settle()
-        return isThere()
+        return await staysTrue(isThere)
+    }
+
+    /// Whether this control gets the keyboard, and nothing takes it away afterwards.
+    func keepsKeyboard(in control: NSView?) async -> Bool {
+        func hasIt() -> Bool {
+            window.layout()
+            return control != nil && (window.window.firstResponder === control || fieldWithKeyboard === control)
+        }
+        guard await waitUntil(condition: hasIt) else { return false }
+        return await staysTrue(hasIt)
     }
 
     private func drag(in view: NSView, from start: NSPoint, by distance: CGFloat) {
@@ -1155,9 +1213,6 @@ final class EngineTab {
             return [all(NSScrollView.self).map(\.contentView.bounds)]
         }
     }
-
-    /// Whether the client waits for something now.
-    var isWaiting: Bool { waits > 0 }
 
     /// Waits until the client also takes the scroll views for at rest.
     func rest() async {

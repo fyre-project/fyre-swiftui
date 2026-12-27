@@ -32,6 +32,15 @@ public func waitUntil(
     return true
 }
 
+/// Whether `condition` holds now and for the next 700 ms.
+///
+/// Only for what a timer of the client could undo. It looks 300 ms after the way back whether a field has the keyboard, and once took it away
+/// then (#454).
+@MainActor
+public func staysTrue(_ condition: @MainActor () -> Bool) async -> Bool {
+    await !waitUntil(timeout: .milliseconds(700), minimumChecks: 100) { !condition() }
+}
+
 /// Runs `reaction` at the start of the first turn of the main run loop in which `condition` holds, where the next tap or key
 /// would come. Says whether there was one.
 ///

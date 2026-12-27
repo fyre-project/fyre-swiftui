@@ -470,6 +470,12 @@ struct LeavingTests {
         await tab.settle()
         try tab.fillIn()
         #expect(await waitUntil { tab.knowsWhatUserHasDone })
+        var hasWaited = false
+        let wait = tab.session.sleep
+        tab.session.sleep = { duration in
+            await wait(duration)
+            if duration == .milliseconds(300) { hasWaited = true }
+        }
 
         try await tab.window.pressBack()
         #expect(await waitUntil { tab.field == nil && !tab.session.hasMountedDestination && !tab.host.recordedNavigations.isEmpty })
@@ -481,6 +487,8 @@ struct LeavingTests {
         }
         try #require(await waitUntil { tab.isTopOfStack("form") && tab.field?.stringValue == "Ada" })
         #expect((tab.session.lastNavigationError != nil) == (news == .failure))
+        // Nobody answers faster than the client looks for the keyboard.
+        #expect(await waitUntil { hasWaited })
         if news == .question {
             #expect(await waitUntil { tab.session.activeDialog?.kind == .leavePage })
             #expect(await waitUntil { tab.window.window.sheets.count == 1 })
@@ -490,6 +498,7 @@ struct LeavingTests {
             #expect(await waitUntil { tab.window.window.sheets.isEmpty })
         }
         #expect(await waitUntil { tab.look == .filledIn }, "\(tab.look)")
+        #expect(await staysTrue { tab.look == .filledIn }, "\(tab.look)")
         #expect(!tab.session.page(for: tab.session.navigation.topEntry).isFrozen)
 
         // The user can go on, and go back.
