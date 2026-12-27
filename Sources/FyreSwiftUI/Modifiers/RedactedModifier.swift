@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for redacting content.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="redacted(reason: .placeholder)">
 /// <text modifiers="redacted(reason: .privacy)">
 /// ```

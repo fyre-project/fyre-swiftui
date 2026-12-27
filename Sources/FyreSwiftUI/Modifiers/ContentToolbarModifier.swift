@@ -4,7 +4,7 @@ import SwiftUI
 /// and plain view children via ``FyreToolbarContent``.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <NavigationStack style="contentToolbar(for: .tabViewSidebar, content: toolbarContent)">
 ///     <ToolbarItem template="toolbarContent" placement="primaryAction">
 ///         <Button><Text>Action</Text></Button>

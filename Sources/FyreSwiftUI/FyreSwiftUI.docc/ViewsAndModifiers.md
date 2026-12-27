@@ -115,7 +115,7 @@ struct SalesChart: View {
 
 A page then writes:
 
-```xml
+```vml
 <SalesChart>
     <SalesDay name="Monday" orders="12" style="cornerRadius(6)" />
     <SalesDay name="Tuesday" orders="9" />

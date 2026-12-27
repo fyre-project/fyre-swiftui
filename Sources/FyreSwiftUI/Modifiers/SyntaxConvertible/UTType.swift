@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// Parses member access expressions like `.pdf`, `.image`, `.plainText`, etc.
 ///
 /// Example usage in markup:
-/// ```html
+/// ```vml
 /// <VStack style='fileImporter(isPresented: attr(showPicker), allowedContentTypes: [.pdf, .image])'>
 /// ```
 extension UTType: SyntaxConvertible {

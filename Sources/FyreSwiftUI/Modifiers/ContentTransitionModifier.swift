@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the content transition.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="contentTransition(.opacity)">Hello</text>
 /// <text modifiers="contentTransition(.interpolate)">Counter</text>
 /// <text modifiers="contentTransition(.symbolEffect)">Symbol</text>

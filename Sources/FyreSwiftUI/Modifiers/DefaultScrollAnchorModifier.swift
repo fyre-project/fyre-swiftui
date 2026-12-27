@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the default scroll anchor.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <scrollview modifiers="defaultScrollAnchor(.top)">...</scrollview>
 /// <scrollview modifiers="defaultScrollAnchor(.center)">...</scrollview>
 /// <scrollview modifiers="defaultScrollAnchor(.bottom)">...</scrollview>

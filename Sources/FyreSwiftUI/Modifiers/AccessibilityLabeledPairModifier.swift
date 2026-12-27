@@ -6,7 +6,7 @@ import SwiftUI
 /// This helps VoiceOver understand the relationship between a label and its associated control.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- First, create a namespace context -->
 /// <namespacecontext id="myAccessibility">
 ///     <!-- Label element -->

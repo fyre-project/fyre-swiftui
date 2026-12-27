@@ -25,7 +25,7 @@ The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` ope
 
 A server can answer with a file instead of a page, after a link or a form:
 
-```xml
+```vml
 <NavigationLink destination="/invoices/42.pdf">Invoice (PDF)</NavigationLink>
 ```
 
@@ -54,7 +54,7 @@ await fyre.files.save({ name: "report.csv", text: "a,b" }); // The user chooses 
 
 An element can also offer a text, a web address or a picture of the app: with `draggable`, `onDrag` or `itemProvider`, the user drags it out. On a Mac, `onCopyCommand` and `onCutCommand` copy it, and `exportableToServices` hands it to the Services menu:
 
-```xml
+```vml
 <Text style='focusable().onCopyCommand("Ada Lovelace")'>Ada</Text>
 ```
 

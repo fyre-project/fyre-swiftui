@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the submit button label on text fields.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <textfield modifiers="submitLabel(.done)">
 /// <textfield modifiers="submitLabel(.go)">
 /// <textfield modifiers="submitLabel(.search)">

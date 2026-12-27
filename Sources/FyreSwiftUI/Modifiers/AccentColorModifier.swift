@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the accent color (deprecated, prefer tint).
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers="accentColor(.red)">
 /// <button modifiers="accentColor(.blue)">
 /// ```

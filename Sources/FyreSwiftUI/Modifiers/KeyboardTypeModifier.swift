@@ -6,7 +6,7 @@ import UIKit
 /// Modifier for setting the keyboard type for text fields.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <textfield modifiers="keyboardType(.emailAddress)">
 /// <textfield modifiers="keyboardType(.numberPad)">
 /// <textfield modifiers="keyboardType(.phonePad)">

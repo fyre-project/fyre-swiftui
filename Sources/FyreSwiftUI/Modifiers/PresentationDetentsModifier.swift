@@ -5,7 +5,7 @@ import FyreBridge
 /// full height or `200` points. The page hears a `change` with the same words when the user drags the sheet to another one.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <VStack template="sheet" style="presentationDetents([.medium, .large], selection: attr(detent))" />
 /// ```
 enum PresentationDetentsModifier: @unchecked Sendable {

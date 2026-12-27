@@ -496,7 +496,7 @@ extension FyreNode {
         case .comment, .template:
             return false
         case .text:
-            return !textValue.allSatisfy(\.isXMLWhitespace)
+            return !textValue.allSatisfy(\.isVMLWhitespace)
         case .element:
             return !NodeContent.nonVisualDocumentTags.contains(tagName)
         case .document, .documentFragment, .documentType:

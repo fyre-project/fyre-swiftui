@@ -10,7 +10,7 @@ import FyreTestSupport
 @Suite("Device Native Accept Negotiation & Showcase Tests", .oneAtATime)
 @MainActor
 struct DeviceNativeShowcaseTests {
-    @Test("Negotiates tailored VML for all 6 Apple device families and parses every XML document cleanly")
+    @Test("Negotiates tailored VML for all 6 Apple device families and parses every VML document cleanly")
     func negotiatesTailoredVMLForAllSixTargets() async throws {
         let host = LocalVMLMockHost()
         try await host.start()
@@ -43,7 +43,7 @@ struct DeviceNativeShowcaseTests {
                 #expect(vml.contains(token), "Expected \(entry.target.rawValue) VML to contain '\(token)'")
             }
 
-            // Every negotiated document must be strictly valid XML for LocalVMLMockHost.
+            // Every negotiated document must be strictly valid VML for LocalVMLMockHost.
             let commit = try #require(host.loadVML(vml, into: tabID))
             #expect(!commit.ops.isEmpty)
         }

@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for rasterizing a view hierarchy.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="drawingGroup()">
 /// <vstack modifiers="drawingGroup(opaque: true)">
 /// <vstack modifiers="drawingGroup(opaque: true, colorMode: .linear)">

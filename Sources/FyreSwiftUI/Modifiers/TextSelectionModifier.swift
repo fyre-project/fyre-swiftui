@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for controlling text selection behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="textSelection(.enabled)">Selectable text</text>
 /// <text modifiers="textSelection(.disabled)">Non-selectable text</text>
 /// ```

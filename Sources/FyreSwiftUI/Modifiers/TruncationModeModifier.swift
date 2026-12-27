@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting text truncation mode.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="truncationMode(.head)">
 /// <text modifiers="truncationMode(.middle)">
 /// <text modifiers="truncationMode(.tail)">

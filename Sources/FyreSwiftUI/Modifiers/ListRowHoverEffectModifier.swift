@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the hover effect on a list row.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="listRowHoverEffect(.automatic)">
 /// <text modifiers="listRowHoverEffect(.highlight)">
 /// <text modifiers="listRowHoverEffect(.lift)">

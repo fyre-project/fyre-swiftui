@@ -68,6 +68,26 @@ struct DocumentationTests {
         }
     }
 
+    @Test("Each page in a document or a doc comment is marked as VML, so that the test above reads it")
+    func pageLanguage() throws {
+        let code = try FileManager.default.subpathsOfDirectory(atPath: Self.package.appending(path: "Sources").path)
+            .filter { $0.hasSuffix(".swift") }.map { "Sources/\($0)" }
+        for file in Self.documents + code.sorted() {
+            var language: Substring?, isAtStart = false
+            for line in try Self.lines(of: file) {
+                // A line of a doc comment starts with "///".
+                let text = line.drop { $0 == " " || $0 == "/" }
+                if text.hasPrefix("```") {
+                    language = language == nil ? text.dropFirst(3) : nil
+                    isAtStart = language != nil
+                } else if isAtStart, !text.isEmpty {
+                    isAtStart = false
+                    if text.hasPrefix("<") { #expect(language == "vml", "\(file): \(line)") }
+                }
+            }
+        }
+    }
+
     @Test("No link leads to a file that is not there", arguments: documents)
     func links(document: String) throws {
         let folder = Self.package.appending(path: document).deletingLastPathComponent()
@@ -103,7 +123,7 @@ struct DocumentationTests {
 
     /// The pages in the examples of a document, or in a Swift file. What Swift puts into a page is not in it.
     private static func pages(in document: String) throws -> [String] {
-        guard document.hasSuffix(".swift") else { return try examples(in: document, language: "xml").map { $0.joined(separator: "\n") } }
+        guard document.hasSuffix(".swift") else { return try examples(in: document, language: "vml").map { $0.joined(separator: "\n") } }
         return try lines(of: document).filter { !$0.contains("\\(") }.joined(separator: "\n")
             .matches(of: /"""\n(.*?)\n *"""/.dotMatchesNewlines()).map { String($0.1) }
     }

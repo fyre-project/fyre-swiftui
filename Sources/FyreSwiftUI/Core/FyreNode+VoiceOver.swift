@@ -29,7 +29,7 @@ extension FyreNode {
             case .comment, .template:
                 continue
             case .text:
-                if !node.textValue.allSatisfy(\.isXMLWhitespace) { return node }
+                if !node.textValue.allSatisfy(\.isVMLWhitespace) { return node }
             case .element where !Self.containers.contains(node.tagName) || node.accessibilitySpec.childBehavior == .combine:
                 if !Self.decorations.contains(node.tagName) || node.accessibilitySpec.describesElement { return node }
             case .element where node.tagName == "Tab" && !node.isInSelectedTab:

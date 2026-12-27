@@ -6,7 +6,7 @@ import FyreBridge
 /// Full screen cover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <VStack style='fullScreenCover(isPresented: attr(showCover), content: :coverContent, onDismiss: closed)'>
 ///     <Text template="coverContent">Full Screen Content</Text>
 /// </VStack>

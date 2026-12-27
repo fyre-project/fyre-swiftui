@@ -143,7 +143,7 @@ struct LifecycleAndPWABridgeTests {
             "<!doctype vml><VStack><Text>Four</Text></VStack>",
             "<!DOCTYPE VML>\n<VStack><Text>Five</Text></VStack>",
             "\u{FEFF}<!doctype swiftui+vml>\n<VStack><Text>BOM</Text></VStack>",
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!doctype swiftui+vml>\n<VStack><Text>XMLDecl</Text></VStack>",
+            "<?print wide?>\n<!doctype swiftui+vml>\n<VStack><Text>Instruction</Text></VStack>",
             "<!-- leading comment -->\n<!doctype vml>\n<VStack><Text>Commented</Text></VStack>",
             "<!-- <!doctype swiftui+vml> -->\n<!doctype swiftui+vml>\n<VStack><Text>CommentPlusReal</Text></VStack>",
             "<!doctype\n  swiftui+vml\n>\n<VStack><Text>Multiline</Text></VStack>",
@@ -158,28 +158,28 @@ struct LifecycleAndPWABridgeTests {
             #expect(nextID > 1)
         }
 
-        // Verify single-line doctype preserves line numbers on subsequent XML errors.
+        // Verify single-line doctype preserves line numbers on subsequent parse errors.
         var cursorSingle: FyreNodeID = 10
         do {
             _ = try LocalVMLParser.parse(
                 "<!doctype swiftui+vml>\n<VStack>\n  <Text>Mismatch</VStack>",
                 startingNodeID: &cursorSingle
             )
-            Issue.record("Expected XML parse error for mismatched tag")
-        } catch let LocalVMLParseError.xmlParseError(_, line, _) {
+            Issue.record("Expected a parse error for mismatched tag")
+        } catch let LocalVMLParseError.parseError(_, line, _) {
             #expect(line == 3)
         }
         #expect(cursorSingle == 10)
 
-        // Verify multi-line doctype preserves line numbers on subsequent XML errors.
+        // Verify multi-line doctype preserves line numbers on subsequent parse errors.
         var cursorMulti: FyreNodeID = 20
         do {
             _ = try LocalVMLParser.parse(
                 "<!doctype\n  swiftui+vml\n>\n<VStack>\n  <Text>Broken</VStack>",
                 startingNodeID: &cursorMulti
             )
-            Issue.record("Expected XML parse error for mismatched tag after multiline doctype")
-        } catch let LocalVMLParseError.xmlParseError(_, line, _) {
+            Issue.record("Expected a parse error for mismatched tag after multiline doctype")
+        } catch let LocalVMLParseError.parseError(_, line, _) {
             #expect(line == 5)
         }
         #expect(cursorMulti == 20)
@@ -221,7 +221,7 @@ struct LifecycleAndPWABridgeTests {
                 Issue.record("Expected disallowed DTD/doctype payload to fail: \(payload)")
             } catch let error as LocalVMLParseError {
                 switch error {
-                case .xmlParseError, .missingRootElement:
+                case .parseError, .missingRootElement:
                     break
                 default:
                     Issue.record("Unexpected error \(error) for payload: \(payload)")
@@ -233,7 +233,7 @@ struct LifecycleAndPWABridgeTests {
 
     // MARK: - LocalVMLSerializer
 
-    @Test("LocalVMLSerializer escapes XML, sorts attributes deterministically, skips comments/doctypes, unwraps containers, and round-trips")
+    @Test("LocalVMLSerializer escapes markup, sorts attributes deterministically, skips comments/doctypes, unwraps containers, and round-trips")
     func serializerRoundTripEscapingSortingAndFiltering() throws {
         let specialAttr = "a & b < c > d \"quoted\" 'single'"
         let specialText = "5 < 10 & 10 > 5 \"ok\" 'yes'"

@@ -8,7 +8,7 @@ import FyreBridge
 /// - `accessibilityQuickAction(style: .outline, isActive: attr(isActive), content: contentView)`
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <vstack modifiers='accessibilityQuickAction(style: .outline, content: quickActionContent)'>
 ///     <text template="quickActionContent">Quick Action</text>
 /// </vstack>

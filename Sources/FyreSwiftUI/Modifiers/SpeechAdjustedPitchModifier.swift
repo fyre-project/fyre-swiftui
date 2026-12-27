@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for adjusting the speech pitch for VoiceOver.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="speechAdjustedPitch(0.5)">Higher pitch</text>
 /// <text modifiers="speechAdjustedPitch(-0.5)">Lower pitch</text>
 /// ```

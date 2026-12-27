@@ -5,7 +5,7 @@ import FyreBridge
 /// Gesture callbacks dispatch events to JavaScript.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Simple gestures with callbacks -->
 /// <vstack modifiers="gesture(DragGesture().onChanged(panning).onEnded(panned))">
 /// <vstack modifiers="gesture(TapGesture(count: 2).onEnded(doubleTapped))">

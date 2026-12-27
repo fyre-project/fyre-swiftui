@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting image scale.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <image systemname="star.fill" modifiers="imageScale(.large)">
 /// <image systemname="star.fill" modifiers="imageScale(.small)">
 /// ```

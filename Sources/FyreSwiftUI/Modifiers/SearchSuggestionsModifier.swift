@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for adding search suggestions to searchable views.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <List style='searchable(text: attr(searchText)).searchSuggestions(:suggestions)'>
 ///     <text template="suggestions">Suggestion 1</text>
 ///     <text template="suggestions">Suggestion 2</text>

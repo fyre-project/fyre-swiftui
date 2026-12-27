@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for adding safe area padding.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="safeAreaPadding()">...</vstack>
 /// <vstack modifiers="safeAreaPadding(20)">...</vstack>
 /// <vstack modifiers="safeAreaPadding(.horizontal)">...</vstack>

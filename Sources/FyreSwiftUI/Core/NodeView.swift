@@ -474,7 +474,7 @@ struct NodeContent: View {
 
     @ViewBuilder
     private var textBody: some View {
-        if !node.textValue.allSatisfy(\.isXMLWhitespace) {
+        if !node.textValue.allSatisfy(\.isVMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
             let content = SwiftUI.Text(text)
                 .modifier(

@@ -6,7 +6,7 @@ import FyreBridge
 /// Gesture callbacks dispatch events to JavaScript.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- High-priority drag gesture -->
 /// <vstack modifiers="highPriorityGesture(DragGesture().onChanged(panning).onEnded(panned))">
 ///

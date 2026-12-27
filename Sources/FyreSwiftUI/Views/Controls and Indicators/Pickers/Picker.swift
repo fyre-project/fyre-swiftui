@@ -160,7 +160,7 @@ struct Picker: View {
 
     /// As for an `option` in HTML, spaces around the text and several in a row do not count.
     private func value(of choice: FyreNode) -> String {
-        choice.attributeValue(for: "tag") ?? choice.textContent.split(whereSeparator: \.isXMLWhitespace).joined(separator: " ")
+        choice.attributeValue(for: "tag") ?? choice.textContent.split(whereSeparator: \.isVMLWhitespace).joined(separator: " ")
     }
 
     private func optionView(for option: FyreNode) -> some View {

@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for positioning a view at a specific point.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="position(x: 100, y: 200)">
 /// <text modifiers="position(CGPoint(x: 100, y: 200))">
 /// ```

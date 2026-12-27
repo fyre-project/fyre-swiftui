@@ -6,10 +6,10 @@ How a page sends what the user enters to a server.
 
 A `<WebForm>` sends the values of its controls to a server, as a form in a browser does, and needs no script for it. It draws nothing itself. The controls and buttons in it are regular SwiftUI views:
 
-```xml
+```vml
 <WebForm action="/profile" method="post">
     <Form>
-        <TextField name="email" type="email" required="true">Email</TextField>
+        <TextField name="email" type="email" required>Email</TextField>
         <DatePicker name="birthday" displayedComponents="date">Birthday</DatePicker>
         <Button type="submit">Save</Button>
         <Button type="reset">Undo</Button>
@@ -41,7 +41,7 @@ After a redirect, the user can load the next page again without sending the form
 
 A `<PhotosPicker>` with a `name` sends the photos that the user has chosen. A button with a `name`, and with `fileImporter` in its `style`, does the same with other files:
 
-```xml
+```vml
 <WebForm action="/apply" method="post" enctype="multipart/form-data">
     <PhotosPicker name="portrait" matching="images">Choose a Photo</PhotosPicker>
     <Button name="cv" choosing="false" style="fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf])">
@@ -65,7 +65,7 @@ The `type` of a `<TextField>` chooses the keyboard: `email`, `tel`, `url`, `numb
 
 `autocomplete` says what a field is for. The system then suggests a name, an address, a code from a message, or a saved password:
 
-```xml
+```vml
 <WebForm action="/session" method="post">
     <TextField name="user" autocomplete="username">User Name</TextField>
     <SecureField name="password" autocomplete="current-password">Password</SecureField>

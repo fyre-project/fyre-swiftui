@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for disabling replace functionality.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <texteditor modifiers="replaceDisabled()">...</texteditor>
 /// <texteditor modifiers="replaceDisabled(true)">...</texteditor>
 /// ```

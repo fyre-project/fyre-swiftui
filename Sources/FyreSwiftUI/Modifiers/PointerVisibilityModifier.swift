@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for controlling pointer visibility.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="pointerVisibility(.hidden)">...</vstack>
 /// <vstack modifiers="pointerVisibility(.visible)">...</vstack>
 /// <vstack modifiers="pointerVisibility(.automatic)">...</vstack>

@@ -6,7 +6,7 @@ import SwiftUI
 /// to an entry in an Accessibility Rotor.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- First, create a namespace context -->
 /// <namespacecontext id="headings">
 ///     <!-- Then use accessibilityRotorEntry on views that should be rotor entries -->

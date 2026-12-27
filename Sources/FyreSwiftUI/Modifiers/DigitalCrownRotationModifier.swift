@@ -6,7 +6,7 @@ import FyreBridge
 /// and upward `"change"` DOM events.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <VStack crownValue="50" style="digitalCrownRotation(attr(crownValue), from: 0, through: 100)">
 ///     <Text>Crown: 50</Text>
 /// </VStack>

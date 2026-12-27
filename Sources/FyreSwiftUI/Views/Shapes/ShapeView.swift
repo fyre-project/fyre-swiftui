@@ -171,7 +171,7 @@ extension SwiftUI.RoundedRectangle {
         }
 
         let parts = trimmed.split(separator: ",", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         if parts.count == 2,
            let w = FyreNumberParsing.parseDouble(parts[0]),
            let h = FyreNumberParsing.parseDouble(parts[1]) {

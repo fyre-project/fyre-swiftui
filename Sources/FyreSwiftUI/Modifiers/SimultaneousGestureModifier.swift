@@ -6,7 +6,7 @@ import FyreBridge
 /// Gesture callbacks dispatch events to JavaScript.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Simultaneous drag gesture -->
 /// <vstack modifiers="simultaneousGesture(DragGesture().onChanged(panning).onEnded(panned))">
 ///

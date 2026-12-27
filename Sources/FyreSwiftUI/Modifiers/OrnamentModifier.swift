@@ -5,7 +5,7 @@ import FyreBridge
 /// Ornament modifier for visionOS.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <vstack modifiers='ornament(attachmentAnchor: .scene(.bottom), ornament: bottomControls)'>
 ///     <text>Main Content</text>
 ///     <hstack template="bottomControls">

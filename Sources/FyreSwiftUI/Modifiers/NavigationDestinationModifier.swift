@@ -3,7 +3,7 @@ import FyreBridge
 
 /// Modifier for `navigationDestination(isPresented:destination:)`.
 ///
-/// ```html
+/// ```vml
 /// <VStack showDetail="false" style="navigationDestination(isPresented: attr(showDetail), destination: :detailView)">
 ///     <Group template="detailView">
 ///         <Text>Detail Content</Text>

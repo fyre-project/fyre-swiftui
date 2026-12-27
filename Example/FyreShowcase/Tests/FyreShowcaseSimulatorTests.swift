@@ -325,7 +325,7 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 3. 32-bit CGFloat (watchOS) & FyreBridge Core Safety on Target Architecture
 
-    @Test("FyreCSSColor, LazyHGrid, XML DTD protection, DAG rejection, and deep iterative teardown work on target architecture")
+    @Test("FyreCSSColor, LazyHGrid, DTD protection, DAG rejection, and deep iterative teardown work on target architecture")
     func architectureAndBridgeCoreSafety() async throws {
         // 32-bit CGFloat overflow/underflow checks (critical on watchOS arm64_32)
         let hugeRGB = try #require(FyreCSSColor.parseRGBA(from: "rgb(1e308, 0, 0)"))
@@ -346,7 +346,7 @@ struct FyreShowcaseSimulatorTests {
             Issue.record("Expected a fixed GridItem")
         }
 
-        // XML Processing Instruction DTD/XXE bypass rejected
+        // Processing instruction DTD/XXE bypass rejected
         var nextID: FyreNodeID = 1
         #expect(throws: Error.self) {
             _ = try LocalVMLParser.parse(

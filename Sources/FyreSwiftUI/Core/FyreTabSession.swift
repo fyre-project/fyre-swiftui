@@ -943,7 +943,7 @@ public final class FyreTabSession: Identifiable {
                     if node.isRenderableInContainer { return true }
                 }
             case .text:
-                if !node.textValue.allSatisfy(\.isXMLWhitespace) {
+                if !node.textValue.allSatisfy(\.isVMLWhitespace) {
                     return true
                 }
             case .comment, .documentType, .template:

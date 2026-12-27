@@ -3,11 +3,11 @@ import Foundation
 import Synchronization
 import FyreBridge
 
-/// Error raised by ``LocalVMLParser`` when a VML document cannot be parsed as valid XML.
+/// Error raised by ``LocalVMLParser`` when a text is not a VML document.
 enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConvertible {
     case emptyInput
     case invalidUTF8
-    case xmlParseError(message: String, line: Int, column: Int)
+    case parseError(message: String, line: Int, column: Int)
     case missingRootElement
 
     var description: String {
@@ -16,8 +16,8 @@ enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConvertible {
             return "VML input is empty."
         case .invalidUTF8:
             return "VML input could not be encoded as UTF-8."
-        case let .xmlParseError(message, line, column):
-            return "VML XML parse error at line \(line), column \(column): \(message)"
+        case let .parseError(message, line, column):
+            return "VML parse error at line \(line), column \(column): \(message)"
         case .missingRootElement:
             return "VML document did not contain a root element."
         }
@@ -36,9 +36,9 @@ enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertible {
     }
 }
 
-/// Strict case-sensitive XML parser delegating VML parsing to `crane_vml_parse` in `CCraneMock`.
+/// Strict case-sensitive parser delegating VML parsing to `crane_vml_parse` in `CCraneMock`.
 enum LocalVMLParser {
-    /// Parses a VML XML string into a `.document` root ``FyreSubtreeNode``.
+    /// Parses a VML string into a `.document` root ``FyreSubtreeNode``.
     ///
     /// Preserves exact casing for all tag names and attribute keys. `manifest` says which elements have a value, and in
     /// which attribute. Without it, none has a ``FyreControlState``.
@@ -67,8 +67,8 @@ enum LocalVMLParser {
             if errMsg == "Empty VML document" || errMsg.hasSuffix(": Empty VML document") {
                 throw LocalVMLParseError.emptyInput
             }
-            throw LocalVMLParseError.xmlParseError(
-                message: errMsg.isEmpty ? "Malformed XML document" : errMsg,
+            throw LocalVMLParseError.parseError(
+                message: errMsg.isEmpty ? "Malformed VML document" : errMsg,
                 line: Int(errLine),
                 column: Int(errCol)
             )
@@ -76,7 +76,7 @@ enum LocalVMLParser {
 
         var decoder = CraneWireDecoder(owned: outWire)
         guard let root = try? decoder.readSubtreeNode() else {
-            throw LocalVMLParseError.xmlParseError(
+            throw LocalVMLParseError.parseError(
                 message: "Failed to decode VML subtree wire buffer",
                 line: 0,
                 column: 0
@@ -87,9 +87,9 @@ enum LocalVMLParser {
     }
 }
 
-/// Strictly iterative, deterministic XML/VML serializer delegating to `crane_vml_serialize` in `CCraneMock`.
+/// Strictly iterative, deterministic VML serializer delegating to `crane_vml_serialize` in `CCraneMock`.
 enum LocalVMLSerializer {
-    /// Serializes `node` back into canonical, deterministic VML XML markup.
+    /// Serializes `node` back into canonical, deterministic VML markup.
     static func serialize(_ node: FyreSubtreeNode) -> String {
         var encoder = CraneWireEncoder(capacity: 512)
         encoder.writeSubtreeNode(node)

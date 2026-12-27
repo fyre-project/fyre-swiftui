@@ -6,7 +6,7 @@ import FyreBridge
 /// Popover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <Button style='popover(isPresented: attr(showPopover), arrowEdge: .bottom, content: :popoverContent)'>
 ///     <Text template="label">Show Popover</Text>
 ///     <Text template="popoverContent">Popover Content</Text>

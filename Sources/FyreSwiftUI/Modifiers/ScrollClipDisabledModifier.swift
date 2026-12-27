@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for disabling scroll clipping.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <scrollview modifiers="scrollClipDisabled()">...</scrollview>
 /// <scrollview modifiers="scrollClipDisabled(true)">...</scrollview>
 /// <scrollview modifiers="scrollClipDisabled(false)">...</scrollview>

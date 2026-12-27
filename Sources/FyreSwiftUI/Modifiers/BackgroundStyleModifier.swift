@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the background style.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="backgroundStyle(.blue)">...</vstack>
 /// <vstack modifiers="backgroundStyle(.ultraThinMaterial)">...</vstack>
 /// <vstack modifiers="backgroundStyle(.linearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">...</vstack>

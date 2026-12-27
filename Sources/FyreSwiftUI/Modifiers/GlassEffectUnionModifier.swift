@@ -6,7 +6,7 @@ import SwiftUI
 /// provided identifier. visionOS has none.
 ///
 /// Usage:
-/// ```xml
+/// ```vml
 /// <NamespaceContext id="glassUnion">
 ///     <Button style='glassEffect().glassEffectUnion(id: "controls", namespace: glassUnion)'>
 ///         <Text template="label">Action</Text>

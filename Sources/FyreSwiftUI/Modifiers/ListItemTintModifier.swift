@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting list item tint.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="listItemTint(.red)">Red tint</text>
 /// <text modifiers="listItemTint(.monochrome)">Monochrome</text>
 /// <text modifiers="listItemTint(.fixed(.blue))">Fixed blue</text>

@@ -3,7 +3,7 @@ import SwiftUI
 #if !os(visionOS)
 /// Chooses how a glass effect comes and goes: `.matchedGeometry`, `.materialize` or `.identity`.
 ///
-/// ```xml
+/// ```vml
 /// <Text style='glassEffect().glassEffectID("play", in: glass).glassEffectTransition(.materialize)'>Play</Text>
 /// ```
 enum GlassEffectTransitionModifier: @unchecked Sendable {

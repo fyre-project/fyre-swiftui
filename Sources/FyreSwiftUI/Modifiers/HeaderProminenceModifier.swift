@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting header prominence.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <section modifiers="headerProminence(.increased)">
 /// <section modifiers="headerProminence(.standard)">
 /// ```

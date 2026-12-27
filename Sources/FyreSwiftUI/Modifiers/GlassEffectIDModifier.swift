@@ -6,7 +6,7 @@ import SwiftUI
 /// enabling fluid morphing transitions between glass elements. visionOS has none.
 ///
 /// Usage:
-/// ```xml
+/// ```vml
 /// <NamespaceContext id="glassAnimation">
 ///     <Button style='glassEffect().glassEffectID("mainButton", in: glassAnimation)'>
 ///         <Text template="label">Button</Text>

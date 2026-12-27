@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for ignoring safe area insets.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="ignoresSafeArea()">
 /// <vstack modifiers="ignoresSafeArea(.keyboard)">
 /// <vstack modifiers="ignoresSafeArea(.all, edges: .bottom)">

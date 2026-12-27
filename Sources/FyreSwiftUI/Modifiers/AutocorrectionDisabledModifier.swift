@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for disabling autocorrection on text fields.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <textfield modifiers="autocorrectionDisabled()">
 /// <textfield modifiers="autocorrectionDisabled(true)">
 /// <textfield modifiers="autocorrectionDisabled(false)">

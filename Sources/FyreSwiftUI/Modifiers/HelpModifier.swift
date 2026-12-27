@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for adding help text to views.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <button modifiers='help("Click to submit")'>
 /// ```
 enum HelpModifier: @unchecked Sendable {

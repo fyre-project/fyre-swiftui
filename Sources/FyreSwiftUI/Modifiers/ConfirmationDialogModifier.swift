@@ -4,7 +4,7 @@ import FyreBridge
 /// Confirmation dialog presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
-/// ```html
+/// ```vml
 /// <VStack style='confirmationDialog("Choose Option", isPresented: attr(showDialog), titleVisibility: .visible, actions: :dialogActions)'>
 ///     <Button template="dialogActions"><Text>Option 1</Text></Button>
 /// </VStack>

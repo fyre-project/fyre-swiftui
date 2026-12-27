@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for setting the coordinate space name.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <scrollview modifiers='coordinateSpace(.named("list"))'>...</scrollview>
 /// ```
 enum CoordinateSpaceModifier: @unchecked Sendable {

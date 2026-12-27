@@ -8,7 +8,7 @@ FyreSwiftUI has the views and modifiers of SwiftUI. What other frameworks have c
 
 The example is a library for roadmaps. With it, a page can write:
 
-```xml
+```vml
 <Roadmap day="2026-12-24" style="roadmapSymbols([.flag.fill, .star]).roadmapSelection(day: attr(day))">
     <Milestone day="2026-12-01" style="tint(.green)">Version 1</Milestone>
     <Milestone day="2026-12-24" kind="holiday">Christmas Eve</Milestone>

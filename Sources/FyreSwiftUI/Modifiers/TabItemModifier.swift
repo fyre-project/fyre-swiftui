@@ -2,7 +2,7 @@ import SwiftUI
 /// Modifier for setting tab item label.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <text modifiers="tabItem(tabLabel)">
 ///     Content
 ///     <label template="tabLabel">

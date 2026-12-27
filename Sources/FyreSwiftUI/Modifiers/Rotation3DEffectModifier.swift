@@ -3,7 +3,7 @@ import SwiftUI
 /// Modifier for applying 3D rotation effects to views.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <vstack modifiers="rotation3DEffect(.degrees(45), axis: (x: 1, y: 0, z: 0))">
 /// <vstack modifiers="rotation3DEffect(.radians(0.5), axis: (x: 0, y: 1, z: 0), anchor: .center)">
 /// <vstack modifiers="rotation3DEffect(.degrees(30), axis: (x: 1, y: 1, z: 0), perspective: 0.5)">

@@ -5,7 +5,7 @@ import FyreBridge
 /// Focus scopes group focusable views and enable default focus behavior.
 ///
 /// Usage:
-/// ```html
+/// ```vml
 /// <!-- Create a focus scope with an identifier -->
 /// <vstack modifiers="focusScope(loginForm)">
 ///     <textfield modifiers="prefersDefaultFocus(in: loginForm)">

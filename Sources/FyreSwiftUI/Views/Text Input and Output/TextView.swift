@@ -485,7 +485,7 @@ struct TextView: View {
 
     /// Collapses template whitespace runs into single spaces while preserving meaningful spaces
     /// between inline spans and trimming leading/trailing template indentation on block edges.
-    /// Only the white space of XML counts: a non-breaking space stays as it is.
+    /// Only the white space of VML counts: a non-breaking space stays as it is.
     static func normalizeTextSegment(
         _ raw: String,
         isFirst: Bool = true,
@@ -499,7 +499,7 @@ struct TextView: View {
         var previousWasWhitespace = false
 
         for character in raw {
-            if character.isXMLWhitespace {
+            if character.isVMLWhitespace {
                 if !previousWasWhitespace {
                     collapsed.append(" ")
                     previousWasWhitespace = true
@@ -510,8 +510,8 @@ struct TextView: View {
             }
         }
 
-        let startsWithNewline = raw.prefix(while: \.isXMLWhitespace).contains(where: \.isNewline)
-        let endsWithNewline = raw.reversed().prefix(while: \.isXMLWhitespace).contains(where: \.isNewline)
+        let startsWithNewline = raw.prefix(while: \.isVMLWhitespace).contains(where: \.isNewline)
+        let endsWithNewline = raw.reversed().prefix(while: \.isVMLWhitespace).contains(where: \.isNewline)
 
         if isFirst && (!isNested || startsWithNewline) && collapsed.first == " " {
             collapsed.removeFirst()
