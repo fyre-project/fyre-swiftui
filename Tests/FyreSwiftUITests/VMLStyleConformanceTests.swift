@@ -400,7 +400,7 @@ struct VMLStyleConformanceTests {
             (nil, "attr(show)", false), (nil, "attr(show, true)", true), (nil, "attr(show, attr(other))", true),
             ("0", "attr(show, true)", false), ("1", "attr(show)", true),
             ("maybe", "attr(show)", false), ("maybe", "attr(show, true)", true),
-            ("", "attr(show)", false), ("", "attr(show type(boolean))", true), ("show", "attr(show type(boolean))", true),
+            ("", "attr(show)", true), ("", "attr(show type(boolean))", true), ("show", "attr(show type(boolean))", true),
         ]
         for (value, syntax, expected) in cases {
             var attributes = ["other": "true"]

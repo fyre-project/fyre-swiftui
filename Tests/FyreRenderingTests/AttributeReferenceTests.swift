@@ -127,7 +127,7 @@ struct AttributeReferenceTests {
     func focus(source: Source, form: (style: String, value: String, left: String)) async throws {
         let isSearch = form.style.hasPrefix("search")
         let page = try await Page(
-            #"focus="" value="""#,
+            #"focus="\#(form.left)" value="""#,
             style: (isSearch ? "searchable(text: attr(query)); " : "") + form.style,
             in: source,
             tag: isSearch ? "VStack" : "TextField"
@@ -145,7 +145,7 @@ struct AttributeReferenceTests {
             #expect(page.attribute("focus") == form.value)
             await page.settle()
             #expect(!page.isInField(search: isSearch))
-            page.set("focus", to: "")
+            page.set("focus", to: form.left)
             await page.settle()
         }
         await page.close()
