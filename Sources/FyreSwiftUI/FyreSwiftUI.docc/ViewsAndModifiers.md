@@ -68,14 +68,14 @@ An argument is a value of Swift or SwiftUI (``FyreStyleValue``), or an enum of y
 
 ## Add Content That Is No View
 
-Some views take no views: a chart takes marks, and a map takes pins. A package for such a view registers them, too. The client has no element for charts or maps, so all names here are the ones that this package chooses.
+Some views take no views: a chart takes marks, and a map takes pins. If you register such a view, register what stands in it, too. This app has a chart of its own, and chooses all names here. For the marks and axes of Swift Charts under their own names, there is a library: [Charts](doc:Charts).
 
 ```swift
-registry.registerView("Chart") { node in ChartView(node: node) }
-registry.registerContent("BarMark") { node, _ in
+registry.registerView("SalesChart") { node in SalesChart(node: node) }
+registry.registerContent("SalesDay") { node, _ in
     AnyChartContent(BarMark(
-        x: .value("Day", node.attributeValue(for: "x") ?? ""),
-        y: .value("Orders", node.finiteDouble(for: "y") ?? 0)
+        x: .value("Day", node.attributeValue(for: "name") ?? ""),
+        y: .value("Orders", node.finiteDouble(for: "orders") ?? 0)
     ))
 }
 registry.registerContentModifier("cornerRadius") { arguments in
@@ -87,7 +87,7 @@ registry.registerContentModifier("cornerRadius") { arguments in
 `AnyChartContent` is the type that all marks of Swift Charts have in common. By this type, the client knows which modifiers a mark has, and the view gets its marks:
 
 ```swift
-struct ChartView: View {
+struct SalesChart: View {
     let node: FyreNode
     @Environment(\.fyreContext) private var page
 
@@ -99,16 +99,16 @@ struct ChartView: View {
 }
 ```
 
-With this package, a page writes:
+A page then writes:
 
 ```xml
-<Chart>
-    <BarMark x="Monday" y="12" style="cornerRadius(6)" />
-    <BarMark x="Tuesday" y="9" />
-</Chart>
+<SalesChart>
+    <SalesDay name="Monday" orders="12" style="cornerRadius(6)" />
+    <SalesDay name="Tuesday" orders="9" />
+</SalesChart>
 ```
 
-When an element changes, the view gets its content anew. If something is wrong with one mark, only this one is missing. A mark is not a view, so `:hover` and `aria-label` do nothing on it.
+When an element changes, the view gets its content anew. If something is wrong with one mark, only this one is missing. A mark is no view, so `:hover` and `aria-label` do nothing on it.
 
 An argument can also be a call, such as the one in `foregroundStyle(by: .value("City", "Berlin"))`. The modifier reads it with ``FyreArguments/callIfPresent(_:named:)``.
 

@@ -21,6 +21,10 @@ let package = Package(
             targets: ["FyreSwiftUI"]
         ),
         .library(
+            name: "FyreCharts",
+            targets: ["FyreCharts"]
+        ),
+        .library(
             name: "FyreLocation",
             targets: ["FyreLocation"]
         ),
@@ -67,6 +71,10 @@ let package = Package(
                 .copy("PrivacyInfo.xcprivacy"),
                 .process("Localizable.xcstrings"),
             ]
+        ),
+        .target(
+            name: "FyreCharts",
+            dependencies: ["FyreSwiftUI"]
         ),
         .target(
             name: "FyreLocation",
@@ -122,6 +130,7 @@ let package = Package(
             name: "FyreSwiftUITests",
             dependencies: [
                 "FyreBridge",
+                "FyreCharts",
                 "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreShowcaseKit",
@@ -134,6 +143,7 @@ let package = Package(
             name: "FyreRenderingTests",
             dependencies: [
                 "FyreBridge",
+                "FyreCharts",
                 "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreTestSupport",
