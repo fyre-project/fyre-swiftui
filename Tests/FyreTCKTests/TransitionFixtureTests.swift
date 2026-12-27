@@ -14,7 +14,7 @@ extension FyreTCKTests {
     func viewTransitions() async throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("navigation/view_transitions.json"))
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 33)
+        #expect(scenarios.count == 35)
         for scenario in scenarios {
             let tab = try await TransitionTab(fixture)
             for (index, step) in try scenario.objects("steps").enumerated() {

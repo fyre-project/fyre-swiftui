@@ -14,7 +14,7 @@ extension FyreTCKTests {
     func restart() async throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("navigation/restart.json"))
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 11)
+        #expect(scenarios.count == 12)
         for scenario in scenarios {
             let app = try await App(fixture)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -129,7 +129,7 @@ private final class App {
 
         func url(_ entry: NavigationCoordinator.StackEntry) -> String { session.navigation.current(entry).url.absoluteString }
         #expect(try session.pages.compactMap(\.self).map(url) == step.strings("stack"), place)
-        #expect(try session.navigation.modals.map(url) == step.optional("sheet").map { [$0] } ?? [], place)
+        #expect(try session.navigation.modals.map(url) == step.strings("sheets"), place)
 
         let typed = try step.object("typed")
         for name in Self.fields { #expect(try node(name)?.typedText ?? "" == typed.optional(name) ?? "", "\(place): \(name)") }
@@ -169,9 +169,9 @@ private final class App {
     }
 
     /// Waits until the engine has done all that the client has asked for, and the client has heard of it. A sheet only opens again after that,
-    /// when the page below is there.
+    /// when the page below is there. No scenario has more than two of them.
     private func settle() async {
-        for _ in 1...2 {
+        for _ in 1...3 {
             await host.catchUp(with: session)
             session.clearDiagnostics()
             host.emitConsole(tabID: session.id, level: .warning, message: "settled")
