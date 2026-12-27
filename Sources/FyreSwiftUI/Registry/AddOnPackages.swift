@@ -245,16 +245,15 @@ extension FyreTemplate {
 // MARK: - Views in a Chart
 
 // Swift Charts of version 26 builds a view in a chart once without anything from around the chart, to find out how large it is. A label of an axis never
-// gets more. So the views bring their page along. Swift Charts also asks for the size only once, until the `body` with the view runs again. So on
-// version 26, that `body` follows the elements in the view, too.
+// gets more. So the views bring their page along. Swift Charts also asks for the size only once, until the `body` around it gives it another view. So on
+// version 26, that `body` follows the elements in the view, too, and the view has their state as a value.
 
 extension FyreTemplate {
     /// The elements in the template, for a part of a chart. Call this in the `body` that makes the chart. `page` is the one around the modifier.
     @MainActor
     package func views(in page: FyreRenderContext) -> some View {
         let node = element ?? page.node
-        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) { node?.childNodes(in: name).followAll() }
-        return environment(page: node.map(page.withNode) ?? page)
+        return inChart(of: node.map(page.withNode) ?? page, showing: node?.childNodes(in: name) ?? [])
     }
 }
 
@@ -262,27 +261,44 @@ extension FyreRenderContext {
     /// The children of `node`, for a part of a chart. Call this in the `body` that makes the chart.
     @MainActor
     package func views(of node: FyreNode) -> some View {
-        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) { node.children.followAll() }
-        return node.childrenViews().environment(page: withNode(node))
+        node.childrenViews().inChart(of: withNode(node), showing: node.children)
     }
 }
 
-extension [FyreNode] {
-    /// Reads whatever can change the size of these elements and of those inside, so that the `body` that calls this runs again after such a change.
+/// Whatever can change the size of an element.
+private struct ElementInChart: Equatable {
+    let id: FyreNodeID
+    let text: String
+    let attributes: [String: String]
+    let style: [String]?
+    let control: FyreControlState
+
+    /// These elements and those inside.
     @MainActor
-    fileprivate func followAll() {
-        var rest = self
+    static func all(_ elements: [FyreNode]) -> [Self] {
+        var all: [Self] = [], rest = elements
         while let node = rest.popLast() {
-            _ = (node.textValue, node.attributes, node.resolvedStyleStatements, node.controlState)
+            all.append(Self(
+                id: node.id, text: node.textValue, attributes: node.attributes, style: node.resolvedStyleStatements, control: node.controlState
+            ))
             rest += node.children
         }
+        return all
     }
+}
+
+extension EnvironmentValues {
+    /// No view reads it. With another value, the view is another one for Swift Charts of version 26.
+    @Entry fileprivate var elementsInChart: [ElementInChart] = []
 }
 
 extension View {
     @MainActor
-    fileprivate func environment(page: FyreRenderContext) -> some View {
-        environment(page.node)
+    fileprivate func inChart(of page: FyreRenderContext, showing elements: @autoclosure () -> [FyreNode]) -> some View {
+        var state: [ElementInChart] = []
+        if #unavailable(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) { state = ElementInChart.all(elements()) }
+        return environment(\.elementsInChart, state)
+            .environment(page.node)
             .environment(page.session)
             .environment(page.engine)
             .environment(page.modifierParser)
