@@ -10,13 +10,7 @@ import SwiftUI
 /// Where the style has `attr(title)`, the modifier gets what the attribute holds. When the attribute changes, the modifier is made anew.
 @MainActor
 public final class FyreArguments {
-    private enum Source {
-        case call(ModifierCall)
-        /// The attributes of an element. A package writes them like the arguments of its initializer in Swift.
-        case attributes(FyreNode)
-    }
-
-    private let source: Source
+    private let call: ModifierCall
     /// What the page writes in front of the arguments.
     let name: String
     /// The element that has the style, if it is no view.
@@ -29,27 +23,9 @@ public final class FyreArguments {
     private var missingCalls: [String: [String]] = [:]
 
     init(_ call: ModifierCall, of element: FyreNode? = nil) {
-        source = .call(call)
+        self.call = call
         name = call.name
         self.element = element
-    }
-
-    package init(attributesOf element: FyreNode) {
-        source = .attributes(element)
-        name = element.tagName
-        self.element = element
-    }
-
-    private func argument(_ label: String) -> ModifierArgument? {
-        switch source {
-        case .call(let call): call.argument(named: label)
-        case .attributes(let element): element.expression(for: label).map { ModifierArgument(label: label, expression: $0) }
-        }
-    }
-
-    /// An attribute always has a name.
-    private func argument(at position: Int) -> ModifierArgument? {
-        if case .call(let call) = source { call.unlabeledArgument(at: position) } else { nil }
     }
 
     // MARK: - Values of Swift and SwiftUI
@@ -61,18 +37,7 @@ public final class FyreArguments {
 
     /// The argument with this label, or `nil` if there is none.
     public func valueIfPresent<Value: FyreStyleValue>(_ label: String, as type: Value.Type = Value.self) throws -> Value? {
-        if case .attributes(let element) = source, let text = element.attributeValue(for: label) {
-            // As in every other attribute, a text has no quotes, and a name alone means true.
-            if Value.self == String.self {
-                knownLabels.insert(label)
-                return text as? Value
-            }
-            if Value.self == Bool.self, let value = FyreNode.parseBool(text, for: label, isPresence: true) {
-                knownLabels.insert(label)
-                return value as? Value
-            }
-        }
-        return try read(label, convert)
+        try read(label, convert)
     }
 
     /// The argument at this position, which has no label.
@@ -128,12 +93,12 @@ public final class FyreArguments {
     ///
     /// For a call of something else than the type, `name` has all parts: `"circle.strokeBorder"` for `.circle.strokeBorder(lineWidth: 2)`.
     public func callIfPresent(_ label: String, named name: String) -> FyreArguments? {
-        find(".\(name)(…)", in: argument(label), called: label, { $0.call(of: name) }, noteRead: { knownLabels.insert(label) })
+        find(".\(name)(…)", in: call.argument(named: label), called: label, { $0.call(of: name) }, noteRead: { knownLabels.insert(label) })
     }
 
     /// The arguments of a call at this position, which has no label, as in `interpolationMethod(.catmullRom(alpha: 0.5))`.
     public func callIfPresent(at position: Int, named name: String) -> FyreArguments? {
-        find(".\(name)(…)", in: argument(at: position), called: self.name(of: position), { $0.call(of: name) }, noteRead: {
+        find(".\(name)(…)", in: call.unlabeledArgument(at: position), called: self.name(of: position), { $0.call(of: name) }, noteRead: {
             knownPositions = max(knownPositions, position + 1)
         })
     }
@@ -151,12 +116,12 @@ public final class FyreArguments {
     /// This is `nil` if there is no argument with this label, or something else than a list. If the modifier finds nothing else there, the author of the
     /// page reads that. A list of values of Swift or SwiftUI needs no loop: `arguments.value("colors", as: [Color].self)`.
     public func listIfPresent(_ label: String) -> FyreArguments? {
-        find("a list", in: argument(label), called: label, { $0.elements(called: label) }, noteRead: { knownLabels.insert(label) })
+        find("a list", in: call.argument(named: label), called: label, { $0.elements(called: label) }, noteRead: { knownLabels.insert(label) })
     }
 
     /// The elements of a list at this position, which has no label, as in `.including([.cafe, .bakery])`.
     public func listIfPresent(at position: Int) -> FyreArguments? {
-        find("a list", in: argument(at: position), called: name(of: position), { $0.elements(called: name) }, noteRead: {
+        find("a list", in: call.unlabeledArgument(at: position), called: name(of: position), { $0.elements(called: name) }, noteRead: {
             knownPositions = max(knownPositions, position + 1)
         })
     }
@@ -196,11 +161,7 @@ public final class FyreArguments {
 
     /// What is wrong with an argument that nobody has read, because it is not the call that the modifier has looked for.
     private var wrongCall: ModifierParseError? {
-        let arguments = switch source {
-        case .call(let call): call.arguments
-        case .attributes: missingCalls.keys.sorted().compactMap(argument)
-        }
-        for (position, argument) in arguments.enumerated() {
+        for (position, argument) in call.arguments.enumerated() {
             let label = argument.label ?? name(of: position), isRead = argument.label.map(knownLabels.contains) ?? (position < knownPositions)
             guard !isRead, let names = missingCalls[label] else { continue }
             return invalid(argument, called: label, expected: names.joined(separator: " or "))
@@ -210,10 +171,7 @@ public final class FyreArguments {
 
     private func checkAllRead() throws {
         if let wrongCall { throw wrongCall }
-        // An element also has attributes that are no arguments, such as its id.
-        if case .call(let call) = source {
-            try call.validateArguments(allowedLabels: knownLabels, maxUnlabeled: knownPositions, modifier: name)
-        }
+        try call.validateArguments(allowedLabels: knownLabels, maxUnlabeled: knownPositions, modifier: name)
         for call in calls { try call.checkAllRead() }
     }
 
@@ -227,12 +185,12 @@ public final class FyreArguments {
 
     func read<Value>(_ label: String, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
         knownLabels.insert(label)
-        return try read(argument(label), called: label, convert)
+        return try read(call.argument(named: label), called: label, convert)
     }
 
     func read<Value>(at position: Int, _ convert: (ModifierArgument) throws -> Value?) throws -> Value? {
         knownPositions = max(knownPositions, position + 1)
-        return try read(argument(at: position), called: name(of: position), convert)
+        return try read(call.unlabeledArgument(at: position), called: name(of: position), convert)
     }
 
     private func read<Value>(

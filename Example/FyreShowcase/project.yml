@@ -152,8 +152,6 @@ targets:
       - path: ../../Tests/FyreSwiftUITests/SwiftUIForms.txt
         buildPhase: resources
         destinationFilters: [iOS, tvOS, visionOS]
-      - path: ../../Tests/FyreSwiftUITests/ElementArgumentsTests.swift
-        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/SheetFormTests.swift
@@ -178,8 +176,6 @@ targets:
       - target: FyreShowcase
       - package: FyreSwiftUI
         product: FyreBridge
-      - package: FyreSwiftUI
-        product: FyreCharts
       - package: FyreSwiftUI
         product: FyreCraneMock
       - package: FyreSwiftUI
@@ -217,8 +213,6 @@ targets:
       - target: FyreShowcaseWatch
       - package: FyreSwiftUI
         product: FyreBridge
-      - package: FyreSwiftUI
-        product: FyreCharts
       - package: FyreSwiftUI
         product: FyreCraneMock
       - package: FyreSwiftUI

@@ -11,7 +11,6 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyreBridge` | What the client and an engine say to each other: `FyreEngineHost`, `FyreHostDelegate`, and the values that cross them (`RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `GeometrySnapshot`). Links no engine. Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
 | `Sources/FyreCraneMock` | The engine `crane-mock` as a `FyreEngineHost`: `LocalVMLMockHost`, `ProgrammaticMockHost`, the wire codec and the parsers. Only this target uses `CCraneMock`. `FyreSwiftUI` never imports it, because an app can bring another engine. |
 | `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, hand-written SwiftUI modifiers, and built-in SwiftUI views. |
-| `Sources/FyreCharts` | The elements and modifiers of Swift Charts, for apps that want charts. What only a package of this repository can use is in `Registry/AddOnPackages.swift`. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
@@ -281,7 +280,9 @@ protocol RuntimeShapeModifier {
 
 An app does not see these protocols. It registers any `ViewModifier` with a closure that reads `FyreArguments`, and its modifiers report the same errors as ours.
 
-The mark of a chart or the pin on a map is no view. A package registers those with `registerContent` and `registerContentModifier`, all with the type that such parts have in common, and its view gets them from `FyreRenderContext.content(of:in:as:)` (`FyreContent.swift`). The client itself registers none.
+**Only what is a part of SwiftUI belongs here.** Elements for Swift Charts, MapKit, StoreKit, WebKit and other frameworks come from add-ons in other repositories. They need this package, and only see its public API ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)). `FrameworkTests` looks for these imports.
+
+The mark of a chart or the pin on a map is no view. A library registers those with `registerContent` and `registerContentModifier`, all with the type that such parts have in common, and its view gets them from `FyreRenderContext.content(of:in:as:)` (`FyreContent.swift`). The client itself registers none.
 
 ### Adding a New Modifier
 

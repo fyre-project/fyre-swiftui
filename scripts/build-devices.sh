@@ -22,8 +22,8 @@ build_all() {
   echo "=== $platform: $app"
   build "$platform" -project Example/FyreShowcase/FyreShowcase.xcodeproj -scheme "$app" "$@"
   ./scripts/audit-release.sh "$DERIVED_DATA/Build/Products/Release-$sdk/$app.app/$app"
-  # The showcase app leaves out charts, and the modules that make an app ask for permission.
-  for module in FyreCharts FyreLocation FyreMotion FyreNotifications; do
+  # The showcase app leaves out the modules that make an app ask for permission.
+  for module in FyreLocation FyreMotion FyreNotifications; do
     echo "=== $platform: $module"
     build "$platform" -scheme "$module" "$@"
   done

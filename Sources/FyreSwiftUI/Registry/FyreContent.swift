@@ -79,7 +79,7 @@ extension FyreRenderContext {
         var issues = style.issues
         let styled = style.calls.reduce(content) { content, call in
             do throws(ModifierResolutionIssue) {
-                return try kind.modifier(for: call, on: node, in: self, registry)(content)
+                return try kind.modifier(for: call, on: node, registry)(content)
             } catch {
                 issues.append(error)
                 return content
@@ -103,18 +103,18 @@ extension FyreRenderContext {
 final class FyreContentKind<Content>: AnyFyreContentKind {
     var elements: [String: @MainActor (FyreNode, FyreRenderContext) throws -> Content] = [:]
     /// Of those with the same name, the later one counts first.
-    var modifiers: [String: [@MainActor (FyreArguments, FyreRenderContext) throws -> @MainActor (Content) -> Content]] = [:]
+    var modifiers: [String: [@MainActor (FyreArguments) throws -> @MainActor (Content) -> Content]] = [:]
 
     var elementNames: Set<String> { Set(elements.keys) }
     var modifierNames: Set<String> { Set(modifiers.keys) }
 
     func modifier(
-        for call: ModifierCall, on node: FyreNode, in page: FyreRenderContext, _ registry: FyreElementRegistry
+        for call: ModifierCall, on node: FyreNode, _ registry: FyreElementRegistry
     ) throws(ModifierResolutionIssue) -> @MainActor (Content) -> Content {
         var error: (any Error)?
         for make in (modifiers[call.name] ?? []).reversed() {
             do {
-                return try FyreArguments(call, of: node).read { try make($0, page) }
+                return try FyreArguments(call, of: node).read(by: make)
             } catch let next {
                 error = error ?? next
             }

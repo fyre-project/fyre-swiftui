@@ -338,11 +338,6 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var toldValues: [String: String] = [:]
 
-    /// What the client has read in attributes that are written like the arguments of a call, and the text that it has read. See
-    /// ``expression(for:)``.
-    @ObservationIgnored
-    var expressions: [String: (text: String, expression: ModifierExpr)] = [:]
-
     /// The hash of the text in a text control before the user has changed it, until the edit ends. This does not keep
     /// the text itself, because that can be a password.
     @ObservationIgnored

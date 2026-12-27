@@ -474,13 +474,6 @@ public final class FyreElementRegistry {
     public func registerContentModifier<Content>(
         _ name: String, _ make: @escaping @MainActor (FyreArguments) throws -> @MainActor (Content) -> Content
     ) {
-        registerContentModifier(name) { arguments, _ in try make(arguments) }
-    }
-
-    /// Registers such a modifier that also needs the page around it, for example for other content in a template.
-    package func registerContentModifier<Content>(
-        _ name: String, _ make: @escaping @MainActor (FyreArguments, _ page: FyreRenderContext) throws -> @MainActor (Content) -> Content
-    ) {
         guard canRegister("modifier '\(name)'") else { return }
         newContentKind(Content.self).modifiers[name, default: []].append(make)
         syntaxValidators[name, default: []].append(RegisteredFactory(typeID: nil) { @Sendable _ in true })

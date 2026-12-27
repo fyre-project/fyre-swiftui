@@ -14,7 +14,7 @@ extension View {
     }
 
     /// See ``onEveryChange(of:initial:_:)``.
-    package func onEveryChange<Value: Equatable>(
+    func onEveryChange<Value: Equatable>(
         of value: Value, initial: Bool = false, _ action: @escaping () -> Void
     ) -> some View {
         onEveryChange(of: value, initial: initial) { _, _ in action() }
@@ -32,7 +32,7 @@ extension View {
     }
 
     /// Does what `task(id:)` does, and starts for the last value for sure. `task(id:)` has the same limit as `onChange`.
-    package func task<ID: Equatable>(every id: ID, _ action: @escaping @MainActor () async -> Void) -> some View {
+    func task<ID: Equatable>(every id: ID, _ action: @escaping @MainActor () async -> Void) -> some View {
         modifier(EveryTask(id: id, action: action))
     }
 }

@@ -166,13 +166,12 @@ swift run FyrePreviewApp --route /forms
 | `FyreSwiftUI` | `FyreView`, which shows a page, `FyreEngine`, and the registry for the views, modifiers and functions of your app |
 | `FyreCraneMock` | The engine that stands in for Crane, with the pages that your app gives it |
 | `FyreBridge` | The protocol for an engine, and the values that cross it. An app needs it for a few types, such as `FyreClientProfile` |
-| `FyreCharts` | Lets a page show charts, with the marks and axes of Swift Charts ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/Charts.md)). An app without it does not get larger |
 | `FyreLocation`, `FyreMotion`, `FyreNotifications` | Let a page ask for the location, the motion of the device, or notifications. An app without them needs no permission for these |
 | `FyreTestSupport` | Only for tests: what [an add-on library](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md#test-it) needs to compare a page with the same views in Swift. Never add it to an app. It can change at any time |
 
 No library needs another package.
 
-There are no elements for maps, websites and purchases yet. A package of its own can add them ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)). Their names then come from that package.
+Charts, maps, websites and purchases are no part of SwiftUI. For each of them, there will be an add-on: a library in another repository, which needs Fyre SwiftUI and does nothing without it. You can write one for any other framework ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)).
 
 ## Versions and Compatibility
 

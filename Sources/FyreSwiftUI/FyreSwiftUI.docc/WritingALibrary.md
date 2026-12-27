@@ -4,7 +4,7 @@ How a library brings the elements of another framework to a page, such as maps o
 
 ## Overview
 
-FyreSwiftUI has the views and modifiers of SwiftUI. What other frameworks have comes in libraries of their own, so that an app only links what it uses. Such a library is a Swift package that depends on this one, and it sees what every app sees. So it starts with [views, modifiers and content of its own](doc:ViewsAndModifiers). This article shows what else it needs.
+FyreSwiftUI has the views and modifiers of SwiftUI. What other frameworks have comes from add-ons, so that an app only links what it uses. An add-on is a library in a Swift package that needs this one, and does nothing without it. It sees what every app sees. So it starts with [views, modifiers and content of its own](doc:ViewsAndModifiers). This article shows what else it needs.
 
 The example is a library for roadmaps. With it, a page can write:
 

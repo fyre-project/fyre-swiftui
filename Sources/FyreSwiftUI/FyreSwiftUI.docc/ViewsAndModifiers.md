@@ -68,23 +68,32 @@ An argument is a value of Swift or SwiftUI (``FyreStyleValue``), or an enum of y
 
 ## Add Content That Is No View
 
-Some views take no views: a chart takes marks, and a map takes pins. If you register such a view, register what stands in it, too. This app has a chart of its own, and chooses all names here. For the marks and axes of Swift Charts under their own names, there is a library: [Charts](doc:Charts).
+Some views take no views: a chart takes marks, and a map takes pins. If you register such a view, register what stands in it, too. This app has a small chart of its own:
 
 ```swift
 registry.registerView("SalesChart") { node in SalesChart(node: node) }
 registry.registerContent("SalesDay") { node, _ in
-    AnyChartContent(BarMark(
-        x: .value("Day", node.attributeValue(for: "name") ?? ""),
-        y: .value("Orders", node.finiteDouble(for: "orders") ?? 0)
-    ))
+    SalesDay(name: node.attributeValue(for: "name") ?? "", orders: node.finiteDouble(for: "orders") ?? 0)
 }
 registry.registerContentModifier("cornerRadius") { arguments in
     let radius: CGFloat = try arguments.value(at: 0)
-    return { (mark: AnyChartContent) in AnyChartContent(mark.cornerRadius(radius)) }
+    return { (day: SalesDay) in day.withCorners(radius) }
 }
 ```
 
-`AnyChartContent` is the type that all marks of Swift Charts have in common. By this type, the client knows which modifiers a mark has, and the view gets its marks:
+A `SalesDay` is no view, but says what the chart has to draw. All that stands in the chart has this type, and so the client knows which modifiers it can have:
+
+```swift
+struct SalesDay {
+    let name: String
+    let orders: Double
+    var cornerRadius: CGFloat = 0
+
+    func withCorners(_ radius: CGFloat) -> SalesDay { SalesDay(name: name, orders: orders, cornerRadius: radius) }
+}
+```
+
+The view gets its content by the same type:
 
 ```swift
 struct SalesChart: View {
@@ -92,8 +101,13 @@ struct SalesChart: View {
     @Environment(\.fyreContext) private var page
 
     var body: some View {
-        Chart {
-            ForEach(page.content(of: node, as: AnyChartContent.self)) { $0.content }
+        HStack(alignment: .bottom) {
+            ForEach(page.content(of: node, as: SalesDay.self)) { day in
+                VStack {
+                    RoundedRectangle(cornerRadius: day.content.cornerRadius).frame(width: 40, height: 8 * day.content.orders)
+                    Text(day.content.name)
+                }
+            }
         }
     }
 }
@@ -108,7 +122,7 @@ A page then writes:
 </SalesChart>
 ```
 
-When an element changes, the view gets its content anew. If something is wrong with one mark, only this one is missing. A mark is no view, so `:hover` and `aria-label` do nothing on it.
+When an element changes, the view gets its content anew. If something is wrong with one day, only this one is missing. It is no view, so `:hover` and `aria-label` do nothing on it.
 
 An argument can also be a call, such as the one in `foregroundStyle(by: .value("City", "Berlin"))`. The modifier reads it with ``FyreArguments/callIfPresent(_:named:)``.
 
