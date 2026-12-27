@@ -81,10 +81,10 @@ extension HostedWindow {
     public func focus(in index: Int) { window.makeFirstResponder(field(index)) }
 
     /// SwiftUI draws a `Toggle` and a `Slider` itself. VoiceOver can use them.
-    public func switchToggle() { #expect(accessibilityElement("AXCheckBox")?.press() == true) }
+    public func switchToggle() async { #expect(accessibilityElement("AXCheckBox")?.press() == true) }
 
     /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
-    public func slide(to step: Int, of count: Int) {
+    public func slide(to step: Int, of count: Int) async {
         let slider = accessibilityElement("AXSlider")
         #expect(slider != nil)
         for _ in 0..<step { slider?.increment() }
@@ -96,7 +96,7 @@ extension HostedWindow {
 
     /// Chooses a part of a segmented `Picker`.
     public func choose(_ index: Int) { use(NSSegmentedControl.self) { $0.selectedSegment = index } }
-    public func step(to value: Double) { use(NSStepper.self) { $0.doubleValue = value } }
+    public func step(to value: Double) async { use(NSStepper.self) { $0.doubleValue = value } }
     public func pick(_ date: Date, in index: Int) { use(NSDatePicker.self, index) { $0.dateValue = date } }
     public func pick(_ color: CGColor) { use(NSColorWell.self) { $0.color = NSColor(cgColor: color) ?? .black } }
     public func selectRow(_ index: Int) { control(NSTableView.self)?.selectRowIndexes([index], byExtendingSelection: false) }
@@ -263,13 +263,80 @@ extension HostedWindow {
         return false
     }
 
-    public func switchToggle() { use(UISwitch.self) { $0.setOn(!$0.isOn, animated: false) } }
+    #if os(visionOS)
+    /// Since visionOS 27.3, SwiftUI draws a `Toggle`, a `Slider` and a `Stepper` itself, as on a Mac. VoiceOver can use them.
+    public func switchToggle() async {
+        guard controls(UISwitch.self).isEmpty else { return useSwitch() }
+        await useElement("a toggle") { $0.accessibilityTraits.contains(.toggleButton) } change: { #expect($0.accessibilityActivate()) }
+    }
+
     /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
-    public func slide(to step: Int, of count: Int) {
+    public func slide(to step: Int, of count: Int) async {
+        guard controls(UISlider.self).isEmpty else { return useSlider(step: step, of: count) }
+        await useElement("a slider") { $0.accessibilityTraits.contains(.adjustable) && $0.accessibilityLabel != nil } change: { slider in
+            for _ in 0..<step { slider.accessibilityIncrement() }
+        }
+    }
+
+    /// Moves a `Stepper`, one at a time, up to `value`.
+    public func step(to value: Double) async {
+        guard controls(UIStepper.self).isEmpty else { return useStepper(value: value) }
+        // Its name is an element of its own.
+        await useElement("a stepper") { $0.accessibilityTraits.contains(.adjustable) && $0.accessibilityLabel == nil } change: { stepper in
+            guard let now = stepper.accessibilityValue.flatMap(Double.init), now <= value else {
+                Issue.record("The stepper is at \(stepper.accessibilityValue ?? "nothing"), and not below \(value)")
+                return
+            }
+            for _ in 0..<Int(value - now) { stepper.accessibilityIncrement() }
+        }
+    }
+
+    /// Changes the first element for VoiceOver that is meant. SwiftUI only makes them while VoiceOver or a similar app runs, so this says
+    /// that one does.
+    private func useElement(_ name: String, where isMeant: (NSObject) -> Bool, change: (NSObject) -> Void) async {
+        typealias Setter = @convention(c) (Int32) -> Void
+        let symbol = dlsym(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), "_AXSApplicationAccessibilitySetEnabled")
+        let setEnabled = symbol.map { unsafeBitCast($0, to: Setter.self) }
+        setEnabled?(1)
+        defer { setEnabled?(0) }
+        var element: NSObject?
+        _ = await waitUntil {
+            layout()
+            element = elementsForVoiceOver.first(where: isMeant)
+            return element != nil
+        }
+        guard let element else {
+            Issue.record("There is not \(name)")
+            return
+        }
+        change(element)
+    }
+
+    /// From top to bottom.
+    private var elementsForVoiceOver: [NSObject] {
+        var found: [NSObject] = [], objects: [NSObject] = [hosting.view]
+        while let object = objects.popLast() {
+            if object.isAccessibilityElement { found.append(object) }
+            let elements = (object.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+            objects += (elements.isEmpty ? (object as? UIView)?.subviews ?? [] : elements).reversed()
+        }
+        return found
+    }
+    #else
+    public func switchToggle() async { useSwitch() }
+    /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
+    public func slide(to step: Int, of count: Int) async { useSlider(step: step, of: count) }
+    public func step(to value: Double) async { useStepper(value: value) }
+    #endif
+
+    private func useSwitch() { use(UISwitch.self) { $0.setOn(!$0.isOn, animated: false) } }
+
+    private func useSlider(step: Int, of count: Int) {
         // SwiftUI gives it a scale of its own.
         use(UISlider.self) { $0.value = $0.minimumValue + ($0.maximumValue - $0.minimumValue) * Float(step) / Float(count) }
     }
-    public func step(to value: Double) { use(UIStepper.self) { $0.value = value } }
+
+    private func useStepper(value: Double) { use(UIStepper.self) { $0.value = value } }
     public func pick(_ date: Date, in index: Int) { use(UIDatePicker.self, index) { $0.date = date } }
     public func pick(_ color: CGColor) { use(UIColorWell.self) { $0.selectedColor = UIColor(cgColor: color) } }
 
