@@ -97,6 +97,14 @@ extension HostedWindow {
     private func control<Control: UIView>(
         _ type: Control.Type, _ index: Int = 0, where isMeant: (Control) -> Bool = { _ in true }
     ) -> Control? {
+        let found = controls(type, where: isMeant)
+        if found.indices.contains(index) { return found[index] }
+        Issue.record("There are only \(found.count) \(type)")
+        return nil
+    }
+
+    /// All controls of this type, from top to bottom.
+    private func controls<Control: UIView>(_ type: Control.Type, where isMeant: (Control) -> Bool = { _ in true }) -> [Control] {
         layout()
         var found: [Control] = []
         var views: [UIView] = [hosting.view]
@@ -104,10 +112,7 @@ extension HostedWindow {
             if let control = view as? Control, isMeant(control) { found.append(control) }
             views += view.subviews
         }
-        found.sort { $0.convert($0.bounds, to: window).minY < $1.convert($1.bounds, to: window).minY }
-        if found.indices.contains(index) { return found[index] }
-        Issue.record("There are only \(found.count) \(type)")
-        return nil
+        return found.sorted { $0.convert($0.bounds, to: window).minY < $1.convert($1.bounds, to: window).minY }
     }
 
     private func use<Control: UIControl>(_ type: Control.Type, _ index: Int = 0, change: (Control) -> Void) {
@@ -249,8 +254,8 @@ extension HostedWindow {
         control(UICollectionView.self) { view in !sequence(first: view as UIView, next: \.superview).contains { $0 is UICalendarView } }
     }
 
-    /// Whether a row of a list looks pressed or selected.
-    public var hasSelectedRow: Bool { list?.indexPathsForSelectedItems?.isEmpty == false }
+    /// Whether a row of a list looks pressed or selected. While another page covers the list, there can be none.
+    public var hasSelectedRow: Bool { controls(UICollectionView.self).contains { $0.indexPathsForSelectedItems?.isEmpty == false } }
 
     public func selectRow(_ index: Int) {
         guard let list else { return }

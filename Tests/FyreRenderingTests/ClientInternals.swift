@@ -23,9 +23,6 @@ extension FyreTabSession {
         openLink(.init(of: link, template: "destination"), in: .client(from: 0))
     }
 
-    /// Whether a script waits for the answer to its dialog.
-    var hasDialog: Bool { activeDialog != nil }
-
     /// The user presses the first button of the dialog.
     func acceptDialog() { respondToDialog(.accepted(text: nil)) }
 

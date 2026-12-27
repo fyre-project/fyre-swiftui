@@ -296,7 +296,9 @@ struct NavigationContainerTests {
 
     private func host(link: String) -> LocalVMLMockHost {
         let host = LocalVMLMockHost()
-        host.registerRoute("/", vml: "<NavigationStack><List><NavigationLink \(link)>Orders</NavigationLink></List></NavigationStack>")
+        host.registerRoute("/", vml: """
+        <NavigationStack><List><NavigationLink \(link)>Orders</NavigationLink><Text id="there">The end</Text></List></NavigationStack>
+        """)
         host.registerRoute("/orders", vml: "<Text>All orders</Text>")
         host.registerDynamicRoute("/nothing") { _ in FyreRouteResponse(status: 204) }
         host.registerDynamicRoute("/report") { _ in
@@ -329,21 +331,23 @@ struct NavigationContainerTests {
         await session.engine.shutdown()
     }
 
-    /// In SwiftUI, a row stays pressed until the next page begins to slide in. Until a script is done, nobody knows whether one does.
+    /// In SwiftUI, a row stays pressed until the next page begins to slide in. Until a script is done, nobody knows whether one does. Here, the
+    /// script asks the user first.
     @Test("The row of a link in a list stays pressed until the click is over")
     func pressedRow() async throws {
         let host = host(link: "destination='/orders'")
-        host.onClicks(areStopped: false) { [weak host] tabID in
+        host.onClicks(areStopped: true) { [weak host] tabID in
             host?.emitDialog(FyreDialogRequest(id: 1, tabID: tabID, kind: .confirm(message: "Leave the list?")))
         }
         let (session, window) = try await show(host)
         defer { window.close() }
         window.selectRow(0)
-        // SwiftUI would have let go of the row long before the dialog is on the screen.
-        #expect(await waitUntil { session.hasDialog && window.window.rootViewController?.presentedViewController?.isBeingPresented == false })
-        #expect(window.hasSelectedRow && !session.showsNextPage)
+        // Without the engine, the client would let go of the row long before the dialog is on the screen.
+        #expect(await waitUntil { window.messageOfDialog != nil && window.hosting.presentedViewController?.isBeingPresented == false })
+        #expect(window.hasSelectedRow)
         session.acceptDialog()
-        #expect(await waitUntil { session.showsNextPage && !window.hasSelectedRow })
+        #expect(await waitUntil { !window.hasSelectedRow && window.messageOfDialog == nil })
+        #expect(!session.showsNextPage)
         await session.engine.shutdown()
     }
     #endif
