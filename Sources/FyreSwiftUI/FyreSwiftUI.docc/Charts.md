@@ -94,7 +94,7 @@ An attribute of the `<Chart>` says what is chosen. When the user touches the cha
 </Chart>
 ```
 
-- `chartXSelection`, `chartYSelection` and `chartAngleSelection` do that. The first two also have `range`, whose value is a list with the first and the last one, such as `["Monday", "Friday"]`.
+- `chartXSelection`, `chartYSelection` and `chartAngleSelection` do that. The first two also have `range`, whose value is a list with the first and the last one, such as `["Monday", "Friday"]`. No automatic test chooses a range yet, so try that by hand before you count on it.
 - With `chartScrollableAxes(.horizontal)` and `chartXVisibleDomain(length: 7)`, the user can scroll. `chartScrollPosition(x: attr(day))` works the same way, but the chart does not wait for the page. `chartScrollPosition(initialX: 20)` only says where it begins.
 
 ## Many Marks
