@@ -22,15 +22,15 @@ extension NSTableView {
         return menu
     }
 
-    /// The text that a drag of a row puts on the pasteboard.
-    func dragged(row: Int) -> String? {
+    /// The text, or the address, that a drag of a row puts on the pasteboard.
+    func dragged(row: Int, as type: NSPasteboard.PasteboardType = .string) -> String? {
         guard let outline = self as? NSOutlineView, let item = outline.item(atRow: row),
               let writer = outline.dataSource?.outlineView?(outline, pasteboardWriterForItem: item) else { return nil }
         let pasteboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
         pasteboard.writeObjects([writer])
-        return pasteboard.string(forType: .string)
+        return pasteboard.string(forType: type)
     }
 
     /// Drops something on a row, and says whether the view takes it. The caller releases the pasteboard of the drag

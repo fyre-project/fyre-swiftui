@@ -117,6 +117,14 @@ struct TabModifierTests {
         await page.close()
     }
 
+    @Test("The address that a tab offers is relative to the page")
+    func dragAddress() async throws {
+        let page = try await SidebarPage(summer: "draggable(URL(string: 'summer.pdf'))")
+        let list = try page.list()
+        #expect((0..<list.numberOfRows).compactMap { list.dragged(row: $0, as: .URL) } == ["https://fyre.local/summer.pdf"])
+        await page.close()
+    }
+
     @Test("A tab says what SwiftUI cannot do with a tab, and does not do it")
     func unsupported() async throws {
         let diagnostics = try await captureDiagnostics {

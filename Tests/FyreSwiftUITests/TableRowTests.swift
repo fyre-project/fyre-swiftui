@@ -43,6 +43,13 @@ struct TableRowTests {
         await page.close()
     }
 
+    @Test("The address that a row offers is relative to the page", arguments: ["draggable", "itemProvider"])
+    func dragAddress(modifier: String) async throws {
+        let page = try await RowPage(apple: "\(modifier)(URL(string: 'apple.pdf'))")
+        #expect(try page.table().dragged(row: 0, as: .URL) == "https://fyre.local/apple.pdf")
+        await page.close()
+    }
+
     @Test("A row with dropDestination takes texts and files that are dropped on it, and no other row does")
     func drop() async throws {
         let stock = try await StockRows()

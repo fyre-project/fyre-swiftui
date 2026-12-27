@@ -5,10 +5,11 @@ import SwiftUI
 enum ItemProviderModifier: Sendable {
     case itemProvider(FyreTransferPayload?)
 
-    /// What the list around the row asks for.
-    var action: (() -> NSItemProvider?)? {
+    /// What the list around the row asks for. `page` is the one around the row.
+    @MainActor
+    func action(in page: FyreRenderContext) -> (() -> NSItemProvider?)? {
         guard case .itemProvider(let payload?) = self else { return nil }
-        return { payload.itemProvider }
+        return { payload.itemProvider(in: page) }
     }
 }
 
@@ -23,8 +24,17 @@ extension ItemProviderModifier: RuntimeViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.itemProvider(action)
+        ItemProviderBody(modifier: self, content: content)
     }
+}
+
+private struct ItemProviderBody<Content: View>: View {
+    let modifier: ItemProviderModifier
+    let content: Content
+
+    @Environment(\.fyreContext) private var page
+
+    var body: some View { content.itemProvider(modifier.action(in: page)) }
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)

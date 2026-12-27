@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 ///
 /// ```html
 /// <Text style='draggable("item-1")'>A text</Text>
-/// <Text style='draggable(URL(string: "https://fyre.dev"))'>An address</Text>
+/// <Text style='draggable(URL(string: "/report"))'>An address</Text>
 /// <Text style='draggable(Image("map"))'>A picture of the app</Text>
 ///
 /// <!-- One item of a dragContainer(), dragged by its id -->
@@ -86,6 +86,7 @@ struct DraggableModifierBody<Content: View>: View {
 
     private var activeNode: FyreNode? { node ?? fyreContext.node }
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
+    private var page: FyreRenderContext { FyreRenderContext(session: activeSession, node: activeNode) }
     private var activeNamespace: Namespace.ID? { fyreNamespace ?? fyreContext.namespace }
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
@@ -130,13 +131,13 @@ struct DraggableModifierBody<Content: View>: View {
     var body: some View {
         switch modifier {
         case .draggable(let payload, let preview?) where usesItemProvider:
-            content.onDrag { payload.itemProvider } preview: { propagated(preview) }
+            content.onDrag { payload.itemProvider(in: page) ?? NSItemProvider() } preview: { propagated(preview) }
         case .draggable(let payload, nil) where usesItemProvider:
-            content.onDrag { payload.itemProvider }
+            content.onDrag { payload.itemProvider(in: page) ?? NSItemProvider() }
         case .draggable(.text(let text), let preview):
             dragged(text, preview: preview)
         case .draggable(.address(let address), let preview):
-            dragged(address, preview: preview)
+            if let url = page.url(address.text, as: .link) { dragged(url, preview: preview) } else { content }
         case .draggable(.image(let image), let preview):
             dragged(image, preview: preview)
         case .containerItem(let id, let namespace):

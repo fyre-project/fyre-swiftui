@@ -82,7 +82,7 @@ extension TabContent<String> {
             .fyreContextMenu(modifiers, of: node, in: tabs).erased
             .fyreSwipeActions(modifiers, of: node, in: tabs)
             .fyrePopover(modifiers, of: node, in: tabs).erased
-            .fyreDraggable(modifiers).erased
+            .fyreDraggable(modifiers, of: node, in: tabs).erased
             .fyreDropDestination(modifiers, of: node, in: tabs).erased
             .fyreCustomizationID(tabs?.customizationIDs[node.id]).erased
             .fyreModifiersSinceOS27(modifiers, of: node, below: section).erased
@@ -262,11 +262,14 @@ extension TabContent<String> {
     #endif
 
     @TabContentBuilder<String>
-    private func fyreDraggable(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+    private func fyreDraggable(
+        _ modifiers: [any FyreElementModifier], of node: FyreNode, in tabs: FyreTabContext?
+    ) -> some TabContent<String> {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch modifiers.last(DraggableModifier.self) {
         case .draggable(.text(let text), _)?: draggable(text)
-        case .draggable(.address(let address), _)?: draggable(address)
+        case .draggable(.address(let address), _)?:
+            if let url = (tabs?.element.page(of: node) ?? .detached).url(address.text, as: .link) { draggable(url) } else { self }
         case .draggable(.image(let image), _)?: draggable(image)
         case .containerItem?, nil: self
         }

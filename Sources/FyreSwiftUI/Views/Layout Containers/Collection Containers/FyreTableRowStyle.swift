@@ -12,7 +12,7 @@ extension TableRowContent<FyreTableRowItem> {
     func fyreModifiers(
         of row: FyreTableRowItem, in table: FyreElementContext?
     ) -> some TableRowContent<FyreTableRowItem> {
-        let content = fyreContextMenu(of: row, in: table).fyreDraggable(of: row).fyreItemProvider(of: row)
+        let content = fyreContextMenu(of: row, in: table).fyreDraggable(of: row, in: table).fyreItemProvider(of: row, in: table)
             .fyreDropDestination(of: row, in: table)
         #if os(macOS)
         return content.fyreHover(of: row, in: table)
@@ -40,19 +40,24 @@ extension TableRowContent<FyreTableRowItem> {
     }
 
     @TableRowBuilder<FyreTableRowItem>
-    private func fyreDraggable(of row: FyreTableRowItem) -> some TableRowContent<FyreTableRowItem> {
+    private func fyreDraggable(
+        of row: FyreTableRowItem, in table: FyreElementContext?
+    ) -> some TableRowContent<FyreTableRowItem> {
         switch row.modifiers.last(DraggableModifier.self) {
         case .draggable(.text(let text), _)?: draggable(text)
-        case .draggable(.address(let address), _)?: draggable(address)
+        case .draggable(.address(let address), _)?:
+            if let url = (table?.page(of: row.node) ?? .detached).url(address.text, as: .link) { draggable(url) } else { self }
         case .draggable(.image(let image), _)?: draggable(image)
         case .containerItem?, nil: self
         }
     }
 
     @TableRowBuilder<FyreTableRowItem>
-    private func fyreItemProvider(of row: FyreTableRowItem) -> some TableRowContent<FyreTableRowItem> {
+    private func fyreItemProvider(
+        of row: FyreTableRowItem, in table: FyreElementContext?
+    ) -> some TableRowContent<FyreTableRowItem> {
         if let modifier = row.modifiers.last(ItemProviderModifier.self) {
-            itemProvider(modifier.action)
+            itemProvider(modifier.action(in: table?.page(of: row.node) ?? .detached))
         } else {
             self
         }

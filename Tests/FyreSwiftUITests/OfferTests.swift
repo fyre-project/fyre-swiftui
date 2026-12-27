@@ -147,7 +147,7 @@ struct OfferTests {
         let modifier = try #require(parsed.modifiers.first?.viewModifier?.modifier as? SystemModifier<OnDragModifier>)
         guard case .onDrag(let payload, let preview) = modifier.modifier else { return }
         #expect(preview != nil)
-        for type in types { #expect(payload.itemProvider.hasItemConformingToTypeIdentifier(type.identifier)) }
+        for type in types { #expect(payload.itemProvider(in: .detached)?.hasItemConformingToTypeIdentifier(type.identifier) == true) }
     }
 
     @Test("A page cannot offer a file of the user", arguments: [
