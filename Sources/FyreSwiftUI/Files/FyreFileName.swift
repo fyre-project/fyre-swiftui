@@ -9,18 +9,22 @@ struct FyreFileName: Sendable, Equatable {
     /// False for a program, a script, HTML and SVG. The user can only save them.
     let canOpen: Bool
 
-    /// `name` comes from a stranger, and can be empty.
     init(_ name: String, mimeType: String?, in appLocale: Locale) {
+        self.init(name, type: mimeType.flatMap { UTType(mimeType: $0) }, in: appLocale)
+    }
+
+    /// `name` comes from a stranger, and can be empty.
+    init(_ name: String, type: UTType?, in appLocale: Locale) {
         var text = Self.clean(name)
         if text.isEmpty { text = String(.ofClient("File"), in: appLocale) }
         // `application/octet-stream` and a type that the system does not know say nothing.
-        let named = mimeType.flatMap { UTType(mimeType: $0) }.flatMap { $0 == .data || $0.isDynamic ? nil : $0 }
+        let named = type.flatMap { $0 == .data || $0.isDynamic ? nil : $0 }
         let written = Self.type(ofEndingIn: text)
         let deceives = written.map { ending in ending.isProgram && named.map(ending.conforms) == false } ?? false
         if written == nil || deceives, let ending = named?.preferredFilenameExtension { text += ".\(ending)" }
         self.text = text
-        type = Self.type(ofEndingIn: text) ?? named ?? .data
-        canOpen = ![type, named].compactMap(\.self).contains { $0.isProgram || $0.isWebPage }
+        self.type = Self.type(ofEndingIn: text) ?? named ?? .data
+        canOpen = ![self.type, named].compactMap(\.self).contains { $0.isProgram || $0.isWebPage }
     }
 
     /// `nil` if there is none. The end of `Report 2.1` is none either.
