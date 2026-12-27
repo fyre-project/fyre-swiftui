@@ -248,6 +248,54 @@ struct FilePickerTests {
         await page.close()
     }
 
+    @Test("The name of a file of fileExporter cannot deceive the user", arguments: [
+        // The sign turns the rest around, so this would look like "invoiceexe.pdf".
+        ("invoice\u{202E}fdp.exe", "[.data]", "invoice_fdp.exe"),
+        ("invoice.command", "[.pdf]", "invoice.command.pdf"),
+        ("report", "[.commaSeparatedText, .json]", "report.csv"),
+    ])
+    func exportedName(name: String, types: String, expected: String) async throws {
+        let page = try await FilePage()
+        var names: [String] = []
+        let restorePanel = try answerPanels(with: []) { panel, _ in names.append(panel.nameFieldStringValue) }
+        defer { restorePanel() }
+        page.open("fileExporter(isPresented: attr(open), item: 'a,b', contentTypes: \(types), defaultFilename: '\(name)')")
+        #expect(await page.event("dismiss") != nil)
+        #expect(names == [expected])
+        await page.close()
+    }
+
+    @Test("What fileExporter saves has the mark for files from the internet, or nobody gets it")
+    func exportedMark() async throws {
+        struct Refusal: Error {}
+        let page = try await FilePage()
+        let place = try page.file("a.json", "old")
+        let restorePanel = try answerPanels(with: [place])
+        defer { restorePanel() }
+        let style = "fileExporter(isPresented: attr(open), item: 'new', contentTypes: [.json], onCompletion: saved)"
+
+        // macOS writes each real mark into a list of the user, so this one only has the same way to the file.
+        defer { FyreFileMark.action.withLock { $0 = { _, _ in } } }
+        FyreFileMark.action.withLock { $0 = { _, _ in throw Refusal() } }
+        page.open(style)
+        #expect(try #require(await page.event("saved")).json == #"{"success":false}"#)
+        #expect(try String(contentsOf: place, encoding: .utf8) == "old")
+
+        FyreFileMark.action.withLock { $0 = { file, address in
+            _ = address.absoluteString.withCString { setxattr(file.path, "dev.fyre.test", $0, strlen($0), 0, 0) }
+        } }
+        page.set("open", to: "false")
+        page.set("open", to: "true")
+        #expect(await waitUntil { page.events.count { $0.name == "saved" } == 2 })
+        #expect(page.events.last { $0.name == "saved" }?.json == #"{"success":true}"#)
+        #expect(try String(contentsOf: place, encoding: .utf8) == "new")
+        var mark = [UInt8](repeating: 0, count: 100)
+        let length = getxattr(place.path, "dev.fyre.test", &mark, mark.count, 0, 0)
+        #expect(String(decoding: mark.prefix(max(0, length)), as: UTF8.self) == "https://app.example/")
+        #expect(try place.resourceValues(forKeys: [.hasHiddenExtensionKey]).hasHiddenExtension == false)
+        await page.close()
+    }
+
     @Test("A page can still read a file that the user has moved")
     func fileMover() async throws {
         let page = try await FilePage()

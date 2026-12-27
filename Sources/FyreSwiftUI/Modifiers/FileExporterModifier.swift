@@ -85,9 +85,11 @@ private struct FileExporterModifierBody<Content: View>: View {
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileExporter(
                         isPresented: binding,
-                        document: item.map { FyreSavedDocument(data: Data($0.utf8)) },
+                        document: item.map(element.savedDocument),
                         contentTypes: contentTypes,
-                        defaultFilename: defaultFilename.map(FyreUserFile.lastPart)
+                        defaultFilename: defaultFilename.map {
+                            FyreFileName($0, type: contentTypes.first, in: element.session.appLocale).text
+                        }
                     ) { result in
                         element.send(success: (try? result.get()) != nil, as: onCompletion)
                     } onCancellation: {
@@ -98,7 +100,7 @@ private struct FileExporterModifierBody<Content: View>: View {
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileExporter(
                         isPresented: binding,
-                        documents: items.map { FyreSavedDocument(data: Data($0.utf8)) },
+                        documents: items.map(element.savedDocument),
                         contentTypes: contentTypes
                     ) { result in
                         element.send(success: (try? result.get()) != nil, as: onCompletion)
@@ -110,6 +112,12 @@ private struct FileExporterModifierBody<Content: View>: View {
         } else {
             content
         }
+    }
+}
+
+private extension FyreTransferElement {
+    func savedDocument(_ text: String) -> FyreSavedDocument {
+        FyreSavedDocument(text, from: FyreControlHelpers.pageURL(of: node, in: session) ?? URL(string: "about:blank")!)
     }
 }
 #endif
