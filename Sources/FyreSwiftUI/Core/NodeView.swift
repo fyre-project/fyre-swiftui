@@ -224,10 +224,8 @@ struct NodeContent: View {
     }
 
     /// The `fyreGroupZIndex` for what is inside this element.
-    private func childGroupZIndex(registry: FyreElementRegistry, modifiers: ModifierCollection) -> Double {
-        if Self.groupTags.contains(node.tagName) { return Self.explicitZIndex(in: modifiers) ?? groupZIndex }
-        // These elements apply their style themselves, and it needs the value.
-        return registry.isContextSpecificModifierView(node.tagName) ? groupZIndex : 0
+    private func childGroupZIndex(modifiers: ModifierCollection) -> Double {
+        Self.groupTags.contains(node.tagName) ? Self.explicitZIndex(in: modifiers) ?? groupZIndex : 0
     }
 
     static func zIndexOffset(from explicitZIndex: Double) -> Int {
@@ -329,7 +327,7 @@ struct NodeContent: View {
             // environment only where the style can ask for it.
             TextView(node: node, in: FyreElementSurroundings(
                 context: nodeContext, timeZone: timeZone,
-                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase)
+                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase), groupZIndex: groupZIndex
             )).body
         } else {
             registeredView(registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
@@ -364,28 +362,27 @@ struct NodeContent: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
+            let innerZIndex = childGroupZIndex(modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
                 rendered
                     .modifier(FyreControlAttributes(node: node))
-                    .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(modifierCollection.on(node))
+                    .environment(\.fyreGroupZIndex, innerZIndex)
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else if registry.isContextSpecificModifierView(node.tagName) {
                 // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
-                    .environment(\.fyreGroupZIndex, groupZIndex)
                     .zIndex(groupZIndex)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else {
                 rendered
-                    .environment(\.fyreGroupZIndex, groupZIndex)
-                    .modifier(modifierCollection.on(node))
+                    .environment(\.fyreGroupZIndex, innerZIndex)
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)

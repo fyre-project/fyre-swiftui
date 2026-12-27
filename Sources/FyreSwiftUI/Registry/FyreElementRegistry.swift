@@ -1020,8 +1020,10 @@ public final class FyreElementRegistry {
 struct FyreElementSurroundings {
     var context = FyreRenderContext.detached
     var timeZone = TimeZone.current
-    /// Only ``NodeContent`` knows it.
+    /// Only ``NodeContent`` knows this and the next one.
     var environment: FyreElementEnvironment?
+    /// See ``ModifierCollection/on(_:groupZIndex:)``.
+    var groupZIndex: Double?
 }
 
 /// What the style of an element, and the views in it, find in the environment.

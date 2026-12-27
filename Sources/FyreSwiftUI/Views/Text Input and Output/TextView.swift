@@ -129,7 +129,8 @@ struct TextView: View {
         }()
 
         let view = Self.styled(
-            Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant), with: viewModifiers.on(node), in: surroundings.environment
+            Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant), with: viewModifiers.on(node, groupZIndex: surroundings.groupZIndex),
+            in: surroundings.environment
         )
         if links.nodes.isEmpty, !links.hasMarkdown {
             view
