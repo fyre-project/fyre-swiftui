@@ -99,9 +99,12 @@ private struct FileMoverModifierBody<Content: View>: View {
             case .filesMover(let isPresented, let ids, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     let found = ids.compactMap { id in element.files[id]?.url.map { (id: id, url: $0) } }
+                    // For several files, SwiftUI on macOS 26 does not say that the dialog has closed.
                     content.fileMover(isPresented: binding, files: found.map(\.url)) { result in
+                        binding.wrappedValue = false
                         element.finishMoves(of: found.map(\.id), to: try? result.get(), as: onCompletion)
                     } onCancellation: {
+                        binding.wrappedValue = false
                         element.sendCancellation(as: onCancel)
                     }
                 }

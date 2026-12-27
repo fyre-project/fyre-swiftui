@@ -234,7 +234,7 @@ private struct FyreScrollContainer: ViewModifier {
     }
 
     /// Whether the layout moves the view next, which has another size now, but is still at the same place: when the window grows, or when
-    /// rows come or go above the screen. macOS 15 goes back and forth then, while it guesses how long the content is.
+    /// rows come or go above the screen. A lazy stack can go back and forth then, while it guesses how long its content is.
     private func movesNext(from old: FyreScrollMetrics, to new: FyreScrollMetrics) -> Bool {
         if !node.hasRows { return old != new }
         // A list also gets longer while the user scrolls.
@@ -385,9 +385,9 @@ private struct FyreScrollContainer: ViewModifier {
                 }
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
                 if animation == nil {
-                    // After a scroll to the place where it already is, SwiftUI can miss the next command. And on macOS 15, a view that
+                    // After a scroll to the place where it already is, SwiftUI can miss the next command. And on macOS 26, a view that
                     // has just appeared does not know yet what covers its top. The user cannot have moved that one.
-                    let canBeAnywhere = if #available(macOS 26, *) { false } else { hasJustAppeared }
+                    let canBeAnywhere = if #available(macOS 27, *) { false } else { hasJustAppeared }
                     scrollAgain(fromAnywhere: canBeAnywhere) {
                         if !$0.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) }
                     }
