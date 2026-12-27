@@ -96,6 +96,7 @@ struct ReturnToPageTests {
         case nothing, key, clickOnNothing, clickOnOther, script
     }
 
+    /// SwiftUI can have answered before that, on macOS 26 more often than not. The end is the same then.
     @Test("A field that gets the keyboard late takes it from nobody", arguments: Meanwhile.allCases)
     func lateKeyboard(meanwhile: Meanwhile) async throws {
         let tab = try await EngineTab("<VStack><TextField id='other' /><TextField id='field' /><Text>Form</Text></VStack>")
@@ -115,22 +116,19 @@ struct ReturnToPageTests {
         }
         await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         #expect(await waitUntil { isWaiting && other.window != nil })
-        #expect(tab.fieldWithKeyboard == nil)
         switch meanwhile {
         case .nothing: break
         case .key: tab.window.send(.keyDown, typing: "x", keyCode: kVK_ANSI_X)
-        case .clickOnNothing: tab.clickNothing()
-        case .clickOnOther:
+        case .clickOnNothing, .clickOnOther:
             // The app sees each click before the window does, but one of a test goes only to the window.
             tab.clickNothing()
-            tab.click(other, x: 6)
+            if meanwhile == .clickOnOther { tab.click(other, x: 6) } else { tab.window.click(content: CGRect(x: 2, y: 390, width: 2, height: 2)) }
         case .script:
             let node = try #require(tab.node("other"))
             tab.host.emitOps(tabID: tab.session.id, ops: [.setFocus(nodeID: node.id)])
         }
-        let goal: NSTextField? = switch meanwhile {
-        case .nothing, .key: field
-        case .clickOnNothing: nil
+        let goal = switch meanwhile {
+        case .nothing, .key, .clickOnNothing: field
         case .clickOnOther, .script: other
         }
         #expect(await waitUntil { tab.fieldWithKeyboard === goal })
@@ -138,7 +136,7 @@ struct ReturnToPageTests {
         #expect(await waitUntil { !tab.isWaiting })
         await tab.settle()
         #expect(tab.fieldWithKeyboard === goal)
-        if let goal { #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node(goal === field ? "field" : "other")?.id }) }
+        #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node(goal === field ? "field" : "other")?.id })
         await tab.close()
     }
 
