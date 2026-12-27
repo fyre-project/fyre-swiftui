@@ -104,6 +104,8 @@ private final class LinkPage {
         )
         self.window = window
         #expect(await waitUntil { window.hasAppeared })
+        // On macOS 26, a `<Link>` only hears a click a moment after it has appeared.
+        _ = await waitUntilStill { window.hosting.frame }
         for name in try testCase.strings("open_windows") { try await openWindow(home, named: name) }
         session.clearDiagnostics()
     }
