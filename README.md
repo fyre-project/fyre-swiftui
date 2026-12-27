@@ -209,7 +209,16 @@ swift run FyrePreviewApp --route /forms
 
 No library needs another package.
 
-Charts, maps, websites and purchases are no part of SwiftUI. For each of them, there will be an add-on: a library in another repository, which needs Fyre SwiftUI and does nothing without it. You can write one for any other framework ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)).
+### Add-ons
+
+Charts, maps, websites and purchases are no part of SwiftUI. A page gets them from add-ons: libraries in other repositories, which need Fyre SwiftUI and do nothing without it.
+
+| Add-on | What a page can use with it |
+| --- | --- |
+| [Fyre SwiftUI Charts](https://github.com/fyre-project/fyre-swiftui-charts) | `<Chart>`, with the marks, axes and scales of Swift Charts |
+| [Fyre SwiftUI MapKit](https://github.com/fyre-project/fyre-swiftui-mapkit) | `<Map>`, with its markers, lines, shapes and controls |
+
+Those for websites and purchases are not there yet. You can write one for any other framework ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)).
 
 ## Versions and Compatibility
 
