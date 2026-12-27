@@ -129,7 +129,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         let page = node.flatMap { FyreControlHelpers.pageURL(of: $0, in: session) }
         if let url = FyreNode.sanitizedURL(from: address, relativeTo: page, context: use) { return url }
         FyreDiagnostics.emit(
-            code: .mod002, message: "Refused the address \"\(address.withoutCredentials)\" in a style.", hint: use.rule, node: node, session: session,
+            code: .mod002, message: "Refused the address \"\(address)\" in a style.", hint: use.rule, node: node, session: session,
             dedupeKey: "style-url:\(node?.instanceID.description ?? ""):\(address)", deferSessionRecord: true
         )
         return nil

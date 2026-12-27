@@ -414,7 +414,7 @@ enum ModifierSyntaxParser {
                             }
                         }
                         if depth > 0 {
-                            let snippet = String(sliceString(commentStart..<cursor).prefix(80))
+                            let snippet = sliceString(commentStart..<cursor).excerpt(80)
                             appendIssue(ModifierResolutionIssue(
                                 code: "FYRE-MOD-004",
                                 name: "style",
@@ -463,8 +463,8 @@ enum ModifierSyntaxParser {
             appendIssue(ModifierResolutionIssue(
                 code: "FYRE-MOD-004",
                 name: "style",
-                rawSyntax: String(raw.prefix(80)),
-                message: "Two-way '$' binding syntax ('\(raw.prefix(40))') is forbidden in Fyre.",
+                rawSyntax: raw.excerpt(80),
+                message: "Two-way '$' binding syntax ('\(raw.excerpt(40))') is forbidden in Fyre.",
                 hint: "Use one-way attr(\(attrSuggestion)) reads and listen for standard upward DOM events ('dismiss', 'input', 'change')."
             ))
             return .unknown(raw)
@@ -489,8 +489,8 @@ enum ModifierSyntaxParser {
             appendIssue(ModifierResolutionIssue(
                 code: "FYRE-MOD-004",
                 name: "style",
-                rawSyntax: String(raw.prefix(80)),
-                message: "Unterminated backtick identifier '\(raw.prefix(40))' in modifier chain.",
+                rawSyntax: raw.excerpt(80),
+                message: "Unterminated backtick identifier '\(raw.excerpt(40))' in modifier chain.",
                 hint: "Close backtick-escaped identifiers with a matching '`'."
             ))
             return .unknown(raw)
@@ -791,7 +791,7 @@ enum ModifierSyntaxParser {
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
-                    rawSyntax: String(raw.prefix(80)),
+                    rawSyntax: raw.excerpt(80),
                     message: "Unterminated string literal in modifier chain.",
                     hint: "Close every string literal with a matching quote."
                 ))
@@ -922,7 +922,7 @@ enum ModifierSyntaxParser {
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
-                    rawSyntax: String(raw.prefix(80)),
+                    rawSyntax: raw.excerpt(80),
                     message: "Unterminated string literal in modifier chain.",
                     hint: "Close every string literal with a matching quote."
                 ))
@@ -1024,7 +1024,7 @@ enum ModifierSyntaxParser {
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
-                    rawSyntax: String(raw.prefix(80)),
+                    rawSyntax: raw.excerpt(80),
                     message: "Unterminated string literal in modifier chain.",
                     hint: "Close every string literal with a matching quote."
                 ))
@@ -1292,7 +1292,7 @@ enum ModifierSyntaxParser {
 
         private func snippetAtCurrent() -> String {
             let text = sliceText(from: current.start, to: current.end)
-            return text.isEmpty ? "<eof>" : String(text.prefix(80))
+            return text.isEmpty ? "<eof>" : text.excerpt(80)
         }
 
         private mutating func appendIssue(_ issue: ModifierResolutionIssue) {
@@ -1353,7 +1353,7 @@ enum ModifierSyntaxParser {
                 if isStatementOrAttributeStart(current.kind) {
                     let stmtStart = current.start
                     skipStatementBody()
-                    let snippet = String(sliceText(from: stmtStart, to: previousEndIndex).prefix(80))
+                    let snippet = sliceText(from: stmtStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1373,7 +1373,7 @@ enum ModifierSyntaxParser {
                 // Unexpected leading token (e.g. `)((())){{{[[[`, `{ padding(10) }`) — diagnose and skip monotonically
                 let badStart = current.start
                 skipToNextStatementBoundary()
-                let snippet = String(sliceText(from: badStart, to: previousEndIndex).prefix(80))
+                let snippet = sliceText(from: badStart, to: previousEndIndex).excerpt(80)
                 if !snippet.isEmpty {
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
@@ -1427,7 +1427,7 @@ enum ModifierSyntaxParser {
                     if current.kind != .dot && !isAtEOF && current.kind != .semicolon {
                         advance()
                     }
-                    let raw = String((dotSnippet + sliceText(from: segStart, to: previousEndIndex)).prefix(80))
+                    let raw = (dotSnippet + sliceText(from: segStart, to: previousEndIndex)).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1458,7 +1458,7 @@ enum ModifierSyntaxParser {
                         // Reject trailing closures attached to a modifier call (e.g. `padding(16) { ... }`)
                         if current.kind == .leftBrace && !current.precededByNewline {
                             skipTrailingClosures()
-                            let snippet = String(sliceText(from: segStart, to: previousEndIndex).prefix(80))
+                            let snippet = sliceText(from: segStart, to: previousEndIndex).excerpt(80)
                             appendIssue(ModifierResolutionIssue(
                                 code: "FYRE-MOD-004",
                                 name: "style",
@@ -1483,7 +1483,7 @@ enum ModifierSyntaxParser {
                     // If followed by `{` (e.g. `foo { ... }`), reject trailing closure and skip body
                     if current.kind == .leftBrace && !current.precededByNewline {
                         skipTrailingClosures()
-                        let fullSnippet = String(sliceText(from: segStart, to: previousEndIndex).prefix(80))
+                        let fullSnippet = sliceText(from: segStart, to: previousEndIndex).excerpt(80)
                         appendIssue(ModifierResolutionIssue(
                             code: "FYRE-MOD-004",
                             name: "style",
@@ -1511,7 +1511,7 @@ enum ModifierSyntaxParser {
                     if !isAtEOF && !current.precededByNewline && current.kind != .semicolon {
                         let strayStart = current.start
                         skipToNextStatementBoundary()
-                        let stray = String(sliceText(from: strayStart, to: previousEndIndex).prefix(80))
+                        let stray = sliceText(from: strayStart, to: previousEndIndex).excerpt(80)
                         if !stray.isEmpty {
                             appendIssue(ModifierResolutionIssue(
                                 code: "FYRE-MOD-004",
@@ -1848,7 +1848,7 @@ enum ModifierSyntaxParser {
             else {
                 let bad = snippetAtCurrent()
                 skipToClosingParen()
-                let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
@@ -1912,7 +1912,7 @@ enum ModifierSyntaxParser {
                     let bad = snippetAtCurrent()
                     skipToClosingParen() // close type(
                     skipToClosingParen() // close attr(
-                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1927,7 +1927,7 @@ enum ModifierSyntaxParser {
                     let bad = snippetAtCurrent()
                     skipToClosingParen() // close type(
                     skipToClosingParen() // close attr(
-                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1943,7 +1943,7 @@ enum ModifierSyntaxParser {
                     let bad = snippetAtCurrent()
                     skipToClosingParen() // close type(
                     skipToClosingParen() // close attr(
-                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1957,7 +1957,7 @@ enum ModifierSyntaxParser {
 
                 guard let parsedType = ModifierAttrType(rawValue: rawType) else {
                     skipToClosingParen() // close attr(
-                    let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                    let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -1980,7 +1980,7 @@ enum ModifierSyntaxParser {
                     if issues.count + suppressedIssueCount == issuesBefore {
                         let bad = snippetAtCurrent()
                         skipToClosingParen()
-                        let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                        let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                         appendIssue(ModifierResolutionIssue(
                             code: "FYRE-MOD-004",
                             name: "style",
@@ -2000,7 +2000,7 @@ enum ModifierSyntaxParser {
             guard current.kind == .rightParen else {
                 let unexpected = snippetAtCurrent()
                 skipToClosingParen()
-                let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
+                let snippet = sliceText(from: attrStart, to: previousEndIndex).excerpt(80)
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
@@ -2114,7 +2114,7 @@ enum ModifierSyntaxParser {
             }
 
             guard current.kind == .rightBracket else {
-                let snippet = String(sliceText(from: arrayStart, to: previousEndIndex).prefix(80))
+                let snippet = sliceText(from: arrayStart, to: previousEndIndex).excerpt(80)
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",
@@ -2176,7 +2176,7 @@ enum ModifierSyntaxParser {
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
-                        rawSyntax: String(sliceText(from: listStart, to: previousEndIndex).prefix(80)),
+                        rawSyntax: sliceText(from: listStart, to: previousEndIndex).excerpt(80),
                         message: "Modifier argument list exceeded maximum of \(ModifierSyntaxParser.maxArgumentChainSteps) arguments — skipped.",
                         hint: "Pass at most \(ModifierSyntaxParser.maxArgumentChainSteps) arguments to a modifier call."
                     ))
@@ -2196,8 +2196,8 @@ enum ModifierSyntaxParser {
                     if issues.count + suppressedIssueCount == issuesBefore {
                         let badStart = current.start
                         skipToClosingParen()
-                        let rawSnippet = String(sliceText(from: listStart, to: previousEndIndex).prefix(80))
-                        let badToken = String(sliceText(from: badStart, to: previousEndIndex).prefix(40))
+                        let rawSnippet = sliceText(from: listStart, to: previousEndIndex).excerpt(80)
+                        let badToken = sliceText(from: badStart, to: previousEndIndex).excerpt(40)
                         appendIssue(ModifierResolutionIssue(
                             code: "FYRE-MOD-004",
                             name: "style",
@@ -2221,7 +2221,7 @@ enum ModifierSyntaxParser {
                 } else if current.kind != .rightParen && !isAtEOF {
                     let unexpectedToken = snippetAtCurrent()
                     skipToClosingParen()
-                    let fullSnippet = String(sliceText(from: listStart, to: previousEndIndex).prefix(80))
+                    let fullSnippet = sliceText(from: listStart, to: previousEndIndex).excerpt(80)
                     appendIssue(ModifierResolutionIssue(
                         code: "FYRE-MOD-004",
                         name: "style",
@@ -2234,7 +2234,7 @@ enum ModifierSyntaxParser {
             }
 
             guard current.kind == .rightParen else {
-                let snippet = String(sliceText(from: listStart, to: previousEndIndex).prefix(80))
+                let snippet = sliceText(from: listStart, to: previousEndIndex).excerpt(80)
                 appendIssue(ModifierResolutionIssue(
                     code: "FYRE-MOD-004",
                     name: "style",

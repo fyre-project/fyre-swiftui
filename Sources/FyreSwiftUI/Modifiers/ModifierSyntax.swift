@@ -577,6 +577,7 @@ private enum ModifierSyntaxFormatter {
 
     static func truncate(_ text: String, maxCharacters: Int) -> String {
         guard maxCharacters > 0 else { return "" }
+        let text = text.withoutCredentials
         guard text.count > maxCharacters else { return text }
         if maxCharacters <= 3 {
             return String(text.prefix(maxCharacters))
@@ -619,6 +620,7 @@ private enum ModifierSyntaxFormatter {
 
         func appendPiece(_ piece: String) {
             guard !piece.isEmpty else { return }
+            let piece = piece.withoutCredentials
             let remaining = maxCharacters - charCount
             if piece.count <= remaining {
                 output.append(piece)
