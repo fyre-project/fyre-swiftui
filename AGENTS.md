@@ -280,7 +280,9 @@ protocol RuntimeShapeModifier {
 
 An app does not see these protocols. It registers any `ViewModifier` with a closure that reads `FyreArguments`, and its modifiers report the same errors as ours.
 
-The mark of a chart or the pin on a map is no view. A package registers those with `registerContent` and `registerContentModifier`, all with the type that such parts have in common, and its view gets them from `FyreRenderContext.content(of:in:as:)` (`FyreContent.swift`). The client itself registers none.
+**Only what is a part of SwiftUI belongs here.** Elements for Swift Charts, MapKit, StoreKit, WebKit and other frameworks come from add-ons in other repositories. They need this package, and only see its public API ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)). `FrameworkTests` looks for these imports.
+
+The mark of a chart or the pin on a map is no view. A library registers those with `registerContent` and `registerContentModifier`, all with the type that such parts have in common, and its view gets them from `FyreRenderContext.content(of:in:as:)` (`FyreContent.swift`). The client itself registers none.
 
 ### Adding a New Modifier
 

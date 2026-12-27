@@ -33,8 +33,8 @@ TEST_ONLY=(
 # PhotosUI is not one of them: its photo picker runs outside of the app and needs no permission.
 PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|Contacts|Photos"
 
-# An app without FyreCharts does not get larger because of it.
-PACKAGE_FRAMEWORKS="Charts"
+# They are no part of SwiftUI. An app that needs one adds a library for it.
+ADD_ON_FRAMEWORKS="Charts|MapKit|StoreKit|WebKit"
 
 # AVFoundation plays the videos of `<VideoPlayer>`, and that needs no permission. The camera and the microphone do.
 PRIVACY_CLASSES="AVCaptureDevice|AVCaptureDeviceInput|AVCaptureSession|AVAudioRecorder"
@@ -65,7 +65,7 @@ audit() {
     ! grep -q "$name" "$work_dir/names" || fail "$binary holds $name of FyreTestSupport, which is only for tests"
   done
   otool -L "$binary" > "$work_dir/linked"
-  ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS|$PACKAGE_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
+  ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS|$ADD_ON_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
     fail "$binary links $linked"
   ! linked="$(nm -u "$binary" | grep -oE "OBJC_CLASS_\\\$_($PRIVACY_CLASSES)$")" ||
     fail "$binary uses $linked"
