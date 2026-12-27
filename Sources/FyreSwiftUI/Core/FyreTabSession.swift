@@ -467,6 +467,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var fyreViewMountCount: Int = 0
 
+    /// Whether a `FyreView` has ever shown this tab.
+    @ObservationIgnored
+    private var hasBeenMounted = false
+
     @ObservationIgnored
     private var mountedModalCounts: [String: Int] = [:]
 
@@ -644,8 +648,18 @@ public final class FyreTabSession: Identifiable {
     ///
     /// SwiftUI keeps the environment of a rich text editor for good, and this session is in there (#268). So what stays has to be
     /// small. No view hears of it: a window that closes still has its toolbar, and nothing in there may change any more.
+    ///
+    /// On a Mac, SwiftUI lays out this toolbar once more. If a page has just opened in there, SwiftUI crashes without its elements (#426).
     private func emptyClosedTab() {
         guard isInvalidated, !isMountedInFyreView else { return }
+        guard hasBeenMounted else { return dropAllElements() }
+        MainRunLoop.afterLayout { [self] in
+            // A view can show the closed tab again.
+            if !isMountedInFyreView { dropAllElements() }
+        }
+    }
+
+    private func dropAllElements() {
         navigation.onOpenExternalURL = nil
         navigation.onWindowOpen = nil
         FyreObservationRegistrar.silently {
@@ -1511,6 +1525,7 @@ public final class FyreTabSession: Identifiable {
 
     func noteFyreViewMounted(_ mounted: Bool) {
         if mounted {
+            hasBeenMounted = true
             fyreViewMountCount += 1
         } else {
             fyreViewMountCount = max(0, fyreViewMountCount - 1)

@@ -222,8 +222,7 @@ struct ViewTransitionTests {
         await open("saved", index: 1, from: 0, hint: .push, moment, in: tab)
         #expect(await waitUntil { tab.shows("saved") && entries(in: "sound", of: tab) == ["saved"] })
         #expect(entries(in: "inbox", of: tab).isEmpty && tab.session.navigation.path.isEmpty)
-        // If the window closes before SwiftUI has drawn the page, its toolbar can crash.
-        await tab.settle()
+        // The window closes before SwiftUI has drawn the page with its back button. In a Mac app, that must not end the whole app (#426).
         await tab.close()
     }
 
@@ -235,7 +234,6 @@ struct ViewTransitionTests {
         await open("next", index: 1, from: 0, hint: .push, moment, in: tab)
         #expect(await waitUntil { tab.shows("next") && entries(in: side, of: tab) == ["next"] })
         #expect(entries(in: side == "left" ? "right" : "left", of: tab).isEmpty)
-        await tab.settle()
         await tab.close()
     }
 
