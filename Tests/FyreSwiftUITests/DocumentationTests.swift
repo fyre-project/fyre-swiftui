@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import Testing
+import FyreCharts
 import FyreCraneMock
 import FyreTestSupport
 @testable import FyreSwiftUI
@@ -39,7 +40,8 @@ struct DocumentationTests {
     @Test("No page in an example has a mistake", arguments: documents + samples.prefix(2))
     func pages(document: String) async throws {
         let registry = FyreElementRegistry.standard()
-        for name in ["StarRating", "Chart"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        for name in ["StarRating", "SalesChart"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        registry.registerCharts()
         for page in try Self.pages(in: document) {
             let host = LocalVMLMockHost()
             host.registerRoute("/", vml: page)

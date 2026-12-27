@@ -3,6 +3,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCharts
 import FyreCraneMock
 import FyreSwiftUI
 
@@ -100,14 +101,14 @@ struct SampleTests {
     #endif
 
     #if !os(watchOS)
-    @Test("A chart of a package, whose marks are no views")
+    @Test("A chart of the app, whose marks are no views")
     func contentThatIsNoView() async throws {
         let registry = FyreElementRegistry.standard()
-        registry.registerView("Chart") { node in ChartView(node: node) }
-        registry.registerContent("BarMark") { node, _ in
+        registry.registerView("SalesChart") { node in SalesChart(node: node) }
+        registry.registerContent("SalesDay") { node, _ in
             AnyChartContent(BarMark(
-                x: .value("Day", node.attributeValue(for: "x") ?? ""),
-                y: .value("Orders", node.finiteDouble(for: "y") ?? 0)
+                x: .value("Day", node.attributeValue(for: "name") ?? ""),
+                y: .value("Orders", node.finiteDouble(for: "orders") ?? 0)
             ))
         }
         registry.registerContentModifier("cornerRadius") { arguments in
@@ -115,15 +116,37 @@ struct SampleTests {
             return { (mark: AnyChartContent) in AnyChartContent(mark.cornerRadius(radius)) }
         }
         try await expectMatch("""
-        <Chart>
-            <BarMark x="Monday" y="12" style="cornerRadius(6)" />
-            <BarMark x="Tuesday" y="9" />
-        </Chart>
+        <SalesChart>
+            <SalesDay name="Monday" orders="12" style="cornerRadius(6)" />
+            <SalesDay name="Tuesday" orders="9" />
+        </SalesChart>
         """, registry: registry) {
             Chart {
                 BarMark(x: .value("Day", "Monday"), y: .value("Orders", 12.0)).cornerRadius(6)
                 BarMark(x: .value("Day", "Tuesday"), y: .value("Orders", 9.0))
             }
+        }
+    }
+    #endif
+
+    #if !os(watchOS)
+    @Test("A chart, by the library for charts")
+    func charts() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerCharts()
+        try await expectMatch("""
+        <Chart style="chartYAxisLabel('Orders'); frame(height: 200)">
+            <BarMark x='.value("Day", "Monday")' y='.value("Orders", 12)' style="foregroundStyle(.blue)" />
+            <BarMark x='.value("Day", "Tuesday")' y='.value("Orders", 19)' style="cornerRadius(4)" />
+            <RuleMark y='.value("Goal", 15)' />
+        </Chart>
+        """, registry: registry) {
+            Chart {
+                BarMark(x: .value("Day", "Monday"), y: .value("Orders", 12)).foregroundStyle(.blue)
+                BarMark(x: .value("Day", "Tuesday"), y: .value("Orders", 19)).cornerRadius(4)
+                RuleMark(y: .value("Goal", 15))
+            }
+            .chartYAxisLabel("Orders").frame(height: 200)
         }
     }
     #endif
@@ -261,7 +284,7 @@ struct Closable: ViewModifier {
     }
 }
 
-struct ChartView: View {
+struct SalesChart: View {
     let node: FyreNode
     @Environment(\.fyreContext) private var page
 

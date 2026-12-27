@@ -25,6 +25,9 @@ DEBUG_ONLY=(
 # PhotosUI is not one of them: its photo picker runs outside of the app and needs no permission.
 PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|Contacts|Photos"
 
+# An app without FyreCharts does not get larger because of it.
+PACKAGE_FRAMEWORKS="Charts"
+
 # AVFoundation plays the videos of `<VideoPlayer>`, and that needs no permission. The camera and the microphone do.
 PRIVACY_CLASSES="AVCaptureDevice|AVCaptureDeviceInput|AVCaptureSession|AVAudioRecorder"
 
@@ -51,11 +54,11 @@ audit() {
     ! grep -q "$name" "$work_dir/names" || fail "$binary holds the debug-only $name"
   done
   otool -L "$binary" > "$work_dir/linked"
-  ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
+  ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS|$PACKAGE_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
     fail "$binary links $linked"
   ! linked="$(nm -u "$binary" | grep -oE "OBJC_CLASS_\\\$_($PRIVACY_CLASSES)$")" ||
     fail "$binary uses $linked"
-  echo "$binary holds no debug-only code and links no privacy framework."
+  echo "$binary holds no debug-only code, and links no framework that only an add-on needs."
 }
 
 if [[ $# -gt 0 ]]; then

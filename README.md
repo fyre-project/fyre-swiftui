@@ -165,11 +165,12 @@ swift run FyrePreviewApp --route /forms
 | `FyreSwiftUI` | `FyreView`, which shows a page, `FyreEngine`, and the registry for the views, modifiers and functions of your app |
 | `FyreCraneMock` | The engine that stands in for Crane, with the pages that your app gives it |
 | `FyreBridge` | The protocol for an engine, and the values that cross it. An app needs it for a few types, such as `FyreClientProfile` |
+| `FyreCharts` | Lets a page show charts, with the marks and axes of Swift Charts ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/Charts.md)). An app without it does not get larger |
 | `FyreLocation`, `FyreMotion`, `FyreNotifications` | Let a page ask for the location, the motion of the device, or notifications. An app without them needs no permission for these |
 
 No library needs another package.
 
-None of them has elements for charts or maps. A package of its own can add them, also marks such as a `BarMark`, which are no views ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/ViewsAndModifiers.md#add-content-that-is-no-view)). Their names then come from that package.
+There are no elements for maps, websites and purchases yet. A package of its own can add them, also those that are no views, such as the pins on a map ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/ViewsAndModifiers.md#add-content-that-is-no-view)). Their names then come from that package.
 
 ## Versions and Compatibility
 

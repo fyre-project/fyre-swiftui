@@ -177,6 +177,8 @@ targets:
       - package: FyreSwiftUI
         product: FyreBridge
       - package: FyreSwiftUI
+        product: FyreCharts
+      - package: FyreSwiftUI
         product: FyreCraneMock
       - package: FyreSwiftUI
         product: FyreSwiftUI
@@ -213,6 +215,8 @@ targets:
       - target: FyreShowcaseWatch
       - package: FyreSwiftUI
         product: FyreBridge
+      - package: FyreSwiftUI
+        product: FyreCharts
       - package: FyreSwiftUI
         product: FyreCraneMock
       - package: FyreSwiftUI
