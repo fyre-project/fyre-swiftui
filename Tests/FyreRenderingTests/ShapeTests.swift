@@ -20,6 +20,7 @@ struct ShapeTests {
     @Test(arguments: [
         (#"cornerRadius="5""#, RoundedRectangle(cornerRadius: 5)),
         (#"cornerRadius="20""#, RoundedRectangle(cornerRadius: 20)),
+        ("cornerSize='5,&#10; 10'", RoundedRectangle(cornerSize: CGSize(width: 5, height: 10))),
         (#"cornerWidth="5" cornerHeight="10""#, RoundedRectangle(cornerSize: CGSize(width: 5, height: 10))),
         (#"cornerWidth="5" cornerRadius="15""#, RoundedRectangle(cornerSize: CGSize(width: 5, height: 15))),
         (#"cornerHeight="5" cornerRadius="15""#, RoundedRectangle(cornerSize: CGSize(width: 15, height: 5))),
