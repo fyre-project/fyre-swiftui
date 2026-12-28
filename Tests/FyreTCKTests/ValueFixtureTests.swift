@@ -163,11 +163,12 @@ private final class ControlPage {
     }
 
     func check(_ expected: Fixture, place: Comment) async throws {
-        // This message comes after all others.
+        // This message comes after all others of the engine.
         host.emitConsole(tabID: session.id, level: .error, message: "last")
-        #expect(await waitUntil { self.session.debugDiagnostics.last?.message == "last" }, place)
-        // The client says itself what is wrong with other attributes, such as `disabled="yes"`. The kit says what the engine does.
-        let messages = session.debugDiagnostics.dropLast().filter { $0.code != "FYRE-ATTR-001" }
+        #expect(await waitUntil { self.session.debugDiagnostics.contains { $0.message == "last" } }, place)
+        // The client says itself what is wrong with other attributes, such as `disabled="yes"`, and can do so after that message.
+        // The kit says what the engine does.
+        let messages = session.debugDiagnostics.filter { $0.code != "FYRE-ATTR-001" && $0.message != "last" }
         session.clearDiagnostics()
 
         #expect(try control?.controlState == expected.object("control_state").controlState(), place)
