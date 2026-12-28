@@ -926,6 +926,59 @@ struct FyreShowcaseSimulatorTests {
         #expect(try shownView(["readonly": ""]).hasPrefix("Button<"))
     }
 
+    /// The rows of a list as it stands on the screen now. Nothing can tap on a watch from a test, so this says whether the user can select one.
+    private static func rows(of list: FyreNode) -> FyreRowContainer? {
+        func rows(in value: Any, depth: Int = 0) -> FyreRowContainer? {
+            if let rows = value as? FyreRowContainer { return rows }
+            let mirror = Mirror(reflecting: value)
+            guard depth < 20, mirror.displayStyle != .class else { return nil }
+            return mirror.children.lazy.compactMap { rows(in: $0.value, depth: depth + 1) }.first
+        }
+        return rows(in: FyreSwiftUI.List(node: list).body)
+    }
+
+    @Test("A list for several rows has no selection on a watch. Its form sends what the page says, and the author reads why")
+    func listForSeveralRows() async throws {
+        let received = Mutex<[URLQueryItem]?>(nil)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <WebForm action="/send" method="post">
+            <List id="days" name="days" selection='["mon","tue"]'>
+                <Text tag="mon">Monday</Text><Text tag="tue">Tuesday</Text><Text tag="wed">Wednesday</Text>
+            </List>
+            <Button id="send" type="submit">Send</Button>
+        </WebForm>
+        """)
+        host.registerDynamicRoute("/send") { request in
+            received.withLock { $0 = request.formData }
+            return .vml("<Text>Thanks</Text>")
+        }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        func messages() -> [String] {
+            session.debugDiagnostics.map(\.message).filter { $0.contains("no list with several selected rows") }
+        }
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
+            #expect(await waitUntil { session.hasRenderedBody && !messages().isEmpty })
+            let list = try #require(SimulatorTestSupport.findNode(id: "days", in: session.store.root))
+            #expect(Self.rows(of: list)?.isSelectable == false)
+
+            // The page can change its mind while it is open.
+            for (selection, isSelectable) in [("wed", true), ("[]", false), ("", true), (#"["wed","mon"]"#, false)] {
+                host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: list.id, name: "selection", value: selection)])
+                #expect(await waitUntil { list.attributes["selection"] == selection })
+                #expect(Self.rows(of: list)?.isSelectable == isSelectable, "\(selection)")
+            }
+            _ = await waitUntilStill { session.debugDiagnostics.count }
+            #expect(messages().count == 1, "\(messages())")
+
+            session.activate(try #require(SimulatorTestSupport.findNode(id: "send", in: session.store.root)).id)
+            #expect(await waitUntil { received.withLock { $0 != nil } })
+        }
+        #expect(received.withLock { $0 ?? [] }.map(\.description).sorted() == ["days=mon", "days=wed"])
+        await engine.shutdown()
+    }
+
     /// A watch has no room for a message at the control.
     @Test("A form with a wrong value shows an alert, until the user corrects the value")
     func wrongValueOnAWatch() async throws {

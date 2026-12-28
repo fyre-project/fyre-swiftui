@@ -7,7 +7,7 @@ import Foundation
 import FyreBridge
 import SwiftUI
 
-/// Presents rows of elements. The user can select one or several of them if the page says so.
+/// Presents rows of elements. The user can select one or several of them if the page says so, on an Apple Watch only one.
 struct List: View {
     let node: FyreNode
 
@@ -97,17 +97,20 @@ struct List: View {
 
     var body: some View {
         let _ = Self.reportOldSelectionNames(of: node, session: activeSession)
+        #if os(watchOS)
+        let _ = reportSeveralRows()
+        #endif
         SwiftUI.Group {
             if usesSelection {
+                #if os(watchOS)
+                singleSelectList
+                #else
                 if allowsMultipleSelection {
-                    #if !os(watchOS)
                     multiSelectList
-                    #else
-                    singleSelectList
-                    #endif
                 } else {
                     singleSelectList
                 }
+                #endif
             } else if followsLinks {
                 SwiftUI.List(selection: linkSelection) { rows }
             } else {
@@ -122,7 +125,21 @@ struct List: View {
         }
     }
 
-    #if !os(watchOS)
+    #if os(watchOS)
+    private func reportSeveralRows() {
+        guard allowsMultipleSelection, let selection = Self.selectionText(of: node) else { return }
+        let name = node.attributes["selection"] == nil ? "value" : "selection"
+        FyreDiagnostics.emit(
+            code: .attr001,
+            message: "Ignored \(name)='\(selection)', because \(FyreTargetPlatform.runningSystem) has no list with several selected rows.",
+            hint: "Write the value of one row, or nothing, to let the user select one row.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "list-several-rows:\(node.id)",
+            deferSessionRecord: true
+        )
+    }
+    #else
     @ViewBuilder
     private var multiSelectList: some View {
         SwiftUI.List(selection: multiSelection) {
@@ -149,8 +166,16 @@ struct List: View {
     // MARK: - Whether the user can select rows, also for `<Table>`
 
     /// Whether the user can select rows. Every list has a state, so the page has to say it with `selection` or `value`.
+    ///
+    /// SwiftUI has no list for several rows on a watch. One for a single row would throw away the others that the page has selected.
     @MainActor
-    static func usesSelection(_ node: FyreNode) -> Bool { selectionText(of: node) != nil }
+    static func usesSelection(_ node: FyreNode) -> Bool {
+        #if os(watchOS)
+        selectionText(of: node) != nil && !allowsMultipleSelection(node)
+        #else
+        selectionText(of: node) != nil
+        #endif
+    }
 
     /// Whether the user can select several rows. The page says it with a list in `selection`, such as `["a", "b"]`, also an empty one.
     @MainActor
