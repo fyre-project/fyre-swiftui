@@ -217,9 +217,10 @@ Charts, maps, websites and purchases are no part of SwiftUI. A page gets them fr
 | --- | --- |
 | [Fyre SwiftUI Charts](https://github.com/fyre-project/fyre-swiftui-charts) | `<Chart>`, with the marks, axes and scales of Swift Charts |
 | [Fyre SwiftUI MapKit](https://github.com/fyre-project/fyre-swiftui-mapkit) | `<Map>`, with its markers, lines, shapes and controls |
+| [Fyre SwiftUI StoreKit](https://github.com/fyre-project/fyre-swiftui-storekit) | `<ProductView>`, `<StoreView>` and `<SubscriptionStoreView>`, to sell something in the App Store |
 | [Fyre SwiftUI WebKit](https://github.com/fyre-project/fyre-swiftui-webkit) | `<WebView>`, which shows a website inside of the page |
 
-The one for purchases is not there yet. You can write one for any other framework ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)).
+You can write one for any other framework ([how](Sources/FyreSwiftUI/FyreSwiftUI.docc/WritingALibrary.md)).
 
 ## Versions and Compatibility
 
