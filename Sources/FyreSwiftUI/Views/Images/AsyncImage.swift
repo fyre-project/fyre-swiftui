@@ -62,32 +62,12 @@ struct AsyncImage: View {
         baseURL: URL?,
         context: FyreNode.FyreURLContext = .image
     ) -> ResolvedURL {
-        var firstInvalid: String?
-
-        if let rawURL = node.attributeValue(for: "url") {
-            let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: context) {
-                    return .valid(resolved)
-                }
-                firstInvalid = trimmed
+        let address = node.attributeValue(for: "url")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !address.isEmpty {
+            if let resolved = FyreNode.sanitizedURL(from: address, relativeTo: baseURL, context: context) {
+                return .valid(resolved)
             }
-        }
-
-        if let rawSrc = node.attributeValue(for: "src") {
-            let trimmed = rawSrc.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: context) {
-                    return .valid(resolved)
-                }
-                if firstInvalid == nil {
-                    firstInvalid = trimmed
-                }
-            }
-        }
-
-        if let firstInvalid {
-            return .invalid(raw: firstInvalid)
+            return .invalid(raw: address)
         }
         return .empty
     }
@@ -113,11 +93,11 @@ struct AsyncImage: View {
     }
 
     private var isImagePlaceholder: Bool {
-        node.presenceBool(for: "image")
+        node.presenceBool(for: "image", session: activeSession)
     }
 
     private var isErrorPlaceholder: Bool {
-        node.presenceBool(for: "error")
+        node.presenceBool(for: "error", session: activeSession)
     }
 
     private func parseStyleOnce() -> ParsedModifierCollection? {
@@ -165,6 +145,7 @@ struct AsyncImage: View {
     }
 
     var body: some View {
+        let _ = node.reportUnknown("src", instead: "url", session: activeSession)
         let parsedStyle = parseStyleOnce()
 
         if isImagePlaceholder {

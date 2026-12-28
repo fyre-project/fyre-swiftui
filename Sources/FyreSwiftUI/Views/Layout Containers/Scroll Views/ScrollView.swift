@@ -22,7 +22,7 @@ struct ScrollView: View {
     }
 
     private var showsIndicators: Bool {
-        node.explicitBool(for: "showsIndicators") ?? true
+        node.explicitBool(for: "showsIndicators", session: session) ?? true
     }
 
     var body: some View {

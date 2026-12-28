@@ -59,9 +59,9 @@ struct ManyChangesTests {
         func address(_ step: Int) -> String { "https://app.example/\(step).png" }
         let files = (0...6).map { (address($0), Data(base64Encoded: $0 == 6 ? blue : red) ?? Data()) }
         let page = try await Page("""
-        <VStack id="page"><Text>Page</Text><AsyncImage id="it" src="\(address(0))" style="resizable()" /></VStack>
+        <VStack id="page"><Text>Page</Text><AsyncImage id="it" url="\(address(0))" style="resizable()" /></VStack>
         """, files: Dictionary(uniqueKeysWithValues: files))
-        await page.updateSixTimes(pace) { .setAttribute(nodeID: page.id("it"), name: "src", value: address($0)) }
+        await page.updateSixTimes(pace) { .setAttribute(nodeID: page.id("it"), name: "url", value: address($0)) }
         let isBlue = await waitUntil {
             page.window.draw()?.part(ofRowAt: 100, red: 0, green: 0, blue: 255) == 0...Page.size.width
         }

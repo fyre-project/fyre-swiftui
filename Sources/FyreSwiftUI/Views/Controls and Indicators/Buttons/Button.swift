@@ -22,9 +22,9 @@ struct Button: View {
     @Environment(\.fyreLifecycleActionHandler) private var lifecycleActionHandler
 
     /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
-    init(node: FyreNode) {
+    init(node: FyreNode, session: FyreTabSession?) {
         self.node = node
-        role = node.words(for: "role", ButtonRoleParseStrategy(), session: nil)
+        role = node.words(for: "role", ButtonRoleParseStrategy(), session: session)
         children = node.disambiguatedRenderableNonTemplateChildren()
     }
 

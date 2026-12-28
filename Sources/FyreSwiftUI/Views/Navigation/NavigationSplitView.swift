@@ -12,9 +12,10 @@ extension FyreNode {
         set { chosenColumn = newValue }
     }
 
-    /// The column that the page asks for.
+    /// The column that the page asks for. The view says what is wrong with the word.
     var preferredColumn: NavigationSplitViewColumn? {
-        words(for: "preferredCompactColumn", NavigationSplitViewColumnParseStrategy(), session: nil)
+        let word = attributeValue(for: "preferredCompactColumn")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return word.flatMap { try? NavigationSplitViewColumnParseStrategy().parse($0) }
     }
 }
 
@@ -44,6 +45,11 @@ struct NavigationSplitView: View {
 
     private var requestedVisibility: NavigationSplitViewVisibility? {
         node.words(for: "columnVisibility", NavigationSplitViewVisibilityParseStrategy(), session: session ?? fyreContext.session)
+    }
+
+    /// Read here with the session, so that the list of the page hears of a wrong word.
+    private var requestedColumn: NavigationSplitViewColumn? {
+        node.words(for: "preferredCompactColumn", NavigationSplitViewColumnParseStrategy(), session: session ?? fyreContext.session)
     }
 
     private var hasSidebar: Bool {
@@ -76,12 +82,12 @@ struct NavigationSplitView: View {
                     as: "columnVisibility"
                 )
             }
-            .onEveryChange(of: node.preferredColumn) { _, newValue in
+            .onEveryChange(of: requestedColumn) { _, newValue in
                 if newValue != nil { node.chosenColumn = nil }
             }
             .onEveryChange(of: node.shownColumn) { _, newValue in
                 report(
-                    Self.serializeColumn(newValue), insteadOf: node.preferredColumn.map(Self.serializeColumn),
+                    Self.serializeColumn(newValue), insteadOf: requestedColumn.map(Self.serializeColumn),
                     as: "preferredCompactColumn"
                 )
             }

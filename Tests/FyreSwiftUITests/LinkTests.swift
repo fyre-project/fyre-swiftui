@@ -85,7 +85,7 @@ struct LinkTests {
         #"<NavigationLink id="link">My orders</NavigationLink>"#,
         #"<Link id="link">Press me</Link>"#,
         #"<Link id="link" destination="https://news.example/">Today</Link>"#,
-        #"<Link id="link" href="mailto:help@app.example">Write to us</Link>"#,
+        #"<Link id="link" destination="mailto:help@app.example">Write to us</Link>"#,
         // The engine says why this one leads nowhere.
         #"<Link id="link" destination="javascript:alert(1)">Press me</Link>"#,
         #"<NavigationLink id="link" destination="https://ada@app.example/">My orders</NavigationLink>"#,

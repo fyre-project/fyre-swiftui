@@ -216,7 +216,7 @@ public final class FyreNode: Identifiable {
                 hasBeenLive = hasBeenLive || nextAccessibilitySpec.livePoliteness != .off
             }
             updateIsOff()
-            warnAboutAriaBooleans()
+            warnAboutBooleans()
         }
     }
 
@@ -561,15 +561,17 @@ public final class FyreNode: Identifiable {
         if attributes["hidden"] != nil {
             isHidden = presenceBool(for: "hidden")
         }
-        warnAboutAriaBooleans()
+        warnAboutBooleans()
     }
 
-    /// The accessibility of this element leaves out a value that is neither true nor false.
-    private func warnAboutAriaBooleans() {
+    /// Tells the author about a value that is neither true nor false, of an attribute that no view of one element reads. Accessibility
+    /// leaves such a value out, and a control only asks about `readonly` when the user writes.
+    private func warnAboutBooleans() {
         guard !attributes.isEmpty else { return }
         for name in ["aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"] {
             _ = explicitBool(for: name)
         }
+        _ = presenceBool(for: "readonly")
     }
 
     /// Puts this element under another one, which does not hear about it.

@@ -235,7 +235,7 @@ struct ModernSwiftUI26Tests {
             id: 110,
             kind: .element,
             tagName: "TabSection",
-            attributes: ["header": "Library"],
+            attributes: ["title": "Library"],
             children: [albumsTab, artistsTab]
         )
         let searchTab = FyreNode(
@@ -279,7 +279,7 @@ struct ModernSwiftUI26Tests {
             <Tab title="Home" systemImage="house" value="home">
                 <Text>Home Content</Text>
             </Tab>
-            <TabSection header="Library">
+            <TabSection title="Library">
                 <Tab title="Albums" systemImage="square.stack" value="albums">
                     <Text>Albums Content</Text>
                 </Tab>

@@ -215,11 +215,10 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(byTag["RoundedRectangle"]?.observedAttributes.contains("style") == false)
         #expect(byTag["Capsule"]?.observedAttributes.contains("cornerStyle") == true)
         #expect(byTag["Capsule"]?.observedAttributes.contains("style") == false)
-        #expect(byTag["List"]?.observedAttributes.contains("selectionMode") == true)
-        #expect(byTag["List"]?.observedAttributes.contains("allowsMultipleSelection") == true)
-        #expect(byTag["List"]?.observedAttributes.contains("multiple") == false)
-        #expect(byTag["Table"]?.observedAttributes.contains("selectionMode") == true)
-        #expect(byTag["Table"]?.observedAttributes.contains("allowsMultipleSelection") == true)
+        #expect(byTag["List"]?.observedAttributes.contains("selection") == true)
+        #expect(byTag["List"]?.observedAttributes.contains("selectionMode") == false)
+        #expect(byTag["Table"]?.observedAttributes.contains("selection") == true)
+        #expect(byTag["Table"]?.observedAttributes.contains("allowsMultipleSelection") == false)
         #expect(byTag["FontFace"]?.observedAttributes.contains("fontStyle") == true)
         #expect(byTag["FontFace"]?.observedAttributes.contains("style") == false)
 
@@ -293,7 +292,7 @@ struct DialectManifestBridgeIntegrationTests {
             "https://fyre.local/rating",
             vml: """
             <VStack>
-              <Link href="https://fyre.dev">Docs</Link>
+              <Link destination="https://fyre.dev">Docs</Link>
               <StarRating id="stars" value="4.5" min="0" max="5" step="0.5" />
             </VStack>
             """

@@ -9,6 +9,7 @@ import SwiftUI
 /// Presents an element with an associated label.
 struct LabeledContent: View {
     let node: FyreNode
+    let session: FyreTabSession?
     let timeZone: TimeZone
 
     enum FormattedValue: Equatable {
@@ -34,7 +35,7 @@ struct LabeledContent: View {
     var body: some View {
         if format != nil || (hasValueAttribute && !node.hasTemplate("content")) {
             SwiftUI.LabeledContent {
-                Self.formattedValueText(for: node, in: timeZone)
+                Self.formattedValueText(for: node, in: timeZone, session: session)
             } label: {
                 node.childrenViews(in: "label", default: true)
             }
@@ -51,8 +52,8 @@ struct LabeledContent: View {
     /// without instantiating `TextView(node:)` (so `node.style` is never double-applied and
     /// child label nodes are never echoed as the value).
     @MainActor
-    static func formattedValueText(for node: FyreNode, in timeZone: TimeZone) -> SwiftUI.Text {
-        switch resolveFormattedValue(for: node, in: timeZone) {
+    static func formattedValueText(for node: FyreNode, in timeZone: TimeZone, session: FyreTabSession?) -> SwiftUI.Text {
+        switch resolveFormattedValue(for: node, in: timeZone, session: session) {
         case .empty:
             return SwiftUI.Text(verbatim: "")
         case .dateTime(let date):
@@ -75,7 +76,9 @@ struct LabeledContent: View {
     }
 
     @MainActor
-    static func resolveFormattedValue(for node: FyreNode, in timeZone: TimeZone = .current) -> FormattedValue {
+    static func resolveFormattedValue(
+        for node: FyreNode, in timeZone: TimeZone = .current, session: FyreTabSession? = nil
+    ) -> FormattedValue {
         guard let rawValue = node.attributeValue(for: "value") else {
             return .empty
         }
@@ -123,7 +126,7 @@ struct LabeledContent: View {
             return .verbatim(rawValue)
         case "name":
             if let components = try? PersonNameComponents(trimmed) {
-                return .name(components, style: node.words(for: "nameStyle", PersonNameComponentsFormatStyleStyleParseStrategy(), session: nil) ?? .medium)
+                return .name(components, style: node.words(for: "nameStyle", PersonNameComponentsFormatStyleStyleParseStrategy(), session: session) ?? .medium)
             }
             return .verbatim(rawValue)
         default:

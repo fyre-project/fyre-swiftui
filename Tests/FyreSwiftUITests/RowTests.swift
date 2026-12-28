@@ -46,7 +46,7 @@ struct RowTests {
         let page = try await ListPage("""
         <VStack>
             <Stateful id="marker" />
-            <Table selectionMode="single">
+            <Table selection="">
                 <TableColumn title="Name" />
                 <TableRow id="Ada"><Text>Ada</Text></TableRow>
                 <Section>
@@ -178,7 +178,7 @@ struct RowTests {
     @Test("A style says what people can do with a row")
     func whatPeopleCanDo() async throws {
         let page = try await ListPage("""
-        <List selectionMode="single" id="list" style="onDelete(perform: remove).onMove(perform: move)">
+        <List selection="" id="list" style="onDelete(perform: remove).onMove(perform: move)">
             <Text id="0">0</Text>
             <Text id="1" style="deleteDisabled(true)">1</Text>
             <Text id="2" style="selectionDisabled().padding(1)">2</Text>
@@ -197,7 +197,7 @@ struct RowTests {
     @Test("A style can turn off deleting and selecting without a list that moves its rows")
     func whatPeopleCanDoWithLazyRows() async throws {
         let page = try await ListPage("""
-        <List selectionMode="single" id="list" style="onDelete(perform: remove)">
+        <List selection="" id="list" style="onDelete(perform: remove)">
             <Text id="0">0</Text>
             <Text id="1" style="deleteDisabled(true)">1</Text>
             <Text id="2" style="selectionDisabled().padding(1)">2</Text>
@@ -231,7 +231,7 @@ struct RowTests {
     @Test("The Swift code of an element can say what people can do with its row", arguments: [0, 500])
     func swiftCode(rowsBehind: Int) async throws {
         let page = try await ListPage("""
-        <List selectionMode="single" id="list" style="onDelete(perform: remove).onMove(perform: move)">
+        <List selection="" id="list" style="onDelete(perform: remove).onMove(perform: move)">
             <Text id="0">0</Text>
             <Styled id="1" deleteDisabled="true" />
             <Styled id="2" selectionDisabled="true" />
@@ -316,7 +316,7 @@ struct RowTests {
     }
 
     private nonisolated static let containers = [
-        "List", #"List selectionMode="single""#, #"List style="onMove(perform: move)""#,
+        "List", #"List selection="""#, #"List style="onMove(perform: move)""#,
         #"List style="reorderable().reorderContainer(move: move)""#, "Form", "LazyVStack", "LazyVGrid",
     ]
 
@@ -463,7 +463,7 @@ struct RowTests {
     @Test("A row is selected by its tag or its id")
     func selection() async throws {
         let page = try await ListPage("""
-        <List id="list" selectionMode="single">
+        <List id="list" selection="">
             <Text id="a">A</Text>
             <Group><Text id="b" tag="tag-b">B</Text></Group>
             <Text id="c" value="value-c" style="tag('style-c')">C</Text>
@@ -485,7 +485,7 @@ struct RowTests {
     @Test("A row inside a <DisclosureGroup> is selected by its own tag, as in SwiftUI")
     func selectionInDisclosureGroups() async throws {
         let page = try await ListPage("""
-        <List id="list" selectionMode="single">
+        <List id="list" selection="">
             <DisclosureGroup tag="folder" isExpanded="true">
                 <Text template="label">Folder</Text>
                 <Text id="a">A</Text>

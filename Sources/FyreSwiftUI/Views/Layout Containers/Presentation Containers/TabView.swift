@@ -212,6 +212,7 @@ struct TabView: View {
 
     @TabContentBuilder<String>
     private func makeTabSection(for sectionNode: FyreNode, in tabs: FyreTabContext?) -> some TabContent<String> {
+        let _ = sectionNode.reportUnknown("header", instead: "title", session: activeSession)
         let modifiers = sectionNode.elementModifiers(session: activeSession)
         tabSection(for: sectionNode, saying: modifiers, in: tabs)
             .fyreModifiers(modifiers, of: sectionNode, in: tabs)
@@ -316,6 +317,7 @@ struct TabView: View {
     private func diagnoseDuplicateTabValues(in items: [FyreNode]) {
         var seen: Set<String> = []
         for item in items {
+            if item.tagName == "Tab" { item.reportUnknown("tag", instead: "value", session: activeSession) }
             let value = Self.tabValue(for: item)
             if !seen.insert(value).inserted {
                 FyreDiagnostics.emit(
@@ -410,9 +412,6 @@ struct TabView: View {
 
     @MainActor
     static func tabSectionHeader(for sectionNode: FyreNode) -> String? {
-        if let header = sectionNode.attributeValue(for: "header"), !header.isEmpty {
-            return header
-        }
         if let title = sectionNode.attributeValue(for: "title"), !title.isEmpty {
             return title
         }
@@ -453,10 +452,12 @@ struct TabView: View {
         explicitValue(ofTab: tabNode) ?? String(tabNode.viewID)
     }
 
-    /// The value that the page gives to a tab: its `tag`, its `value`, as in SwiftUI, or its `id`.
+    /// The value that the page gives to a tab: its `value`, as in SwiftUI, or else its `id`. A child that is no `<Tab>` can also say it
+    /// with `tag`, as a row of a list.
     @MainActor
     static func explicitValue(ofTab tabNode: FyreNode) -> String? {
-        tabNode.attributeValue(for: "tag") ?? tabNode.attributeValue(for: "value") ?? tabNode.rowValue
+        let tag = tabNode.tagName == "Tab" ? nil : tabNode.attributeValue(for: "tag")
+        return tag ?? tabNode.attributeValue(for: "value") ?? tabNode.explicitID.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     @MainActor

@@ -17,6 +17,7 @@ struct Link: View {
     let isFrozen: Bool
 
     var body: some View {
+        let _ = node.reportUnknown("href", instead: "destination", session: session)
         SwiftUI.Link(destination: node.linkURL(relativeTo: FyreControlHelpers.pageURL(of: node, in: session))) {
             node.childrenViews()
         }

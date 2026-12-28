@@ -52,7 +52,7 @@ struct ImageView: View {
 
     private var variableValue: Double? {
         guard case let .node(node) = source,
-              let parsed = FyreNumberParsing.parseDouble(node.attributeValue(for: "variableValue")) else {
+              let parsed = node.finiteDouble(for: "variableValue", session: context.session) else {
             return nil
         }
         return min(max(parsed, 0.0), 1.0)
@@ -60,7 +60,7 @@ struct ImageView: View {
 
     private var isDecorative: Bool {
         guard case let .node(node) = source else { return false }
-        return node.presenceBool(for: "decorative")
+        return node.presenceBool(for: "decorative", session: context.session)
     }
 
     @ViewBuilder

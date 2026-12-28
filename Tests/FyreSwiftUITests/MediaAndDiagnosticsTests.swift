@@ -309,7 +309,7 @@ struct Phase2ImageLoaderTests {
     func unusableDataAddress(address: String) async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: """
-        <AsyncImage src="\(address)"><Text template="phase.failure">Fallback</Text></AsyncImage>
+        <AsyncImage url="\(address)"><Text template="phase.failure">Fallback</Text></AsyncImage>
         """)
         let configuration = FyreImageLoaderConfiguration(
             maxEntries: 8,

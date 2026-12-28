@@ -191,6 +191,16 @@ public enum FyreDiagnostics {
     /// Optional observer callback invoked for every emitted event (used by host apps,
     /// DevTools console forwarding, and automated tests).
     public static var onEvent: (@MainActor (FyreDiagnosticEvent) -> Void)?
+    /// The page whose changes are taken over at the moment. A node knows no page, so what is wrong with it goes to this one.
+    private(set) static var pageBeingRead: FyreTabSession?
+
+    /// Runs `body`, which takes over changes of this page. A task that starts in it does not keep the page.
+    static func whileReading<Result>(_ page: FyreTabSession, _ body: () -> Result) -> Result {
+        let before = pageBeingRead
+        pageBeingRead = page
+        defer { pageBeingRead = before }
+        return body()
+    }
 
     private static var observers: [UUID: @MainActor (FyreDiagnosticEvent) -> Void] = [:]
     private static var seenDedupeKeys: Set<String> = []
@@ -271,7 +281,8 @@ public enum FyreDiagnostics {
         let severity = code.severity(severity)
         let category = code.row.category
         guard severity >= minimumSeverity else { return }
-        let session = session?.tabShowingScreen ?? session
+        // Without a session, it is about the page whose elements are read at the moment.
+        let session = (session ?? pageBeingRead).map { $0.tabShowingScreen ?? $0 }
 
         if let dedupeKey {
             let scopedKey = session.map { "tab:\($0.id):\(dedupeKey)" } ?? dedupeKey

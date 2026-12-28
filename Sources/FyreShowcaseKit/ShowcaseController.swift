@@ -946,7 +946,7 @@ final class ShowcaseController {
         if let textChild = node.children.first(where: { $0.kind == .text }) {
             return .setText(nodeID: textChild.id, text: text)
         }
-        return .setAttribute(nodeID: node.id, name: "content", value: text)
+        return .setAttribute(nodeID: node.id, name: "verbatim", value: text)
     }
 
     private func attributeUpdateOp(

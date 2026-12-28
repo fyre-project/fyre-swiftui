@@ -48,11 +48,11 @@ struct ToolbarItemGroup: ToolbarContent {
 }
 
 struct ToolbarItemPlacementParseStrategy: PlainWords {
-    static let expected = "a placement such as primaryAction"
+    static let expected = "a placement such as primaryAction, topBarLeading or topBarTrailing"
     /// Those that only some systems have.
     private static let places: Set = [
-        "principal", "navigation", "secondaryAction", "status", "keyboard", "topBarLeading", "navigationBarLeading", "topBarTrailing",
-        "navigationBarTrailing", "bottomBar", "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle",
+        "principal", "navigation", "secondaryAction", "status", "keyboard", "topBarLeading", "topBarTrailing", "bottomBar",
+        "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle",
     ]
 
     func parse(_ value: String) throws -> ToolbarItemPlacement {
@@ -86,9 +86,9 @@ struct ToolbarItemPlacementParseStrategy: PlainWords {
             return .keyboard
         #endif
         #if !os(macOS)
-        case "topBarLeading", "navigationBarLeading":
+        case "topBarLeading":
             return .topBarLeading
-        case "topBarTrailing", "navigationBarTrailing":
+        case "topBarTrailing":
             return .topBarTrailing
         case "bottomBar":
             return .bottomBar

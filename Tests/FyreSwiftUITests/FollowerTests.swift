@@ -24,7 +24,7 @@ struct FollowerTests {
         "<Group><ZStack><Rectangle style='fill(.red)' /><Color name='red' /><LinearGradient colors='red,blue' /></ZStack></Group>",
         "<Grid><GridRow><Text>One</Text><Text>Two</Text></GridRow></Grid>",
         "<GroupBox title='Title'><LabeledContent value='1'>Label</LabeledContent></GroupBox>",
-        "<Link href='https://fyre.example/'><Label systemImage='star'>Text</Label></Link>",
+        "<Link destination='https://fyre.example/'><Label systemImage='star'>Text</Label></Link>",
         "<ProgressView value='0.5' />",
         "<Gauge value='0.5'>Text</Gauge>",
     ])

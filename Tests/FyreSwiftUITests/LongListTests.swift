@@ -425,7 +425,7 @@ private final class LongPage {
                 id: collectionID,
                 kind: .element,
                 tagName: "Table",
-                attributes: ["selectionMode": "single"],
+                attributes: ["selection": ""],
                 children: [column] + rows
             )
         case .lazyVStack:

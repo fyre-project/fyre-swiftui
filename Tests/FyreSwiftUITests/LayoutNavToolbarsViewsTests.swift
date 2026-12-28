@@ -92,8 +92,9 @@ struct LayoutNavToolbarsViewsTests {
         _ = try strategy.parse("topBarLeading")
         _ = try strategy.parse("topBarTrailing")
         _ = try strategy.parse("bottomBar")
-        _ = try strategy.parse("navigationBarLeading")
-        _ = try strategy.parse("navigationBarTrailing")
+        // SwiftUI has deprecated these two names.
+        #expect(throws: (any Error).self) { try strategy.parse("navigationBarLeading") }
+        #expect(throws: (any Error).self) { try strategy.parse("navigationBarTrailing") }
         #endif
 
         #if os(visionOS)
@@ -257,37 +258,17 @@ struct LayoutNavToolbarsViewsTests {
 
     // MARK: - 4. List & Table Selection Clearing, Strict JSON, Row Deduplication & Comments
 
-    @Test("A list knows from its attributes whether the user can select several rows")
+    @Test("A list in selection lets the user select several rows, and anything else one")
     func severalRowsOfList() {
-        // Explicit selectionMode="single" / allowsMultipleSelection="false" prevents multi-select flip.
-        let explicitSingle = FyreNode(
-            id: 401,
-            kind: .element,
-            tagName: "List",
-            attributes: ["selectionMode": "single", "selection": #"["a","b"]"#],
-            controlState: .selection(values: ["a", "b"])
-        )
-        #expect(List.resolvedAllowsMultipleSelection(for: explicitSingle, latchedMultiSelect: false) == false)
-
-        // Transient values.count > 1 does NOT flip allowsMultipleSelection when not latched or explicit.
-        let transientMulti = FyreNode(
-            id: 402,
-            kind: .element,
-            tagName: "List",
-            attributes: ["selection": "row1"],
-            controlState: .selection(values: ["row1", "row2"])
-        )
-        #expect(List.resolvedAllowsMultipleSelection(for: transientMulti, latchedMultiSelect: false) == false)
-
         // Text in brackets that is no list is one row.
-        for (selection, isList) in [("[draft]", false), (#"["row1", "row2"]"#, true), (" []", true), ("[1]", false)] {
+        for (selection, isList) in [("", false), ("row1", false), ("a,b", false), ("[draft]", false), ("[1]", false), (" []", true), (#"["a"]"#, true)] {
             let list = FyreNode(id: 403, kind: .element, tagName: "List", attributes: ["selection": selection])
-            #expect(List.resolvedAllowsMultipleSelection(for: list, latchedMultiSelect: false) == isList, "\(selection)")
+            #expect(List.usesSelection(list) && List.allowsMultipleSelection(list) == isList, "\(selection)")
         }
 
-        // `multiple` means the same for every control.
-        let multiple = FyreNode(id: 404, kind: .element, tagName: "List", attributes: ["multiple": "true"])
-        #expect(List.usesSelection(multiple) && List.resolvedAllowsMultipleSelection(for: multiple, latchedMultiSelect: false))
+        // Without a selection, the list only arranges its rows.
+        let plain = FyreNode(id: 404, kind: .element, tagName: "List", attributes: ["multiple": "true"])
+        #expect(!List.usesSelection(plain))
     }
 
     #if !os(tvOS)

@@ -78,7 +78,7 @@ struct NavigationContainerTests {
         <TabView style="tabViewStyle(.sidebarAdaptable)">
             <Tab title="A" value="a" style="\(style(names[0]))"><Text>One</Text></Tab>
             <Tab title="B" value="b" style="\(style(names[1]))"><Text>Two</Text></Tab>
-            <TabSection header="More" style="\(style(names[2]))">
+            <TabSection title="More" style="\(style(names[2]))">
                 <Tab title="C" value="c" style="\(style(names[1]))"><Text>Three</Text></Tab>
             </TabSection>
             \(names.dropFirst(3).map { "<Tab title='\($0)' value='\($0)' style=\"\(style($0))\" />" }.joined())

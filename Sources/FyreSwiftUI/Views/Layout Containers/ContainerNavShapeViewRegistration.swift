@@ -10,14 +10,8 @@ extension FyreElementRegistry {
     func registerBuiltInContainerNavShapeViews() {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
-        // Without any of these, a list only arranges its rows, see `List.usesSelection`.
-        let selectionAttributes = ["selection", "selectionMode", "allowsMultipleSelection", "multiple"]
-        // Whether the user can select several rows. `List` reads these attributes in the same way.
-        let rowSelection = [
-            FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
-            FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
-            FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "1"),
-        ]
+        // Without it, a list only arranges its rows, see `List.usesSelection`.
+        let selectionAttributes = ["selection"]
         registerPlainView(
             "VStack",
             descriptor: FyreElementDescriptor(
@@ -84,12 +78,11 @@ extension FyreElementRegistry {
         registerView(
             "List",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                observedAttributes: ["selection", "disabled"],
                 formRole: .control,
                 formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
-                stateAttributes: rowSelection,
                 defaultAriaRole: "list",
                 jsProperties: ["selection"] + scrollProperties,
                 jsMethods: scrollMethods,
@@ -113,14 +106,11 @@ extension FyreElementRegistry {
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
-                observedAttributes: [
-                    "selection", "selectionMode", "allowsMultipleSelection", "disabled", "columnCustomization",
-                ],
+                observedAttributes: ["selection", "disabled", "columnCustomization"],
                 formRole: .control,
                 formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
-                stateAttributes: rowSelection,
                 defaultAriaRole: "table",
                 templateSlots: ["columns", "rows"],
                 jsProperties: ["selection"] + scrollProperties,
@@ -157,7 +147,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "format", "currencyCode", "nameStyle"],
                 templateSlots: ["content", "label"]
             )
-        ) { LabeledContent(node: $0, timeZone: $1.timeZone) }
+        ) { LabeledContent(node: $0, session: $1.context.session, timeZone: $1.timeZone) }
         #if !os(watchOS)
         registerView(
             "ControlGroup",
@@ -255,7 +245,7 @@ extension FyreElementRegistry {
         registerView(
             "TabSection",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["header", "title"],
+                observedAttributes: ["title"],
                 templateSlots: ["content", "header"]
             )
         ) { _ in EmptyView() }
@@ -363,7 +353,7 @@ extension FyreElementRegistry {
             "RoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["cornerRadius", "cornerSize", "cornerWidth", "cornerHeight", "cornerStyle"],
+                observedAttributes: ["cornerRadius", "cornerSize", "cornerStyle"],
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0, context: $1.context) }
@@ -389,7 +379,7 @@ extension FyreElementRegistry {
             "UnevenRoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["cornerRadius", "topLeadingRadius", "topLeading", "bottomLeadingRadius", "bottomLeading", "bottomTrailingRadius", "bottomTrailing", "topTrailingRadius", "topTrailing", "cornerStyle"],
+                observedAttributes: ["topLeadingRadius", "bottomLeadingRadius", "bottomTrailingRadius", "topTrailingRadius", "cornerStyle"],
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0, context: $1.context) }
@@ -478,7 +468,7 @@ extension FyreElementRegistry {
         registerView(
             "Model3D",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["url", "src", "named"],
+                observedAttributes: ["url", "named"],
                 templateSlots: ["phase.empty", "phase.failure", "placeholder"]
             )
         ) { Model3D(node: $0) }

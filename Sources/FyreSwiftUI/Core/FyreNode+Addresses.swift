@@ -97,8 +97,7 @@ extension FyreNode {
     /// What SwiftUI gets as the address of a `<Link>`. Without one that is allowed, it leads nowhere. The engine follows the link after a
     /// tap, so it also says what is wrong with an address.
     func linkURL(relativeTo page: URL?) -> URL {
-        let addresses = ["destination", "href"].compactMap { attributeValue(for: $0) }
-        let address = addresses.first { $0.contains { !$0.isWhitespace } } ?? ""
+        let address = attributeValue(for: "destination") ?? ""
         return Self.sanitizedURL(from: address, relativeTo: page, context: .link) ?? URL(string: "about:blank")!
     }
 

@@ -7,14 +7,14 @@ import SwiftUI
 
 /// A rectangle filled with a particular SwiftUI color.
 ///
-/// Supports named SwiftUI/system colors, CSS hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`),
+/// Supports the names of SwiftUI and CSS, CSS hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`),
 /// CSS `rgb(...)` / `rgba(...)`, RGB channels (`red`, `green`, `blue`), HSB channels, or grayscale (`white`).
 struct ColorView: View {
     let node: FyreNode
     let session: FyreTabSession?
 
     private var opacity: Double {
-        guard let raw = FyreNumberParsing.parseDouble(node.attributeValue(for: "opacity")) else {
+        guard let raw = node.finiteDouble(for: "opacity", session: session) else {
             return 1.0
         }
         return min(max(raw, 0.0), 1.0)
@@ -25,31 +25,31 @@ struct ColorView: View {
     }
 
     private var red: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "red"))
+        node.finiteDouble(for: "red", session: session)
     }
 
     private var green: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "green"))
+        node.finiteDouble(for: "green", session: session)
     }
 
     private var blue: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "blue"))
+        node.finiteDouble(for: "blue", session: session)
     }
 
     private var white: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "white"))
+        node.finiteDouble(for: "white", session: session)
     }
 
     private var hue: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "hue"))
+        node.finiteDouble(for: "hue", session: session)
     }
 
     private var saturation: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "saturation"))
+        node.finiteDouble(for: "saturation", session: session)
     }
 
     private var brightness: Double? {
-        FyreNumberParsing.parseDouble(node.attributeValue(for: "brightness"))
+        node.finiteDouble(for: "brightness", session: session)
     }
 
     private var colorSpace: SwiftUI.Color.RGBColorSpace {
@@ -140,7 +140,7 @@ extension SwiftUI.Color {
         self.init(red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a))
     }
 
-    /// Constructs a Color from a named SwiftUI/system color, CSS hex, CSS `rgb`/`rgba`,
+    /// Constructs a Color from a name of SwiftUI, CSS hex, CSS `rgb`/`rgba`,
     /// CSS `hsl`/`hsla`, CSS named color, or asset catalog color name.
     init?(fromNamedOrCSSHex string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
@@ -182,43 +182,43 @@ extension SwiftUI.Color {
     init?(cssName name: String) {
         let name = name.lowercased()
         switch name {
-        case "black", "system-black":
+        case "black":
             self = .black
-        case "blue", "system-blue":
+        case "blue":
             self = .blue
-        case "brown", "system-brown":
+        case "brown":
             self = .brown
-        case "clear", "transparent", "system-clear":
+        case "clear", "transparent":
             self = .clear
-        case "cyan", "system-cyan":
+        case "cyan":
             self = .cyan
-        case "gray", "grey", "system-gray", "system-grey":
+        case "gray", "grey":
             self = .gray
-        case "green", "system-green":
+        case "green":
             self = .green
-        case "indigo", "system-indigo":
+        case "indigo":
             self = .indigo
-        case "mint", "system-mint":
+        case "mint":
             self = .mint
-        case "orange", "system-orange":
+        case "orange":
             self = .orange
-        case "pink", "system-pink":
+        case "pink":
             self = .pink
-        case "purple", "system-purple":
+        case "purple":
             self = .purple
-        case "red", "system-red":
+        case "red":
             self = .red
-        case "teal", "system-teal":
+        case "teal":
             self = .teal
-        case "white", "system-white":
+        case "white":
             self = .white
-        case "yellow", "system-yellow":
+        case "yellow":
             self = .yellow
-        case "accent", "accentcolor", "system-accent":
+        case "accentcolor":
             self = .accentColor
-        case "primary", "system-primary":
+        case "primary":
             self = .primary
-        case "secondary", "system-secondary":
+        case "secondary":
             self = .secondary
         default:
             guard let (r, g, b, a) = FyreCSSColor.namedColorRGBA(for: name) else { return nil }
