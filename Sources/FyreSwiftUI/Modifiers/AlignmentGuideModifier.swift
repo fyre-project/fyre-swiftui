@@ -6,6 +6,9 @@ import SwiftUI
 enum AlignmentGuideModifier: @unchecked Sendable {
     case horizontal(HorizontalAlignment, computeValue: CGFloat)
     case vertical(VerticalAlignment, computeValue: CGFloat)
+    #if os(visionOS)
+    case depth(DepthAlignment, computeValue: CGFloat)
+    #endif
 }
 
 extension AlignmentGuideModifier: RuntimeViewModifier {
@@ -15,6 +18,17 @@ extension AlignmentGuideModifier: RuntimeViewModifier {
         var errors: [Error] = []
 
         try syntax.validateArguments(allowedLabels: ["computeValue"], maxUnlabeled: 1, modifier: "AlignmentGuideModifier")
+
+        #if os(visionOS)
+        // Without the name of the type, `.center` is the horizontal one.
+        if let depth = syntax.unlabeledArgument(at: 0)?.expression, HorizontalAlignment(syntax: depth) == nil,
+           let alignment = DepthAlignment(syntax: depth), let value = syntax.argument(named: "computeValue").flatMap({
+               CGFloat(finiteSyntax: $0.expression)
+           }) {
+            self = .depth(alignment, computeValue: value)
+            return
+        }
+        #endif
 
         // Try parsing as HorizontalAlignment
         do {
@@ -76,6 +90,10 @@ extension AlignmentGuideModifier: RuntimeViewModifier {
             } else {
                 _content
             }
+        #if os(visionOS)
+        case .depth(let alignment, computeValue: let value):
+            _content.alignmentGuide(alignment) { _ in value }
+        #endif
         }
     }
 }

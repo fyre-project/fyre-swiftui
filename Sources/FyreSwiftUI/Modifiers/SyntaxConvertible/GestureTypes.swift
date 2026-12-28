@@ -46,51 +46,54 @@ extension GestureMask: SyntaxConvertible {
 
 // MARK: - ParsedCoordinateSpace
 
-/// A parsed coordinate space that can be used with DragGesture.
-/// Supports .local, .global, and .named("name") coordinate spaces.
+/// Where a gesture counts its points from: `.local`, `.global`, `.named("name")`, or the closest `.scrollView`, which can have
+/// an `axis`.
 enum ParsedCoordinateSpace: Sendable, Equatable, CoordinateSpaceProtocol {
     case local
     case global
     case named(String)
+    case scrollView(Axis?)
+    #if os(visionOS)
+    case immersiveSpace
+    #endif
 
     /// Convert to SwiftUI's CoordinateSpace for use with gestures.
     var coordinateSpace: CoordinateSpace {
         switch self {
-        case .local:
-            return .local
-        case .global:
-            return .global
-        case .named(let name):
-            return .named(name)
+        case .local: .local
+        case .global: .global
+        case .named(let name): .named(name)
+        case .scrollView(let axis?): NamedCoordinateSpace.scrollView(axis: axis).coordinateSpace
+        case .scrollView(nil): NamedCoordinateSpace.scrollView.coordinateSpace
+        #if os(visionOS)
+        case .immersiveSpace: NamedCoordinateSpace.immersiveSpace.coordinateSpace
+        #endif
         }
     }
 }
 
 extension ParsedCoordinateSpace: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        // Handle member access like .local, .global, CoordinateSpace.local
-        if let name = syntax.memberName(allowingBase: "CoordinateSpace") {
-            switch name {
-            case "local":
-                self = .local
-            case "global":
-                self = .global
-            default:
-                return nil
+        let types = ["CoordinateSpace", "NamedCoordinateSpace"]
+        switch syntax.memberName(allowingBases: types) {
+        case "local": self = .local
+        case "global": self = .global
+        case "scrollView": self = .scrollView(nil)
+        #if os(visionOS)
+        case "immersiveSpace": self = .immersiveSpace
+        #endif
+        default:
+            guard let call = syntax.callValue, call.arguments.count == 1, let argument = call.arguments.first else { return nil }
+            switch (call.callee.memberName(allowingBases: types), argument.label) {
+            case ("named", nil):
+                guard let name = String(syntax: argument.expression) else { return nil }
+                self = .named(name)
+            case ("scrollView", "axis"):
+                guard let axis = Axis(syntax: argument.expression) else { return nil }
+                self = .scrollView(axis)
+            default: return nil
             }
-            return
         }
-
-        // Handle function call like .named("mySpace") or CoordinateSpace.named("mySpace")
-        if case .call(let call) = syntax,
-           call.callee.memberName(allowingBase: "CoordinateSpace") == "named",
-           call.arguments.count == 1,
-           let name = call.unlabeledArgument(at: 0).flatMap({ String(syntax: $0.expression) }) {
-            self = .named(name)
-            return
-        }
-
-        return nil
     }
 }
 

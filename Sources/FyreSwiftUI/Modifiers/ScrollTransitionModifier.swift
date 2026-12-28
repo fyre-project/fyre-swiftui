@@ -390,34 +390,70 @@ private struct ScrollTransitionBody: View {
 
 extension ScrollTransitionConfiguration: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        if let name = syntax.memberName(allowingBase: "ScrollTransitionConfiguration") {
-            switch name {
-            case "interactive":
-                self = .interactive
-            case "animated":
-                self = .animated
-            case "identity":
-                self = .identity
-            default:
-                return nil
-            }
-            return
-        }
-
-        if case .call(let call) = syntax,
-           call.callee.memberName(allowingBase: "ScrollTransitionConfiguration") == "animated" {
-            if call.arguments.isEmpty {
-                self = .animated
-                return
-            }
-            if call.arguments.count == 1,
-               let animArg = call.unlabeledArgument(at: 0),
-               let animation = Animation(syntax: animArg.expression) {
+        switch syntax.memberName(allowingBase: "ScrollTransitionConfiguration") {
+        case "interactive": self = .interactive
+        case "animated": self = .animated
+        case "identity": self = .identity
+        default:
+            guard let call = syntax.callValue, call.arguments.count <= 1 else { return nil }
+            let value = call.arguments.first?.expression
+            switch (call.callee.memberName(allowingBase: "ScrollTransitionConfiguration"), call.arguments.first?.label) {
+            case ("animated", nil):
+                guard let value else {
+                    self = .animated
+                    return
+                }
+                guard let animation = Animation(syntax: value) else { return nil }
                 self = .animated(animation)
-                return
+            case ("interactive", "timingCurve"):
+                guard let curve = value.flatMap(UnitCurve.init(syntax:)) else { return nil }
+                self = .interactive(timingCurve: curve)
+            case (nil, nil):
+                // `.animated.threshold(.visible(0.9))` and `.interactive.animation(.bouncy)`
+                guard case .member(let base?, let name) = call.callee, let value,
+                      let configuration = ScrollTransitionConfiguration(syntax: base) else { return nil }
+                switch name {
+                case "animation":
+                    guard let animation = Animation(syntax: value) else { return nil }
+                    self = configuration.animation(animation)
+                case "threshold":
+                    guard let threshold = Threshold(syntax: value) else { return nil }
+                    self = configuration.threshold(threshold)
+                default: return nil
+                }
+            default: return nil
             }
         }
+    }
+}
 
-        return nil
+/// How much of an element has to be visible: `.visible`, `.hidden`, `.centered`, `.visible(0.5)`, or one of these with
+/// `.inset(by: 20)` or `.interpolated(towards: .visible, amount: 0.5)`.
+extension ScrollTransitionConfiguration.Threshold: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "ScrollTransitionConfiguration.Threshold") {
+        case "visible": self = .visible
+        case "hidden": self = .hidden
+        case "centered": self = .centered
+        default:
+            guard let call = syntax.callValue else { return nil }
+            if call.callee.memberName(allowingBase: "ScrollTransitionConfiguration.Threshold") == "visible" {
+                guard call.arguments.count == 1, let amount = call.unlabeledArgument(at: 0).flatMap({ Double(finiteSyntax: $0.expression) })
+                else { return nil }
+                self = .visible(amount)
+                return
+            }
+            guard case .member(let base?, let name) = call.callee, let threshold = Self(syntax: base) else { return nil }
+            switch (name, call.arguments.map(\.label)) {
+            case ("inset", ["by"]):
+                guard let distance = Double(finiteSyntax: call.arguments[0].expression) else { return nil }
+                self = threshold.inset(by: distance)
+            case ("interpolated", ["towards", "amount"]):
+                guard let other = Self(syntax: call.arguments[0].expression),
+                      let amount = Double(finiteSyntax: call.arguments[1].expression) else { return nil }
+                self = threshold.interpolated(towards: other, amount: amount)
+            default: return nil
+            }
+        }
     }
 }

@@ -23,6 +23,23 @@ extension SensoryFeedback: SyntaxConvertible {
             return
         }
 
+        // `.selection(.on)`, `.press(.button)` or `.release(.slider)`
+        if let call = syntax.callValue, let argument = call.unlabeledArgument(at: 0), call.arguments.count == 1 {
+            switch call.callee.memberName(allowingBase: "SensoryFeedback") {
+            case "selection":
+                guard let selection = SelectionFeedback(syntax: argument.expression) else { return nil }
+                self = .selection(selection)
+            case "press":
+                guard let press = PressFeedback(syntax: argument.expression) else { return nil }
+                self = .press(press)
+            case "release":
+                guard argument.expression.memberName(allowingBase: "SensoryFeedback.ReleaseFeedback") == "slider" else { return nil }
+                self = .release(.slider)
+            default: return nil
+            }
+            return
+        }
+
         // Handle function calls like .impact(flexibility:intensity:) or .impact(weight:intensity:)
         if case .call(let functionCall) = syntax,
            functionCall.callee.memberName(allowingBase: "SensoryFeedback") == "impact" {
@@ -73,6 +90,31 @@ extension SensoryFeedback: SyntaxConvertible {
         }
 
         return nil
+    }
+}
+
+extension SensoryFeedback.SelectionFeedback: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "SensoryFeedback.SelectionFeedback") {
+        case "on": self = .on
+        case "off": self = .off
+        case "minimum": self = .minimum
+        case "maximum": self = .maximum
+        default: return nil
+        }
+    }
+}
+
+extension SensoryFeedback.PressFeedback: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "SensoryFeedback.PressFeedback") {
+        case "button": self = .button
+        case "buttonIconOnly": self = .buttonIconOnly
+        case "slider": self = .slider
+        case "tab": self = .tab
+        case "toggle": self = .toggle
+        default: return nil
+        }
     }
 }
 

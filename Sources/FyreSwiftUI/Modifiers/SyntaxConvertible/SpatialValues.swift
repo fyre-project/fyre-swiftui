@@ -129,6 +129,7 @@ extension Edge3D.Set: SyntaxConvertible {
         case "back": self = .back
         case "horizontal": self = .horizontal
         case "vertical": self = .vertical
+        case "depth": self = .depth
         case "all": self = .all
         default: return nil
         }

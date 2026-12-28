@@ -9,6 +9,7 @@ extension TabSearchActivation: SyntaxConvertible {
 
         switch name {
         case "automatic": self = .automatic
+        case "searchTabSelection": self = .searchTabSelection
         default: return nil
         }
     }

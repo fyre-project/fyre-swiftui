@@ -7,14 +7,19 @@ enum ScaleEffectModifier: @unchecked Sendable {
     case scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(x: CoreFoundation.CGFloat, y: CoreFoundation.CGFloat, anchor: SwiftUICore.UnitPoint)
     #if os(visionOS)
     case inDepth(x: CGFloat, y: CGFloat, z: CGFloat, anchor: UnitPoint3D)
+    case uniform(CGFloat, anchor: UnitPoint3D)
     #endif
 
     /// Whether it scales in depth. Then the fast layer, which only draws flat, leaves it to SwiftUI.
     var isInDepth: Bool {
         #if os(visionOS)
-        if case .inDepth = self { return true }
-        #endif
+        switch self {
+        case .inDepth, .uniform: return true
+        default: return false
+        }
+        #else
         return false
+        #endif
     }
 }
 
@@ -42,6 +47,13 @@ extension ScaleEffectModifier: RuntimeViewModifier {
             guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ CoreFoundation.CGFloat(finiteSyntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "ScaleEffectModifier", argument: "s")
             }
+            #if os(visionOS)
+            // A point that only space has, such as `.back`
+            if let point = syntax.argument(named: "anchor")?.expression, UnitPoint(syntax: point) == nil, let anchor = UnitPoint3D(syntax: point) {
+                self = .uniform(value0, anchor: anchor)
+                return
+            }
+            #endif
             let anchor: SwiftUICore.UnitPoint = try syntax.parseDefaultArgument(named: "anchor", default: .center, modifier: "ScaleEffectModifier")
             self = .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(value0, anchor: anchor)
             return
@@ -112,6 +124,8 @@ extension ScaleEffectModifier: RuntimeViewModifier {
         #if os(visionOS)
         case .inDepth(let x, let y, let z, let anchor):
             _content.scaleEffect(x: x, y: y, z: z, anchor: anchor)
+        case .uniform(let scale, let anchor):
+            _content.scaleEffect(scale, anchor: anchor)
         #endif
         }
     }

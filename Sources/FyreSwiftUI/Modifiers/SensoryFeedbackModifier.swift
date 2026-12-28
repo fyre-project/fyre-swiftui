@@ -8,7 +8,8 @@ import FyreBridge
 /// ```
 ///
 /// Others are `.warning`, `.error`, `.selection`, `.increase`, `.decrease`, `.start`, `.stop`, `.alignment`, `.levelChange`, `.pathComplete`, and
-/// `.impact` or `.impact(weight: .heavy, intensity: 0.5)`.
+/// `.impact` or `.impact(weight: .heavy, intensity: 0.5)`. For a control of its own, a page has `.press(.button)`, `.selection(.on)` and
+/// `.release(.slider)`.
 enum SensoryFeedbackModifier: @unchecked Sendable {
     case sensoryFeedback(SensoryFeedback, attributeName: String)
 }

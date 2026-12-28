@@ -109,6 +109,13 @@ extension PHPickerFilter: SyntaxConvertible {
         case "slomoVideos": self = .slomoVideos
         case "timelapseVideos": self = .timelapseVideos
         case "spatialMedia": self = .spatialMedia
+        case let ratio? where ["landscapeAspectRatio", "portraitAspectRatio"].contains(ratio):
+            #if compiler(>=6.4.4)
+            guard #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) else { return nil }
+            self = ratio == "landscapeAspectRatio" ? .landscapeAspectRatio : .portraitAspectRatio
+            #else
+            return nil
+            #endif
         case nil:
             guard let call = syntax.callValue, call.arguments.count == 1, let argument = call.arguments.first else { return nil }
             // PhotosUI ends the app if a list is empty.

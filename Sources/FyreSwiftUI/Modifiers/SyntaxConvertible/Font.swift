@@ -320,6 +320,10 @@ extension Font: SyntaxConvertible {
             case "footnote": return .footnote
             case "caption": return .caption
             case "caption2": return .caption2
+            #if os(visionOS)
+            case "extraLargeTitle": return .extraLargeTitle
+            case "extraLargeTitle2": return .extraLargeTitle2
+            #endif
             case "default":
                 return .default
             default:
@@ -615,6 +619,10 @@ extension Font.TextStyle: SyntaxConvertible {
         case "footnote": self = .footnote
         case "caption": self = .caption
         case "caption2": self = .caption2
+        #if os(visionOS)
+        case "extraLargeTitle": self = .extraLargeTitle
+        case "extraLargeTitle2": self = .extraLargeTitle2
+        #endif
         default: return nil
         }
     }

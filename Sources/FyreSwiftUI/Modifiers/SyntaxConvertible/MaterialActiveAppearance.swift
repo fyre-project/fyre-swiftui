@@ -11,6 +11,8 @@ extension MaterialActiveAppearance: SyntaxConvertible {
         case "inactive": self = .inactive
         #endif
         case "active": self = .active
+        case "automatic": self = .automatic
+        case "matchWindow": self = .matchWindow
         default: return nil
         }
     }

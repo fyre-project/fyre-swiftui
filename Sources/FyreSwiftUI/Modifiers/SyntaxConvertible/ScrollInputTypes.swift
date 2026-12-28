@@ -5,12 +5,8 @@ import SwiftUI
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 extension ScrollInputBehavior: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        guard case .member(let base, let name) = syntax,
-              base == nil else {
-            return nil
-        }
-
-        switch name {
+        switch syntax.memberName(allowingBase: "ScrollInputBehavior") {
+        case "automatic": self = .automatic
         case "enabled": self = .enabled
         case "disabled": self = .disabled
         default: return nil

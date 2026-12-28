@@ -2,21 +2,14 @@ import SwiftUI
 
 extension NamedCoordinateSpace: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        if case .call(let call) = syntax, call.callee.memberName(allowingBase: "NamedCoordinateSpace") == "named" {
-            guard call.arguments.count == 1,
-                  let name = call.unlabeledArgument(at: 0).flatMap({ String(syntax: $0.expression) })
-            else { return nil }
-            self = .named(name)
-            return
-        }
-
-        guard let name = syntax.memberName(allowingBase: "NamedCoordinateSpace") else {
-            return nil
-        }
-
-        switch name {
-        case "scrollView": self = .scrollView
-        default: return nil
+        switch ParsedCoordinateSpace(syntax: syntax) {
+        case .named(let name): self = .named(name)
+        case .scrollView(let axis?): self = .scrollView(axis: axis)
+        case .scrollView(nil): self = .scrollView
+        #if os(visionOS)
+        case .immersiveSpace: self = .immersiveSpace
+        #endif
+        case .local, .global, nil: return nil
         }
     }
 }

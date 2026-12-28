@@ -129,6 +129,32 @@ struct StyleValueTests {
         #expect(try !value(".drawOff", AnySymbolEffect.self).keepsMoving)
     }
 
+    @Test func feedback() throws {
+        #expect(try value(".selection(.on)") == SensoryFeedback.selection(.on))
+        #expect(try value(".press(.buttonIconOnly)") == SensoryFeedback.press(.buttonIconOnly))
+        #expect(try value(".release(.slider)") == SensoryFeedback.release(.slider))
+        #expect(isRefused(".release(.button)", SensoryFeedback.self))
+    }
+
+    @Test func scrollTransitions() throws {
+        let configurations: [(String, ScrollTransitionConfiguration)] = [
+            (".interactive(timingCurve: .easeIn)", .interactive(timingCurve: .easeIn)),
+            (".animated.threshold(.visible(0.9))", .animated.threshold(.visible(0.9))),
+            (".animated(.bouncy).threshold(.centered)", .animated(.bouncy).threshold(.centered)),
+            (".interactive.animation(.bouncy)", .interactive.animation(.bouncy)),
+            (".animated.threshold(.hidden.inset(by: 20))", .animated.threshold(.hidden.inset(by: 20))),
+            (
+                ".animated.threshold(.hidden.interpolated(towards: .visible, amount: 0.2))",
+                .animated.threshold(.hidden.interpolated(towards: .visible, amount: 0.2))
+            ),
+        ]
+        for (text, configuration) in configurations {
+            #expect(parts(of: try value(text, ScrollTransitionConfiguration.self)) == parts(of: configuration), "\(text)")
+        }
+        #expect(parts(of: configurations[0].1) != parts(of: ScrollTransitionConfiguration.interactive))
+        #expect(isRefused(".animated.threshold(.half)", ScrollTransitionConfiguration.self))
+    }
+
     @Test func colorsAndGradients() throws {
         #expect(try value(".red.headroom(2)") == Color.red.headroom(2))
         #expect(try value(".red.headroom(nil)") == Color.red.headroom(nil))
@@ -136,6 +162,18 @@ struct StyleValueTests {
         #expect(try value(".red.gradient.colorSpace(.perceptual)") == Color.red.gradient.colorSpace(.perceptual))
         #expect(try value(".red.gradient.colorSpace(.device)", AnyGradient.self) != Color.red.gradient.colorSpace(.perceptual))
         #expect(isRefused(".red.gradient.colorSpace(.loud)", AnyGradient.self))
+    }
+
+    @Test func spacesAndDirections() throws {
+        #expect(try value(".scrollView(axis: .vertical)") == NamedCoordinateSpace.scrollView(axis: .vertical))
+        #expect(try value(".scrollView", ParsedCoordinateSpace.self).coordinateSpace == NamedCoordinateSpace.scrollView.coordinateSpace)
+        #expect(
+            try value(".scrollView(axis: .vertical)", ParsedCoordinateSpace.self).coordinateSpace
+                == NamedCoordinateSpace.scrollView(axis: .vertical).coordinateSpace
+        )
+        #expect(try value(".mirrors(in: .leftToRight)") == LayoutDirectionBehavior.mirrors(in: .leftToRight))
+        #expect(try value(".matchWindow") == MaterialActiveAppearance.matchWindow)
+        #expect(isRefused(".scrollView(axis: .depth)", NamedCoordinateSpace.self))
     }
 
     @Test func files() throws {
@@ -173,6 +211,21 @@ struct StyleValueTests {
         #expect(parts(of: try value(".accessoryBar(id: 'filters')", ToolbarPlacement.self)) == parts(of: ToolbarPlacement.accessoryBar(id: "filters")))
         #expect(try value(".window", ContainerBackgroundPlacement.self) == .window)
         #expect(try value("[.focusEffect, .interaction]", ContentShapeKinds.self) == [.focusEffect, .interaction])
+    }
+    #endif
+
+    #if os(visionOS)
+    @Test func valuesOfVisionPros() throws {
+        #expect(try value(".systemOverlayAppearance") == Animation.systemOverlayAppearance)
+        #expect(try value(".extraLargeTitle2") == Font.extraLargeTitle2)
+        #expect(try value(".system(.extraLargeTitle)") == Font.system(.extraLargeTitle))
+        #expect(try value("[.depth, .top]", Edge3D.Set.self) == [.depth, .top])
+        for (text, anchor) in [
+            (".scene(.center)", OrnamentAttachmentAnchor.scene(.center)), (".scene(UnitPoint(x: 0.2, y: 1))", .scene(UnitPoint(x: 0.2, y: 1))),
+            (".parent(.topBack)", .parent(.topBack)),
+        ] {
+            #expect(parts(of: try value(text, OrnamentAttachmentAnchor.self)) == parts(of: anchor), "\(text)")
+        }
     }
     #endif
 }
