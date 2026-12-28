@@ -1,13 +1,9 @@
 import SwiftUI
 
-/// Modifier for setting text input autocapitalization behavior.
+/// Says what the keyboard on the screen writes in capital letters: `.never`, `.words`, `.sentences` or `.characters`.
 ///
-/// Usage:
 /// ```vml
-/// <textfield modifiers="textInputAutocapitalization(.never)">
-/// <textfield modifiers="textInputAutocapitalization(.words)">
-/// <textfield modifiers="textInputAutocapitalization(.sentences)">
-/// <textfield modifiers="textInputAutocapitalization(.characters)">
+/// <TextField name="city" style="textInputAutocapitalization(.words)" />
 /// ```
 #if !os(macOS)
 enum TextInputAutocapitalizationModifier: @unchecked Sendable {

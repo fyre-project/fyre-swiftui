@@ -1,12 +1,14 @@
 import SwiftUI
-/// Modifier for setting presentation background.
+/// Fills a sheet, a cover or a popover, with a color, a gradient or a material. It belongs on what they show.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="presentationBackground(.blue)">...</vstack>
-/// <vstack modifiers="presentationBackground(.ultraThinMaterial)">...</vstack>
-/// <vstack modifiers="presentationBackground(content: bgView)">...</vstack>
+/// <VStack showsNote="false" style="sheet(isPresented: attr(showsNote), content: :note)">
+///     <Text>One note</Text>
+///     <Text template="note" style="presentationBackground(.yellow)">Answer Ada</Text>
+/// </VStack>
 /// ```
+///
+/// `presentationBackground(content: :paper)` takes the background from a template of the same element. It can also have an `alignment`.
 enum PresentationBackgroundModifier: @unchecked Sendable {
     case presentationBackgroundStyle(AnyShapeStyle)
     case presentationBackgroundContent(alignment: Alignment, content: ViewReference)

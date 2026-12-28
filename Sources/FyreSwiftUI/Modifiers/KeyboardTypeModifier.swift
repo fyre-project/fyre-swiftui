@@ -3,13 +3,11 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Modifier for setting the keyboard type for text fields.
+/// Chooses the keyboard on the screen: `.default`, `.asciiCapable`, `.numbersAndPunctuation`, `.URL`, `.numberPad`, `.phonePad`, `.namePhonePad`,
+/// `.emailAddress`, `.decimalPad`, `.twitter`, `.webSearch` or `.asciiCapableNumberPad`.
 ///
-/// Usage:
 /// ```vml
-/// <textfield modifiers="keyboardType(.emailAddress)">
-/// <textfield modifiers="keyboardType(.numberPad)">
-/// <textfield modifiers="keyboardType(.phonePad)">
+/// <TextField name="email" style="keyboardType(.emailAddress)" />
 /// ```
 #if os(iOS) || os(tvOS) || os(visionOS)
 enum KeyboardTypeModifier: @unchecked Sendable {

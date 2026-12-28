@@ -1,10 +1,9 @@
 import SwiftUI
-/// Modifier for redacting content.
+/// Hides the content inside. `.placeholder` shows gray bars in its place, `.privacy` hides only what has `privacySensitive()`, and `.invalidated`
+/// marks what is about to change.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="redacted(reason: .placeholder)">
-/// <text modifiers="redacted(reason: .privacy)">
+/// <Text style="redacted(reason: .placeholder)">Ada is on her way</Text>
 /// ```
 enum RedactedModifier: @unchecked Sendable {
     case redacted(reason: RedactionReasons)

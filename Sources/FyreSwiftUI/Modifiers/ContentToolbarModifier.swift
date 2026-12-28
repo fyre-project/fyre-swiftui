@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// ContentToolbar modifier dispatching `<ToolbarItem>`, `<ToolbarItemGroup>`, `<ToolbarTitleMenu>`,
-/// and plain view children via ``FyreToolbarContent``.
+/// Puts the items of a template into the toolbar of a certain place. The only one is `.tabViewSidebar`, the sidebar of a `<TabView>` on iPad and
+/// Apple Vision Pro.
 ///
-/// ## Usage
 /// ```vml
-/// <NavigationStack style="contentToolbar(for: .tabViewSidebar, content: toolbarContent)">
-///     <ToolbarItem template="toolbarContent" placement="primaryAction">
-///         <Button><Text>Action</Text></Button>
-///     </ToolbarItem>
-/// </NavigationStack>
+/// <TabView style="tabViewStyle(.sidebarAdaptable).contentToolbar(for: .tabViewSidebar, content: :tools)">
+///     <Tab title="Photos" systemImage="photo"><Text>No photos yet</Text></Tab>
+///     <ToolbarItem template="tools" placement="primaryAction"><Button>Edit</Button></ToolbarItem>
+/// </TabView>
 /// ```
 @MainActor
 enum ContentToolbarModifier: @unchecked Sendable {

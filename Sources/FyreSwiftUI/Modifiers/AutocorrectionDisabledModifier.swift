@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Modifier for disabling autocorrection on text fields.
+/// Keeps the system from correcting what people type. `autocorrectionDisabled(false)` allows it.
 ///
-/// Usage:
 /// ```vml
-/// <textfield modifiers="autocorrectionDisabled()">
-/// <textfield modifiers="autocorrectionDisabled(true)">
-/// <textfield modifiers="autocorrectionDisabled(false)">
+/// <TextField name="username" style="autocorrectionDisabled()" />
 /// ```
 enum AutocorrectionDisabledModifier: @unchecked Sendable {
     case autocorrectionDisabled(Bool)

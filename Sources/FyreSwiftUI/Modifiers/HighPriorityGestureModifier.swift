@@ -1,31 +1,16 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for attaching high-priority gestures to views.
-/// High-priority gestures take precedence over gestures defined by the containing view.
-/// Gesture callbacks dispatch events to JavaScript.
+/// A `gesture` that comes before those of what is inside. Here, the button never hears a tap.
 ///
-/// Usage:
 /// ```vml
-/// <!-- High-priority drag gesture -->
-/// <vstack modifiers="highPriorityGesture(DragGesture().onChanged(panning).onEnded(panned))">
-///
-/// <!-- High-priority tap gesture -->
-/// <vstack modifiers="highPriorityGesture(TapGesture().onEnded(tapped))">
-///
-/// <!-- With gesture mask -->
-/// <vstack modifiers="highPriorityGesture(TapGesture().onEnded(tapped), including: .gesture)">
-///
-/// <!-- With isEnabled control -->
-/// <vstack modifiers="highPriorityGesture(TapGesture().onEnded(tapped), isEnabled: false)">
+/// <HStack style="highPriorityGesture(TapGesture().onEnded(opened))">
+///     <Text>Order 42</Text>
+///     <Button>Track</Button>
+/// </HStack>
 /// ```
 ///
-/// JavaScript:
-/// ```javascript
-/// element.addEventListener("panning", (e) => {
-///     console.log("Drag location:", e.detail.location);
-/// });
-/// ```
+/// It takes the same gestures as `gesture`, and also `including` and `isEnabled`.
 enum HighPriorityGestureModifier: @unchecked Sendable {
     case highPriorityGesture(ParsedGesture, including: GestureMask, isEnabled: Bool)
 }

@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// Modifier for adding keyboard shortcuts to buttons and controls.
+/// Lets people press keys instead of a button. The Command key is one of them if `modifiers` does not say otherwise.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="keyboardShortcut(.defaultAction)">
-/// <button modifiers="keyboardShortcut(.cancelAction)">
-/// <button modifiers='keyboardShortcut("s", modifiers: .command)'>
-/// <button modifiers='keyboardShortcut("[", localization: .withoutMirroring)'>
+/// <Button style="keyboardShortcut('s')">Save</Button>
+/// <Button style="keyboardShortcut('s', modifiers: [.command, .shift])">Save a Copy</Button>
+///
+/// <!-- Return and Escape -->
+/// <Button style="keyboardShortcut(.defaultAction)">Send</Button>
+/// <Button style="keyboardShortcut(.cancelAction)">Cancel</Button>
 /// ```
+///
+/// With `localization: .withoutMirroring`, a key such as `[` stays the same where people write from right to left.
 #if os(iOS) || os(macOS) || os(visionOS)
 enum KeyboardShortcutModifier: @unchecked Sendable {
     case shortcut(KeyboardShortcut)

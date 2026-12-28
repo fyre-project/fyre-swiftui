@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// Modifier for displaying an immersive environment picker on visionOS.
+/// Adds the buttons of a template to the menu with the surroundings, which the video player on an Apple Vision Pro has.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="immersiveEnvironmentPicker(content: environmentOptions)">
-///     <button template="environmentOptions">
-///         <text template="label">Option 1</text>
-///     </button>
-/// </vstack>
+/// <VideoPlayer url="/film.mp4" style="immersiveEnvironmentPicker(content: :places)">
+///     <Button template="places">Cinema</Button>
+/// </VideoPlayer>
 /// ```
-///
-/// Note: This modifier is only available on visionOS.
 #if os(visionOS)
 enum ImmersiveEnvironmentPickerModifier: @unchecked Sendable {
     case immersiveEnvironmentPicker(content: ViewReference)

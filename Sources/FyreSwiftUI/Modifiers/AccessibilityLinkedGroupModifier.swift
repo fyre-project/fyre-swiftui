@@ -1,24 +1,15 @@
 import SwiftUI
 
-/// Modifier for accessibility linked groups.
+/// Links elements that stand far from each other, so that people with VoiceOver can go straight from one to the next.
 ///
-/// Links multiple accessibility elements so that the user can quickly navigate
-/// from one element to another, even when the elements are not near each other
-/// in the accessibility hierarchy.
-///
-/// Usage:
 /// ```vml
-/// <!-- First, create a namespace context -->
-/// <namespacecontext id="linkedGroup">
-///     <!-- Then use accessibilityLinkedGroup on views that should be linked -->
-///     <text modifiers="accessibilityLinkedGroup(id: 'group1', in: linkedGroup)">Item 1</text>
-///     <text modifiers="accessibilityLinkedGroup(id: 'group1', in: linkedGroup)">Item 2</text>
-/// </namespacecontext>
+/// <NamespaceContext id="recipe">
+///     <Text style="accessibilityLinkedGroup(id: 'flour', in: recipe)">500 g of flour</Text>
+///     <Text style="accessibilityLinkedGroup(id: 'flour', in: recipe)">Sift the flour into a bowl</Text>
+/// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `id`: A unique identifier for the linked group (string, int, or identifier)
-/// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
+/// All elements with the same `id`, a text or a number, belong together. `in` is the `id` of a `<NamespaceContext>` around them.
 enum AccessibilityLinkedGroupModifier: @unchecked Sendable {
     case accessibilityLinkedGroup(id: AnyHashable, in: String)
 }

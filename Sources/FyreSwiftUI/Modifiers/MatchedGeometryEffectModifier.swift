@@ -1,24 +1,15 @@
 import SwiftUI
 
-/// Modifier for matched geometry effects.
+/// Lets one element grow out of the place of another one. A script takes one of them away and adds the other one in the same animation.
 ///
-/// Creates a synchronized animation between views that share the same ID and namespace.
-///
-/// Usage:
 /// ```vml
-/// <!-- First, create a namespace context -->
-/// <namespacecontext id="heroAnimation">
-///     <!-- Then use matchedGeometryEffect on views that should animate together -->
-///     <image systemname="star.fill" modifiers="matchedGeometryEffect(id: 'starIcon', in: heroAnimation)" />
-/// </namespacecontext>
+/// <NamespaceContext id="card">
+///     <Image systemName="photo" style="matchedGeometryEffect(id: 'picture', in: card)" />
+/// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `id`: A unique identifier for the geometry effect (string, int, or identifier)
-/// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
-/// - `properties`: Which properties to match (`.frame`, `.position`, `.size`). Default: `.frame`
-/// - `anchor`: The anchor point for alignment. Default: `.center`
-/// - `isSource`: Whether this view is the source of the geometry. Default: `true`
+/// Both have the same `id`, a text or a number, and `in` is the `id` of a `<NamespaceContext>` around them. `properties` is `.frame`, `.position` or
+/// `.size`, and `anchor` the point at which they meet. With `isSource: false`, an element follows the other one. Exactly one of them leads.
 enum MatchedGeometryEffectModifier: @unchecked Sendable {
     case matchedGeometryEffect(id: AnyHashable, in: String, properties: MatchedGeometryProperties, anchor: UnitPoint, isSource: Bool)
 }

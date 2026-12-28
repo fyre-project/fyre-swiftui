@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Modifier for setting the content transition.
+/// Says how a text or a symbol changes in an animation: `.numericText()`, `.interpolate`, `.opacity`, `.symbolEffect` or `.identity`.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="contentTransition(.opacity)">Hello</text>
-/// <text modifiers="contentTransition(.interpolate)">Counter</text>
-/// <text modifiers="contentTransition(.symbolEffect)">Symbol</text>
+/// <Text style="contentTransition(.numericText(countsDown: true))">9</Text>
 /// ```
 enum ContentTransitionModifier: @unchecked Sendable {
     case contentTransition(ContentTransition)

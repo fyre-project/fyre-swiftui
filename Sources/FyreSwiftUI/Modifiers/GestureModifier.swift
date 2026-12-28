@@ -1,37 +1,23 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for attaching gestures to views.
-/// Gesture callbacks dispatch events to JavaScript.
+/// Sends events to the page while people make a gesture. Without `onChanged` or `onEnded`, it sends nothing.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Simple gestures with callbacks -->
-/// <vstack modifiers="gesture(DragGesture().onChanged(panning).onEnded(panned))">
-/// <vstack modifiers="gesture(TapGesture(count: 2).onEnded(doubleTapped))">
+/// <Circle style="fill(.red).frame(width: 40, height: 40).gesture(DragGesture().onChanged(moving).onEnded(moved))" />
+/// <Text style="gesture(TapGesture(count: 2).onEnded(doubleTapped))">Tap twice</Text>
 ///
-/// <!-- Without onChanged or onEnded, a gesture sends nothing -->
-/// <vstack modifiers="gesture(DragGesture())">
-///
-/// <!-- Composed gestures -->
-/// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(movedAfterPress))">
-/// <vstack modifiers="gesture(MagnificationGesture().simultaneously(with: RotationGesture()).onChanged(transform))">
-/// <vstack modifiers="gesture(TapGesture().exclusively(before: LongPressGesture()).onEnded(tapOrPress))">
-///
-/// <!-- A gesture inside a composed one can have callbacks, too -->
-/// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(rowMoved)))">
-///
-/// <!-- With gesture mask -->
-/// <vstack modifiers="gesture(TapGesture().onEnded(tapped), including: .gesture)">
-///
-/// <!-- With isEnabled control -->
-/// <vstack modifiers="gesture(TapGesture().onEnded(tapped), isEnabled: false)">
+/// <!-- Two gestures at once, one after the other, and only one of the two -->
+/// <Image systemName="map" style="gesture(MagnifyGesture().simultaneously(with: RotateGesture()).onChanged(turning))" />
+/// <Text style="gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(rowMoved)))">Hold, then drag</Text>
+/// <Text style="gesture(TapGesture().exclusively(before: LongPressGesture()).onEnded(tappedOrHeld))">Tap or hold</Text>
 /// ```
 ///
-/// JavaScript:
+/// `including: .gesture` leaves out the gestures of what is inside, and `isEnabled: false` turns this one off.
+///
 /// ```javascript
-/// element.addEventListener("panning", (e) => {
-///     console.log("Drag location:", e.detail.location);
+/// circle.addEventListener("moving", (event) => {
+///     console.log(event.detail.location.x, event.detail.location.y);
 /// });
 /// ```
 enum GestureModifier: @unchecked Sendable {

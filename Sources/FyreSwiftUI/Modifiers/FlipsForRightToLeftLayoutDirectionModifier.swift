@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Modifier for flipping views for right-to-left layout direction.
+/// Mirrors an element where people write from right to left, for example an arrow.
 ///
-/// Usage:
 /// ```vml
-/// <image systemname="arrow.right" modifiers="flipsForRightToLeftLayoutDirection(true)"/>
-/// <image systemname="arrow.right" modifiers="flipsForRightToLeftLayoutDirection(false)"/>
+/// <Image systemName="arrow.right" style="flipsForRightToLeftLayoutDirection(true)" />
 /// ```
 enum FlipsForRightToLeftLayoutDirectionModifier: @unchecked Sendable {
     case flipsForRightToLeftLayoutDirection(Bool)

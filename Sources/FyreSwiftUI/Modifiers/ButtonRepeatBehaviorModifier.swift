@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Modifier for setting the button repeat behavior.
+/// Says whether a button acts again and again while people hold it: `.enabled`, `.disabled` or `.automatic`.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="buttonRepeatBehavior(.enabled)">Hold to repeat</button>
-/// <button modifiers="buttonRepeatBehavior(.disabled)">Single tap only</button>
-/// <button modifiers="buttonRepeatBehavior(.automatic)">Auto</button>
+/// <Button style="buttonRepeatBehavior(.enabled)">Louder</Button>
 /// ```
 enum ButtonRepeatBehaviorModifier: @unchecked Sendable {
     case buttonRepeatBehavior(ButtonRepeatBehavior)

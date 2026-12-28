@@ -1,14 +1,17 @@
 import SwiftUI
 import FyreBridge
 
-/// Confirmation dialog presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
+/// Lets people choose what happens, while the attribute is true. When the dialog closes, the page hears `dismiss`, and writes the attribute.
 ///
-/// ## Usage
 /// ```vml
-/// <VStack style='confirmationDialog("Choose Option", isPresented: attr(showDialog), titleVisibility: .visible, actions: :dialogActions)'>
-///     <Button template="dialogActions"><Text>Option 1</Text></Button>
+/// <VStack asking="false" style="confirmationDialog('Delete this photo?', isPresented: attr(asking), titleVisibility: .visible, actions: :choices, message: :reason)">
+///     <Image systemName="photo" />
+///     <Button template="choices" role="destructive">Delete</Button>
+///     <Text template="reason">Nobody can bring it back.</Text>
 /// </VStack>
 /// ```
+///
+/// `titleVisibility` and `message` can be left out.
 @MainActor
 enum ConfirmationDialogModifier: @unchecked Sendable {
     case titleIsPresentedActions(title: String, isPresented: NodeAttributeReference<Bool>, titleVisibility: Visibility, actions: ViewReference)

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Modifier for setting the background style.
+/// Says what `.background` means in an element and in all that is inside: a color, a gradient or a material.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="backgroundStyle(.blue)">...</vstack>
-/// <vstack modifiers="backgroundStyle(.ultraThinMaterial)">...</vstack>
-/// <vstack modifiers="backgroundStyle(.linearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">...</vstack>
+/// <VStack style="backgroundStyle(.yellow)">
+///     <Text style="padding().background(.background, in: .rect(cornerRadius: 8))">Answer Ada</Text>
+/// </VStack>
 /// ```
 enum BackgroundStyleModifier: @unchecked Sendable {
     case backgroundStyle(AnyShapeStyle)

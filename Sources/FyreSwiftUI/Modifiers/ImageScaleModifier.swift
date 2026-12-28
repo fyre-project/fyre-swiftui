@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Modifier for setting image scale.
+/// Makes the symbols inside larger or smaller than the text next to them: `.small`, `.medium` or `.large`.
 ///
-/// Usage:
 /// ```vml
-/// <image systemname="star.fill" modifiers="imageScale(.large)">
-/// <image systemname="star.fill" modifiers="imageScale(.small)">
+/// <Label systemImage="star.fill" style="imageScale(.large)">Best of the week</Label>
 /// ```
 enum ImageScaleModifier: @unchecked Sendable {
     case imageScale(Image.Scale)

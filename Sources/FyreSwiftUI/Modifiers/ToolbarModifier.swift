@@ -1,16 +1,19 @@
 import SwiftUI
-/// Toolbar modifier dispatching `<ToolbarItem>`, `<ToolbarItemGroup>`, `<ToolbarTitleMenu>`,
-/// and plain view children via ``FyreToolbarContent`` / ``FyreCustomizableToolbarContent``.
+/// Puts the content of a template into the toolbar: `<ToolbarItem>`, `<ToolbarItemGroup>`, `<ToolbarTitleMenu>` and other views.
 ///
-/// ## Usage
 /// ```vml
-/// <NavigationStack style="toolbar(content: toolbarContent)">
-///     <ToolbarItem template="toolbarContent" placement="primaryAction">
-///         <Button><Text>Action</Text></Button>
-///     </ToolbarItem>
+/// <NavigationStack>
+///     <List style="toolbar(content: :tools)">
+///         <Text>Milk</Text>
+///         <ToolbarItem template="tools" placement="primaryAction">
+///             <Button>Edit</Button>
+///         </ToolbarItem>
+///     </List>
 /// </NavigationStack>
-/// <NavigationSplitView style="toolbar(removing: .sidebarToggle)" />
 /// ```
+///
+/// With `toolbar(id: 'list', content: :tools)`, people can arrange the items on a Mac and an iPad. `toolbar(removing: .sidebarToggle)` takes away
+/// what the system has put there: `.sidebarToggle`, `.title` or `.search`.
 @MainActor
 enum ToolbarModifier: @unchecked Sendable {
     case content(content: ViewReference)

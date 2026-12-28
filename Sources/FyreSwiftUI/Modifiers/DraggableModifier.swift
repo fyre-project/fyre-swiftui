@@ -2,21 +2,22 @@ import SwiftUI
 import FyreBridge
 import UniformTypeIdentifiers
 
-/// Lets people drag an element. What they drag is a text, an address or a picture.
+/// Lets people drag an element. What they drag is a text, an address or a picture of the app.
 ///
 /// ```vml
-/// <Text style='draggable("item-1")'>A text</Text>
-/// <Text style='draggable(URL(string: "/report"))'>An address</Text>
-/// <Text style='draggable(Image("map"))'>A picture of the app</Text>
+/// <Text style="draggable('Milk')">Milk</Text>
+/// <Text style="draggable(URL(string: '/recipes/bread'))">Bread</Text>
+/// <Text style="draggable(Image('map'))">The way to the shop</Text>
 ///
-/// <!-- One item of a dragContainer(), dragged by its id -->
-/// <Text style='draggable(containerItemID: "a")'>Drag me</Text>
-///
-/// <Text style='draggable("item-1", preview: :dragPreview)'>
-///   Drag me
-///   <Text template="dragPreview">Dragging</Text>
+/// <!-- With something else under the finger -->
+/// <Text style="draggable('Butter', preview: :dragged)">
+///     Butter
+///     <Label template="dragged" systemImage="cart">Butter</Label>
 /// </Text>
 /// ```
+///
+/// `draggable(containerItemID: "a")` is one item of a `dragContainer()`, which people drag by its id. On an iPhone, iPad and Apple Vision Pro, that
+/// needs version 27.
 #if os(iOS) || os(macOS) || os(visionOS)
 enum DraggableModifier: @unchecked Sendable {
     case draggable(payload: FyreTransferPayload, preview: ViewReference?)

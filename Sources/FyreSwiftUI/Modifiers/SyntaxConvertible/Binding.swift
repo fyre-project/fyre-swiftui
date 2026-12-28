@@ -74,7 +74,10 @@ private enum UnidirectionalEventJSON {
 ///
 /// ## Usage in Markup
 /// ```vml
-/// <VStack style='alert("Delete?", isPresented: attr(showAlert), actions: :deleteActions)' />
+/// <VStack showAlert="false" style="alert('Delete?', isPresented: attr(showAlert), actions: :deleteActions)">
+///     <Text>One photo</Text>
+///     <Button template="deleteActions" role="destructive">Delete</Button>
+/// </VStack>
 /// ```
 struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {
     /// Exact camelCase attribute name (e.g. `"showAlert"`).

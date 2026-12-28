@@ -1,11 +1,11 @@
 import SwiftUI
-/// Modifier for setting Touch Bar item presence on macOS.
+/// Says whether people can take a view out of a `touchBar`: not with `.required`, but with `.default`, and with `.optional` they have to put it there
+/// first. The text names the view for the system.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers='touchBarItemPresence(.default("myButton"))'>
-/// <button modifiers='touchBarItemPresence(.optional("optionalItem"))'>
-/// <button modifiers='touchBarItemPresence(.required("requiredItem"))'>
+/// <TextField name="note" style="touchBar(:tools)">
+///     <Button template="tools" style="touchBarItemPresence(.optional('bold'))">Bold</Button>
+/// </TextField>
 /// ```
 #if os(macOS)
 enum TouchBarItemPresenceModifier: @unchecked Sendable {

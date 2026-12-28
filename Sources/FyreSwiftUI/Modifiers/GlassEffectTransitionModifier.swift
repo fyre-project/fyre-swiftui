@@ -4,7 +4,9 @@ import SwiftUI
 /// Chooses how a glass effect comes and goes: `.matchedGeometry`, `.materialize` or `.identity`.
 ///
 /// ```vml
-/// <Text style='glassEffect().glassEffectID("play", in: glass).glassEffectTransition(.materialize)'>Play</Text>
+/// <NamespaceContext id="player">
+///     <Text style='glassEffect().glassEffectID("play", in: player).glassEffectTransition(.materialize)'>Play</Text>
+/// </NamespaceContext>
 /// ```
 enum GlassEffectTransitionModifier: @unchecked Sendable {
     case glassEffectTransition(SwiftUI.GlassEffectTransition)

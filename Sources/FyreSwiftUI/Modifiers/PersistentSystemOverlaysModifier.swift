@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for controlling persistent system overlay visibility.
+/// Hides what the system always shows on top of an app, such as the bar at the lower edge of an iPhone: `.hidden`, `.visible` or `.automatic`.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="persistentSystemOverlays(.hidden)">...</vstack>
-/// <vstack modifiers="persistentSystemOverlays(.visible)">...</vstack>
-/// <vstack modifiers="persistentSystemOverlays(.automatic)">...</vstack>
+/// <Image systemName="film" style="persistentSystemOverlays(.hidden)" />
 /// ```
 enum PersistentSystemOverlaysModifier: @unchecked Sendable {
     case persistentSystemOverlays(Visibility)

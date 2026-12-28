@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Modifier for tagging views for interaction activity tracking.
+/// Names an element for the system, which measures what people do with it, such as scrolling.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers='interactionActivityTrackingTag("myButton")'>Click me</button>
+/// <List style="interactionActivityTrackingTag('orders')">
+///     <Text>Order 42</Text>
+/// </List>
 /// ```
 enum InteractionActivityTrackingTagModifier: @unchecked Sendable {
     case interactionActivityTrackingTag(String)

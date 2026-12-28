@@ -2,22 +2,12 @@ import SwiftUI
 import Symbols
 import FyreBridge
 
-/// Modifier for adding symbol effect animations to SF Symbol images.
+/// Animates the symbols inside. With `isActive`, the effect goes on while the attribute is true. With `value`, it runs once each time the attribute
+/// changes. Without both, it never stops.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Indefinite effect (continuous animation) -->
-/// <image systemname="wifi" modifiers="symbolEffect(.variableColor, isActive: attr(animating))" />
-/// <image systemname="bell" modifiers="symbolEffect(.bounce, options: .repeating, isActive: attr(active))" />
-///
-/// <!-- Discrete effect (triggered by value change) -->
-/// <image systemname="star.fill" modifiers="symbolEffect(.bounce, value: count)" />
-/// <image systemname="heart.fill" modifiers="symbolEffect(.pulse, options: .speed(2), value: likes)" />
-///
-/// <!-- Effect variants -->
-/// <image systemname="wifi" modifiers="symbolEffect(.variableColor.iterative)" />
-/// <image systemname="arrow.up" modifiers="symbolEffect(.bounce.up)" />
-/// <image systemname="star" modifiers="symbolEffect(.scale.up, isActive: attr(highlighted))" />
+/// <Image systemName="wifi" searching="true" style="symbolEffect(.variableColor.iterative, isActive: attr(searching))" />
+/// <Image systemName="heart.fill" likes="12" style="symbolEffect(.bounce.up, options: .speed(2), value: attr(likes))" />
 /// ```
 enum SymbolEffectModifier: @unchecked Sendable {
     /// Indefinite effect controlled by a reactive `attr(name)` attribute read

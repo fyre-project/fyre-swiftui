@@ -1,31 +1,16 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for attaching simultaneous gestures to views.
-/// Simultaneous gestures can be recognized at the same time as other gestures.
-/// Gesture callbacks dispatch events to JavaScript.
+/// A `gesture` that works at the same time as those of what is inside. Here, both the page and the button hear a tap.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Simultaneous drag gesture -->
-/// <vstack modifiers="simultaneousGesture(DragGesture().onChanged(panning).onEnded(panned))">
-///
-/// <!-- Simultaneous rotation gesture -->
-/// <vstack modifiers="simultaneousGesture(RotationGesture().onChanged(rotating).onEnded(rotateEnd))">
-///
-/// <!-- With gesture mask -->
-/// <vstack modifiers="simultaneousGesture(TapGesture().onEnded(tapped), including: .gesture)">
-///
-/// <!-- With isEnabled control -->
-/// <vstack modifiers="simultaneousGesture(TapGesture().onEnded(tapped), isEnabled: false)">
+/// <HStack style="simultaneousGesture(TapGesture().onEnded(rowTapped))">
+///     <Text>Order 42</Text>
+///     <Button>Track</Button>
+/// </HStack>
 /// ```
 ///
-/// JavaScript:
-/// ```javascript
-/// element.addEventListener("panning", (e) => {
-///     console.log("Drag location:", e.detail.location);
-/// });
-/// ```
+/// It takes the same gestures as `gesture`, and also `including` and `isEnabled`.
 enum SimultaneousGestureModifier: @unchecked Sendable {
     case simultaneousGesture(ParsedGesture, including: GestureMask, isEnabled: Bool)
 }

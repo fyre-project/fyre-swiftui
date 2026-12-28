@@ -3,15 +3,11 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Modifier for setting autocapitalization on text fields.
-/// Note: This modifier is deprecated. Use textInputAutocapitalization() instead.
+/// Says what the keyboard on the screen writes in capital letters: `.none`, `.words`, `.sentences` or `.allCharacters`. SwiftUI has deprecated it,
+/// and `textInputAutocapitalization` does the same.
 ///
-/// Usage:
 /// ```vml
-/// <textfield modifiers="autocapitalization(.none)">
-/// <textfield modifiers="autocapitalization(.words)">
-/// <textfield modifiers="autocapitalization(.sentences)">
-/// <textfield modifiers="autocapitalization(.allCharacters)">
+/// <TextField name="city" style="autocapitalization(.words)" />
 /// ```
 #if os(iOS) || os(tvOS) || os(visionOS)
 enum AutocapitalizationModifier: @unchecked Sendable {

@@ -1,15 +1,13 @@
 import SwiftUI
-/// Modifier for setting tab item label.
+/// Gives a view in a `<TabView>` the label of its tab, from a template. SwiftUI has deprecated it, and recommends a `<Tab>`.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="tabItem(tabLabel)">
-///     Content
-///     <label template="tabLabel">
-///         <text template="title">Tab</text>
-///         <image template="icon" systemname="star"/>
-///     </label>
-/// </text>
+/// <TabView>
+///     <Text style="tabItem(:tab)">
+///         Water the plants
+///         <Label template="tab" systemImage="sun.max">Today</Label>
+///     </Text>
+/// </TabView>
 /// ```
 enum TabItemModifier: @unchecked Sendable {
     case tabItem(ViewReference)

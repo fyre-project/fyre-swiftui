@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Modifier for setting the hover effect on a list row.
+/// Chooses how a row in a list changes when people look at it: `.automatic`, `.highlight` or `.lift`. Only Apple Vision Pro has this.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="listRowHoverEffect(.automatic)">
-/// <text modifiers="listRowHoverEffect(.highlight)">
-/// <text modifiers="listRowHoverEffect(.lift)">
+/// <List>
+///     <Text style="listRowHoverEffect(.lift)">Mars</Text>
+/// </List>
 /// ```
 enum ListRowHoverEffectModifier: @unchecked Sendable {
     #if os(visionOS)

@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for configuring VoiceOver to always include punctuation.
+/// Lets VoiceOver read each comma and period, for example in code. `speechAlwaysIncludesPunctuation(false)` leaves that to VoiceOver.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="speechAlwaysIncludesPunctuation()">Hello, World!</text>
-/// <text modifiers="speechAlwaysIncludesPunctuation(true)">Hello, World!</text>
-/// <text modifiers="speechAlwaysIncludesPunctuation(false)">Hello, World!</text>
+/// <Text style="speechAlwaysIncludesPunctuation()">print("Hello, Ada!")</Text>
 /// ```
 enum SpeechAlwaysIncludesPunctuationModifier: @unchecked Sendable {
     case speechAlwaysIncludesPunctuation(Bool)

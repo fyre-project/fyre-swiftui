@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Modifier for disabling the focus effect.
+/// Takes away what the system draws around or behind an element with the focus. The outer one counts: inside of it, `focusEffectDisabled(false)`
+/// changes nothing.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="focusEffectDisabled()">No Focus Effect</button>
-/// <button modifiers="focusEffectDisabled(true)">No Focus Effect</button>
-/// <button modifiers="focusEffectDisabled(false)">Has Focus Effect</button>
+/// <Button style="focusEffectDisabled()">Play</Button>
 /// ```
 enum FocusEffectDisabledModifier: @unchecked Sendable {
     case focusEffectDisabled(Bool)

@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Modifier for disabling find/replace functionality.
+/// Takes the search away from a `<TextEditor>`. `replaceDisabled()` only takes away that people can replace what they find.
 ///
-/// Usage:
 /// ```vml
-/// <texteditor modifiers="findDisabled()">...</texteditor>
-/// <texteditor modifiers="findDisabled(true)">...</texteditor>
+/// <TextEditor name="letter" style="findDisabled()" />
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
 enum FindDisabledModifier: @unchecked Sendable {

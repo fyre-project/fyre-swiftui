@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for configuring VoiceOver to queue announcements.
+/// Lets VoiceOver finish what it is saying before it reads a change. With `speechAnnouncementsQueued(false)`, the change comes at once.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="speechAnnouncementsQueued()">Queued</text>
-/// <text modifiers="speechAnnouncementsQueued(true)">Queued</text>
-/// <text modifiers="speechAnnouncementsQueued(false)">Not Queued</text>
+/// <Text style="speechAnnouncementsQueued()">Message 3 of 5</Text>
 /// ```
 enum SpeechAnnouncementsQueuedModifier: @unchecked Sendable {
     case speechAnnouncementsQueued(Bool)

@@ -1,10 +1,11 @@
 import SwiftUI
-/// Modifier for setting symbol variant.
+/// Chooses another form of the symbols inside: `.fill`, `.slash`, `.circle`, `.square`, `.rectangle`, or several at once, such as `.circle.fill`.
 ///
-/// Usage:
 /// ```vml
-/// <image systemname="star" modifiers="symbolVariant(.fill)">
-/// <image systemname="star" modifiers="symbolVariant(.circle)">
+/// <HStack style="symbolVariant(.circle.fill)">
+///     <Image systemName="play" />
+///     <Image systemName="pause" />
+/// </HStack>
 /// ```
 enum SymbolVariantModifier: @unchecked Sendable {
     case symbolVariant(SymbolVariants)

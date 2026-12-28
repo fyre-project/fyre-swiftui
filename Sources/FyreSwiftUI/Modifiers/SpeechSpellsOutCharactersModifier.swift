@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for configuring VoiceOver to spell out characters.
+/// Lets VoiceOver read a text letter by letter, and a number digit by digit. `speechSpellsOutCharacters(false)` leaves that to VoiceOver.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="speechSpellsOutCharacters()">ABC</text>
-/// <text modifiers="speechSpellsOutCharacters(true)">ABC</text>
-/// <text modifiers="speechSpellsOutCharacters(false)">ABC</text>
+/// <Text style="speechSpellsOutCharacters()">QX7</Text>
 /// ```
 enum SpeechSpellsOutCharactersModifier: @unchecked Sendable {
     case speechSpellsOutCharacters(Bool)

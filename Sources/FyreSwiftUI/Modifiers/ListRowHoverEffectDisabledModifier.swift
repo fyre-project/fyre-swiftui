@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Modifier for disabling the hover effect on a list row.
+/// Takes away the effect that a row in a list has when people look at it. `listRowHoverEffectDisabled(false)` leaves it. Only Apple Vision Pro has
+/// this.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="listRowHoverEffectDisabled()">
-/// <text modifiers="listRowHoverEffectDisabled(true)">
-/// <text modifiers="listRowHoverEffectDisabled(false)">
+/// <List>
+///     <Text style="listRowHoverEffectDisabled()">Nothing to choose here</Text>
+/// </List>
 /// ```
 enum ListRowHoverEffectDisabledModifier: @unchecked Sendable {
     #if os(visionOS)

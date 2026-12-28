@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// Modifier for setting the submit button label on text fields.
+/// Chooses the word on the Return key of the keyboard on the screen: `.done`, `.go`, `.send`, `.join`, `.route`, `.search`, `.return`, `.next` or
+/// `.continue`.
 ///
-/// Usage:
 /// ```vml
-/// <textfield modifiers="submitLabel(.done)">
-/// <textfield modifiers="submitLabel(.go)">
-/// <textfield modifiers="submitLabel(.search)">
-/// <textfield modifiers="submitLabel(.send)">
+/// <TextField name="query" style="submitLabel(.search)" />
 /// ```
 enum SubmitLabelModifier: @unchecked Sendable {
     case submitLabel(SubmitLabel)

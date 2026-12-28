@@ -1,14 +1,10 @@
 import SwiftUI
 
-/// Modifier for setting the accent color (deprecated, prefer tint).
+/// Colors the controls of an element and of all that is inside. SwiftUI has deprecated it, and recommends `tint(.red)`.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="accentColor(.red)">
-/// <button modifiers="accentColor(.blue)">
+/// <Button style="accentColor(.red)">Save</Button>
 /// ```
-///
-/// Note: This modifier is deprecated. Prefer using `tint()` instead.
 enum AccentColorModifier: @unchecked Sendable {
     case accentColor(Color?)
 }

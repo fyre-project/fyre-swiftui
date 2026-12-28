@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Modifier for disabling hover effects.
+/// Takes the hover effects away from what is inside. The outer one counts: inside of it, `hoverEffectDisabled(false)` changes nothing.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="hoverEffectDisabled()">No hover</button>
-/// <button modifiers="hoverEffectDisabled(true)">No hover</button>
-/// <button modifiers="hoverEffectDisabled(false)">Has hover</button>
+/// <HStack style="hoverEffectDisabled()">
+///     <Button style="hoverEffect(.lift)">Play</Button>
+/// </HStack>
 /// ```
 #if os(iOS) || os(tvOS) || os(visionOS)
 enum HoverEffectDisabledModifier: @unchecked Sendable {

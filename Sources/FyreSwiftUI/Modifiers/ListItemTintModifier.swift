@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// Modifier for setting list item tint.
+/// Colors the symbols in the rows of a list, or on an Apple Watch what is behind a row.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="listItemTint(.red)">Red tint</text>
-/// <text modifiers="listItemTint(.monochrome)">Monochrome</text>
-/// <text modifiers="listItemTint(.fixed(.blue))">Fixed blue</text>
-/// <text modifiers="listItemTint(.preferred(.green))">Preferred green</text>
+/// <List>
+///     <Label systemImage="drop.fill" style="listItemTint(.blue)">Water the plants</Label>
+///     <Label systemImage="leaf.fill" style="listItemTint(.preferred(.green))">Cut the basil</Label>
+/// </List>
 /// ```
+///
+/// `.fixed(.blue)` is always blue, and with `.preferred(.green)` the system can choose another color. `.monochrome` has no color, and `nil` changes
+/// nothing.
 enum ListItemTintModifier: @unchecked Sendable {
     case listItemTintColor(Color?)
     case listItemTintStyle(ListItemTint?)

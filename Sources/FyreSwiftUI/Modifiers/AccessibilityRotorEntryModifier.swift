@@ -1,22 +1,18 @@
 import SwiftUI
 
-/// Modifier for accessibility rotor entries.
+/// Marks the element to which an entry of an `accessibilityRotor` leads.
 ///
-/// Defines an explicit identifier tying an Accessibility element for this view
-/// to an entry in an Accessibility Rotor.
-///
-/// Usage:
 /// ```vml
-/// <!-- First, create a namespace context -->
-/// <namespacecontext id="headings">
-///     <!-- Then use accessibilityRotorEntry on views that should be rotor entries -->
-///     <text modifiers="accessibilityRotorEntry(id: 'section1', in: headings)">Section 1</text>
-/// </namespacecontext>
+/// <NamespaceContext id="story">
+///     <VStack style="accessibilityRotor('Chapters', entries: 'chapters')">
+///         <Text style="accessibilityRotorEntry(id: 'one', in: story)">The harbor</Text>
+///         <Text>It was still dark when the first boat came in.</Text>
+///         <AccessibilityRotorEntry template="chapters" label="The harbor" id="one" namespace="story" />
+///     </VStack>
+/// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `id`: A unique identifier for the rotor entry (string, int, or identifier)
-/// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
+/// The entry has the same `id`, and `in` is the `id` of a `<NamespaceContext>` around both.
 enum AccessibilityRotorEntryModifier: @unchecked Sendable {
     case accessibilityRotorEntry(id: AnyHashable, in: String)
 }

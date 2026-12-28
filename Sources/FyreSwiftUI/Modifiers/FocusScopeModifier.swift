@@ -1,22 +1,14 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for creating a focus scope.
-/// Focus scopes group focusable views and enable default focus behavior.
+/// Gives an area a name, in which `prefersDefaultFocus` can say what has the focus at first. An iPhone, iPad and Apple Vision Pro do not have it.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Create a focus scope with an identifier -->
-/// <vstack modifiers="focusScope(loginForm)">
-///     <textfield modifiers="prefersDefaultFocus(in: loginForm)">
-///     <textfield>
-/// </vstack>
+/// <VStack style="focusScope(login)">
+///     <TextField name="username" />
+///     <SecureField name="password" style="prefersDefaultFocus(in: login)" />
+/// </VStack>
 /// ```
-///
-/// Note: The scope identifier is used to coordinate focus within the scope.
-/// Use the same identifier in `prefersDefaultFocus(in:)` to reference this scope.
-///
-/// Note: focusScope is only available on macOS, tvOS, and watchOS - not iOS.
 #if os(macOS) || os(tvOS) || os(watchOS)
 enum FocusScopeModifier: @unchecked Sendable {
     case focusScope(String)
