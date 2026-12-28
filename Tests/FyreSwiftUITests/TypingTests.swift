@@ -201,6 +201,46 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("The cursor is only ever where the user edits, also when the page answers late", arguments: TextControl.withSelection)
+    func keepsCursorWhilePageIsLate(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abcd")
+        await page.select(1..<2)
+        let trail = CursorTrail(try #require(page.editor))
+        await page.press(.delete)
+        await page.type("xy")
+
+        for (text, revision) in [("a", 1), ("abcd", 4), ("acd", 5), ("axcd", 6), ("axycd", 7)] as [(String, UInt64)] {
+            await page.answer(text, to: revision, selecting: text.utf16.count..<text.utf16.count)
+        }
+        await page.copy(text: "axycd", selecting: 0..<0)
+        trail.stop()
+        #expect(page.text == "axycd")
+        #expect(trail.positions == [1, 2, 3].map { NSRange(location: $0, length: 0) }, "\(trail.story)")
+        await page.close()
+    }
+
+    /// The page can write more than `maxlength` allows, and then the user can still take something away (#487).
+    @Test("The cursor stays where the user deletes from a text that is too long", arguments: TextControl.withSelection)
+    func keepsCursorInTooLongText(control: TextControl) async throws {
+        let page = try await Page(control)
+        page.change([.setAttribute(nodeID: Page.controlID, name: "maxlength", value: "5")])
+        await page.answer("Ada Lovelace", to: 0)
+        await page.select(0..<0)
+        await page.type("x")
+        #expect(page.text == "Ada Lovelace")
+
+        await page.select(3..<4)
+        let trail = CursorTrail(try #require(page.editor))
+        await page.press(.delete)
+        await page.answer("AdaLovelace", to: 1)
+        await page.copy(text: "AdaLovelace")
+        trail.stop()
+        #expect(page.text == "AdaLovelace")
+        #expect(trail.positions == [NSRange(location: 3, length: 0)], "\(trail.story)")
+        await page.close()
+    }
+
     @Test("A new color or font leaves the cursor where the user has moved it", arguments: TextControl.withSelection, [false, true])
     func keepsCursorWithNewLook(control: TextControl, hasSelectionOfPage: Bool) async throws {
         let page = try await Page(control)
