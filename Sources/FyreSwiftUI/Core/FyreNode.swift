@@ -1182,7 +1182,7 @@ public final class FyreNode: Identifiable {
         viewGeneration = previous.viewGeneration
         contentGeneration = previous.contentGeneration
         // What the view is built from may only grow, or SwiftUI builds it again. If an element of another page holds nothing, that does no
-        // harm. With the room for the state of the last page, it would stand at a whole pixel, because of its ``StyleEffect``.
+        // harm. With the room for the state of the last page, it would only take more time.
         if id == previous.id || !viewState.isEmpty { viewState.formUnion(previous.viewState) }
         hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
         hasBeenLive = hasBeenLive || previous.hasBeenLive

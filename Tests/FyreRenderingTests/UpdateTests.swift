@@ -72,6 +72,65 @@ struct UpdateTests {
         await page.close()
     }
 
+    enum LaterStyle: String, CaseIterable {
+        case padding = "padding(1.25)", usualPadding = "padding()", frame = "frame(width: 150)", flexibleFrame = "padding(0.7).frame(maxWidth: .infinity)"
+        case scale = "padding(1.3).scaleEffect(1.2)", none = ""
+
+        @ViewBuilder
+        func apply(to view: some View) -> some View {
+            switch self {
+            case .padding: view.padding(1.25)
+            case .usualPadding: view.padding()
+            case .frame: view.frame(width: 150)
+            case .flexibleFrame: view.padding(0.7).frame(maxWidth: .infinity)
+            case .scale: view.padding(1.3).scaleEffect(1.2)
+            case .none: view
+            }
+        }
+    }
+
+    /// Around a field is always room for a scale, with which SwiftUI moves a view to a whole pixel (#453).
+    @Test("A later style puts everything where SwiftUI has it, at once", arguments: LaterStyle.allCases)
+    func placesAfterLaterStyle(style: LaterStyle) async throws {
+        let page = try await Page("""
+        <VStack alignment="leading" spacing="0.41">
+            <Text>Above</Text>
+            <VStack id="stack" alignment="leading" spacing="3.63" style="opacity(0.9)">
+                <Text>Name</Text><HStack alignment="top" spacing="2.3"><Text>First</Text><TextField id="field" value="Ada" /></HStack>
+            </VStack>
+            <Text>Below</Text>
+        </VStack>
+        """)
+        let field = try #require(page.field)
+        var drawings = [page.window.draw()]
+        page.update([.setAttribute(nodeID: page.id("stack"), name: "style", value: style.rawValue)], nil)
+        #expect(await waitUntil { page.node("stack")?.attributes["style"] == style.rawValue })
+        _ = await settledDrawing {
+            let drawing = page.window.draw()
+            if drawing != drawings.last { drawings.append(drawing) }
+            return drawing
+        }
+        // Before and after. In between, nothing stands at a third place.
+        #expect(drawings.count == 2)
+        let isSameField = page.field === field
+        // There is no spare slot for a flexible frame.
+        #expect(isSameField == (style != .flexibleFrame))
+        try await page.expectMatch {
+            VStack(alignment: .leading, spacing: 0.41) {
+                Text("Above")
+                style.apply(to: VStack(alignment: .leading, spacing: 3.63) {
+                    Text("Name")
+                    HStack(alignment: .top, spacing: 2.3) {
+                        Text("First")
+                        TextField("", text: .constant("Ada"))
+                    }
+                })
+                Text("Below")
+            }
+        }
+        await page.close()
+    }
+
     enum Touch: CaseIterable {
         case none
         #if os(iOS) || os(visionOS)
@@ -373,7 +432,7 @@ private final class Page {
         host.registerRoute("/page", vml: "<vml><head>\(style)</head><body>\(body)</body></vml>")
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
         self.session = session
-        let window = HostedWindow(FyreView(session: session), size: Self.size)
+        let window = HostedWindow(FyreView(session: session), size: Self.size, allowsFocus: false)
         self.window = window
         window.ignoreSafeArea()
         #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
@@ -427,7 +486,7 @@ private final class Page {
         sourceLocation: SourceLocation = #_sourceLocation, @ViewBuilder expected: () -> some View
     ) async throws {
         let view = expected().frame(maxWidth: .infinity, maxHeight: .infinity)
-        let other = HostedWindow(view, size: Self.size)
+        let other = HostedWindow(view, size: Self.size, allowsFocus: false)
         other.ignoreSafeArea()
         let drawing = await settledDrawing { other.hasAppeared ? other.draw() : nil }
         other.close()

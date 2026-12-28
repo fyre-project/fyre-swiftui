@@ -19,7 +19,7 @@ public final class HostedWindow<Content: View> {
 
     private var areasBelowPointer: [NSTrackingArea] = []
 
-    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light, allowsFocus: Bool = true) {
         OneAtATimeTrait.requireTurn()
         _ = isSilent
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
@@ -37,6 +37,7 @@ public final class HostedWindow<Content: View> {
         window.contentView = hosting
         window.orderBack(nil)
         layout()
+        if !allowsFocus { window.makeFirstResponder(nil) }
     }
 
     /// Says that other windows are in front of all of this one, or no longer.
@@ -385,7 +386,7 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light, allowsFocus: Bool = true) {
         OneAtATimeTrait.requireTurn()
         // Nobody touches the device while tests run. After some minutes it would lock itself, and the system ends the app.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -400,6 +401,8 @@ public final class HostedWindow<Content: View> {
         #if os(tvOS)
         // A page has no background there, and a button takes on the color of what is behind it.
         window.backgroundColor = colorScheme == .dark ? .black : .white
+        // Otherwise the first button or text field gets the focus, and grows.
+        window.isUserInteractionEnabled = allowsFocus
         #endif
         window.rootViewController = hosting
         window.makeKeyAndVisible()

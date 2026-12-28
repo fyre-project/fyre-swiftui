@@ -314,7 +314,7 @@ private struct InheritedStyle: ViewModifier {
         let style = fyreContext.modifierParser?.parse(for: node).viewModifiers.modifiers ?? []
         let inherited = style.filter { fyreContext.engine?.registry.isInherited($0.modifier) == true }
         content
-            .modifier(SlottedModifiers(modifiers: inherited[...], viewState: [], room: .environment))
+            .modifier(SlottedEnvironment(modifiers: inherited))
             .environment(node)
             .environment(\.fyreContext, fyreContext.withNode(node))
     }
