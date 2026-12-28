@@ -38,6 +38,7 @@ struct DialectManifestBridgeIntegrationTests {
         "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
         "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
         "digitalCrownRotation.detent": "digitalCrownRotation(detent: attr(number), from: 0, through: 10, by: 1)",
+        "fileDialogDefaultDirectory.0": "fileDialogDefaultDirectory(attr(text))",
         "fileExporter.isPresented": "fileExporter(isPresented: attr(on), item: 'a', onCompletion: 'saved')",
         "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
         "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
@@ -47,6 +48,7 @@ struct DialectManifestBridgeIntegrationTests {
         "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
         "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
         "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
+        "navigationDocument.0": "navigationDocument(attr(text))",
         "navigationTitle.editing": "navigationTitle(editing: attr(text))",
         "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
         "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
@@ -110,7 +112,7 @@ struct DialectManifestBridgeIntegrationTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         let argument = /syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
         let variable = /let (\w+) = syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
-        let read = /NodeAttributeReference<.+?>\(syntax: (\$0|\w+)\.expression\)|case \.attr\(.+\) = (\w+)\.expression/
+        let read = /(?:NodeAttributeReference<.+?>|FyreAddressArgument)\(syntax: (\$0|\w+)\.expression\)|case \.attr\(.+\) = (\w+)\.expression/
         let list = /static var attributeReferences: \[String\] \{ \[(.+)\] \}/
         var count = 0
         for file in try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)

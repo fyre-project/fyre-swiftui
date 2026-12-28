@@ -1,6 +1,7 @@
 import Foundation
 
-/// An address as a style has it: `URL(string: "/report")`, or only the text.
+/// An address as a style has it: `URL(string: "/report")`. A text alone is none, because the engine does not complete it in a stylesheet of another
+/// server (VSS 6.2).
 ///
 /// A parsed modifier also serves other elements and pages. So this only refuses what no page may use, and the `body` of the modifier gets the whole
 /// address from ``FyreRenderContext/url(_:as:)``.
@@ -16,16 +17,10 @@ struct FyreStyleAddress: SyntaxConvertible, Equatable, Sendable {
         self.text = text
     }
 
-    /// The text in `URL(string: "…")`, `URL("…")` or `"…"`. A file, as in `URL(fileURLWithPath: "…")`, is nothing for a page.
+    /// The text in `URL(string: "…")` or `URL("…")`. A file, as in `URL(fileURLWithPath: "…")`, is nothing for a page.
     static func text(in syntax: ModifierExpr) -> String? {
-        switch syntax {
-        case .string(let text, _):
-            return text
-        case .call(let call) where call.isInitializerCall(for: ["URL", "Foundation.URL"]) && call.arguments.count == 1:
-            guard case .string(let text, _)? = (call.argument(named: "string") ?? call.unlabeledArgument(at: 0))?.expression else { return nil }
-            return text
-        default:
-            return nil
-        }
+        guard case .call(let call) = syntax, call.isInitializerCall(for: ["URL", "Foundation.URL"]), call.arguments.count == 1,
+              case .string(let text, _)? = (call.argument(named: "string") ?? call.unlabeledArgument(at: 0))?.expression else { return nil }
+        return text
     }
 }

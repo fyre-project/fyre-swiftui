@@ -70,14 +70,14 @@ struct StyleAddressTests {
     }
 
     @Test("The document of a screen has the whole address, as in SwiftUI", arguments: [
-        "navigationDocument(URL(string: \"/report\"))", "navigationDocument(\"report\")",
+        "navigationDocument(URL(string: \"/report\"))", "navigationDocument(attr(report))", "navigationDocument(attr(missing, \"report\"))",
     ])
     func document(style: String) async throws {
         let address = try #require(URL(string: "https://app.example/report"))
         let stock = HostedWindow(
             SwiftUI.NavigationStack { SwiftUI.Text("Report").navigationTitle("Report").navigationDocument(address) }, size: CGSize(width: 320, height: 240)
         )
-        let page = try await FilePage(#"<NavigationStack><Text style='navigationTitle("Report"); \#(style)'>Report</Text></NavigationStack>"#)
+        let page = try await FilePage(#"<NavigationStack><Text report="report" style='navigationTitle("Report"); \#(style)'>Report</Text></NavigationStack>"#)
         stock.hosting.sceneBridgingOptions = .all
         page.window.hosting.sceneBridgingOptions = .all
         for window in [stock.window, page.window.window] {
@@ -85,6 +85,50 @@ struct StyleAddressTests {
         }
         stock.close()
         await page.close()
+    }
+
+    /// The engine completes an address in a stylesheet. An attribute belongs to the page, whoever reads it.
+    @Test("In a stylesheet of another server, an address means that server, and one in an attribute means the page", arguments: [
+        ("URL(string: \"report\")", "https://cdn.example/css/report"), ("URL(string: \"/report\")", "https://cdn.example/report"),
+        ("URL(string: var(--report))", "https://cdn.example/css/report"), ("attr(report)", "https://app.example/report"),
+        ("var(--attribute)", "https://app.example/report"),
+    ])
+    func stylesheet(address: String, expected: String) async throws {
+        let page = try await FilePage("""
+        <vml><head><link rel="stylesheet" href="https://cdn.example/css/app.vss"/></head><body><NavigationStack>
+        <Text report="report" style='navigationTitle("Report"); --report: "report"; --attribute: attr(report)'>Report</Text>
+        </NavigationStack></body></vml>
+        """)
+        page.window.hosting.sceneBridgingOptions = .all
+        page.host.registerStylesheet("https://cdn.example/css/app.vss", vss: "Text { navigationDocument(\(address)); }")
+        let window = page.window.window
+        let hasAddress = await waitUntil { window.representedURL?.absoluteString == expected }
+        #expect(hasAddress, "\(window.representedURL?.absoluteString ?? "no address")")
+        await page.close()
+    }
+
+    @Test("The document of a screen follows its attribute")
+    func changedAttribute() async throws {
+        let style = "navigationTitle(\"Report\").navigationDocument(attr(report))"
+        let page = try await FilePage("<NavigationStack><Text report='/a' style='\(style)'>A</Text></NavigationStack>")
+        page.window.hosting.sceneBridgingOptions = .all
+        let window = page.window.window
+        #expect(await waitUntil { window.representedURL?.absoluteString == "https://app.example/a" })
+        page.set("report", to: "/b")
+        #expect(await waitUntil { window.representedURL?.absoluteString == "https://app.example/b" })
+        await page.close()
+    }
+
+    @Test("A text alone is no address, and the author reads what is", arguments: [
+        "navigationDocument(\"/report\")", "navigationDocument(\"https://app.example/\")", "navigationDocument(report)",
+        "fileDialogDefaultDirectory(\"/reports\")",
+    ])
+    func textAlone(style: String) {
+        let parsed = ModifierParser(registry: .standard()).parse(style)
+        #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
+        #expect(parsed.issues.map(\.code) == ["FYRE-MOD-002"])
+        let message = parsed.issues.first?.message ?? ""
+        #expect(message.contains("URL(string: \"/report\")") && message.contains("attr(report)"), "\(message)")
     }
 
     @Test("An address that no page may use takes its modifier away, and the author reads why", arguments: [

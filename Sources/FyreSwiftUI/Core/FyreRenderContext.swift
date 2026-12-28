@@ -122,8 +122,8 @@ public struct FyreRenderContext: @unchecked Sendable {
     /// An offline, loading or error screen has no address of its own. There, it is relative to the page that the screen hides. If no page has been
     /// there yet, a relative address leads nowhere, and this is `nil`. A whole address, such as `https://example.com/`, needs no page.
     ///
-    /// The address is also relative to the page if the style comes from a stylesheet on another server, because the engine does not say where a
-    /// style is written.
+    /// An address in a stylesheet is relative to that stylesheet. The engine has completed it already if the style writes `URL(string: "/terms")`, but
+    /// not if it only writes the text.
     @MainActor
     public func url(_ address: String, as use: FyreNode.FyreURLContext) -> URL? {
         let page = node.flatMap { FyreControlHelpers.pageURL(of: $0, in: session) }

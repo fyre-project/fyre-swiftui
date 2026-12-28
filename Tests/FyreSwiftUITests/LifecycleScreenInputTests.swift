@@ -76,7 +76,7 @@ struct LifecycleScreenInputTests {
         "importableFromServices(action: imported)",
         "importsItemProviders([.png], onImport: imported)",
         "itemProvider(\"Details\")",
-        "navigationDocument(\"https://fyre.local/details\")",
+        "navigationDocument(URL(string: \"https://fyre.local/details\"))",
         "onCopyCommand(\"Details\", perform: copied)",
         "onCutCommand(\"Details\", perform: wasCut)",
         "onDrag(\"Details\")",

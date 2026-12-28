@@ -108,7 +108,7 @@ struct InheritedModifierTests {
         "layerEffect(ShaderLibrary.a(), maxSampleOffset: CGSize(width: 2, height: 2))", "layoutDirectionBehavior(.mirrors)",
         "lineHeight(.loose)", "manipulationGesture(updating: handle)", "materialActiveAppearance(.active)",
         "modifierKeyAlternate(.option, :slot)", "navigationBarItems(leading: :slot)",
-        "navigationDestination(isPresented: attr(on), destination: :slot)", "navigationDocument('https://a.example')",
+        "navigationDestination(isPresented: attr(on), destination: :slot)", "navigationDocument(URL(string: 'https://a.example'))",
         "onChange(of: on, perform: a)", "onDrop(of: [.plainText], perform: a)", "onGeometryChange(for: .size, action: a)",
         "onInsert(of: [.plainText], perform: a)", "onPasteCommand(of: [.plainText], perform: a)",
         "ornament(attachmentAnchor: .scene(.bottom), ornament: :slot)", "pageCommand(value: attr(number), in: 0...9)",
