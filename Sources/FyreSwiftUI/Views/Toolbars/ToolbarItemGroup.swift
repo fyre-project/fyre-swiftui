@@ -68,12 +68,20 @@ extension FyreNode {
 
 /// All placements that are only a word. `FyreNode.toolbarItemPlacement(session:)` reads `accessoryBar`, which has an `id`, and only a Mac has.
 struct ToolbarItemPlacementParseStrategy: PlainWords {
-    static let expected = "a placement such as primaryAction, topBarLeading or topBarTrailing"
-    /// Those that only some systems have.
-    private static let places: Set = [
-        "principal", "navigation", "secondaryAction", "status", "keyboard", "topBarLeading", "topBarTrailing", "bottomBar",
-        "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle", "topBarPinnedTrailing", "accessoryBar",
+    /// All of them but `accessoryBar`
+    private static let places = [
+        "automatic", "primaryAction", "confirmationAction", "cancellationAction", "destructiveAction", "principal", "navigation", "secondaryAction",
+        "status", "keyboard", "topBarLeading", "topBarTrailing", "topBarPinnedTrailing", "bottomBar", "bottomOrnament", "title", "largeTitle",
+        "subtitle", "largeSubtitle",
     ]
+    private static let placesHere = places.filter { (try? Self().parse($0)) != nil }
+    #if os(macOS)
+    static let wordsOfSomeSystems = places
+    static let expected = (placesHere + ["accessoryBar"]).listed
+    #else
+    static let wordsOfSomeSystems = places + ["accessoryBar"]
+    static let expected = placesHere.listed
+    #endif
 
     func parse(_ value: String) throws -> ToolbarItemPlacement {
         switch value.word {
@@ -115,9 +123,8 @@ struct ToolbarItemPlacementParseStrategy: PlainWords {
         #endif
         #if os(iOS) || os(visionOS)
         case "topBarPinnedTrailing":
-            if #available(iOS 27.0, visionOS 27.0, *) { return .topBarPinnedTrailing }
-            // Before version 27, no item stays when the bar gets small.
-            return .topBarTrailing
+            guard #available(iOS 27.0, visionOS 27.0, *) else { throw PlainWordsError.unknown }
+            return .topBarPinnedTrailing
         #endif
         #if os(visionOS)
         case "bottomOrnament":
@@ -133,9 +140,6 @@ struct ToolbarItemPlacementParseStrategy: PlainWords {
         case "largeSubtitle":
             return .largeSubtitle
         #endif
-        case let place where Self.places.contains(place):
-            // Another system has it.
-            return .automatic
         default:
             throw PlainWordsError.unknown
         }
