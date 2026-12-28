@@ -6,7 +6,8 @@
 # A note says why a name is not registered, for all platforms or for those before the colon:
 # `takes code` (a page cannot give it), `old name`, `an attribute` (a style never changes a value),
 # `SwiftUI makes it` (nobody writes it, such as `TupleView`), or `not done yet (#issue)`.
-# `own name of the client` marks what Apple does not have.
+# `own name of the client` marks what Apple does not have. Of a value, a note can also say that it has
+# `no use in a page: …`, or that it is `the same as …`, something that a style can write.
 #
 # [TabContent] and the other parts with the name of a SwiftUI type list the modifiers of the elements that have no view of
 # their own, such as <Tab>. A name without a note is one that such an element takes in its style.
@@ -24,6 +25,10 @@
 # both, `name()` for a modifier in a style, or `empty element`. The element and the child have to have them. After a
 # `;` comes why the rest of the initializer is not there. `missing:` is something that an app needs and no page can
 # write.
+#
+# [values] names the values of a modifier that no style can write, such as `.custom(_:)` of `presentationDetents`. Each has
+# the name of its type in front. SwiftUIForms.txt has all of them, with a style that writes them, and CoverageTests fails
+# for one that is neither taken nor listed here.
 
 [modifiers]
 accentColor                                   ios macos tvos watchos visionos                 | old name
@@ -850,7 +855,6 @@ fullScreenCover(item:content:)                ios tvos watchos visionos         
 gesture(_:name:isEnabled:)                    ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
 highPriorityGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
 hoverEffect(in:isEnabled:)                    visionos                                        | takes code: the effect is the closure
-hoverEffectGroup(_:)                          visionos                                        | takes code: a group that the app makes
 importableFromServices(for:)                  macos                                           | takes code: a type
 keyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
@@ -1332,3 +1336,56 @@ WindowVisibilityToggle(windowID:)             macos                             
 ZStack(alignment:content:)                    ios macos tvos watchos visionos                 | alignment, children
 ZStack(alignment:spacing:content:)            visionos                                        | alignment, children; missing: spacing, the depth between the views
 ZStackContent3D(spacing:content:)             visionos                                        | SwiftUI makes it
+
+[values]
+Animation.easeInOut.logicallyComplete(after:)  ios macos tvos watchos visionos                 | no use in a page: only code hears when an animation is complete
+Animation.interpolatingSpring(_:initialVelocity:)  ios macos tvos watchos visionos                 | the same as .interpolatingSpring(duration:bounce:initialVelocity:)
+Animation.spring(_:blendDuration:)            ios macos tvos watchos visionos                 | the same as .spring(duration:bounce:blendDuration:)
+Animation.systemOverlayDisappearanceDelay     visionos                                        | no use in a page: a number for code
+AnyTransition.modifier(active:identity:)      ios macos tvos watchos visionos                 | takes code: two modifiers of the app
+Binding.constant(_:)                          ios macos tvos watchos visionos                 | an attribute
+CustomHoverEffect.empty                       visionos                                        | no use in a page: it does nothing
+CustomHoverEffect.hoverEffectGroup(_:)        visionos                                        | the same as hoverEffectGroup(_:) on the element
+CustomHoverEffect.hoverEffectGroup(id:in:behavior:)  visionos                                        | the same as hoverEffectGroup(id:in:behavior:) on the element
+HandActivationBehavior.automatic              visionos                                        | no use in a page: for gestures that the app builds, such as those on its models
+HandActivationBehavior.pinch                  visionos                                        | no use in a page: for gestures that the app builds, such as those on its models
+HoverEffectPhaseOverride.active               visionos                                        | takes code: goes with an effect that the app builds
+HoverEffectPhaseOverride.activeTemporarily(trigger:)  visionos                                        | takes code: goes with an effect that the app builds
+HoverEffectPhaseOverride.inactive             visionos                                        | takes code: goes with an effect that the app builds
+HoverEffectPhaseOverride.inactiveTemporarily(trigger:)  visionos                                        | takes code: goes with an effect that the app builds
+HoverEffectPhaseOverride.toggled(trigger:)    visionos                                        | takes code: goes with an effect that the app builds
+HoverEffectPhaseOverride.toggledTemporarily(trigger:)  visionos                                        | takes code: goes with an effect that the app builds
+PHAsset.PlaybackStyle.unsupported             ios macos visionos                              | no use in a page: PhotosUI ends the app for it
+PresentationDetent.custom(_:)                 ios macos tvos watchos visionos                 | takes code: a type of the app
+ReplaceSymbolEffect.downUp.magic(fallback:)   ios macos tvos watchos visionos                 | the same as .symbolEffect(.replace.magic(fallback:)) of a content transition
+ScrollInputBehavior.automatic                 ios macos tvos watchos visionos                 | ios macos tvos: no use in a page: this system has no input that it is for
+ScrollInputBehavior.disabled                  ios macos tvos watchos visionos                 | ios macos tvos: no use in a page: this system has no input that it is for
+ScrollInputBehavior.enabled                   ios macos tvos watchos visionos                 | ios macos tvos: no use in a page: this system has no input that it is for
+Shader.Argument.data(_:)                      ios macos tvos visionos                         | takes code: bytes of the app
+ShaderLibrary.bundle(_:)                      ios macos tvos visionos                         | takes code: a bundle of the app
+Spring.bouncy                                 ios macos tvos watchos visionos                 | the same as the animation .bouncy
+Spring.bouncy(duration:extraBounce:)          ios macos tvos watchos visionos                 | the same as the animation .bouncy(duration:extraBounce:)
+Spring.smooth                                 ios macos tvos watchos visionos                 | the same as the animation .smooth
+Spring.smooth(duration:extraBounce:)          ios macos tvos watchos visionos                 | the same as the animation .smooth(duration:extraBounce:)
+Spring.snappy                                 ios macos tvos watchos visionos                 | the same as the animation .snappy
+Spring.snappy(duration:extraBounce:)          ios macos tvos watchos visionos                 | the same as the animation .snappy(duration:extraBounce:)
+UIKeyboardType.alphabet                       ios tvos visionos                               | old name
+UTType.aliasFile                              ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.applicationBundle                      ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.applicationExtension                   ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.bookmark                               ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.compositeContent                       ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.framework                              ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.linkPresentationMetadata               ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.mountPoint                             ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.osaScriptBundle                        ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.pluginBundle                           ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.quickLookGenerator                     ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.resolvable                             ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.spotlightImporter                      ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.symbolicLink                           ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.systemPreferencesPane                  ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.urlBookmarkData                        ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.utf16ExternalPlainText                 ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.volume                                 ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+UTType.xpcService                             ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
