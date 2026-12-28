@@ -72,6 +72,11 @@ private struct FyreScrollContainer: ViewModifier {
         var commandWithoutSize: FyreScrollCommand?
         /// Whether a finger has been on the view since it came, or something else than the layout has moved it.
         var hasLeftStart = false
+        #if os(macOS)
+        var isInWindow = false
+        /// Where the view was when it left the window, until it is back and has come to rest, or somebody scrolls it.
+        var placeInWindow: Position?
+        #endif
     }
 
     /// What `<ScrollView scrollPosition="row-20" scrollPositionAnchor="top">` asks for.
@@ -133,12 +138,15 @@ private struct FyreScrollContainer: ViewModifier {
                 .modifier(StartAnchor(anchors: anchors, isNew: isNew))
                 .scrollPosition($position, anchor: rowPosition?.anchor)
                 .onEveryChange(of: position) { reportRow() }
-                .onScrollGeometryChange(for: Position.self) {
+                .onEveryScrollGeometryChange(for: Position.self) {
                     Position(
                         metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top,
                         hasSize: $0.containerSize.width > 0 && $0.containerSize.height > 0
                     )
                 } action: { last, position in
+                    #if os(macOS)
+                    guard !returnToPlace(from: position) else { return }
+                    #endif
                     report(position)
                     goToStart(from: last.metrics, to: position.metrics)
                     if position.hasSize, let command = movement.commandWithoutSize {
@@ -153,7 +161,7 @@ private struct FyreScrollContainer: ViewModifier {
                 }
                 .onScrollPhaseChange { oldPhase, newPhase in
                     movement.phase = newPhase
-                    if ![.idle, .animating].contains(newPhase) { movement.hasLeftStart = true }
+                    if ![.idle, .animating].contains(newPhase) { leaveStart() }
                     movement.rest?.cancel()
                     if newPhase == .idle {
                         rowExchange.toldRows.formIntersection([rowExchange.row].compactMap(\.self))
@@ -183,6 +191,14 @@ private struct FyreScrollContainer: ViewModifier {
                 .onEveryChange(of: rowRequest) { scrollToRequestedRow() }
                 .onEveryChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
+                .background {
+                    if canLosePlace {
+                        FyreWindowWitness { [movement] isInWindow in
+                            if movement.isInWindow, !isInWindow { movement.placeInWindow = movement.position }
+                            movement.isInWindow = isInWindow
+                        }
+                    }
+                }
                 .environment(\.fyreTableScroll, tableScroll)
                 .onEveryChange(of: tableScroll.metrics) { _, metrics in
                     metrics.map { report(Position(metrics: $0, topInset: tableScroll.topInset)) }
@@ -288,8 +304,16 @@ private struct FyreScrollContainer: ViewModifier {
     /// The page or the client is going to scroll.
     private func scrollByPage() {
         isNew = false
-        movement.hasLeftStart = true
+        leaveStart()
         expectOwnScroll()
+    }
+
+    /// The view is where the user or the page wants it from now on.
+    private func leaveStart() {
+        movement.hasLeftStart = true
+        #if os(macOS)
+        movement.placeInWindow = nil
+        #endif
     }
 
     /// The next step is not one of the user.
@@ -320,6 +344,29 @@ private struct FyreScrollContainer: ViewModifier {
         position.scrollTo(x: x, y: y)
     }
 
+    #if os(macOS)
+    // MARK: - The way back on macOS 26
+
+    private var canLosePlace: Bool {
+        if #available(macOS 27, *) { false } else { scrollsToPositions }
+    }
+
+    /// When a page leaves the window, macOS 26 makes its scroll view tiny. A lazy stack then guesses anew how high its rows are, and when the page is
+    /// back, SwiftUI goes to the start of the next row if that is near. A view that scrolls to the side even goes to its start. SwiftUI does that in
+    /// an app without pages, too. So the view returns to where it was, and that is before the next frame. This says whether it does.
+    private func returnToPlace(from now: Position) -> Bool {
+        // With an anchor, the view can have a reason to be somewhere else.
+        guard let place = movement.placeInWindow?.metrics, movement.phase == .idle, anchors.sizeChanges == nil,
+              anchors.start == nil || movement.hasLeftStart else { return false }
+        let (x, y) = (place.offsetX, place.offsetY), metrics = now.metrics
+        guard x <= max(0, metrics.contentWidth - metrics.viewportWidth), y <= max(0, metrics.contentHeight - metrics.viewportHeight),
+              !metrics.isScrolled(toX: x, y: y) else { return false }
+        expectOwnScroll()
+        position.scrollTo(x: x, y: y)
+        return true
+    }
+    #endif
+
     // MARK: - The first row
 
     /// Tells the engine which row is the first one on the screen, once nothing has moved for a while. Not before, because
@@ -333,6 +380,9 @@ private struct FyreScrollContainer: ViewModifier {
             guard !Task.isCancelled else { return }
             // The user can have gone on by now, and the view has not said yet that it has moved.
             setMover(nil, since: start)
+            #if os(macOS)
+            if movement.isInWindow { movement.placeInWindow = nil }
+            #endif
             guard node.hasRows, node.firstRow == nil, movement.position?.isAtStart == false,
                   session.store.node(for: node.id) === node else { return }
             await session.measure()

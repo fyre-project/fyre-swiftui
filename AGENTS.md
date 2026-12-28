@@ -129,7 +129,7 @@ An app needs a few dozen types, and everything else can change at any time. So a
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
   - Start each `@Observable` class of `FyreSwiftUI` with a `FyreObservationRegistrar`. Without it, a view can miss a change that comes right after one with another animation, and shows the old value for good.
   - Let only `NodeContent` read an element. SwiftUI follows an object for every `body` that reads it, and each of them costs time when a page opens and closes. So a modifier or a view gets what it needs of the element in its `init`, and a view without a state of its own is registered with `registerPlainView`. `FollowerTests` counts them.
-  - Listen to a value with `onEveryChange(of:)` or `task(every:)`, not with `onChange(of:)` or `task(id:)`. When a value changes several times in one frame, SwiftUI's own only run for the first two or three, and never for the last one.
+  - Listen to a value with `onEveryChange(of:)`, `onEveryScrollGeometryChange(for:of:action:)` or `task(every:)`, not with `onChange(of:)`, `onScrollGeometryChange` or `task(id:)`. When a value changes several times in one frame, SwiftUI's own only run for the first two or three, and never for the last one.
   - Ask with `#available` only for what is newer than the oldest version in `Package.swift`. `SupportedVersionsTests` finds the questions that are always true.
   - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:

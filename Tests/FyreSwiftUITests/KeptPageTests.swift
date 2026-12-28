@@ -47,12 +47,6 @@ struct KeptPageTests {
         }
     }
 
-    private static let move: Comment = "On macOS 26, a page with a lazy stack goes to its next row (#431)"
-
-    private static func moves(_ container: Container) -> Bool {
-        if #available(macOS 27, *) { false } else { container == .lazyVStack }
-    }
-
     @Test("After a push and back, the page is where it was", arguments: Container.allCases, Change.allCases)
     func pushAndBack(container: Container, change: Change) async throws {
         for goesBackByHand in [false, true] {
@@ -75,31 +69,95 @@ struct KeptPageTests {
             // The engine hears where the new nodes are. The header of a table covers its top.
             let node = try #require(tab.node(where: \.isScrollContainer))
             let offset = 1500 + Double(scrollView.contentView.contentInsets.top)
-            // With a banner, it only moves in one of the two ways.
-            await withKnownIssue(Self.move, isIntermittent: change == .bannerInFront) {
-                #expect(jumps.positions.isEmpty)
-                #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == offset })
-            } when: {
-                Self.moves(container)
-            }
+            #expect(jumps.positions.isEmpty)
+            #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == offset })
             await tab.close()
         }
     }
 
-    @Test("A page with high rows is where it was, also if the next row is near the edge")
-    func rowNearTheEdge() async throws {
+    enum Cover: CaseIterable {
+        case page, pageOfStackInside
+    }
+
+    /// macOS 26 wants to go to the next row then, also in SwiftUI alone.
+    @Test("A long page is also where it was if its next row begins near the edge", arguments: Cover.allCases, [false, true])
+    func rowNearTheEdge(cover: Cover, isScrolledByScript: Bool) async throws {
         let rows = (0..<300).map { "<Text style='frame(height: 71)'>Row \($0)</Text>" }.joined()
-        let home = TestTab.Markup.stack("<ScrollView><LazyVStack spacing=\"0\">\(rows)</LazyVStack></ScrollView>")
+        let long = "<ScrollView><LazyVStack spacing='0'>\(rows)</LazyVStack></ScrollView>"
+        let home = switch cover {
+        case .page: TestTab.Markup.stack(long)
+        case .pageOfStackInside: TestTab.Markup.stack("""
+            <VStack><NavigationLink><Text>Open</Text><Text template="destination">Detail</Text></NavigationLink>\(long)</VStack>
+            """)
+        }
         let tab = try await TestTab(home)
         let scrollView = try #require(tab.scrollViews.first)
+        let node = try #require(tab.node(where: \.isScrollContainer))
         // The next row begins 22 points further down.
-        let jumps = tab.scroll(scrollView, to: 1540)
+        if isScrolledByScript {
+            tab.send([.scrollTo(nodeID: node.id, x: 0, y: 1540)])
+            #expect(await waitUntil { tab.window.layout(); return tab.session.geometry.scrollPosition(for: node.id)?.offsetY == 1540 })
+        }
+        let jumps = tab.scroll(scrollView, to: 1540 - scrollView.contentView.contentInsets.top)
+        await tab.settle()
+
+        switch cover {
+        case .page:
+            try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+            #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
+            try tab.show(home, key: "home", index: 0)
+        case .pageOfStackInside:
+            let link = try #require(tab.node { $0.tagName == "NavigationLink" })
+            #expect(await tab.window.click(link.id, in: tab.session))
+            #expect(await waitUntil { tab.window.layout(); return tab.scrollViews.isEmpty })
+            try await tab.window.pressBack()
+        }
+        #expect(await waitUntil { tab.window.layout(); return tab.scrollViews.first === scrollView })
+        await tab.settle()
+        #expect(jumps.positions.isEmpty, "\(jumps.positions)")
+        let shown = try #require(tab.node(where: \.isScrollContainer))
+        #expect(await waitUntil { tab.session.geometry.scrollPosition(for: shown.id)?.offsetY == 1540 })
+        await tab.close()
+    }
+
+    @Test("A page that scrolls to the side is where it was")
+    func horizontalStack() async throws {
+        let rows = (0..<300).map { "<Text style='frame(width: 71)'>\($0)</Text>" }.joined()
+        let home = TestTab.Markup.stack("<ScrollView axes='horizontal'><LazyHStack spacing='0'>\(rows)</LazyHStack></ScrollView>")
+        let tab = try await TestTab(home)
+        let scrollView = try #require(tab.scrollViews.first)
+        scrollView.contentView.scroll(to: NSPoint(x: 1540, y: 0))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        await tab.settle()
         try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
         #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
         try tab.show(home, key: "home", index: 0)
         #expect(await waitUntil { tab.isTopOfStack("home") && tab.scrollViews.first === scrollView })
         await tab.settle()
-        withKnownIssue(Self.move) { #expect(jumps.positions.isEmpty) } when: { Self.moves(.lazyVStack) }
+        #expect(scrollView.contentView.bounds.minX == 1540)
+        let node = try #require(tab.node(where: \.isScrollContainer))
+        #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetX == 1540 })
+        await tab.close()
+    }
+
+    @Test("A script that scrolls the page while the user comes back to it has its way")
+    func scriptScrollsOnTheWayBack() async throws {
+        let home = TestTab.Markup.stack(Container.lazyVStack.page(rows: (0..<300).map { "Row \($0)" }))
+        let tab = try await TestTab(home)
+        let scrollView = try #require(tab.scrollViews.first)
+        _ = tab.scroll(scrollView, to: 1500)
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
+
+        try tab.show(home, key: "home", index: 0)
+        #expect(await waitUntil { tab.node(where: \.isScrollContainer) != nil })
+        let node = try #require(tab.node(where: \.isScrollContainer))
+        tab.send([.scrollTo(nodeID: node.id, x: 0, y: 300)])
+        func isThere() -> Bool { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == 300 }
+        #expect(await waitUntil { tab.window.layout(); return tab.isTopOfStack("home") && isThere() })
+        await tab.settle()
+        #expect(isThere())
+        #expect(tab.scrollViews.first?.contentView.bounds.minY == 300)
         await tab.close()
     }
 
@@ -152,7 +210,7 @@ struct KeptPageTests {
         #expect(await waitUntil { !tab.session.page(for: tab.session.navigation.rootEntry).isFrozen })
         await tab.settle()
         #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
-        withKnownIssue(Self.move) { #expect(jumps.positions.isEmpty) } when: { Self.moves(container) }
+        #expect(jumps.positions.isEmpty)
         await tab.close()
     }
 

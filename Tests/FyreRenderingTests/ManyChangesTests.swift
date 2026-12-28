@@ -82,6 +82,20 @@ struct ManyChangesTests {
         await page.close()
     }
 
+    /// SwiftUI alone would tell only of the first two.
+    @Test("The engine knows the last length of what a scroll view holds", arguments: Pace.allCases)
+    func lengthsOfAPage(pace: Pace) async throws {
+        let page = try await Page("""
+        <ScrollView id="it"><ZStack id="page"><Rectangle id="box" style="frame(width: 10, height: 1000)" /></ZStack></ScrollView>
+        """)
+        #expect(await waitUntil { page.scrollLength(of: "it") == 1000 })
+        await page.updateSixTimes(pace) { step in
+            .setAttribute(nodeID: page.id("box"), name: "style", value: "frame(width: 10, height: \(Self.sizes[step - 1] * 100))")
+        }
+        #expect(await waitUntil { page.scrollLength(of: "it") == 3000 }, "\(page.scrollLength(of: "it") ?? -1)")
+        await page.close()
+    }
+
     @Test("The engine knows the last size of an element", arguments: Pace.allCases)
     func sizesOfAnElement(pace: Pace) async throws {
         let page = try await Page(#"<VStack id="page"><Rectangle id="it" style="frame(width: 40, height: 40)" /></VStack>"#)
@@ -259,6 +273,7 @@ private final class Page {
     func knownText(of id: FyreNodeID) -> String? { session.geometry.renderedText(for: id) }
     func frame(of name: String) -> FyreRect? { session.geometry.layoutBox(for: id(name)) }
     func scrollOffset(of name: String) -> Double? { session.geometry.scrollPosition(for: id(name))?.offsetY }
+    func scrollLength(of name: String) -> Double? { session.geometry.scrollPosition(for: id(name))?.contentHeight }
     var sizeForTheEngine: FyreViewportMetrics? { host.viewport(for: session.id) }
 
     // MARK: What the window shows

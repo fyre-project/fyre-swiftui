@@ -68,10 +68,10 @@ custom_rules:
     severity: error
   every_change:
     included: Sources/FyreSwiftUI/.*\.swift
-    # The `onChange` of a page is that of SwiftUI.
-    excluded: Sources/FyreSwiftUI/Modifiers/OnChangeModifier\.swift
-    regex: '\bonChange\(of: |\.task\(id: '
-    message: "Use onEveryChange(of:) or task(every:). When a value changes several times in one frame, SwiftUI's own do not hear of the last one."
+    # The `onChange` and the `onScrollGeometryChange` of a page are those of SwiftUI.
+    excluded: Sources/FyreSwiftUI/(Modifiers/(OnChange|OnScrollGeometryChange)Modifier|Core/EveryChange)\.swift
+    regex: '\bonChange\(of: |\.task\(id: |\.onScrollGeometryChange\('
+    message: "Use onEveryChange(of:), onEveryScrollGeometryChange(for:of:action:) or task(every:). When a value changes several times in one frame, SwiftUI's own do not hear of the last one."
     severity: error
   client_text:
     included: Sources/(FyreSwiftUI|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
