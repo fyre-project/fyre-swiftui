@@ -1,5 +1,0 @@
-FyreMotionProvider: final class FyreMotionProvider : FyreMotionCapability, Sendable
-FyreMotionProvider: func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
-FyreMotionProvider: init()
-FyreMotionProvider: let capabilityID: String
-FyreMotionProvider: var isAvailable: Bool { get }
