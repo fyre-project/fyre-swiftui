@@ -109,6 +109,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 An app needs a few dozen types, and everything else can change at any time. So a declaration is internal unless an app needs it.
 
 - **`Tests/PublicAPI` lists what is public.** `PublicAPITests` compares it with what the compiler exports. After a change on purpose, `FYRE_WRITE_PUBLIC_API=1 swift test --filter PublicAPITests` writes the lists again.
+- **When `Tests/PublicAPI/FyreSwiftUI.txt` changes, build the add-ons with it before the push**, because they take the newest commit of `main`: `FYRE_SWIFTUI=FOLDER swift build --build-tests` in each of their repositories, which the [README](README.md#add-ons) names. `FOLDER` is where your change is.
 - **What only another module of this package needs is `package`.**
 - **No public type has the name of one of SwiftUI.** `Example/FyreShowcase/Tests/NamesOfSwiftUI.swift` does not compile otherwise.
 - **A custom view only reads its element.** `FyreNode` and `FyreNodeStore` have no public setter. A change goes to the page as an event or an edit through the session.
