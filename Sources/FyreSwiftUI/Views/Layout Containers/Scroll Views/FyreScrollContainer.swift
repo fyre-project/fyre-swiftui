@@ -68,6 +68,22 @@ private struct FyreScrollContainer: ViewModifier {
         var lastCommandBefore: UInt64 = 0
         /// Waits until the view has come to rest.
         var rest: Task<Void, Never>?
+        #if !os(macOS)
+        /// Where the commands led that came one after another, until the view came to rest. `nil` for an element.
+        var places: [CGPoint?] = []
+        /// Whether the view has moved since the last command.
+        var hasMoved = false
+        /// The last command, if it is one that SwiftUI can miss.
+        var lastCommand: FyreScrollCommand?
+        /// The same, until the animation ends that was running when it came, or that it has begun when it was repeated.
+        var commandInAnimation: FyreScrollCommand?
+
+        /// Something newer counts now.
+        func forgetLastCommand() {
+            lastCommand = nil
+            commandInAnimation = nil
+        }
+        #endif
         /// The last command, if all of its scrolls were over before the view had a size.
         var commandWithoutSize: FyreScrollCommand?
         /// Whether a finger has been on the view since it came, or something else than the layout has moved it.
@@ -149,6 +165,9 @@ private struct FyreScrollContainer: ViewModifier {
                     #endif
                     report(position)
                     goToStart(from: last.metrics, to: position.metrics)
+                    #if !os(macOS)
+                    repeatMissedCommand(from: last, to: position, with: proxy)
+                    #endif
                     if position.hasSize, let command = movement.commandWithoutSize {
                         movement.commandWithoutSize = nil
                         scrollByPage()
@@ -168,6 +187,20 @@ private struct FyreScrollContainer: ViewModifier {
                         waitForRest(.zero)
                     }
                     guard newPhase != .animating else { return }
+                    #if !os(macOS)
+                    // SwiftUI misses what comes before the end of an animation, also in an app without pages.
+                    let missed = newPhase == .idle ? movement.commandInAnimation : nil
+                    movement.commandInAnimation = nil
+                    if let missed {
+                        if isWhereEarlierCommandLed {
+                            repeatCommand(missed, with: proxy)
+                        } else {
+                            // On version 26, the last step comes after the end.
+                            movement.lastCommand = missed
+                            movement.hasMoved = false
+                        }
+                    }
+                    #endif
                     if oldPhase == .animating, newPhase == .idle, let correction {
                         scrollByPage()
                         correction()
@@ -382,6 +415,8 @@ private struct FyreScrollContainer: ViewModifier {
             setMover(nil, since: start)
             #if os(macOS)
             if movement.isInWindow { movement.placeInWindow = nil }
+            #else
+            if movement.hasMoved, movement.phase == .idle { movement.places = [] }
             #endif
             guard node.hasRows, node.firstRow == nil, movement.position?.isAtStart == false,
                   session.store.node(for: node.id) === node else { return }
@@ -397,6 +432,9 @@ private struct FyreScrollContainer: ViewModifier {
 
     private func scrollToAttributeTarget(with proxy: ScrollViewProxy) {
         guard let target = AttributeTarget(of: node, session: session ?? fyreContext.session) else { return }
+        #if !os(macOS)
+        movement.forgetLastCommand()
+        #endif
         scrollByPage()
         clearPosition()
         if let row = node.descendant(withID: target.row) {
@@ -433,6 +471,9 @@ private struct FyreScrollContainer: ViewModifier {
         repetition?.cancel()
         correction = nil
         movement.commandWithoutSize = nil
+        #if !os(macOS)
+        movement.forgetLastCommand()
+        #endif
         scrollByPage()
         if let target = node.descendant(withID: row) {
             position.scrollTo(id: target.baseRenderID, anchor: rowPosition.anchor)
@@ -477,6 +518,12 @@ private struct FyreScrollContainer: ViewModifier {
             repetition?.cancel()
             correction = nil
             movement.commandWithoutSize = nil
+            #if !os(macOS)
+            // A page can send the same command again and again, and nothing moves.
+            movement.places = movement.places.suffix(20) + [command.place]
+            movement.hasMoved = false
+            movement.forgetLastCommand()
+            #endif
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
@@ -490,6 +537,10 @@ private struct FyreScrollContainer: ViewModifier {
                     continue
                 }
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
+                #if !os(macOS)
+                movement.lastCommand = command
+                if movement.phase == .animating { movement.commandInAnimation = command }
+                #endif
                 if animation == nil {
                     // After a scroll to the place where it already is, SwiftUI can miss the next command. And on macOS 26, a view that
                     // has just appeared does not know yet what covers its top. The user cannot have moved that one.
@@ -499,10 +550,47 @@ private struct FyreScrollContainer: ViewModifier {
                     }
                 }
             case .node:
+                #if !os(macOS)
+                if command.animated { movement.lastCommand = command }
+                #endif
                 scrollToElement(of: command, with: proxy)
             }
         }
     }
+
+    #if !os(macOS)
+    /// After a scroll to the place where it already is, SwiftUI can miss the next command. ``scrollAgain(fromAnywhere:_:)`` is such a scroll if
+    /// SwiftUI has already carried out a command, but not said so yet. Then the view stands where that one led, and not the last one.
+    private func repeatMissedCommand(from last: Position, to position: Position, with proxy: ScrollViewProxy) {
+        let (old, new) = (last.metrics, position.metrics)
+        // Only the first step can still belong to an earlier command.
+        guard !movement.hasMoved, (old.offsetX, old.offsetY) != (new.offsetX, new.offsetY) else { return }
+        movement.hasMoved = true
+        guard movement.phase == .idle, let command = movement.lastCommand, isWhereEarlierCommandLed else { return }
+        // While SwiftUI still carries out the earlier one, an animation can end where it has begun.
+        if command.animated, command.place != nil { movement.commandInAnimation = command }
+        repeatCommand(command, with: proxy)
+    }
+
+    /// Otherwise, somebody else has moved the view, such as VoiceOver in the middle of an animation.
+    private var isWhereEarlierCommandLed: Bool {
+        guard let metrics = movement.position?.metrics else { return false }
+        return movement.places.dropLast().contains { place in
+            // Nobody knows where an element was.
+            place.map { metrics.isScrolled(toX: $0.x, y: $0.y) } ?? (movement.mover != .user)
+        }
+    }
+
+    private func repeatCommand(_ command: FyreScrollCommand, with proxy: ScrollViewProxy) {
+        guard let place = command.place else {
+            scrollByPage()
+            return scrollToElement(of: command, with: proxy)
+        }
+        guard movement.position?.metrics.isScrolled(toX: place.x, y: place.y) == false else { return }
+        scrollByPage()
+        withAnimation(command.animated ? .default : nil) { position.scrollTo(point: place) }
+    }
+    #endif
 
     private func scrollToElement(of command: FyreScrollCommand, with proxy: ScrollViewProxy) {
         guard case let .node(nodeID, anchor) = command.target, let liveSession, let target = liveSession.store.node(for: nodeID) else { return }
@@ -761,6 +849,16 @@ extension FyreNode {
         return path.reversed()
     }
 }
+
+#if !os(macOS)
+private extension FyreScrollCommand {
+    /// Where it leads. `nil` for an element.
+    var place: CGPoint? {
+        guard case let .offset(_, x, y) = target else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+}
+#endif
 
 private extension FyreScrollMetrics {
     /// Whether this is the place where a scroll to this position ends. Nothing scrolls beyond the end.
