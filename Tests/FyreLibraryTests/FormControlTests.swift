@@ -348,10 +348,8 @@ struct FormControlTests {
 
     @Test("A text control says what the user has selected, in UTF-16 as a browser, and submits its form")
     func text() async throws {
-        let (session, window) = try await open("""
-            <Code id="code" name="code"/>
-            <Button type="submit">Send</Button>
-            """, count: 1)
+        // Without a button: on a TV, Return is the way out of a field, and presses none.
+        let (session, window) = try await open(#"<Code id="code" name="code"/>"#, count: 1)
         let code = try views("code", String.self)
         let id = try node("code", in: session).id
         let typed = "👋 hello"
@@ -384,8 +382,8 @@ struct FormControlTests {
         window.close()
     }
 
-    @Test("A control for files sends what its view has chosen")
-    func files() async throws {
+    @Test("A control for files sends what its view has chosen, also without a dialog for files", arguments: [true, false])
+    func files(hasFilePicker: Bool) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-controls-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -399,6 +397,9 @@ struct FormControlTests {
             server.requests.withLock { $0.append(request) }
             return .vml("<Text>Thanks</Text>")
         }
+        let registry = registry
+        // As on an Apple TV, where no dialog for files exists.
+        if !hasFilePicker { registry.unregisterCapability(id: FyreCapabilityID.filePicker) }
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/upload"))
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 480, height: 240))

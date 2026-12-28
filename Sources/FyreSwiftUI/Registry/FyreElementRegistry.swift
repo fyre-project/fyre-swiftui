@@ -913,7 +913,8 @@ public final class FyreElementRegistry {
 
     /// Unregisters a previously registered capability provider. Pages can no longer use it.
     ///
-    /// Without `fyre.filePicker`, there is no `fyre.files` either.
+    /// Without `fyre.filePicker`, there is no `fyre.files` either. A page can still send and read the files that a view of the
+    /// app has given it.
     public func unregisterCapability(id: String) {
         setCapability(id, to: nil)
         if id == FyreCapabilityID.filePicker { setCapability(FyreCapabilityID.files, to: nil) }

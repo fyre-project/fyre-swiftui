@@ -1193,7 +1193,10 @@ public final class FyreEngine {
         if isFunction {
             return try await registry.invokeFunction(call.target, pageCall)
         }
-        guard let provider = registry.capability(for: call.target) else {
+        // A page can have files without `fyre.files`, from a view of the app or a `<PhotosPicker>`, also on an Apple TV, which
+        // has no dialog for files. The engine reads them when it sends a form.
+        let reading = call.target == FyreCapabilityID.files && call.method == "read" ? FyreFilesProvider() : nil
+        guard let provider = registry.capability(for: call.target) ?? reading else {
             throw FyreCallError(.notFound, "The app has no capability '\(call.target)'.")
         }
         if let capability = provider as? any FyreCustomCapability {
