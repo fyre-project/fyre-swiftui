@@ -17,7 +17,7 @@ build() {
 }
 
 build_all() {
-  local platform="$1" sdk="$2" app="$3" module
+  local platform="$1" sdk="$2" app="$3" module start="$SECONDS"
   shift 3
   echo "=== $platform: $app"
   build "$platform" -project Example/FyreShowcase/FyreShowcase.xcodeproj -scheme "$app" "$@"
@@ -27,6 +27,7 @@ build_all() {
     echo "=== $platform: $module"
     build "$platform" -scheme "$module" "$@"
   done
+  echo "=== $platform took $(((SECONDS - start + 30) / 60)) min"
 }
 
 [[ $# -gt 0 ]] || set -- ios tvos watchos visionos

@@ -53,9 +53,14 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh visionos            # visionOS Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
-# Run the tests of the package on a Mac with macOS 26 that has no Xcode 27, like those of GitHub
-./scripts/test-old-macos.sh pack                 # On a Mac with Xcode 27: build them, and pack them into .build/old-macos-tests.tgz
-./scripts/test-old-macos.sh run                  # On the Mac with macOS 26 and that file, in a clone at the same path
+# Run the tests of the package three suites at a time, each in a process of its own, in less than half the time of `swift test`
+./scripts/test-package.sh build
+./scripts/test-package.sh run                    # All, or only some: run FyreSwiftUITests.TypingTests
+# The same on a Mac with macOS 26 that has no Xcode 27, like those of GitHub
+./scripts/test-package.sh pack                   # On a Mac with Xcode 27: build them, and pack them into .build/package-tests.tgz
+./scripts/test-package.sh unpack                 # On the Mac with macOS 26 and that file, in a clone at the same path. Then `run`
+
+./scripts/limit.sh 45m COMMAND...                # End a command when the time is over, with everything that it has started
 
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
@@ -91,7 +96,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy. The process also has a home folder of its own, so an engine in a test does not find what the user or another test has saved. It also has pasteboards of its own, on an iPhone, an iPad and a Vision Pro as well, so what the user has copied stays there. To see what a test copies, use `Clipboard`. The trait takes away the mark for files from the internet, because macOS writes each one into a list of the user, and a `HostedWindow` opens no preview of a file. It refuses every dialog for files, too, unless the test answers it with `answerPanels`.
 - **Never show a test the photos of whoever runs it.** With an `EmptyPhotoPicker`, SwiftUI's photo picker opens without them, and the test says what the user chooses.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
-- **They also run on macOS 26**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 27, *)` for what came later, and say in a comment what SwiftUI does wrong there.
+- **They also run on macOS 26**, with `scripts/test-package.sh`. Ask with `#available(macOS 27, *)` for what came later, and say in a comment what SwiftUI does wrong there.
 - **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of, and no window of a test hears of the real one. On an Apple TV, its `moveFocus` does what the remote does. On a Mac, a test calls `waitUntilPressCanLast()` before it holds the mouse down: two seconds after a list, a scroll bar or a text view has had a click, AppKit ends every press in the app. `write`, `slide`, `pick` and the others in `SystemControls.swift` use a control as a user does, on every system. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.

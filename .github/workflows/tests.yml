@@ -3,6 +3,10 @@
 #
 # GitHub has too few Macs, and cancels a job that has waited 25 minutes for one. So there are only a few jobs, which do
 # a lot each, one run waits for the other, and retry.yml starts those jobs again that never got a Mac.
+#
+# These Macs have three cores. Each command has about twice the time that it needs there, and scripts/limit.sh ends it after
+# that, with everything that it has started. What was stopped is "not run". `timeout-minutes` is a little more than all of
+# these limits together, so that GitHub never ends a job.
 name: Tests
 
 on:
@@ -29,45 +33,48 @@ jobs:
     name: macOS
     needs: quick
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 280
     outputs:
       packed: ${{ steps.pack.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The tests in a file that the project does not name would never run in a simulator.
       - run: ./scripts/xcode-project.sh --check
-      # Each check runs even if the one before it failed. The time limit is not that of the job, which would skip the
-      # upload: a test that hangs leaves its log behind.
-      - run: ./scripts/test-simulators.sh macos
-        if: ${{ !cancelled() }}
-        timeout-minutes: 45
-      - run: ./scripts/test-old-macos.sh pack
+      # Each check runs even if the one before it failed. Those that find the most come first.
+      - run: ./scripts/limit.sh 30m ./scripts/test-package.sh pack
         id: pack
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         with:
-          name: old-macos-tests
-          path: .build/old-macos-tests.tgz
-      - run: ./scripts/tck.sh run
+          name: package-tests
+          path: .build/package-tests.tgz
+      - run: ./scripts/limit.sh 90m ./scripts/test-simulators.sh macos
         if: ${{ !cancelled() }}
-      - run: ./scripts/audit-release.sh
+      - run: ./scripts/limit.sh 12m ./scripts/tck.sh run
+        if: ${{ !cancelled() }}
+      - run: ./scripts/limit.sh 30m ./scripts/audit-release.sh
         if: ${{ !cancelled() }}
       # Without this, nobody notices that `scripts/benchmark.sh` cannot be built.
-      - run: swift test -c release --filter PerformanceAndFrameworkConformanceTests
+      - run: ./scripts/limit.sh 30m swift test -c release --filter PerformanceAndFrameworkConformanceTests
         if: ${{ !cancelled() }}
       - name: Tests with the oldest Swift
-        run: swift test --scratch-path .build/oldest-swift
+        run: |
+          ./scripts/limit.sh 20m ./scripts/test-package.sh build
+          ./scripts/limit.sh 60m ./scripts/test-package.sh run
         if: ${{ !cancelled() }}
-        timeout-minutes: 45
         env:
           # Swift 6.4, the version that Package.swift asks for.
           DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
+          FYRE_TEST_BUILD_DIR: .build/oldest-swift
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !success() }}
         with:
           name: macos-logs
-          path: .build/simulator-test-logs
+          path: |
+            .build/simulator-test-logs
+            .build/package-test-logs
+            .build/oldest-swift/package-test-logs
 
   # GitHub's Macs with the oldest macOS that we support have no Xcode 27. So the job above builds these tests.
   old-macos:
@@ -81,21 +88,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: old-macos-tests
+          name: package-tests
           path: .build
-      - run: ./scripts/test-old-macos.sh run
-        timeout-minutes: 60
+      - run: ./scripts/test-package.sh unpack
+      - run: ./scripts/limit.sh 60m ./scripts/test-package.sh run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !success() }}
         with:
           name: macos-26-logs
-          path: .build/old-macos-test-logs
+          path: .build/package-test-logs
 
   simulators:
     name: ${{ matrix.name }}
     needs: quick
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 280
     strategy:
       fail-fast: false
       matrix:
@@ -105,12 +112,11 @@ jobs:
           - { name: tvOS and watchOS, platforms: tvos watchos }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/test-simulators.sh ${{ matrix.platforms }}
-        timeout-minutes: 75
-      - run: ./scripts/build-devices.sh ${{ matrix.platforms }}
+      - run: ./scripts/limit.sh 200m ./scripts/test-simulators.sh ${{ matrix.platforms }}
+      - run: ./scripts/limit.sh 70m ./scripts/build-devices.sh ${{ matrix.platforms }}
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !success() }}
         with:
           name: ${{ matrix.name }} logs
           path: .build/simulator-test-logs
