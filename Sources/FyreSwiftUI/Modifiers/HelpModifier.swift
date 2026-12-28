@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Modifier for adding help text to views.
+/// Explains an element. A Mac shows the text when the pointer rests on it, and VoiceOver reads it as a hint.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers='help("Click to submit")'>
+/// <Button style="help('Saves the letter on this device')">Save</Button>
 /// ```
 enum HelpModifier: @unchecked Sendable {
     case help(String)

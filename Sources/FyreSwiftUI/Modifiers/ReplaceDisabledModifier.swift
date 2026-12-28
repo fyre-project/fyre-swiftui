@@ -1,10 +1,8 @@
 import SwiftUI
-/// Modifier for disabling replace functionality.
+/// Lets people search in a `<TextEditor>`, but not replace what they find.
 ///
-/// Usage:
 /// ```vml
-/// <texteditor modifiers="replaceDisabled()">...</texteditor>
-/// <texteditor modifiers="replaceDisabled(true)">...</texteditor>
+/// <TextEditor name="letter" style="replaceDisabled()" />
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
 enum ReplaceDisabledModifier: @unchecked Sendable {

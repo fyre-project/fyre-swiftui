@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Modifier for setting menu order behavior.
+/// Says in which order a `<Menu>` shows its items. With `.fixed`, the first one is always on top. With `.priority`, which only an iPhone, iPad and
+/// Apple Vision Pro have, it is next to the finger. `.automatic` leaves that to the system.
 ///
-/// Usage:
 /// ```vml
-/// <menu modifiers="menuOrder(.automatic)">...</menu>
-/// <menu modifiers="menuOrder(.priority)">...</menu>
-/// <menu modifiers="menuOrder(.fixed)">...</menu>
+/// <Menu title="Sort" style="menuOrder(.fixed)">
+///     <Button>By name</Button>
+///     <Button>By date</Button>
+/// </Menu>
 /// ```
 enum MenuOrderModifier: @unchecked Sendable {
     case menuOrder(MenuOrder)

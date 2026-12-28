@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for hiding the status bar (iOS only).
+/// Hides the clock and the battery at the top of the screen. `statusBarHidden(false)` shows them.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="statusBarHidden()">
-/// <vstack modifiers="statusBarHidden(true)">
-/// <vstack modifiers="statusBarHidden(false)">
+/// <Image systemName="film" style="statusBarHidden()" />
 /// ```
 #if os(iOS) || os(visionOS)
 enum StatusBarHiddenModifier: @unchecked Sendable {

@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// Modifier for setting container background.
+/// Fills what is around an element, such as the whole page of a stack. `for` is `.navigation` on an iPhone, iPad and Apple Watch, and `.tabView` only
+/// on an Apple Watch. The other systems have neither.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="containerBackground(.blue, for: .automatic)">...</vstack>
-/// <vstack modifiers="containerBackground(for: .automatic, content: bgContent)">...</vstack>
+/// <NavigationStack>
+///     <Text style="containerBackground(.blue, for: .navigation)">High tide at 14:20</Text>
+/// </NavigationStack>
 /// ```
+///
+/// `containerBackground(for: .navigation, content: :sea)` takes the background from a template. It can also have an `alignment`.
 enum ContainerBackgroundModifier: @unchecked Sendable {
     case containerBackgroundStyle(AnyShapeStyle, for: ContainerBackgroundPlacement)
     case containerBackgroundContent(for: ContainerBackgroundPlacement, alignment: Alignment, content: ViewReference)

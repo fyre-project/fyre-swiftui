@@ -1,21 +1,14 @@
 import SwiftUI
 
-/// Modifier for indicating a view should receive default focus within a scope.
+/// Says which element has the focus at first, in the area that `focusScope` has given the same name. With `prefersDefaultFocus(false, in: login)`, it
+/// does not want it. An iPhone, iPad and Apple Vision Pro do not have it.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Mark a view as preferring default focus within a scope -->
-/// <vstack modifiers="focusScope(loginForm)">
-///     <textfield modifiers="prefersDefaultFocus(in: loginForm)">
-///     <textfield>
-/// </vstack>
-///
-/// <!-- Conditionally prefer default focus -->
-/// <textfield modifiers="prefersDefaultFocus(false, in: loginForm)">
+/// <VStack style="focusScope(login)">
+///     <TextField name="username" />
+///     <SecureField name="password" style="prefersDefaultFocus(in: login)" />
+/// </VStack>
 /// ```
-///
-/// Note: The scope identifier must match a parent `focusScope()` modifier.
-/// Note: prefersDefaultFocus is only available on macOS, tvOS, and watchOS - not iOS.
 #if os(macOS) || os(tvOS) || os(watchOS)
 enum PrefersDefaultFocusModifier: @unchecked Sendable {
     case prefersDefaultFocus(Bool, in: String)

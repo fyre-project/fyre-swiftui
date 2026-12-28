@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Modifier for adding badges to views.
+/// Shows a number or a short text at the end of a row in a list. The number 0 and `nil` show nothing. A `<Tab>` has the attribute `badge` for that.
 ///
-/// Usage:
 /// ```vml
-/// <tabitem modifiers="badge(5)">
-/// <tabitem modifiers='badge("New")'>
+/// <List>
+///     <Label systemImage="tray" style="badge(5)">Inbox</Label>
+///     <Label systemImage="flag" style="badge('New')">Marked</Label>
+/// </List>
 /// ```
 enum BadgeModifier: @unchecked Sendable {
     case badgeCount(Int)

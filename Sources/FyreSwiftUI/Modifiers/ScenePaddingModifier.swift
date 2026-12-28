@@ -1,13 +1,13 @@
 import SwiftUI
-/// Modifier for adding scene-aware padding.
+/// Keeps an element as far away from the edges of the window as the system does with its own content. `scenePadding()` counts for all edges.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="scenePadding()">...</vstack>
-/// <vstack modifiers="scenePadding(.horizontal)">...</vstack>
-/// <vstack modifiers="scenePadding(.all)">...</vstack>
-/// <vstack modifiers="scenePadding(.minimum, edges: .horizontal)">...</vstack>
+/// <VStack style="scenePadding(.horizontal)">
+///     <Text>High tide at 14:20</Text>
+/// </VStack>
 /// ```
+///
+/// `scenePadding(.minimum, edges: .horizontal)` is the least that the system finds good. An Apple Watch also has `.navigationBar`.
 enum ScenePaddingModifier: @unchecked Sendable {
     case scenePadding(Edge.Set)
     case padding(ScenePadding, edges: Edge.Set)

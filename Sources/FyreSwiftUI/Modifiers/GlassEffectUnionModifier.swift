@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// Modifier for glass effect unions.
+/// Joins the glass effects with the same `id` into one shape. visionOS has none.
 ///
-/// Associates any Liquid Glass effects defined within this view to a union with the
-/// provided identifier. visionOS has none.
-///
-/// Usage:
 /// ```vml
-/// <NamespaceContext id="glassUnion">
-///     <Button style='glassEffect().glassEffectUnion(id: "controls", namespace: glassUnion)'>
-///         <Text template="label">Action</Text>
-///     </Button>
+/// <NamespaceContext id="player">
+///     <GlassEffectContainer>
+///         <HStack>
+///             <Button style="glassEffect().glassEffectUnion(id: 'controls', namespace: player)">Play</Button>
+///             <Button style="glassEffect().glassEffectUnion(id: 'controls', namespace: player)">Pause</Button>
+///         </HStack>
+///     </GlassEffectContainer>
 /// </NamespaceContext>
 /// ```
+///
+/// `id` is a text, a number or `nil`, and `namespace` is the `id` of a `<NamespaceContext>` around the elements.
 enum GlassEffectUnionModifier: @unchecked Sendable {
     case glassEffectUnion(id: AnyHashableSendable?, namespace: String)
 }

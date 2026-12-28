@@ -1,20 +1,13 @@
 import SwiftUI
 
-/// Modifier for making views provide copyable string content.
-/// The payload is a string array that can be copied via the system Copy command.
+/// Says which text the Copy command takes from an element that has the focus, or several with `copyable(['Milk', 'Bread'])`. On an iPhone and iPad,
+/// it needs version 27.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Simple copyable with single string -->
-/// <text modifiers='copyable("text to copy")'>Copy me</text>
-///
-/// <!-- Copyable with array of strings -->
-/// <text modifiers='copyable(["item1", "item2"])'>Copy items</text>
+/// <Text style="focusable().copyable('WELCOME26')">Your code is WELCOME26</Text>
 /// ```
 ///
-/// Note: This simplified implementation uses String as the Transferable type.
-/// The original SwiftUI modifier supports any Transferable type, but at runtime
-/// we can only support String payloads.
+/// A page has no other types than text for it.
 #if os(iOS) || os(macOS)
 @available(iOS 27.0, *)
 enum CopyableModifier: @unchecked Sendable {

@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Modifier for ignoring safe area insets.
+/// Lets an element go below the bars of the system and up to the edge of the screen. The first argument is `.all`, `.container` or `.keyboard`, and
+/// `edges` says where. Without arguments, it counts for everything.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="ignoresSafeArea()">
-/// <vstack modifiers="ignoresSafeArea(.keyboard)">
-/// <vstack modifiers="ignoresSafeArea(.all, edges: .bottom)">
-/// <!-- Where the view goes in the area that it gets, from OS 27 -->
-/// <vstack modifiers="ignoresSafeArea(alignment: .top)">
+/// <VStack style="background(.blue).ignoresSafeArea(.container, edges: .bottom)">
+///     <Text>High tide at 14:20</Text>
+/// </VStack>
 /// ```
+///
+/// From version 27 of the systems on, `ignoresSafeArea(alignment: .top)` says where the element goes in the area that it gets.
 enum IgnoresSafeAreaModifier: @unchecked Sendable {
     case ignoresSafeArea(SafeAreaRegions, edges: Edge.Set)
     case aligned(SafeAreaRegions, edges: Edge.Set, alignment: Alignment?)

@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Modifier for setting the default scroll anchor.
+/// Says where a scroll view begins, and what stays in its place when its content gets another size.
 ///
-/// Usage:
 /// ```vml
-/// <scrollview modifiers="defaultScrollAnchor(.top)">...</scrollview>
-/// <scrollview modifiers="defaultScrollAnchor(.center)">...</scrollview>
-/// <scrollview modifiers="defaultScrollAnchor(.bottom)">...</scrollview>
-/// <scrollview modifiers="defaultScrollAnchor(.bottom, for: .sizeChanges)">...</scrollview>
+/// <ScrollView style="defaultScrollAnchor(.bottom)">
+///     <Text>Are you there?</Text>
+///     <Text>Yes, since this morning.</Text>
+/// </ScrollView>
 /// ```
+///
+/// With `for:`, it only counts for one of these: `defaultScrollAnchor(.bottom, for: .sizeChanges)`, `.initialOffset` or `.alignment`.
 enum DefaultScrollAnchorModifier: @unchecked Sendable {
     case defaultScrollAnchor(UnitPoint?)
     case anchorForRole(UnitPoint?, ScrollAnchorRole)

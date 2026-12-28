@@ -1,13 +1,13 @@
 import SwiftUI
 
 #if os(iOS) || os(tvOS) || os(visionOS)
-/// Modifier for setting the default hover effect.
+/// Chooses the effect that `hoverEffect()` has inside: `.automatic`, `.highlight` or `.lift`.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="defaultHoverEffect(.automatic)">
-/// <button modifiers="defaultHoverEffect(.highlight)">
-/// <button modifiers="defaultHoverEffect(.lift)">
+/// <HStack style="defaultHoverEffect(.lift)">
+///     <Button style="hoverEffect()">Play</Button>
+///     <Button style="hoverEffect()">Pause</Button>
+/// </HStack>
 /// ```
 enum DefaultHoverEffectModifier: @unchecked Sendable {
     case defaultHoverEffect(SwiftUI.HoverEffect?)

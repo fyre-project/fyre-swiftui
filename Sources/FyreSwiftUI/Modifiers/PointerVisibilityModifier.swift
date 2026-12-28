@@ -1,12 +1,9 @@
 import SwiftUI
 #if os(macOS) || os(tvOS) || os(visionOS)
-/// Modifier for controlling pointer visibility.
+/// Hides the pointer of a Mac over an element: `.hidden`, `.visible` or `.automatic`.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="pointerVisibility(.hidden)">...</vstack>
-/// <vstack modifiers="pointerVisibility(.visible)">...</vstack>
-/// <vstack modifiers="pointerVisibility(.automatic)">...</vstack>
+/// <Image systemName="film" style="pointerVisibility(.hidden)" />
 /// ```
 enum PointerVisibilityModifier: @unchecked Sendable {
     case pointerVisibility(Visibility)

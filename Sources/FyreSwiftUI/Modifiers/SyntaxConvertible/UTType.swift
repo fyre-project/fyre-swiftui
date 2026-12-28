@@ -1,11 +1,11 @@
 import UniformTypeIdentifiers
 
-/// SyntaxConvertible conformance for UTType.
-/// Parses member access expressions like `.pdf`, `.image`, `.plainText`, etc.
+/// The types of files that a style can name: `.pdf`, `.image`, `.plainText` and the others below, or an identifier such as `"public.jpeg"`.
 ///
-/// Example usage in markup:
 /// ```vml
-/// <VStack style='fileImporter(isPresented: attr(showPicker), allowedContentTypes: [.pdf, .image])'>
+/// <VStack style="onDrop(of: [.pdf, .image], perform: dropped)">
+///     <Text>Drop your bill here</Text>
+/// </VStack>
 /// ```
 extension UTType: SyntaxConvertible {
     init?(syntax: ModifierExpr) {

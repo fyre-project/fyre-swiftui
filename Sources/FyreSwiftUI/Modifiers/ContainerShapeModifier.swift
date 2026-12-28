@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Modifier for setting the container shape.
+/// Says which shape an element has, so that a `<ContainerRelativeShape>` inside can follow it.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="containerShape(.rect(cornerRadius: 10))">...</vstack>
-/// <vstack modifiers="containerShape(.capsule)">...</vstack>
+/// <ZStack style="frame(width: 200, height: 120).containerShape(.rect(cornerRadius: 24))">
+///     <ContainerRelativeShape style="fill(.blue)" />
+///     <ContainerRelativeShape style="fill(.white).padding(8)" />
+/// </ZStack>
 /// ```
 enum ContainerShapeModifier: @unchecked Sendable {
     case containerShape(AnyInsettableShape)

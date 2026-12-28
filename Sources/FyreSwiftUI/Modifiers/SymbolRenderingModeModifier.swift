@@ -1,10 +1,8 @@
 import SwiftUI
-/// Modifier for setting symbol rendering mode.
+/// Says how the parts of a symbol get their colors: `.monochrome`, `.hierarchical`, `.palette` or `.multicolor`.
 ///
-/// Usage:
 /// ```vml
-/// <image systemname="star.fill" modifiers="symbolRenderingMode(.hierarchical)">
-/// <image systemname="star.fill" modifiers="symbolRenderingMode(.multicolor)">
+/// <Image systemName="cloud.sun.rain.fill" style="symbolRenderingMode(.multicolor)" />
 /// ```
 enum SymbolRenderingModeModifier: @unchecked Sendable {
     case symbolRenderingMode(SymbolRenderingMode?)

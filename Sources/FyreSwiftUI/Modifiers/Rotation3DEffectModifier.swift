@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Modifier for applying 3D rotation effects to views.
+/// Turns an element around an axis, as if it stood in a room. `perspective` says how strong that looks.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="rotation3DEffect(.degrees(45), axis: (x: 1, y: 0, z: 0))">
-/// <vstack modifiers="rotation3DEffect(.radians(0.5), axis: (x: 0, y: 1, z: 0), anchor: .center)">
-/// <vstack modifiers="rotation3DEffect(.degrees(30), axis: (x: 1, y: 1, z: 0), perspective: 0.5)">
+/// <Image systemName="creditcard" style="rotation3DEffect(.degrees(45), axis: (x: 0, y: 1, z: 0), perspective: 0.5)" />
 /// ```
+///
+/// `anchor` is the point through which the axis goes, and `anchorZ` how far in front of the element or behind it that is.
 enum Rotation3DEffectModifier: @unchecked Sendable {
     case rotation3DEffect(SwiftUICore.Angle, axis: (x: CoreFoundation.CGFloat, y: CoreFoundation.CGFloat, z: CoreFoundation.CGFloat), anchor: SwiftUICore.UnitPoint, anchorZ: CoreFoundation.CGFloat, perspective: CoreFoundation.CGFloat)
 }

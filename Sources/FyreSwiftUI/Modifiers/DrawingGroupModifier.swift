@@ -1,13 +1,16 @@
 import SwiftUI
 
-/// Modifier for rasterizing a view hierarchy.
+/// Draws an element and all that is inside into one picture first. That is faster for many shapes on top of each other.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="drawingGroup()">
-/// <vstack modifiers="drawingGroup(opaque: true)">
-/// <vstack modifiers="drawingGroup(opaque: true, colorMode: .linear)">
+/// <ZStack style="drawingGroup()">
+///     <Circle style="fill(.red).opacity(0.5)" />
+///     <Rectangle style="fill(.blue).opacity(0.5)" />
+/// </ZStack>
 /// ```
+///
+/// It can only have texts, images and shapes in it, and no controls or videos. `drawingGroup(opaque: true, colorMode: .linear)` is for a picture
+/// without transparent parts, and mixes the colors in another way. `colorMode` is `.nonLinear`, `.linear` or `.extendedLinear`.
 enum DrawingGroupModifier: @unchecked Sendable {
     case drawingGroup(opaque: Bool, colorMode: ColorRenderingMode)
 }

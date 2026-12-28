@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Modifier for controlling menu indicator visibility.
+/// Shows or hides the arrow of a `<Menu>`: `.hidden`, `.visible` or `.automatic`.
 ///
-/// Usage:
 /// ```vml
-/// <menu modifiers="menuIndicator(.hidden)">...</menu>
-/// <menu modifiers="menuIndicator(.visible)">...</menu>
-/// <menu modifiers="menuIndicator(.automatic)">...</menu>
+/// <Menu title="Sort" style="menuIndicator(.hidden)">
+///     <Button>By name</Button>
+///     <Button>By date</Button>
+/// </Menu>
 /// ```
 enum MenuIndicatorModifier: @unchecked Sendable {
     case menuIndicator(Visibility)

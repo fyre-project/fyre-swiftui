@@ -3,15 +3,16 @@ import FyreBridge
 
 #if !os(tvOS) && !os(watchOS)
 
-/// Popover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
+/// Shows the content of a template in a popover, while the attribute is true. When it closes, the page hears `dismiss`, and writes the attribute.
 ///
-/// ## Usage
 /// ```vml
-/// <Button style='popover(isPresented: attr(showPopover), arrowEdge: .bottom, content: :popoverContent)'>
-///     <Text template="label">Show Popover</Text>
-///     <Text template="popoverContent">Popover Content</Text>
+/// <Button showsHelp="false" style="popover(isPresented: attr(showsHelp), arrowEdge: .bottom, content: :help)">
+///     What is this?
+///     <Text template="help" style="padding()">The number is on your bill.</Text>
 /// </Button>
 /// ```
+///
+/// `arrowEdge` and `attachmentAnchor`, such as `.point(.top)`, say where it is. Both can be left out.
 @MainActor
 enum PopoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, anchor: PopoverAttachmentAnchor, arrowEdge: Edge?, content: ViewReference)

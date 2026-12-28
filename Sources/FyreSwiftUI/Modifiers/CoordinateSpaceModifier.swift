@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Modifier for setting the coordinate space name.
+/// Gives an element a name, so that what is inside can say where something is in it.
 ///
-/// Usage:
 /// ```vml
-/// <scrollview modifiers='coordinateSpace(.named("list"))'>...</scrollview>
+/// <ZStack style="coordinateSpace(.named('board'))">
+///     <Circle style="fill(.red).frame(width: 40, height: 40).gesture(DragGesture(coordinateSpace: .named('board')).onEnded(moved))" />
+/// </ZStack>
 /// ```
 enum CoordinateSpaceModifier: @unchecked Sendable {
     case coordinateSpace(NamedCoordinateSpace)

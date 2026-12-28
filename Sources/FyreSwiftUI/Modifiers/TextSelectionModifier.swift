@@ -1,10 +1,8 @@
 import SwiftUI
-/// Modifier for controlling text selection behavior.
+/// Lets people select the text inside, and copy it. `.disabled` forbids that.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="textSelection(.enabled)">Selectable text</text>
-/// <text modifiers="textSelection(.disabled)">Non-selectable text</text>
+/// <Text style="textSelection(.enabled)">Your code is WELCOME26</Text>
 /// ```
 enum TextSelectionModifier: @unchecked Sendable {
     case textSelectionEnabled

@@ -1,10 +1,11 @@
 import SwiftUI
-/// Modifier for positioning a view at a specific point.
+/// Puts the middle of an element at a point, measured from the upper left corner of the area that it gets. `position(CGPoint(x: 150, y: 40))` is the
+/// same.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="position(x: 100, y: 200)">
-/// <text modifiers="position(CGPoint(x: 100, y: 200))">
+/// <ZStack style="frame(width: 200, height: 200)">
+///     <Circle style="fill(.red).frame(width: 20, height: 20).position(x: 150, y: 40)" />
+/// </ZStack>
 /// ```
 enum PositionModifier: @unchecked Sendable {
     case positionPoint(CGPoint)

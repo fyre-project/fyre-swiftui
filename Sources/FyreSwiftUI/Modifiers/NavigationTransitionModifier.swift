@@ -3,14 +3,19 @@ import SwiftUI
 /// Chooses how a view comes in when it is pushed or presented. It belongs on the outermost view.
 ///
 /// ```vml
-/// <ScrollView style='navigationTransition(.zoom(sourceID: "p1", in: photos))'>
+/// <NamespaceContext id="photos">
+///     <NavigationLink destination="/photos/1">
+///         <Image systemName="photo" style="matchedTransitionSource(id: 'p1', in: photos)" />
+///         <ProgressView template="destination" style="navigationTransition(.zoom(sourceID: 'p1', in: photos))" />
+///     </NavigationLink>
+/// </NamespaceContext>
 /// ```
 ///
 /// - `.zoom` grows out of the view with `matchedTransitionSource(id: "p1", in: photos)`, which can be on the page before.
 /// - `.crossFade` needs version 27 of the system. SwiftUI only uses it for sheets and covers.
 ///
-/// SwiftUI chooses the transition when a screen opens. Behind a `<NavigationLink destination="…">`, that is before the server has sent the page.
-/// So it belongs on what the link shows until then, the view with `template="destination"`.
+/// SwiftUI chooses the transition when a screen opens. Behind a `<NavigationLink destination="…">`, that is before the server has sent the page. So
+/// it belongs on what the link shows until then, the view with `template="destination"`.
 ///
 /// macOS has only `.automatic`.
 enum NavigationTransitionModifier: Sendable {

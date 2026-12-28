@@ -1,12 +1,14 @@
 import SwiftUI
 import FyreBridge
 
-/// The heights of a sheet. With `selection`, the attribute says which one the sheet has: `medium`, `large`, `50%` of the
-/// full height or `200` points. The page hears a `change` with the same words when the user drags the sheet to another one.
+/// The heights of a sheet. With `selection`, the attribute says which one the sheet has: `medium`, `large`, `50%` of the full height or `200` points.
+/// The page hears a `change` with the same words when people drag the sheet to another one.
 ///
-/// ## Usage
 /// ```vml
-/// <VStack template="sheet" style="presentationDetents([.medium, .large], selection: attr(detent))" />
+/// <VStack showsMap="false" style="sheet(isPresented: attr(showsMap), content: :map)">
+///     <Text>Two shops</Text>
+///     <Text template="map" detent="medium" style="presentationDetents([.medium, .large, .fraction(0.25)], selection: attr(detent))">Both are near the harbor</Text>
+/// </VStack>
 /// ```
 enum PresentationDetentsModifier: @unchecked Sendable {
     case presentationDetents(Set<PresentationDetent>)

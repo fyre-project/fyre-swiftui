@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// Modifier for setting header prominence.
+/// Makes the headers of the sections inside stand out more, with `.increased`, or as usual, with `.standard`.
 ///
-/// Usage:
 /// ```vml
-/// <section modifiers="headerProminence(.increased)">
-/// <section modifiers="headerProminence(.standard)">
+/// <List>
+///     <Section style="headerProminence(.increased)">
+///         <Text template="header">Today</Text>
+///         <Text>Water the plants</Text>
+///     </Section>
+/// </List>
 /// ```
 enum HeaderProminenceModifier: @unchecked Sendable {
     case headerProminence(Prominence)

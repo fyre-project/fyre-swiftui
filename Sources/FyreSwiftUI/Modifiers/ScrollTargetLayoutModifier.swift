@@ -1,11 +1,14 @@
 import SwiftUI
-/// Modifier for enabling scroll target layout behavior.
+/// Makes each view in a stack a place at which scrolling can stop, for example with `scrollTargetBehavior(.viewAligned)`. `isEnabled: false` turns
+/// that off.
 ///
-/// Usage:
 /// ```vml
-/// <lazyvstack modifiers="scrollTargetLayout()">...</lazyvstack>
-/// <lazyvstack modifiers="scrollTargetLayout(isEnabled: true)">...</lazyvstack>
-/// <lazyvstack modifiers="scrollTargetLayout(isEnabled: false)">...</lazyvstack>
+/// <ScrollView style="scrollTargetBehavior(.viewAligned)">
+///     <LazyVStack style="scrollTargetLayout()">
+///         <Text>Monday</Text>
+///         <Text>Tuesday</Text>
+///     </LazyVStack>
+/// </ScrollView>
 /// ```
 enum ScrollTargetLayoutModifier: @unchecked Sendable {
     case scrollTargetLayout(isEnabled: Bool)

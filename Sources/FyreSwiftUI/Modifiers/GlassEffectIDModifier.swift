@@ -1,22 +1,16 @@
 import SwiftUI
 
-/// Modifier for glass effect IDs.
+/// Names a glass effect, so that one flows into another one when they come and go. visionOS has none.
 ///
-/// Associates an identity value to Liquid Glass effects defined within a view,
-/// enabling fluid morphing transitions between glass elements. visionOS has none.
-///
-/// Usage:
 /// ```vml
-/// <NamespaceContext id="glassAnimation">
-///     <Button style='glassEffect().glassEffectID("mainButton", in: glassAnimation)'>
-///         <Text template="label">Button</Text>
-///     </Button>
+/// <NamespaceContext id="player">
+///     <GlassEffectContainer>
+///         <Button style="glassEffect().glassEffectID('play', in: player)">Play</Button>
+///     </GlassEffectContainer>
 /// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `id`: A unique identifier for the glass effect (string, int, double, bool, identifier, or `nil`).
-/// - `in`: The namespace identifier (references a parent `<NamespaceContext id="...">`).
+/// The name is a text, a number or `nil`, and `in` is the `id` of a `<NamespaceContext>` around the elements.
 enum GlassEffectIDModifier: @unchecked Sendable {
     case glassEffectID(id: AnyHashableSendable?, in: String)
 }

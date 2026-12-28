@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Modifier for setting the button border shape.
+/// Chooses the shape of buttons with a border: `.automatic`, `.capsule`, `.circle`, `.roundedRectangle` or `.roundedRectangle(radius: 4)`.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="buttonBorderShape(.capsule)">Capsule</button>
-/// <button modifiers="buttonBorderShape(.roundedRectangle)">Rounded</button>
-/// <button modifiers="buttonBorderShape(.automatic)">Auto</button>
+/// <Button style="buttonStyle(.bordered).buttonBorderShape(.capsule)">Play</Button>
 /// ```
 enum ButtonBorderShapeModifier: @unchecked Sendable {
     case buttonBorderShape(ButtonBorderShape)

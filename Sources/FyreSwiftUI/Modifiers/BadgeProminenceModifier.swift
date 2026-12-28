@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Modifier for setting badge prominence.
+/// Makes the badges inside stand out more or less: `.increased`, `.standard` or `.decreased`.
 ///
-/// Usage:
 /// ```vml
-/// <tabview modifiers="badgeProminence(.increased)">
-/// <tabview modifiers="badgeProminence(.decreased)">
+/// <List style="badgeProminence(.increased)">
+///     <Label systemImage="tray" style="badge(5)">Inbox</Label>
+/// </List>
 /// ```
 enum BadgeProminenceModifier: @unchecked Sendable {
     #if os(iOS) || os(macOS) || os(visionOS)

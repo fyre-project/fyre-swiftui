@@ -1,14 +1,14 @@
 import SwiftUI
-/// Modifier for adding safe area padding.
+/// Makes the safe area smaller. So a scroll view keeps its content away from the edges, and still scrolls below them.
 ///
-/// Usage:
 /// ```vml
-/// <vstack modifiers="safeAreaPadding()">...</vstack>
-/// <vstack modifiers="safeAreaPadding(20)">...</vstack>
-/// <vstack modifiers="safeAreaPadding(.horizontal)">...</vstack>
-/// <vstack modifiers="safeAreaPadding(.top, 10)">...</vstack>
-/// <vstack modifiers="safeAreaPadding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))">...</vstack>
+/// <ScrollView style="safeAreaPadding(.horizontal, 16)">
+///     <Text>It was still dark when the first boat came in.</Text>
+/// </ScrollView>
 /// ```
+///
+/// It also takes only a length, only the edges, `EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)`, or nothing, and then the system chooses
+/// how much.
 enum SafeAreaPaddingModifier: @unchecked Sendable {
     case safeAreaPaddingInsets(EdgeInsets)
     case safeAreaPaddingLength(CGFloat)

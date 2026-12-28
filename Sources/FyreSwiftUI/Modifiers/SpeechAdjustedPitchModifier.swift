@@ -1,10 +1,8 @@
 import SwiftUI
-/// Modifier for adjusting the speech pitch for VoiceOver.
+/// Makes the voice of VoiceOver higher, up to 1, or lower, down to -1.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="speechAdjustedPitch(0.5)">Higher pitch</text>
-/// <text modifiers="speechAdjustedPitch(-0.5)">Lower pitch</text>
+/// <Text style="speechAdjustedPitch(0.5)">Is anybody there?</Text>
 /// ```
 enum SpeechAdjustedPitchModifier: @unchecked Sendable {
     case speechAdjustedPitch(Double)

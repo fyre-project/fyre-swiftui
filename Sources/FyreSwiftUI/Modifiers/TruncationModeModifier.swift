@@ -1,11 +1,8 @@
 import SwiftUI
-/// Modifier for setting text truncation mode.
+/// Says which part of a text is missing when it is too long: `.head`, `.middle` or `.tail`.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="truncationMode(.head)">
-/// <text modifiers="truncationMode(.middle)">
-/// <text modifiers="truncationMode(.tail)">
+/// <Text style="lineLimit(1).truncationMode(.middle)">Bill for the boats in the harbor, December 2026.pdf</Text>
 /// ```
 enum TruncationModeModifier: @unchecked Sendable {
     case truncationMode(Text.TruncationMode)

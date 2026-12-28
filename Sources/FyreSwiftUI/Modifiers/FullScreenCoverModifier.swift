@@ -3,16 +3,15 @@ import FyreBridge
 
 #if !os(macOS)
 
-/// Full screen cover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
+/// Covers the whole screen with the content of a template, while the attribute is true. When it closes, the page hears `dismiss`, and writes the
+/// attribute. `onDismiss` can name one more event, for when the cover is gone. A Mac has no such cover.
 ///
-/// ## Usage
 /// ```vml
-/// <VStack style='fullScreenCover(isPresented: attr(showCover), content: :coverContent, onDismiss: closed)'>
-///     <Text template="coverContent">Full Screen Content</Text>
+/// <VStack showsPhoto="false" style="fullScreenCover(isPresented: attr(showsPhoto), content: :photo, onDismiss: closed)">
+///     <Text>One photo</Text>
+///     <Image template="photo" systemName="photo" />
 /// </VStack>
 /// ```
-///
-/// - Note: Not on macOS, which has no full screen cover.
 @MainActor
 enum FullScreenCoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference, onDismiss: String?)

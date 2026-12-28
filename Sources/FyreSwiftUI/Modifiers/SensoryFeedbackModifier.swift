@@ -1,21 +1,14 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for playing haptic/audio feedback when a trigger value changes.
+/// Lets people feel or hear something when the page changes an attribute. `trigger` is the name of that attribute.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Play success feedback when "count" attribute changes -->
-/// <button modifiers="sensoryFeedback(.success, trigger: count)">
-///     <text template="label">Tap me</text>
-/// </button>
-///
-/// <!-- Play impact feedback with custom weight -->
-/// <vstack modifiers="sensoryFeedback(.impact(weight: .heavy), trigger: state)">
+/// <Button count="3" style="sensoryFeedback(.success, trigger: count)">Add to Cart</Button>
 /// ```
 ///
-/// The `trigger` parameter should be an identifier that corresponds to an attribute
-/// on the element. When that attribute's value changes, the feedback will play.
+/// Others are `.warning`, `.error`, `.selection`, `.increase`, `.decrease`, `.start`, `.stop`, `.alignment`, `.levelChange`, `.pathComplete`, and
+/// `.impact` or `.impact(weight: .heavy, intensity: 0.5)`.
 enum SensoryFeedbackModifier: @unchecked Sendable {
     case sensoryFeedback(SensoryFeedback, attributeName: String)
 }

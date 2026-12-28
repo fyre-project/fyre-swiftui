@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Modifier for setting content margins on scroll views.
+/// Keeps the content of a scroll view away from its edges. `for` says whether that counts for the `.scrollContent`, the `.scrollIndicators`, or both,
+/// which is `.automatic`.
 ///
-/// Usage:
 /// ```vml
-/// <scrollview modifiers="contentMargins(20)">...</scrollview>
-/// <scrollview modifiers="contentMargins(.horizontal, 16)">...</scrollview>
-/// <scrollview modifiers="contentMargins(10, for: .scrollContent)">...</scrollview>
-/// <!-- The margins of the container, from OS 27.1 -->
-/// <scrollview modifiers="contentMargins(for: .container, edges: .horizontal)">...</scrollview>
+/// <ScrollView style="contentMargins(.horizontal, 16, for: .scrollContent)">
+///     <Text>It was still dark when the first boat came in.</Text>
+/// </ScrollView>
 /// ```
+///
+/// Without edges, `contentMargins(20)` counts for all of them. From version 27.1 of the systems on,
+/// `contentMargins(for: .container, edges: .horizontal)` takes the margins that the container has.
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 enum ContentMarginsModifier: @unchecked Sendable {
     case contentMarginsLength(CGFloat, for: ContentMarginPlacement)

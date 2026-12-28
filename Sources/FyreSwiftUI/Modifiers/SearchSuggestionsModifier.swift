@@ -1,17 +1,17 @@
 import SwiftUI
-/// Modifier for adding search suggestions to searchable views.
+/// Shows the content of a template while people search.
 ///
-/// Usage:
 /// ```vml
-/// <List style='searchable(text: attr(searchText)).searchSuggestions(:suggestions)'>
-///     <text template="suggestions">Suggestion 1</text>
-///     <text template="suggestions">Suggestion 2</text>
-/// </list>
+/// <NavigationStack>
+///     <List query="" style="searchable(text: attr(query)).searchSuggestions(:suggestions)">
+///         <Text>Earth</Text>
+///         <Text template="suggestions" style="searchCompletion('Mars')">Mars</Text>
+///         <Text template="suggestions" style="searchCompletion('Venus')">Venus</Text>
+///     </List>
+/// </NavigationStack>
 /// ```
 ///
-/// Supports:
-/// - `.searchSuggestions(viewReference)` - display suggestions from a template
-/// - `.searchSuggestions(.hidden, for: .content)` - show or hide them in a placement
+/// `searchSuggestions(.hidden, for: .content)` hides them in one place, `.menu` or `.content`.
 enum SearchSuggestionsModifier: @unchecked Sendable {
     case searchSuggestions(suggestions: ViewReference)
     case visibility(Visibility, placements: SearchSuggestionsPlacement.Set)

@@ -1,23 +1,13 @@
 import SwiftUI
 
-/// Modifier for making views provide cuttable string content.
-/// The payload is a string array that can be cut via the system Cut command.
+/// Says which text the Cut command takes from an element that has the focus, or several with `cuttable(['Milk', 'Bread'])`. The page then hears the
+/// event that `action` names, and takes the element away. On an iPhone and iPad, it needs version 27.
 ///
-/// Usage:
 /// ```vml
-/// <!-- Simple cuttable with single string -->
-/// <text modifiers='cuttable("text to cut")'>Cut me</text>
-///
-/// <!-- Cuttable with array of strings -->
-/// <text modifiers='cuttable(["item1", "item2"])'>Cut items</text>
-///
-/// <!-- The page hears the event `removed` when the user has cut them, and takes them away. -->
-/// <text modifiers='cuttable("item1", action: removed)'>Cut me</text>
+/// <Text style="focusable().cuttable('Milk', action: removed)">Milk</Text>
 /// ```
 ///
-/// Note: This simplified implementation uses String as the Transferable type.
-/// The original SwiftUI modifier supports any Transferable type, but at runtime
-/// we can only support String payloads.
+/// A page has no other types than text for it.
 #if os(iOS) || os(macOS)
 @available(iOS 27.0, *)
 enum CuttableModifier: @unchecked Sendable {

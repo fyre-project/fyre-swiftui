@@ -1,22 +1,15 @@
 import SwiftUI
 
-/// Modifier for matched transition source effects.
+/// Names the element out of which the next page grows, with `navigationTransition(.zoom(sourceID: 'p1', in: photos))` on that page.
 ///
-/// Identifies a view as the source of a navigation transition (like zoom).
-/// Used with `navigationTransition(.zoom(sourceID:in:))` on the destination.
-///
-/// Usage:
 /// ```vml
-/// <!-- First, create a namespace context -->
-/// <namespacecontext id="zoomTransition">
-///     <!-- Then use matchedTransitionSource on the source view -->
-///     <image systemname="star.fill" modifiers="matchedTransitionSource(id: 'starIcon', in: zoomTransition)" />
-/// </namespacecontext>
+/// <NamespaceContext id="photos">
+///     <Image systemName="photo" style="matchedTransitionSource(id: 'p1', in: photos)" />
+/// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `id`: A unique identifier for the transition (string, int, or identifier)
-/// - `in`: The namespace identifier. All pages of a tab share it, so the destination can be on the next page.
+/// `id` is a text or a number, and `in` the `id` of a `<NamespaceContext>`. All pages of a tab share the names, so the other element can be on the
+/// next page.
 enum MatchedTransitionSourceModifier: @unchecked Sendable {
     case matchedTransitionSource(id: AnyHashable, in: String)
 }

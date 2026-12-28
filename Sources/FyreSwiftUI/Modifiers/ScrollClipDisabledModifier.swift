@@ -1,11 +1,10 @@
 import SwiftUI
-/// Modifier for disabling scroll clipping.
+/// Lets the content of a scroll view show outside of it, so that a shadow is not cut off. `scrollClipDisabled(false)` cuts it off, as usual.
 ///
-/// Usage:
 /// ```vml
-/// <scrollview modifiers="scrollClipDisabled()">...</scrollview>
-/// <scrollview modifiers="scrollClipDisabled(true)">...</scrollview>
-/// <scrollview modifiers="scrollClipDisabled(false)">...</scrollview>
+/// <ScrollView axes="horizontal" style="scrollClipDisabled()">
+///     <Text style="padding().background(.white, in: .capsule).shadow(radius: 8)">Today</Text>
+/// </ScrollView>
 /// ```
 enum ScrollClipDisabledModifier: @unchecked Sendable {
     case scrollClipDisabled(Bool)

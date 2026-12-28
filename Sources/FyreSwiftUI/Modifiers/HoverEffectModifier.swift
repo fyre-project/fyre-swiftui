@@ -1,16 +1,14 @@
 import SwiftUI
 
-/// Modifier for applying hover effects on supported platforms.
+/// Changes an element under the pointer, and on an Apple Vision Pro also when people look at it: `.automatic`, `.highlight` or `.lift`.
+/// `isEnabled: false` turns it off.
 ///
-/// Usage:
 /// ```vml
-/// <button modifiers="hoverEffect()">...</button>
-/// <button modifiers="hoverEffect(.highlight)">...</button>
-/// <button modifiers="hoverEffect(.lift, isEnabled: true)">...</button>
-/// <button modifiers="hoverEffect(.highlight, in: HoverEffectGroup(id: 'card', in: cards))">...</button>
+/// <Button style="hoverEffect(.lift)">Play</Button>
 /// ```
 ///
-/// Only Apple Vision Pro has the form with a group, where `cards` is the id of a `<NamespaceContext>`.
+/// Only on Apple Vision Pro, several elements can do that together: `hoverEffect(.highlight, in: HoverEffectGroup(id: 'card', in: cards))`, where
+/// `cards` is the `id` of a `<NamespaceContext>`.
 #if os(iOS) || os(tvOS) || os(visionOS)
 enum HoverEffectModifier: @unchecked Sendable {
     case hoverEffect(HoverEffect, isEnabled: Bool)

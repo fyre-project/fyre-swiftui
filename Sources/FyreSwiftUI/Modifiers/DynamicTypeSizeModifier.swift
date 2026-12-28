@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// Modifier for setting the dynamic type size.
+/// Gives the text inside one size, whatever people have chosen in the settings: from `.xSmall` and `.small` to `.xxxLarge`, and from
+/// `.accessibility1` to `.accessibility5`.
 ///
-/// Usage:
 /// ```vml
-/// <text modifiers="dynamicTypeSize(.large)">Large Text</text>
-/// <text modifiers="dynamicTypeSize(.accessibility1)">Accessibility Text</text>
+/// <Text style="dynamicTypeSize(.large)">Platform 9</Text>
 /// ```
 enum DynamicTypeSizeModifier: @unchecked Sendable {
     case dynamicTypeSize(DynamicTypeSize)

@@ -1,27 +1,15 @@
 import SwiftUI
 
-/// Modifier for accessibility labeled pairs.
+/// Tells VoiceOver which text is the label of which control, although the two stand apart.
 ///
-/// Pairs an accessibility element representing a label with the element for the matching content.
-/// This helps VoiceOver understand the relationship between a label and its associated control.
-///
-/// Usage:
 /// ```vml
-/// <!-- First, create a namespace context -->
-/// <namespacecontext id="myAccessibility">
-///     <!-- Label element -->
-///     <text modifiers="accessibilityLabeledPair(role: .label, id: 'myControl', in: myAccessibility)">
-///         Username
-///     </text>
-///     <!-- Content element -->
-///     <textfield modifiers="accessibilityLabeledPair(role: .content, id: 'myControl', in: myAccessibility)" />
-/// </namespacecontext>
+/// <NamespaceContext id="form">
+///     <Text style="accessibilityLabeledPair(role: .label, id: 'city', in: form)">City</Text>
+///     <TextField name="city" style="accessibilityLabeledPair(role: .content, id: 'city', in: form)" />
+/// </NamespaceContext>
 /// ```
 ///
-/// Parameters:
-/// - `role`: Either `.label` for the label element or `.content` for the control element
-/// - `id`: A unique identifier that pairs the label and content together (string, int, or identifier)
-/// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
+/// Both have the same `id`, a text or a number, and `in` is the `id` of a `<NamespaceContext>` around them.
 enum AccessibilityLabeledPairModifier: @unchecked Sendable {
     case accessibilityLabeledPair(role: SwiftUI.AccessibilityLabeledPairRole, id: AnyHashable, in: String)
 }

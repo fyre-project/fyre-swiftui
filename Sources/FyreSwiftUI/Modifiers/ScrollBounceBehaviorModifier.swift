@@ -1,11 +1,11 @@
 import SwiftUI
-/// Modifier for controlling scroll bounce behavior.
+/// Says whether a scroll view gives way at its end: `.always`, only if its content is larger than the view with `.basedOnSize`, or `.automatic`.
+/// Without `axes`, it counts for the vertical one.
 ///
-/// Usage:
 /// ```vml
-/// <scrollview modifiers="scrollBounceBehavior(.always)">...</scrollview>
-/// <scrollview modifiers="scrollBounceBehavior(.basedOnSize)">...</scrollview>
-/// <scrollview modifiers="scrollBounceBehavior(.automatic, axes: .horizontal)">...</scrollview>
+/// <ScrollView style="scrollBounceBehavior(.basedOnSize)">
+///     <Text>High tide at 14:20</Text>
+/// </ScrollView>
 /// ```
 enum ScrollBounceBehaviorModifier: @unchecked Sendable {
     case scrollBounceBehavior(ScrollBounceBehavior, axes: Axis.Set)

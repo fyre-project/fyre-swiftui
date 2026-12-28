@@ -2,18 +2,19 @@ import SwiftUI
 import FyreBridge
 
 #if os(visionOS)
-/// Ornament modifier for visionOS.
+/// Puts the content of a template next to the window on an Apple Vision Pro, a little in front of it.
 ///
-/// ## Usage
 /// ```vml
-/// <vstack modifiers='ornament(attachmentAnchor: .scene(.bottom), ornament: bottomControls)'>
-///     <text>Main Content</text>
-///     <hstack template="bottomControls">
-///         <button><text template="label">Play</text></button>
-///         <button><text template="label">Pause</text></button>
-///     </hstack>
-/// </vstack>
+/// <VStack style="ornament(attachmentAnchor: .scene(.bottom), ornament: :controls)">
+///     <Text>The harbor, part 1</Text>
+///     <HStack template="controls">
+///         <Button>Play</Button>
+///         <Button>Pause</Button>
+///     </HStack>
+/// </VStack>
 /// ```
+///
+/// The anchor is an edge or a corner of the window. `contentAlignment` says which part of the ornament is there, and `visibility` can hide it.
 @MainActor
 enum OrnamentModifier: @unchecked Sendable {
     case ornament(

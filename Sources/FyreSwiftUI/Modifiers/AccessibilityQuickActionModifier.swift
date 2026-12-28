@@ -1,20 +1,17 @@
 import SwiftUI
 import FyreBridge
 
-/// Simplified AccessibilityQuickActionModifier for watchOS accessibility quick actions.
+/// Offers a quick action on an Apple Watch, which people perform with a gesture of their hand. It is ready as soon as the element appears. The
+/// template has the `<Button>` for it.
 ///
-/// Supported variants:
-/// - `accessibilityQuickAction(style: .outline, content: contentView)`
-/// - `accessibilityQuickAction(style: .outline, isActive: attr(isActive), content: contentView)`
-///
-/// ## Usage
 /// ```vml
-/// <vstack modifiers='accessibilityQuickAction(style: .outline, content: quickActionContent)'>
-///     <text template="quickActionContent">Quick Action</text>
-/// </vstack>
+/// <VStack ringing="true" style="accessibilityQuickAction(style: .prompt, isActive: attr(ringing), content: :answer)">
+///     <Text>Ada is calling</Text>
+///     <Button template="answer">Answer</Button>
+/// </VStack>
 /// ```
 ///
-/// Note: This modifier is only available on watchOS
+/// With `.prompt`, the system shows a message for it, and with `.outline` a line around the element. `isActive` can be left out.
 @MainActor
 enum AccessibilityQuickActionModifier: @unchecked Sendable {
     enum Style: Sendable {
