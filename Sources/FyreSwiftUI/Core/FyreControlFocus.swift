@@ -1,17 +1,6 @@
 import FyreBridge
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Whether buttons, links and most other controls can have the focus. On an Apple TV and a watch they always can, and on a Mac only while
-    /// "Keyboard navigation" is on in the settings. ``PageKeyboard`` finds that out. On an iPhone and an iPad, SwiftUI never gives it to a
-    /// button or a link, also not with "Full Keyboard Access".
-    #if os(tvOS) || os(watchOS)
-    @Entry var fyreButtonsTakeFocus = true
-    #else
-    @Entry var fyreButtonsTakeFocus = false
-    #endif
-}
-
 /// Gives a control or a link the focus when the page wants it to, or takes it away, and tells the page where the user moves it
 /// (client-spec 10.4). A text field does that itself, see ``FyrePageFocus``.
 struct FyreControlFocus: ViewModifier {

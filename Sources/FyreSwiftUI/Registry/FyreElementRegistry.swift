@@ -534,6 +534,9 @@ public final class FyreElementRegistry {
     /// Whether the element is a `<Text>` with the view of the client, and not with one of the app.
     func isBuiltInText(_ tagName: String) -> Bool { tagName == "Text" && plainViewTags.contains(tagName) }
 
+    /// Whether the element is an `<Image>` with the view of the client, and not with one of the app.
+    func isBuiltInImage(_ tagName: String) -> Bool { tagName == "Image" && plainViewTags.contains(tagName) }
+
     /// Returns `true` if the view for `tagName` applies its own context-specific
     /// modifiers (such as `Text`, `Image`, or `Shape` views).
     func isContextSpecificModifierView(_ tagName: String) -> Bool {

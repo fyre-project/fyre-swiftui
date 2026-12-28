@@ -41,6 +41,16 @@ struct FollowerTests {
         await many.close()
     }
 
+    /// SwiftUI compares it byte by byte for a while. What is between two values can be anything, so then everything in an element would be built again.
+    @Test("What an element hands on has no gaps")
+    func inheritedHasNoGaps() {
+        func size<Value>(_ type: Value.Type) -> Int { MemoryLayout<Value>.size }
+        for value in [FyreInherited(), FyreRenderContext.detached] as [Any] {
+            let sizes = Mirror(reflecting: value).children.map { _openExistential(type(of: $0.value), do: size) }
+            #expect(sizes.reduce(0, +) == _openExistential(type(of: value), do: size))
+        }
+    }
+
     enum Change: CaseIterable {
         case label, attribute, style, pointer, newChild, removedChild, textInside
     }

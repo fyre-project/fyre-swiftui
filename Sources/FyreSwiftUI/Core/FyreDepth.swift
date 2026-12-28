@@ -185,8 +185,3 @@ extension FyreNode {
         sequence(first: self, next: \.parent).dropFirst().prefix(3).map(FyreDiagnostics.describe).joined(separator: " in ")
     }
 }
-
-extension EnvironmentValues {
-    /// The element that has opened the sheet, the popover or the view around this one.
-    @Entry var fyreOpener: FyreNode?
-}

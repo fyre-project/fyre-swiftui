@@ -292,7 +292,8 @@ public struct FyreView: View {
             updateViewport(for: session, size: newSize)
         }
         .background {
-            ViewTracker(measurement: session.measurement) { view in
+            ViewTracker(measurement: session.measurement) { event, view in
+                guard event == .moved else { return }
                 session.originInWindow = view.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
             }
         }

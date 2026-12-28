@@ -211,6 +211,36 @@ struct MeasurementTests {
         await page.close()
     }
 
+    /// Most elements have few modifiers around them. When one comes or goes, SwiftUI builds the view again, and shows both views for a moment.
+    @Test("The page knows where an element is, whatever comes around it later", arguments: [
+        #"<Text id="element">One</Text>"#,
+        #"<Image id="element" systemName="star" />"#,
+        #"<HStack id="element"><Text>One</Text></HStack>"#,
+        #"<Button id="element">One</Button>"#,
+    ])
+    func changesAround(vml: String) async throws {
+        let page = try await Page("<ZStack id='page'><VStack>\(vml)</VStack></ZStack>")
+        #expect(await page.ask(.untilStopped))
+        #expect(await waitUntil { page.box("element") != nil })
+        let id = page.node("element").id, first = try #require(page.box("element"))
+        /// What comes or goes next, and how much higher the element is with it than at the start.
+        let changes: [(name: String, value: String?, height: Double)] = [
+            ("style", "opacity(0.5)", 0), ("style", "opacity(0.5).padding(8)", 16), ("aria-label", "Label", 16),
+            ("style", "padding(8).background(alignment: .center, content: :behind)", 16), ("disabled", "", 16), ("aria-label", nil, 16),
+            ("style", "padding(4).zIndex(2)", 8), ("disabled", nil, 8), ("style", nil, 0),
+        ]
+        for change in changes {
+            page.change([
+                change.value.map { .setAttribute(nodeID: id, name: change.name, value: $0) } ?? .removeAttribute(nodeID: id, name: change.name),
+            ])
+            #expect(await page.ask(.once))
+            #expect(page.isRendered("element"), "\(change)")
+            #expect(page.box("element")?.height == first.height + change.height, "\(change)")
+        }
+        #expect(page.box("element") == first)
+        await page.close()
+    }
+
     @Test("Every view on the screen answers", arguments: [
         #"<List>\#(rows)</List>"#,
         #"<Form style="formStyle(.grouped)">\#(rows)</Form>"#,

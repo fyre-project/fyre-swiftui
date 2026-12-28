@@ -292,9 +292,6 @@ public struct FyreRenderContext: @unchecked Sendable {
 }
 
 extension EnvironmentValues {
-    /// Unified, non-trapping Fyre rendering context (defaults to ``FyreRenderContext/detached``).
-    @Entry public var fyreContext: FyreRenderContext = .detached
-
     /// Active visionOS spatial presentation mode (`.window`, `.volume`, `.immersive`)
     /// advertised in the live `Accept: text/swiftui+vml; spatial=...` header.
     @Entry public var fyreSpatialMode: FyreSpatialMode? = nil

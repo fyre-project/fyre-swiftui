@@ -1,15 +1,9 @@
-import Combine
 import os
 import SwiftUI
 import FyreBridge
 
 extension EnvironmentValues {
     @Entry var fyreNamespace: Namespace.ID? = nil
-    @Entry var fyreIsFrozenSnapshot: Bool = false
-    @Entry var fyreZOrder: Int = 0
-    /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
-    /// one of the group.
-    @Entry var fyreGroupZIndex = 0.0
     /// Whether an element is in a toolbar, and not in something that opens above it.
     @Entry var fyreIsInToolbar = false
 }
@@ -109,15 +103,14 @@ struct NodeContent: View {
 
     let node: FyreNode
 
-    // The context also has the engine and the session. To read one of them by its type takes SwiftUI as long as all of these.
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreZOrder) private var parentZOrder
-    @Environment(\.fyreGroupZIndex) private var groupZIndex
-    @Environment(\.fyreOpener) private var opener
-    @Environment(\.fyreButtonsTakeFocus) private var buttonsTakeFocus
+    @Environment(\.fyreInherited) private var inherited
     @Environment(\.timeZone) private var timeZone
+    @State private var views = ShownElement.Views()
 
+    private var fyreContext: FyreRenderContext { inherited.context }
+    private var isFrozenSnapshot: Bool { inherited.isFrozenSnapshot }
+    private var parentZOrder: Int { inherited.zOrder }
+    private var groupZIndex: Double { inherited.groupZIndex }
     private var activeSession: FyreTabSession? { fyreContext.session }
 
     private var nodeContext: FyreRenderContext {
@@ -129,7 +122,7 @@ struct NodeContent: View {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
             EmptyView()
-        case .element where node.depth.isTooDeep(outer: opener?.depth):
+        case .element where node.depth.isTooDeep(outer: inherited.opener?.depth):
             let _ = reportDepth()
             EmptyView()
         case .element:
@@ -245,54 +238,117 @@ struct NodeContent: View {
         return sum
     }
 
+    /// What an element consists of.
+    ///
+    /// For SwiftUI, a condition inside of a modifier is as much work as the modifier itself. So most elements have only one, around everything, and
+    /// just ``other`` has more of them. When an element becomes another one of these, SwiftUI builds its view again. So that may only happen where it
+    /// has to happen anyway, because other modifiers come or go.
+    private enum Look {
+        /// A text or an image with a style that fits into the usual layer.
+        case text(SwiftUI.Text, FyreFastStyle)
+        case image(SwiftUI.Image, FyreFastStyle)
+        /// Another element, or a text with other modifiers, but without a state that has to stay.
+        case element(AnyView, FyreFastStyle)
+        case formElement(AnyView, FyreFastStyle)
+        case other(Content)
+    }
+
+    /// What is inside the style of an element, or has it already.
+    private enum Content {
+        case text(TextView, TextView.Parts)
+        case view(FyreElementRegistry.ViewRenderResult)
+    }
+
     @ViewBuilder
     private var trackedElementView: some View {
-        let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = fyreContext.engine?.registry {
-            let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let view = resolvedElementView(
-                registry: registry,
-                modifierCollection: styleAndZOrder.modifierCollection,
-                zOrderBase: styleAndZOrder.zOrderBase
-            )
-            let content = withAccessibility(view, isStructural: isStructural)
-            if isStructural {
-                content
-            } else {
-                markingWrongValue(
-                    content.modifier(
-                        NodeGeometryTrackingModifier(
-                            node: node,
-                            session: activeSession,
-                            renderedText: nil,
-                            zOrderBase: styleAndZOrder.zOrderBase
-                        )
-                    ),
-                    registry: registry
+            let (modifiers, zOrderBase) = resolveElementStyleAndZOrder(registry: registry)
+            let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+            switch look(registry: registry, modifiers: modifiers, zOrderBase: zOrderBase, isPlain: !isStructural && !bridge.isNeeded) {
+            case .text(let text, let layer):
+                tracked(layer.layer(on: text, groupZIndex: groupZIndex).disabled(node.isDisabled), zOrderBase: zOrderBase)
+            case .image(let image, let layer):
+                tracked(layer.layer(on: image, groupZIndex: groupZIndex).disabled(node.isDisabled), zOrderBase: zOrderBase)
+            case .element(let view, let layer):
+                tracked(element(view, layer, zOrderBase: zOrderBase), zOrderBase: zOrderBase)
+            case .formElement(let view, let layer):
+                tracked(element(view, layer, zOrderBase: zOrderBase), zOrderBase: zOrderBase).modifier(FyreWrongValueMark(node: node))
+            case .other(let content):
+                let view = withAccessibility(
+                    otherView(content, registry: registry, modifierCollection: modifiers, zOrderBase: zOrderBase), bridge: bridge
                 )
+                if isStructural {
+                    view
+                } else {
+                    markingWrongValue(tracked(view, zOrderBase: zOrderBase), registry: registry)
+                }
             }
         } else {
-            let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
+            let content = withAccessibility(
+                unknownElementFallback(boundContext: nodeContext),
+                bridge: FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+            )
             if isStructural {
                 content
             } else {
-                content
-                    .modifier(
-                        NodeGeometryTrackingModifier(
-                            node: node,
-                            session: activeSession,
-                            renderedText: nil,
-                            zOrderBase: parentZOrder
-                        )
-                    )
+                tracked(content, zOrderBase: parentZOrder)
             }
         }
     }
 
+    private var isStructural: Bool { Self.structuralContainerTags.contains(node.tagName) }
+
+    /// `isPlain` says that nothing but `disabled` is around the element and its style.
+    private func look(registry: FyreElementRegistry, modifiers: ModifierCollection, zOrderBase: Int, isPlain: Bool) -> Look {
+        let context = nodeContext
+        var surroundings = FyreElementSurroundings(context: context, timeZone: timeZone)
+        if registry.isBuiltInText(node.tagName) {
+            surroundings.environment = FyreElementEnvironment(node: node, context: context, zOrder: zOrderBase)
+            surroundings.groupZIndex = groupZIndex
+            let view = TextView(node: node, in: surroundings), text = view.parts
+            guard isPlain, text.isPlain, let style = text.modifiers.parts else { return .other(.text(view, text)) }
+            return style.isOnlyLayer ? .text(text.text, style.layer) : .element(style.applied(to: text.text), style.layer)
+        }
+        if isPlain, registry.isBuiltInImage(node.tagName), let image = ImageView(node: node, in: context).parts(groupZIndex: groupZIndex) {
+            guard let style = image.modifiers.parts else { return .other(.view(.rendered(AnyView(image.view)))) }
+            return style.isOnlyLayer ? .image(image.image, style.layer) : .element(style.applied(to: image.image), style.layer)
+        }
+        let result = registry.renderViewResult(for: node, in: surroundings, onError: report)
+        guard isPlain, case .rendered(let view) = result, !FyreControlAttributes.areOnControl(node),
+              !registry.isContextSpecificModifierView(node.tagName), let style = modifiers.on(node, groupZIndex: groupZIndex).parts
+        else { return .other(.view(result)) }
+        let control = withFocus(view, registry: registry), styled = style.isOnlyLayer ? control : style.applied(to: control)
+        return takesPartInForm(in: registry) ? .formElement(styled, style.layer) : .element(styled, style.layer)
+    }
+
+    private func element(_ view: AnyView, _ layer: FyreFastStyle, zOrderBase: Int) -> some View {
+        var forContent = inherited(zOrderBase: zOrderBase)
+        forContent.groupZIndex = 0
+        return layer.layer(on: view, groupZIndex: groupZIndex)
+            .environment(\.fyreHandedOn, forContent)
+            .disabled(node.isDisabled)
+    }
+
+    /// For what is in this element.
+    private func inherited(zOrderBase: Int) -> FyreInherited {
+        var inherited = inherited
+        inherited.context = nodeContext
+        inherited.zOrder = zOrderBase
+        return inherited
+    }
+
+    /// Lets the tab know where the element is. This is no modifier of its own, for which SwiftUI would need more time.
+    private func tracked(_ content: some View, zOrderBase: Int, renderedText: String? = nil) -> some View {
+        let element = ShownElement(
+            node: node, session: activeSession, pointer: inherited.pointer, renderedText: renderedText, zOrderBase: zOrderBase, views: views
+        )
+        element.elementChanged()
+        return content.background { element.tracker }
+    }
+
     /// Most elements have nothing for VoiceOver, and a long page opens faster without an empty layer around each of them.
     @ViewBuilder
-    private func withAccessibility(_ content: some View, isStructural: Bool) -> some View {
-        let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+    private func withAccessibility(_ content: some View, bridge: FyreAccessibilityBridgeModifier) -> some View {
         if bridge.isNeeded {
             content.modifier(bridge)
         } else {
@@ -302,14 +358,18 @@ struct NodeContent: View {
 
     /// Inside the style of the element, so that nothing else is in what has the focus.
     private func withFocus(_ control: AnyView, registry: FyreElementRegistry) -> AnyView {
-        guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: buttonsTakeFocus) else { return control }
+        guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: inherited.buttonsTakeFocus) else { return control }
         return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
+    }
+
+    private func takesPartInForm(in registry: FyreElementRegistry) -> Bool {
+        registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none
     }
 
     /// Only what takes part in a form can have a wrong value.
     @ViewBuilder
     private func markingWrongValue(_ content: some View, registry: FyreElementRegistry) -> some View {
-        if registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none {
+        if takesPartInForm(in: registry) {
             content.modifier(FyreWrongValueMark(node: node))
         } else {
             content
@@ -317,51 +377,47 @@ struct NodeContent: View {
     }
 
     @ViewBuilder
-    private func resolvedElementView(
+    private func otherView(
+        _ content: Content,
         registry: FyreElementRegistry,
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
-        if registry.isBuiltInText(node.tagName) {
-            // A long page has thousands of texts, so this has no `AnyView`. A text applies its style itself, and puts its element into the
-            // environment only where the style can ask for it.
-            TextView(node: node, in: FyreElementSurroundings(
-                context: nodeContext, timeZone: timeZone,
-                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase), groupZIndex: groupZIndex
-            )).body
-        } else {
-            registeredView(registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
+        switch content {
+        case .text(let view, let parts):
+            view.view(of: parts)
+        case .view(let result):
+            registeredView(result, registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
         }
+    }
+
+    private func report(_ error: any Error) {
+        FyreDiagnostics.emit(
+            code: .view001,
+            message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
+            hint: "Inspect the registered view builder for '<\(node.tagName)>' and validate required attributes before throwing.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "view-error:\(node.id):\(node.tagName)",
+            deferSessionRecord: true
+        )
     }
 
     @ViewBuilder
     private func registeredView(
+        _ renderResult: FyreElementRegistry.ViewRenderResult,
         registry: FyreElementRegistry,
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
-        let boundContext = nodeContext
-        let surroundings = FyreElementSurroundings(context: boundContext, timeZone: timeZone)
-        let renderResult = registry.renderViewResult(for: node, in: surroundings, onError: { error in
-            FyreDiagnostics.emit(
-                code: .view001,
-                message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
-                hint: "Inspect the registered view builder for '<\(node.tagName)>' and validate required attributes before throwing.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "view-error:\(node.id):\(node.tagName)",
-                deferSessionRecord: true
-            )
-        })
-
+        let boundContext = nodeContext, forContent = inherited(zOrderBase: zOrderBase)
         switch renderResult {
         case .rendered(let view):
             let rendered = withFocus(view, registry: registry)
             // Always apply `.modifier(modifierCollection)` on the same structural branch so
             // toggling `style=""` <-> `style="opacity(0.5)"` never flips `_ConditionalContent`
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
-            // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
-            // so node-aware modifiers always resolve this node rather than its parent.
+            // Apply style modifiers INSIDE `.environment(\.fyreHandedOn, ...)` so node-aware modifiers always resolve this node rather than its parent.
             let innerZIndex = childGroupZIndex(modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
@@ -369,31 +425,23 @@ struct NodeContent: View {
                     .modifier(FyreControlAttributes(node: node))
                     .environment(\.fyreGroupZIndex, innerZIndex)
                     .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             } else if registry.isContextSpecificModifierView(node.tagName) {
                 // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
                     .zIndex(groupZIndex)
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, innerZIndex)
                     .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             }
 
         case .failedFallback(let fallbackView):
             // Do not distribute `node.style` across every child inside the fallback Group.
             fallbackView
-                .environment(node)
-                .environment(\.fyreContext, boundContext)
-                .environment(\.fyreZOrder, zOrderBase)
+                .environment(\.fyreHandedOn, forContent)
 
         case .unknown where registry.isContent(node.tagName):
             let _ = reportContent()
@@ -476,15 +524,7 @@ struct NodeContent: View {
     private var textBody: some View {
         if !node.textValue.allSatisfy(\.isVMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
-            let content = SwiftUI.Text(text)
-                .modifier(
-                    NodeGeometryTrackingModifier(
-                        node: node,
-                        session: activeSession,
-                        renderedText: text,
-                        zOrderBase: parentZOrder
-                    )
-                )
+            let content = tracked(SwiftUI.Text(text), zOrderBase: parentZOrder, renderedText: text)
             if node.hasHadFocus {
                 content.modifier(FyreVoiceOverGoal(nodeID: node.id))
             } else {
@@ -494,84 +534,69 @@ struct NodeContent: View {
     }
 }
 
-/// Reports where an element is, and whether it is on the screen. Structural containers do not get it, so that they have
-/// no `@State` for each node.
+/// Tells the tab where an element is, and whether it is on the screen. Structural containers do not have it.
 ///
 /// It measures views in the background of the element. A modifier around the element itself would make one view of all
 /// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.
 @MainActor
-struct NodeGeometryTrackingModifier: ViewModifier {
-    private let node: FyreNode
-    private let session: FyreTabSession?
-    /// Only a text node has one.
-    private let renderedText: String?
-    private let zOrderBase: Int
-
-    @Environment(\.fyrePointer) private var pointer
-
-    init(node: FyreNode, session: FyreTabSession?, renderedText: String?, zOrderBase: Int) {
-        self.node = node
-        self.session = session
-        self.renderedText = renderedText
-        self.zOrderBase = zOrderBase
-    }
-
-    /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
-    /// off a SwiftUI update.
+struct ShownElement {
+    /// Holds the views of the element and the last reported node. SwiftUI does not follow it, so that changing it never sets off an update.
     @MainActor
-    final class RenderStateBox {
+    final class Views {
         /// Almost every element is one view.
         private var views: [WeakTrackedView] = []
-        weak var lastNode: FyreNode?
+        fileprivate weak var lastNode: FyreNode?
+
+        nonisolated init() {}
 
         private var shownViews: [TrackedView] { views.compactMap(\.view).filter(\.isShown) }
 
         var isShown: Bool { !shownViews.isEmpty }
 
         /// The frame around all views that are shown, or `nil` while nobody asks.
-        var frame: FyreRect? {
+        fileprivate var frame: FyreRect? {
             let frames = shownViews.compactMap(\.frame)
-            return frames.first.map { frames.dropFirst().reduce($0, NodeGeometryTrackingModifier.union) }
+            return frames.first.map { frames.dropFirst().reduce($0, ShownElement.union) }
         }
 
-        func add(_ view: TrackedView) {
+        fileprivate func add(_ view: TrackedView) {
             guard !views.contains(where: { $0.view === view }) else { return }
             views.removeAll { $0.view == nil }
             views.append(WeakTrackedView(view: view))
         }
 
-        func set(_ element: PagePointer.Element?) {
+        fileprivate func set(_ element: PagePointer.Element?) {
             for view in shownViews { view.element = element }
         }
     }
 
-    // Lazily allocated on first lifecycle/geometry callback so SwiftUI body passes do not
-    // construct throwaway RenderStateBox instances on every evaluation.
-    @State private var stateBox: RenderStateBox?
+    let node: FyreNode
+    let session: FyreTabSession?
+    let pointer: PagePointer?
+    /// Only a text node has one.
+    let renderedText: String?
+    let zOrderBase: Int
+    let views: Views
 
-    private func resolvedStateBox() -> RenderStateBox {
-        if let existing = stateBox {
-            return existing
+    /// Goes behind each view of the element.
+    var tracker: some View {
+        // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
+        ViewTracker(measurement: session?.measurement, row: node.enclosingMeasuredRow) { event, view in
+            switch event {
+            case .appeared, .moved: report(view)
+            case .disappeared: viewDisappeared()
+            }
         }
-        let created = RenderStateBox()
-        stateBox = created
-        return created
     }
 
-    func body(content: Content) -> some View {
-        content.background {
-            // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
-            ViewTracker(
-                measurement: session?.measurement,
-                row: node.enclosingMeasuredRow,
-                onMove: report,
-                onAppear: report,
-                onDisappear: { _ in viewDisappeared() }
-            )
-            // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
-            // tell of the same values again.
-            .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged() }
-        }
+    /// Runs whenever something about the element may have changed. To listen for that behind each element would take SwiftUI a twentieth more time
+    /// to open a long page.
+    func elementChanged() {
+        guard let session else { return }
+        if let previousNode = views.lastNode, previousNode !== node { reportGone(previousNode, to: session) }
+        guard views.isShown else { return }
+        views.set(element)
+        report(to: session)
     }
 
     private var element: PagePointer.Element? {
@@ -580,22 +605,21 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     private func report(_ view: TrackedView) {
         guard let session else { return }
-        resolvedStateBox().add(view)
+        views.add(view)
         view.element = element
         report(to: session)
     }
 
     private func report(to session: FyreTabSession) {
-        let box = resolvedStateBox()
-        guard box.isShown, session.store.node(for: node.id) === node else { return }
-        box.lastNode = node
-        if node.renderStates.last !== box {
-            node.renderStates.removeAll { $0 === box || !$0.isShown }
-            node.renderStates.append(box)
+        guard views.isShown, session.store.node(for: node.id) === node else { return }
+        views.lastNode = node
+        if node.renderStates.last !== views {
+            node.renderStates.removeAll { $0 === views || !$0.isShown }
+            node.renderStates.append(views)
         }
         node.lastReportedIsRendered = true
         node.enclosingMeasuredRow.map(session.measurement.noteShown)
-        guard let frame = box.frame else { return }
+        guard let frame = views.frame else { return }
         session.enqueueGeometryUpdate(
             node: node,
             frame: frame,
@@ -607,28 +631,18 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     private func viewDisappeared() {
         guard let session else { return }
-        if resolvedStateBox().isShown {
+        if views.isShown {
             report(to: session)
         } else {
             reportGone(node, to: session)
         }
     }
 
-    private func elementChanged() {
-        guard let session else { return }
-        if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
-            reportGone(previousNode, to: session)
-        }
-        resolvedStateBox().set(element)
-        report(to: session)
-    }
-
     private func reportGone(_ node: FyreNode, to session: FyreTabSession) {
-        let box = resolvedStateBox()
-        let states = node.renderStates.filter { $0 === box || $0.isShown }
-        node.renderStates = states.filter { $0 !== box }
+        let shown = node.renderStates.filter { $0 === views || $0.isShown }
+        node.renderStates = shown.filter { $0 !== views }
         session.elementHasGone()
-        guard states.last === box, session.store.node(for: node.id) === node else { return }
+        guard shown.last === views, session.store.node(for: node.id) === node else { return }
         // SwiftUI updates a view once more that it is about to replace. Then another one still shows the element.
         let other = node.renderStates.last
         node.lastReportedIsRendered = other != nil
