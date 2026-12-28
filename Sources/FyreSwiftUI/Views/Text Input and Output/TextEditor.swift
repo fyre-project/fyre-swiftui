@@ -56,6 +56,9 @@ struct TextEditor: View {
         var text = AttributedString()
         var markdown = ""
         @ObservationIgnored var pictures = MarkdownPictures(in: AttributedString())
+        /// Where the cursor was before the last change of the user, in the text as it shows. It goes back there if the editor does
+        /// not take the change.
+        @ObservationIgnored var cursorBeforeEdit = 0
 
         func show(_ markdown: String) {
             (text, pictures) = TextEditor.richText(of: markdown)
@@ -121,17 +124,18 @@ struct TextEditor: View {
                 let isSame = newAttributed == shownRichText
                 guard !isDisabled, isSame ? !isFrozen : activeSession?.drops("input", of: node, if: isFrozen) != true else { return }
                 if richDraft.markdown != displayedText { richDraft.show(displayedText) }
+                let before = String(richDraft.text.characters)
+                let known = node.selectedPositions.flatMap { richMarkdown?.characters(at: $0).upperBound }
                 // SwiftUI often sets the same text again. If nobody takes it, a new color of the editor ends the word that the user composes.
                 richDraft.take(newAttributed)
                 // The page keeps its own Markdown until there is an edit.
                 guard !isSame else { return }
                 let markdown = MarkdownText(newAttributed, pictures: richDraft.pictures, fontContext: fontResolutionContext)
                 richDraft.markdown = markdown.text
-                applyLocalEdit(
-                    markdown.text,
-                    selection: KeyboardFocus.selection(in: String(newAttributed.characters), of: activeSession)
-                        .map(markdown.positions(of:))
-                )
+                let shown = String(newAttributed.characters)
+                let selected = KeyboardFocus.selection(in: shown, of: activeSession)
+                richDraft.cursorBeforeEdit = FyreTextLimit.cursor(before: shown, from: before, now: selected?.upperBound, known: known)
+                applyLocalEdit(markdown.text, selection: selected.map(markdown.positions(of:)))
             }
         )
     }
@@ -193,18 +197,25 @@ struct TextEditor: View {
         if isRichTextMode, richDraft.markdown != currentText { richDraft.show(currentText) }
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
             guard isRichEditor else { return TextSelection(positions, in: currentText) }
-            guard let shown = richMarkdown?.characters(at: positions),
-                  let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft.text) else { return nil }
-            return range.isEmpty
-                ? AttributedTextSelection(insertionPoint: range.lowerBound)
-                : AttributedTextSelection(range: range)
+            return (richMarkdown?.characters(at: positions)).flatMap(richSelection)
         }
+    }
+
+    /// Selects these positions of the rich text as it shows.
+    private func richSelection(_ positions: Range<Int>) -> AttributedTextSelection? {
+        guard let range = Range<AttributedString.Index>(NSRange(positions), in: richDraft.text) else { return nil }
+        return range.isEmpty
+            ? AttributedTextSelection(insertionPoint: range.lowerBound)
+            : AttributedTextSelection(range: range)
     }
 
     private func showReplacement() {
         guard let cursor = draftState.showReplacement() else { return }
         let text = draftState.displayedText(authoritative: currentText)
-        if isRichEditor { richDraft.show(text) } else { selection.show(TextSelection(cursor..<cursor, in: text)) }
+        guard isRichEditor else { return selection.show(TextSelection(cursor..<cursor, in: text)) }
+        richDraft.show(text)
+        // It takes the cursor of no page: its positions are those in the Markdown.
+        richSelection(richDraft.cursorBeforeEdit..<richDraft.cursorBeforeEdit).map(selection.show)
     }
 
     private func reportSelection() {

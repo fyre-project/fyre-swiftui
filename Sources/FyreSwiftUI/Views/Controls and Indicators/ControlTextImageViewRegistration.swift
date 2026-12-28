@@ -325,7 +325,8 @@ enum FyreControlHelpers {
         // A word that the user composes with an input method is only cut when it is finished.
         let isComposing = !limit.isNone && KeyboardFocus.isComposing(in: session ?? fyreContext.session)
         let old = draftState.textBeforeWord ?? draftState.displayedText(authoritative: authoritative)
-        let cut = isComposing && !limit.isReadOnly ? nil : limit.cut(text, from: old)
+        let cut = isComposing && !limit.isReadOnly
+            ? nil : limit.cut(text, from: old, cursor: selection?.upperBound, known: node.selectedPositions?.upperBound)
         let kept = cut?.text ?? text
         if let cut { draftState.replace(text, with: cut) }
         // On a Mac, the page knows a word before SwiftUI hands it over. So a covered control may take it, too.
