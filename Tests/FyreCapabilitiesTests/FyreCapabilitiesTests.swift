@@ -214,7 +214,7 @@ struct FyreCapabilitiesTests {
             FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.share,
         ]))
 
-        // Without the picker, there are no files to read.
+        // Without the picker, a page has no capability for files.
         engine.registry.unregisterCapability(id: FyreCapabilityID.filePicker)
         await engine.maintenanceTask?.value
         #expect(Set(host.registeredCapabilities.keys) == haptics.union([FyreCapabilityID.share]))
