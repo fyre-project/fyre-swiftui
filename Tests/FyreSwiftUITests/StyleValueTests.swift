@@ -11,13 +11,16 @@ import FyreTestSupport
 @MainActor
 @Suite("Values in styles", .oneAtATime)
 struct StyleValueTests {
-    private func value<Value: SyntaxConvertible>(_ text: String, _ type: Value.Type = Value.self) throws -> Value {
-        try #require(ModifierSyntaxParser.parseExpression(text).flatMap(Value.init(syntax:)), "\(text)")
+    private func read<Value: SyntaxConvertible>(_ text: String, _ type: Value.Type) -> Value? {
+        guard let expression = ModifierSyntaxParser.parseExpression(text) else { return nil }
+        return Value(syntax: expression)
     }
 
-    private func isRefused<Value: SyntaxConvertible>(_ text: String, _ type: Value.Type) -> Bool {
-        ModifierSyntaxParser.parseExpression(text).flatMap(Value.init(syntax:)) == nil
+    private func value<Value: SyntaxConvertible>(_ text: String, _ type: Value.Type = Value.self) throws -> Value {
+        try #require(read(text, type), "\(text)")
     }
+
+    private func isRefused<Value: SyntaxConvertible>(_ text: String, _ type: Value.Type) -> Bool { read(text, type) == nil }
 
     /// Everything inside of a value that cannot be compared itself.
     private func parts(of value: Any) -> String {
