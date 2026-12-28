@@ -110,6 +110,8 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     public static func inOwnProcess(_ body: () async throws -> Void) async rethrows {
         BackgroundApp.start()
         FyreMemoryPressureMonitor.listensToSystem = false
+        await Turn.take()
+        defer { Turn.pass() }
         try await $hasTurn.withValue(true) { try await body() }
     }
     #endif
@@ -120,8 +122,12 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         return true
     }()
 
+    /// Whether a window can open here. A task that has started in the engine belongs to no test, so it is enough that a suite has its turn.
+    @MainActor public static var mayOpenWindows: Bool { hasTurn || Test.current == nil && Turn.isTaken }
+
+    @MainActor
     static func requireTurn() {
-        precondition(hasTurn, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")
+        precondition(mayOpenWindows, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")
     }
 }
 
@@ -133,7 +139,7 @@ extension Trait where Self == OneAtATimeTrait {
 /// The suites wait here for their turn, first come, first served.
 @MainActor
 private enum Turn {
-    private static var isTaken = false
+    private(set) static var isTaken = false
     private static var waiting: [CheckedContinuation<Void, Never>] = []
 
     static func take() async {
