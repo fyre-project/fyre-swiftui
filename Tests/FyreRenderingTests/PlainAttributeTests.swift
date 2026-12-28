@@ -35,7 +35,7 @@ struct PlainAttributeTests {
         Wrong("<Color red='1' green='0' blue='0' colorSpace='.displayP3'/>", "colorSpace", "sRGB, sRGBLinear or displayP3"),
         Wrong("<RoundedRectangle cornerRadius='8' cornerStyle='.circular'/>", "cornerStyle", "circular"),
         Wrong("<Button role='.destructive'>Delete</Button>", "role", "destructive, cancel, close or confirm"),
-        Wrong("<TabView><Tab title='A' role='.search'><Text>A</Text></Tab></TabView>", "role", "search or prominent"),
+        Wrong("<TabView><Tab title='A' role='.search'><Text>A</Text></Tab></TabView>", "role", "(expected search"),
         Wrong(
             "<NavigationSplitView columnVisibility='.all'><Text template='sidebar'>A</Text><Text template='detail'>B</Text></NavigationSplitView>",
             "columnVisibility", "automatic, all, doubleColumn or detailOnly"
@@ -50,7 +50,7 @@ struct PlainAttributeTests {
         ),
         Wrong(
             "<NavigationStack><Text style='toolbar(content: :bar)'>A<ToolbarItem template='bar' placement='navigationBarTrailing'><Text>B</Text></ToolbarItem></Text></NavigationStack>",
-            "placement", "topBarTrailing"
+            "placement", "primaryAction"
         ),
     ]
 
@@ -109,8 +109,8 @@ struct PlainAttributeTests {
         Wrong("<Gauge value='5' in='0...10'><Text>A</Text></Gauge>", "in", "Write min and max"),
         Wrong("<Slider value='5' in='0...10'/>", "in", "Write min and max"),
         Wrong("<Stepper value='5' in='0...10'>A</Stepper>", "in", "Write min and max"),
-        Wrong("<DatePicker displayedComponents='[.date]' value='2026-12-27'/>", "displayedComponents", "date, hourAndMinute, both with a comma"),
-        Wrong("<DatePicker displayedComponents='.date' value='2026-12-27'/>", "displayedComponents", "date, hourAndMinute, both with a comma"),
+        Wrong("<DatePicker displayedComponents='[.date]' value='2026-12-27'/>", "displayedComponents", "date, hourAndMinute"),
+        Wrong("<DatePicker displayedComponents='.date' value='2026-12-27'/>", "displayedComponents", "date, hourAndMinute"),
     ]
     #else
     nonisolated private static let controls: [Wrong] = []
@@ -127,7 +127,29 @@ struct PlainAttributeTests {
     nonisolated private static let buttons: [Wrong] = []
     #endif
 
+    /// SwiftUI has these words, but not on this system.
+    nonisolated private static let elsewhere: [Wrong] = {
+        #if os(macOS)
+        let place = "topBarLeading", needed = "keyboard"
+        #else
+        let place = "accessoryBar", needed = "topBarLeading"
+        #endif
+        let toolbar = "<NavigationStack><Text style='toolbar(content: :bar)'>A<ToolbarItem template='bar' placement='\(place)'><Text>B</Text></ToolbarItem></Text></NavigationStack>"
+        var pages = [Wrong(toolbar, "placement", needed)]
+        #if !os(tvOS) && !os(watchOS)
+        pages.append(Wrong("<DatePicker displayedComponents='hourMinuteAndSecond' value='2026-12-27'/>", "displayedComponents", "date, hourAndMinute"))
+        #endif
+        return pages
+    }()
+
     nonisolated private static let pages: [Wrong] = [words, lists, json, names, bounds, points, controls, buttons].flatMap { $0 }
+
+    @Test("A word that only another system has is ignored, and the author reads which ones this one has", arguments: elsewhere)
+    func wordOfAnotherSystem(page: Wrong) async throws {
+        let messages = try await messages(of: page.vml)
+        #expect(messages.count == 1, "\(messages)")
+        #expect(messages.first?.contains("does not have") == true && messages.first?.contains(page.needed) == true, "\(messages)")
+    }
 
     @Test("Swift in an attribute is ignored, and the author reads the form that counts", arguments: pages)
     func swiftIsIgnored(page: Wrong) async throws {

@@ -286,27 +286,32 @@ struct CoverageTests {
         readers["SpacerSizing"] = { node, _ in FyreSwiftUI.ToolbarSpacer(node: node).sizing }
         #endif
         #if !os(tvOS)
-        readers["DatePickerComponents"] = { $0.attributeValue(for: $1).flatMap(FyreSwiftUI.DatePicker.parts) }
-        readers["PHPickerFilter"] = { $0.attributeValue(for: $1).flatMap(PhotosPickerArguments.filters) }
+        readers["DatePickerComponents"] = { node, _ in FyreSwiftUI.DatePicker.parts(of: node, session: nil) }
+        readers["PHPickerFilter"] = { node, _ in PhotosPickerArguments.filters(of: node, session: nil) }
         readers["PhotosPickerItem.EncodingDisambiguationPolicy"] = {
             $0.value(for: $1, expected: "", session: nil) as PhotosPickerItem.EncodingDisambiguationPolicy?
         }
-        readers["PhotosPickerSelectionBehavior"] = { $0.value(for: $1, expected: "", session: nil) as PhotosPickerSelectionBehavior? }
+        readers["PhotosPickerSelectionBehavior"] = { node, _ in PhotosPickerArguments.selectionBehavior(of: node, session: nil) }
         #endif
         #if os(iOS) || os(macOS) || os(visionOS)
-        readers["UTType"] = { $0.attributeValue(for: $1).flatMap(FyreSwiftUI.PasteButton.types) }
+        readers["UTType"] = { node, _ in FyreSwiftUI.PasteButton.types(of: node, session: nil) }
         #endif
         return readers
     }
 
     /// The element of a line of `[words]`, such as `<ZStack alignment="leading">`, and the attribute with the word.
-    private static func element(_ text: String) throws -> (node: FyreNode, attribute: String) {
+    private static func element(_ text: String, id: UInt64 = 1) throws -> (node: FyreNode, attribute: String) {
         let match = try #require(text.wholeMatch(of: /<(\w+)((?: [\w:]+="[^"]*")+)>/), "\(text)")
         let attributes = match.2.matches(of: /([\w:]+)="([^"]*)"/).map { (String($0.1), String($0.2)) }
         let node = FyreNode(
-            id: 1, kind: .element, tagName: String(match.1), attributes: Dictionary(attributes) { first, _ in first }
+            id: id, kind: .element, tagName: String(match.1), attributes: Dictionary(attributes) { first, _ in first }
         )
         return (node, attributes[0].0)
+    }
+
+    /// The type of `readers` that a word is one of.
+    private static func typeName(of word: Entry, in types: some Sequence<String>) -> String {
+        types.filter { word.name.hasPrefix("\($0).") }.max { $0.count < $1.count } ?? ""
     }
 
     @Test("An attribute can say each word that its element takes in SwiftUI, or the list says why not")
@@ -324,8 +329,8 @@ struct CoverageTests {
         #expect(silent.isEmpty, "scripts/swiftui-coverage.py has no element for these, or this test does not read them: \(silent)")
 
         var unread: [String] = [], deaf: [String] = []
-        for (type, words) in Dictionary(grouping: here.filter { !silent.contains($0.name) }, by: { word in
-            readers.keys.filter { word.name.hasPrefix("\($0).") }.max { $0.count < $1.count } ?? ""
+        for (type, words) in Dictionary(grouping: here.filter { !silent.contains($0.name) }, by: {
+            Self.typeName(of: $0, in: readers.keys)
         }) {
             let read = try #require(readers[type])
             /// Everything inside of what the client makes of the attribute.
@@ -355,6 +360,73 @@ struct CoverageTests {
         }
         #expect(unread.isEmpty, "Not read on \(Self.platform), and the list does not say why: \(unread.sorted())")
         #expect(deaf.isEmpty, "These elements take a word that SwiftUI does not have: \(deaf)")
+    }
+
+    @Test("An attribute ignores a word that this system does not have, and says once which ones it has")
+    func wordsOfOtherSystems() async throws {
+        let registry = FyreElementRegistry.standard(), readers = Self.readers
+        let all = try Self.list("words", of: "SwiftUIForms").filter { !$0.note.isEmpty }
+        let leftOut = Set(try (Self.list("words") + Self.list("values")).map(\.name))
+        let missing = Dictionary(grouping: all.filter { !$0.isInRunningSystem() }) { Self.typeName(of: $0, in: readers.keys) }
+
+        var events: [String: [FyreDiagnosticEvent]] = [:]
+        let observer = FyreDiagnostics.addObserver { events[$0.nodeSummary ?? "", default: []].append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        var asked: [(element: String, word: String, elsewhere: Set<String>)] = [], taken: [String] = [], id: UInt64 = 485_000
+        for (type, words) in missing {
+            let elsewhere = Set(words.map { String($0.name.dropFirst(type.count + 1).prefix { $0 != "(" }) })
+            for word in words where !leftOut.contains(word.name) {
+                id += 1
+                let (node, attribute) = try Self.element(word.note, id: id)
+                // The page has another message for an element that this system does not have.
+                guard registry.registeredElementNames.contains(node.tagName) else { continue }
+                let read = try #require(readers[type], "\(word.name)")
+                let without = FyreNode(id: 1, kind: .element, tagName: node.tagName, attributes: [:])
+                // A view reads its attributes each time that SwiftUI builds it.
+                for _ in 1...2 where read(node, attribute).map({ "\($0)" }) != read(without, attribute).map({ "\($0)" }) {
+                    taken.append(word.note)
+                }
+                asked.append((FyreDiagnostics.describe(node), node.attributeValue(for: attribute) ?? "", elsewhere))
+            }
+        }
+        #expect(taken.isEmpty, "Something stands in for these on \(Self.platform): \(Set(taken).sorted())")
+        #expect(!asked.isEmpty)
+
+        _ = await waitUntil { asked.allSatisfy { events[$0.element] != nil } }
+        for (element, word, elsewhere) in asked {
+            let heard = events[element] ?? []
+            #expect(heard.count == 1, "\(element) \(word): \(heard.map(\.message))")
+            guard let event = heard.first else { continue }
+            // Of several words, the system can have some, as a watch has the first one of `images,videos`.
+            #expect(word.words.contains { event.message.hasSuffix("does not have \($0).") }, "\(event.message)")
+            let named = (event.hint ?? "").split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            #expect(!named.isEmpty && elsewhere.isDisjoint(with: named), "\(event.message) \(event.hint ?? "")")
+        }
+    }
+
+    @Test("The message about a word in capital letters does not say that this system lacks it")
+    func wordsInCapitalLetters() async throws {
+        let readers = Self.readers
+        let here = try Self.list("words", of: "SwiftUIForms").filter { !$0.note.isEmpty && $0.isInRunningSystem() }
+        var events: [FyreDiagnosticEvent] = []
+        let observer = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        var id: UInt64 = 486_000, elements: Set<String> = []
+        for word in here {
+            guard let read = readers[Self.typeName(of: word, in: readers.keys)] else { continue }
+            id += 1
+            let (node, attribute) = try Self.element(word.note, id: id)
+            node.attributes[attribute] = node.attributes[attribute]?.uppercased()
+            _ = read(node, attribute)
+            elements.insert(FyreDiagnostics.describe(node))
+        }
+        let last = FyreNode(id: id + 1, kind: .element, tagName: "VStack", attributes: ["alignment": "last"])
+        _ = readers["HorizontalAlignment"]?(last, "alignment")
+        #expect(await waitUntil { events.contains { $0.nodeSummary == FyreDiagnostics.describe(last) } })
+        let heard = events.filter { elements.contains($0.nodeSummary ?? "") }.map(\.message)
+        #expect(heard.count > 50)
+        let wrong = heard.filter { $0.contains("does not have") }
+        #expect(wrong.isEmpty, "\(wrong)")
     }
 
     /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
