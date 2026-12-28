@@ -45,6 +45,18 @@ struct RefreshTests {
         await page.close()
     }
 
+    /// SwiftUI cancels its task when the content of a `ScrollView` changes. In an app, the function that loads something can go on.
+    @Test("The spinner stays when SwiftUI cancels its task, because the script does not hear of that")
+    func cancelledTask() async throws {
+        let page = try await Page()
+        await page.pull("mails")
+        page.cancelTasks()
+        await page.expectSpinners(["mails"])
+        try page.end("mails", hasWaited: true)
+        await page.expectSpinners([])
+        await page.close()
+    }
+
     @Test("If no script waits, the spinner goes with the next change in the element", arguments: Change.allCases)
     func nextChange(change: Change) async throws {
         let page = try await Page()
@@ -149,7 +161,8 @@ struct RefreshTests {
         #expect(await waitUntil { page.requests == 1 })
         for change in Change.allCases { page.host.emitOps(tabID: page.session.id, ops: [try change.op(on: page)]) }
         await page.settle()
-        #expect(window.isRefreshing)
+        // SwiftUI needs a moment to cancel its task.
+        #expect(await staysTrue { window.isRefreshing })
         try page.end("mails", hasWaited: true)
         #expect(await waitUntil { !window.isRefreshing })
         window.close()
@@ -182,6 +195,7 @@ private final class Page {
     /// How long the client has wanted to wait.
     private(set) var sleeps: [Duration] = []
     private var sleepers: [CheckedContinuation<Void, Never>] = []
+    private var tasks: [Task<Void, Never>] = []
     private let actions = Actions()
 
     /// What SwiftUI calls when the user pulls something down.
@@ -255,10 +269,14 @@ private final class Page {
     func start(_ id: String) {
         guard let action = actions.all[id] else { return }
         spinning.insert(id)
-        Task { [weak self] in
+        tasks.append(Task { [weak self] in
             await action()
             self?.spinning.remove(id)
-        }
+        })
+    }
+
+    func cancelTasks() {
+        for task in tasks { task.cancel() }
     }
 
     /// The engine says that the page is done.
