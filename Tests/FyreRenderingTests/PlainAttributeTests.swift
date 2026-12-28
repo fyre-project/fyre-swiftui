@@ -36,7 +36,6 @@ struct PlainAttributeTests {
         Wrong("<RoundedRectangle cornerRadius='8' cornerStyle='.circular'/>", "cornerStyle", "circular"),
         Wrong("<Button role='.destructive'>Delete</Button>", "role", "destructive, cancel, close or confirm"),
         Wrong("<TabView><Tab title='A' role='.search'><Text>A</Text></Tab></TabView>", "role", "search or prominent"),
-        Wrong("<List selection='' selectionMode='.multiple'><Text id='a'>A</Text></List>", "selectionMode", "single or multiple"),
         Wrong(
             "<NavigationSplitView columnVisibility='.all'><Text template='sidebar'>A</Text><Text template='detail'>B</Text></NavigationSplitView>",
             "columnVisibility", "automatic, all, doubleColumn or detailOnly"
@@ -48,6 +47,10 @@ struct PlainAttributeTests {
         Wrong(
             "<NavigationStack><Text style='toolbar(content: :bar)'>A<ToolbarItem template='bar' placement='.primaryAction'><Text>B</Text></ToolbarItem></Text></NavigationStack>",
             "placement", "primaryAction"
+        ),
+        Wrong(
+            "<NavigationStack><Text style='toolbar(content: :bar)'>A<ToolbarItem template='bar' placement='navigationBarTrailing'><Text>B</Text></ToolbarItem></Text></NavigationStack>",
+            "placement", "topBarTrailing"
         ),
     ]
 
@@ -198,6 +201,105 @@ struct PlainAttributeTests {
     ])
     func plainForms(vml: String) async throws {
         #expect(try await messages(of: vml) == [])
+    }
+
+    /// A name that an element no longer has, and what its author writes instead
+    struct OldName: CustomTestStringConvertible, Sendable {
+        let vml, tag, attribute, instead: String
+        var testDescription: String { vml }
+
+        init(_ vml: String, _ tag: String, _ attribute: String, _ instead: String) {
+            (self.vml, self.tag, self.attribute, self.instead) = (vml, tag, attribute, instead)
+        }
+    }
+
+    #if os(iOS) || os(visionOS)
+    nonisolated private static let multiDates = [
+    ]
+    #else
+    nonisolated private static let multiDates: [OldName] = []
+    #endif
+
+    #if os(visionOS)
+    nonisolated private static let models = [OldName(#"<Model3D src="/a.usdz"/>"#, "Model3D", #"src="/a.usdz""#, "url")]
+    #else
+    nonisolated private static let models: [OldName] = []
+    #endif
+
+    #if os(tvOS)
+    nonisolated private static let notOnTV: [OldName] = []
+    #else
+    nonisolated private static let notOnTV = [
+        OldName(#"<Table selectionMode="single"><TableColumn title="A"/></Table>"#, "Table", #"selectionMode="single""#, listInSelection),
+    ]
+    #endif
+
+    nonisolated private static let oldNames: [OldName] = multiDates + models + notOnTV + [
+        OldName(#"<ProgressView value="1" max="2"/>"#, "ProgressView", #"max="2""#, "total"),
+        OldName(#"<Picker label="Size"><Text>a</Text></Picker>"#, "Picker", #"label="Size""#, "title"),
+        OldName(#"<Menu label="More"><Button>A</Button></Menu>"#, "Menu", #"label="More""#, "title"),
+        OldName(#"<AsyncImage src="/a.png"/>"#, "AsyncImage", #"src="/a.png""#, "url"),
+        OldName(#"<Link href="https://fyre.local/a">A</Link>"#, "Link", #"href="https://fyre.local/a""#, "destination"),
+        OldName(#"<Text>A <Link href="https://fyre.local/a">B</Link></Text>"#, "Link", #"href="https://fyre.local/a""#, "destination"),
+        OldName(#"<Text content="A"/>"#, "Text", #"content="A""#, "the words in the element, or verbatim"),
+        OldName(#"<TabView><Tab tag="a" title="A"><Text>A</Text></Tab></TabView>"#, "Tab", #"tag="a""#, "value"),
+        OldName(#"<TabView><TabSection header="B"><Tab title="A"><Text>A</Text></Tab></TabSection></TabView>"#, "TabSection", #"header="B""#, "title"),
+        OldName(#"<List selectionMode="multiple"><Text id="a">A</Text></List>"#, "List", #"selectionMode="multiple""#, listInSelection),
+        OldName(#"<List allowsMultipleSelection="true"><Text id="a">A</Text></List>"#, "List", #"allowsMultipleSelection="true""#, listInSelection),
+        OldName(#"<List multiple="true"><Text id="a">A</Text></List>"#, "List", #"multiple="true""#, listInSelection),
+        OldName(#"<RoundedRectangle cornerWidth="4"/>"#, "RoundedRectangle", #"cornerWidth="4""#, "cornerSize"),
+        OldName(#"<RoundedRectangle cornerHeight="4"/>"#, "RoundedRectangle", #"cornerHeight="4""#, "cornerSize"),
+        OldName(#"<UnevenRoundedRectangle topLeading="4"/>"#, "UnevenRoundedRectangle", #"topLeading="4""#, "topLeadingRadius"),
+        OldName(#"<UnevenRoundedRectangle bottomTrailing="4"/>"#, "UnevenRoundedRectangle", #"bottomTrailing="4""#, "bottomTrailingRadius"),
+        OldName(#"<UnevenRoundedRectangle cornerRadius="4"/>"#, "UnevenRoundedRectangle", #"cornerRadius="4""#, "topLeadingRadius and the three others"),
+    ]
+
+    nonisolated private static let listInSelection = "a list in selection, such as [] or [\"a\"]"
+
+    @Test("Each value has one name, and an element says it to a page with an old one", arguments: oldNames)
+    func oneName(old: OldName) async throws {
+        #expect(try await messages(of: old.vml) == ["Ignored \(old.attribute), because <\(old.tag)> has no such attribute. Write \(old.instead)."])
+    }
+
+    #if os(tvOS)
+    nonisolated private static let wrongValuesNotOnTV: [(String, String)] = []
+    #else
+    nonisolated private static let wrongValuesNotOnTV = [
+        (#"<DatePicker readonly="yes"/>"#, #"readonly="yes""#),
+        (#"<TextEditor rich="yes"/>"#, #"rich="yes""#),
+    ]
+    #endif
+
+    @Test("A wrong word or number is in the list of what the author of the page reads", arguments: wrongValuesNotOnTV + [
+        (#"<Button role="main">A</Button>"#, #"role="main""#),
+        (#"<NavigationSplitView preferredCompactColumn="middle"><Text>A</Text></NavigationSplitView>"#, #"preferredCompactColumn="middle""#),
+        (#"<LabeledContent value="Ada Lovelace" format="name" nameStyle="tiny"><Text>A</Text></LabeledContent>"#, #"nameStyle="tiny""#),
+        (#"<ScrollView showsIndicators="no"><Text>A</Text></ScrollView>"#, #"showsIndicators="no""#),
+        (#"<Menu title="M" primaryAction="yes"><Button>A</Button></Menu>"#, #"primaryAction="yes""#),
+        (#"<Image name="star" decorative="yes"/>"#, #"decorative="yes""#),
+        (#"<Image systemName="wifi" variableValue="half"/>"#, #"variableValue="half""#),
+        (#"<TextField readonly="yes"/>"#, #"readonly="yes""#),
+        (#"<AsyncImage image="yes"/>"#, #"image="yes""#),
+        (#"<Text hidden="yes">A</Text>"#, #"hidden="yes""#),
+        (#"<Text disabled="yes">A</Text>"#, #"disabled="yes""#),
+        (#"<Text aria-hidden="yes">A</Text>"#, #"aria-hidden="yes""#),
+        (#"<ScrollView axes="horizontal"><LazyHGrid spacing="wide"><Text>A</Text></LazyHGrid></ScrollView>"#, #"spacing="wide""#),
+        (#"<Color red="full" green="0" blue="0"/>"#, #"red="full""#),
+        (#"<Color white="1" opacity="half"/>"#, #"opacity="half""#),
+        (#"<RealityView><Box width="wide"/></RealityView>"#, #"width="wide""#),
+        (#"<RealityView><Sphere x="left"/></RealityView>"#, #"x="left""#),
+    ])
+    func wrongValue(vml: String, attribute: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        let isListed = await waitUntil { window.draw() != nil && session.reports.contains { $0.contains(attribute) } }
+        #expect(isListed, "\(session.reports)")
+        window.close()
+        await engine.shutdown()
     }
 
     /// What the author of a page reads about its attributes, once the page is on the screen.

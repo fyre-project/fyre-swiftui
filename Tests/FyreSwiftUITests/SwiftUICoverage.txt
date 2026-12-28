@@ -1271,12 +1271,12 @@ TableColumn(_:value:comparator:)              ios macos visionos                
 TableColumn(_:value:comparator:content:)      ios macos visionos                              | title, <TableRow>; missing: comparator, sorting by the header
 TableColumn(_:value:content:)                 ios macos visionos                              | title, <TableRow>; missing: sorting by the header
 TableRow(_:)                                  ios macos visionos                              | id, children
-TabSection(_:content:)                        ios macos tvos watchos visionos                 | header, children
+TabSection(_:content:)                        ios macos tvos watchos visionos                 | title, children
 TabSection(content:)                          ios macos tvos watchos visionos                 | children
 TabSection(content:header:)                   ios macos tvos watchos visionos                 | children, :header
 TabView(content:)                             ios macos tvos watchos visionos                 | children
 TabView(selection:content:)                   ios macos tvos watchos visionos                 | selection, children
-Text(_:)                                      ios macos tvos watchos visionos                 | children, content, markdown, date:start, date:end, <Image>
+Text(_:)                                      ios macos tvos watchos visionos                 | children, markdown, date:start, date:end, <Image>
 Text(_:format:)                               ios macos tvos watchos visionos                 | value, format, currencyCode, nameStyle; missing: other formats and their options, such as a precision, parts of a date, bytes and lists
 Text(_:formatter:)                            ios macos tvos watchos visionos                 | takes code
 Text(_:style:)                                ios macos tvos watchos visionos                 | date, dateStyle

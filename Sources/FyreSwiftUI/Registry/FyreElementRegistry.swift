@@ -258,6 +258,15 @@ public final class FyreElementRegistry {
         }
     }
 
+    /// For a view with a `@State` or an `@Environment` of its own that needs what stands around its element when it is made.
+    func registerSurroundedView<V: View>(
+        _ tagName: String,
+        descriptor: FyreElementDescriptor? = nil,
+        _ make: @escaping @MainActor (FyreNode, FyreElementSurroundings) throws -> V
+    ) {
+        register(V.self, as: tagName, contextSpecificModifiers: false, descriptor: descriptor) { AnyView(try make($0, $1)) }
+    }
+
     /// Registers a view without a `@State` or an `@Environment` of its own.
     ///
     /// Its `body` becomes a part of the one of ``NodeContent``. So SwiftUI does not follow the element once more for it.

@@ -191,7 +191,7 @@ struct ControlsTextMediaViewsTests {
             id: 90_203,
             kind: .element,
             tagName: "Link",
-            attributes: ["href": "/docs/api(v2)"],
+            attributes: ["destination": "/docs/api(v2)"],
             children: [FyreNode(id: 90_204, kind: .text, textValue: "API")]
         )
         let base = try #require(URL(string: "https://fyre.local/guide/intro"))
@@ -231,22 +231,19 @@ struct ControlsTextMediaViewsTests {
     }
     #endif
 
-    @Test("ShapeView parseCornerSize rejects booleans, clamps negative values with diagnostics, and ignores style modifier chain for cornerStyle")
+    @Test("A corner size is a width and a height, a negative one counts as 0, and the style does not say the corner style")
     func shapeViewCornerSizeAndStyleNoCollision() async {
-        // Reject CFBoolean in JSON cornerSize.
-        #expect(SwiftUI.RoundedRectangle.parseCornerSize(#"{"width": true, "height": 12}"#) == nil)
-        #expect(SwiftUI.RoundedRectangle.parseCornerSize(#"{"width": 12, "height": false}"#) == nil)
-        #expect(SwiftUI.RoundedRectangle.parseCornerSize(#"{"width": 8, "height": 16}"#) == CGSize(width: 8, height: 16))
+        #expect(SwiftUI.RoundedRectangle.parseCornerSize(#"{"width": 8, "height": 16}"#) == nil)
         #expect(SwiftUI.RoundedRectangle.parseCornerSize("10, 20") == CGSize(width: 10, height: 20))
 
-        // Style modifier attribute must NOT be parsed as cornerStyle; negative cornerWidth clamps to 0 instead of falling back.
+        // Style modifier attribute must NOT be parsed as cornerStyle; a negative width clamps to 0 instead of falling back.
         let rectNode = FyreNode(
             id: 90_301,
             kind: .element,
             tagName: "RoundedRectangle",
             attributes: [
-                "cornerRadius": "14",
-                "cornerWidth": "-6",
+                "cornerRadius": "8",
+                "cornerSize": "-6,14",
                 "style": "fill(.blue).frame(width: 40, height: 40)",
             ]
         )
@@ -256,7 +253,7 @@ struct ControlsTextMediaViewsTests {
             #expect(rect.cornerSize.height == 14)
             #expect(rect.style == .continuous)
         }
-        #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("cornerWidth") })
+        #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("cornerSize") })
 
         let capsuleNode = FyreNode(
             id: 90_302,
@@ -302,7 +299,7 @@ struct ControlsTextMediaViewsTests {
     }
     #endif
 
-    @Test("AsyncImage resolves relative url/src and classifies empty vs invalid URLs cleanly")
+    @Test("AsyncImage resolves a relative url and classifies empty vs invalid URLs cleanly")
     func asyncImageURLResolution() throws {
         let baseURL = try #require(URL(string: "https://fyre.local/gallery/index"))
 
@@ -310,7 +307,7 @@ struct ControlsTextMediaViewsTests {
             id: 90_601,
             kind: .element,
             tagName: "AsyncImage",
-            attributes: ["url": "", "src": "/images/banner.png"]
+            attributes: ["url": "/images/banner.png"]
         )
         #expect(AsyncImage.resolveURL(for: relativeNode, baseURL: baseURL) == .valid(try #require(URL(string: "https://fyre.local/images/banner.png"))))
 
@@ -335,12 +332,12 @@ struct ControlsTextMediaViewsTests {
             id: 90_604,
             kind: .element,
             tagName: "AsyncImage",
-            attributes: ["src": dataURL.absoluteString, "html": "data:text/html;base64,PGI+"]
+            attributes: ["url": dataURL.absoluteString, "html": "data:text/html;base64,PGI+"]
         )
         #expect(AsyncImage.resolveURL(for: dataNode, baseURL: baseURL) == .valid(dataURL))
-        #expect(dataNode.safeURL(for: "src", context: .image) == dataURL)
+        #expect(dataNode.safeURL(for: "url", context: .image) == dataURL)
         #expect(dataNode.safeURL(for: "html", context: .image) == nil)
-        #expect(dataNode.safeURL(for: "src", context: .link) == nil)
+        #expect(dataNode.safeURL(for: "url", context: .link) == nil)
     }
 
     #if !os(visionOS)

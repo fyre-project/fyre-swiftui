@@ -19,7 +19,7 @@ struct LazyVGrid: View {
     }
 
     private var spacing: CGFloat? {
-        node.nonNegativeCGFloat(for: "spacing")
+        node.nonNegativeCGFloat(for: "spacing", session: session)
     }
 
     private var pinnedViews: PinnedScrollableViews {

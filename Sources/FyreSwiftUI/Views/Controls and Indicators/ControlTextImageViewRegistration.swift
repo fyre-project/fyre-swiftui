@@ -6,7 +6,7 @@ import FyreBridge
 extension FyreElementRegistry {
     func registerBuiltInControlTextImageViews() {
         let prompt = FyreStateAttribute(.placeholder, "prompt")
-        registerView(
+        registerSurroundedView(
             "Button",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["role", "action", "disabled"],
@@ -14,7 +14,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["click"]
             )
-        ) { Button(node: $0) }
+        ) { Button(node: $0, session: $1.context.session) }
         #if os(iOS) || os(visionOS)
         registerView(
             "EditButton",
@@ -81,7 +81,7 @@ extension FyreElementRegistry {
         registerPlainView(
             "ProgressView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "total", "max", "timerInterval:start", "timerInterval:end", "countsDown"],
+                observedAttributes: ["value", "total", "timerInterval:start", "timerInterval:end", "countsDown"],
                 defaultAriaRole: "progressbar",
                 templateSlots: ["label", "currentValueLabel"]
             )
@@ -89,8 +89,8 @@ extension FyreElementRegistry {
         registerPlainView(
             "Link",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["destination", "href", "disabled"],
-                linkAttributes: ["destination", "href"],
+                observedAttributes: ["destination", "disabled"],
+                linkAttributes: ["destination"],
                 linkOpens: .inBrowser,
                 defaultAriaRole: "link"
             )
@@ -147,7 +147,7 @@ extension FyreElementRegistry {
         registerView(
             "Menu",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["label", "title", "disabled"],
+                observedAttributes: ["title", "disabled"],
                 defaultAriaRole: "menu",
                 templateSlots: ["content", "label"]
             )
@@ -216,7 +216,7 @@ extension FyreElementRegistry {
         registerView(
             "Picker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "label", "title", "disabled"],
+                observedAttributes: ["selection", "value", "title", "disabled"],
                 formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection", "value"],
@@ -345,14 +345,14 @@ extension FyreElementRegistry {
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "date:end", "dateStyle", "timerInterval:start", "timerInterval:end", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
+                observedAttributes: ["verbatim", "markdown", "date", "date:start", "date:end", "dateStyle", "timerInterval:start", "timerInterval:end", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
         ) { TextView(node: $0, in: $1) }
         registerView(
             "FontFace",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["family", "src", "weight", "fontStyle", "font-style", "display"],
+                observedAttributes: ["family", "src", "weight", "fontStyle", "display"],
                 dispatchedEvents: ["load", "error"]
             )
         ) { _ in EmptyView() }
@@ -368,7 +368,7 @@ extension FyreElementRegistry {
             "AsyncImage",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["url", "src", "scale"],
+                observedAttributes: ["url", "scale"],
                 defaultAriaRole: "img",
                 templateSlots: ["phase.empty", "phase.success", "phase.failure"]
             )
@@ -889,12 +889,9 @@ enum FyreCSSColor {
         }
     }
 
-    /// Looks up a lowercased CSS or `system-*` named color in normalized sRGB RGBA.
+    /// Looks up a lowercased CSS named color in normalized sRGB RGBA.
     static func namedColorRGBA(for lowercasedName: String) -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat)? {
-        let key = lowercasedName.hasPrefix("system-")
-            ? String(lowercasedName.dropFirst(7))
-            : lowercasedName
-        return namedColors[key]
+        namedColors[lowercasedName]
     }
 
     /// Writes a color as `#1a2b3c`, or as `color(srgb 1 0.501961 0 / 0.4)` if it is translucent (client-spec 3.4).

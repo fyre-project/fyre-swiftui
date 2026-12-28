@@ -95,7 +95,7 @@ host.registerDynamicRoute("/logo.png") { _ in FyreRouteResponse(contentType: "im
 ```
 
 ```vml
-<AsyncImage src="/logo.png" />
+<AsyncImage url="/logo.png" />
 ```
 
 Nothing comes from the web until the app wants that:

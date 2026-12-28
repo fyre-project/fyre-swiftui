@@ -17,7 +17,6 @@ struct List: View {
     @Environment(\.fyreNearestStack) private var nearestStack
     @Environment(\.fyreIsInStackOrColumn) private var isInStackOrColumn
 
-    @State private var latchedMultiSelect: Bool
     /// The link that the user has chosen last. As in SwiftUI on a Mac, its row stays selected until the user comes back.
     ///
     /// It also stays if the click is over and no page has come. The selection says what the user has chosen, and not that something loads. Many
@@ -44,18 +43,11 @@ struct List: View {
         }
     }
 
-    init(node: FyreNode) {
-        self.node = node
-        self._latchedMultiSelect = State(initialValue: Self.initialMultiSelectLatch(for: node))
-    }
-
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
     private var usesSelection: Bool { Self.usesSelection(node) }
 
-    private var allowsMultipleSelection: Bool {
-        Self.resolvedAllowsMultipleSelection(for: node, latchedMultiSelect: latchedMultiSelect)
-    }
+    private var allowsMultipleSelection: Bool { Self.allowsMultipleSelection(node) }
 
     private var singleSelection: Binding<String?> {
         Binding(get: { node.selectedValues.first }, set: { select($0.map { [$0] } ?? []) })
@@ -104,6 +96,7 @@ struct List: View {
     }
 
     var body: some View {
+        let _ = Self.reportOldSelectionNames(of: node, session: activeSession)
         SwiftUI.Group {
             if usesSelection {
                 if allowsMultipleSelection {
@@ -123,15 +116,9 @@ struct List: View {
         }
         .environment(\.fyreSelectedRows, usesSelection ? .values(node.selectedValues) : .link(chosenLink))
         .scrollContainer(for: node)
-        .onEveryChange(of: node.id) { _, _ in
-            latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
-        }
         // While another page covers it, a list can miss that the user has come back.
         .onEveryChange(of: choice == nil ? 0 : entryIndex) { last, index in
             if let choice, index < last, index <= choice.entryIndex { self.choice = nil }
-        }
-        .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
-            if isSeveral { latchedMultiSelect = true }
         }
     }
 
@@ -161,45 +148,23 @@ struct List: View {
 
     // MARK: - Whether the user can select rows, also for `<Table>`
 
-    /// Whether the user can select rows. Every list has a state, so the page has to say it with an attribute.
+    /// Whether the user can select rows. Every list has a state, so the page has to say it with `selection`.
     @MainActor
-    static func usesSelection(_ node: FyreNode) -> Bool {
-        node.attributes["selection"] != nil
-            || node.attributes["selectionMode"] != nil
-            || node.explicitBool(for: "allowsMultipleSelection") == true
-            || node.presenceBool(for: "multiple")
-    }
+    static func usesSelection(_ node: FyreNode) -> Bool { node.attributes["selection"] != nil }
 
-    /// Whether the page selects rows with a list, such as `["a", "b"]`. The user can then select several, too.
+    /// Whether the user can select several rows. The page says it with a list in `selection`, such as `["a", "b"]`, also an empty one.
     @MainActor
-    private static func hasSelectionList(_ node: FyreNode) -> Bool {
+    static func allowsMultipleSelection(_ node: FyreNode) -> Bool {
         guard let text = node.attributes["selection"], text.first(where: { !$0.isWhitespace }) == "[" else { return false }
         return (try? JSONDecoder().decode([String].self, from: Data(text.utf8))) != nil
     }
 
     @MainActor
-    static func explicitMultipleSelectionPreference(for node: FyreNode) -> Bool? {
-        let mode = node.attributeValue(for: "selectionMode", expected: "single or multiple", session: nil) {
-            ["single": false, "multiple": true][$0]
-        }
-        return mode ?? node.explicitBool(for: "allowsMultipleSelection")
-            ?? (node.attributeValue(for: "multiple") == nil ? nil : node.presenceBool(for: "multiple"))
-    }
-
-    @MainActor
-    static func initialMultiSelectLatch(for node: FyreNode) -> Bool {
-        if let explicit = explicitMultipleSelectionPreference(for: node) {
-            return explicit
-        }
-        return hasSelectionList(node) || node.selectedValues.count > 1
-    }
-
-    @MainActor
-    static func resolvedAllowsMultipleSelection(for node: FyreNode, latchedMultiSelect: Bool) -> Bool {
-        if let explicit = explicitMultipleSelectionPreference(for: node) {
-            return explicit
-        }
-        return hasSelectionList(node) || latchedMultiSelect
+    static func reportOldSelectionNames(of node: FyreNode, session: FyreTabSession?) {
+        node.reportUnknown(
+            "selectionMode", "allowsMultipleSelection", "multiple",
+            instead: #"a list in selection, such as [] or ["a"]"#, session: session
+        )
     }
 }
 

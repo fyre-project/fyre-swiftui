@@ -88,7 +88,7 @@ struct TextEditor: View {
     }
 
     private var isRichTextMode: Bool {
-        Self.isRichTextMode(for: node)
+        Self.isRichTextMode(for: node, session: activeSession)
     }
 
     private var currentText: String {
@@ -300,9 +300,9 @@ struct TextEditor: View {
     // MARK: - Rich Text / Markdown Helpers
 
     @MainActor
-    static func isRichTextMode(for node: FyreNode) -> Bool {
+    static func isRichTextMode(for node: FyreNode, session: FyreTabSession? = nil) -> Bool {
         if node.attributeValue(for: "rich") != nil {
-            return node.presenceBool(for: "rich")
+            return node.presenceBool(for: "rich", session: session)
         }
         if let rawFormat = node.attributeValue(for: "format") {
             let normalized = rawFormat.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

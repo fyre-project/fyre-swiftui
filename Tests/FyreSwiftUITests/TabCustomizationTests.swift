@@ -180,7 +180,7 @@ private final class CustomizedPage {
                 <Tab title="Tasks" value="tasks" systemImage="checklist" style="customizationID('tasks')"><Text>Tasks</Text></Tab>
                 <Tab title="Notes" value="notes" systemImage="note" style="customizationID('notes'); defaultVisibility(.hidden, for: .automatic)"><Text>Notes</Text></Tab>
                 <Tab title="Side" value="side" systemImage="star" style="customizationID('side'); tabPlacement(.sidebarOnly)"><Text>Side</Text></Tab>
-                <TabSection header="Lists" style="customizationID('lists')">
+                <TabSection title="Lists" style="customizationID('lists')">
                     <Tab title="Work" value="work" systemImage="folder" style="customizationID('work')"><Text>Work</Text></Tab>
                     <Tab title="Home" value="home" systemImage="house" style="customizationID('home')"><Text>Home</Text></Tab>
                 </TabSection>

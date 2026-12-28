@@ -38,7 +38,7 @@ struct ReorderTests {
     /// The type of a row decides what a drag offers on macOS 27.0, and an id or a selection must not change that type.
     @Test("People can drag the rows of a page as in SwiftUI", arguments: [
         #"<Text id="a">A</Text><Text id="b">B</Text>"#, "<Text>A</Text><Text>B</Text>", "<Red /><Text>B</Text>",
-    ], ["", #"selectionMode="single""#])
+    ], ["", #"selection="""#])
     func dragging(rows: String, selection: String) async throws {
         guard #available(macOS 27, *) else { return }
         let host = LocalVMLMockHost()

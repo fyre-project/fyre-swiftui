@@ -285,7 +285,7 @@ struct OfflineScreenTests {
         let screen = """
         <VStack template="error">
           <AsyncImage url="https://cdn.example/tracker.png"/>
-          <AsyncImage src="/logo.png"/>
+          <AsyncImage url="/logo.png"/>
           <FontFace family="Remote" src="https://cdn.example/font.ttf"/>
           <AsyncImage url="data:image/png;base64,\(pixel)">
             <Image template="phase.success" systemName="star.fill"/>

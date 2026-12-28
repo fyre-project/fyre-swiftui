@@ -124,11 +124,8 @@ struct ControlValueTests {
     }
 
     @Test("A list and a table show every row that the page selects", arguments: ["List", "Table"], [
-        #"selectionMode="multiple" selection="b,c""#,
-        #"selectionMode="multiple" selection="b, c""#,
-        #"allowsMultipleSelection="true" selection="b,c""#,
-        #"selectionMode="multiple" selection='["b", "c"]'"#,
         #"selection='["b", "c"]'"#,
+        #"selection=' [ "b" , "c" ] '"#,
     ])
     func severalRows(tagName: String, attributes: String) async throws {
         let rows = ["a", "b", "c"].map {
@@ -143,6 +140,25 @@ struct ControlValueTests {
         #expect(await waitUntil {
             window.layout()
             return window.tableView?.selectedRowIndexes == [1, 2]
+        })
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("What stands in selection says whether the user can select one row or several", arguments: ["List", "Table"], [
+        (#"selection="""#, false), (#"selection="b""#, false), (#"selection='[]'"#, true), (#"selection='["b"]'"#, true),
+    ])
+    func oneOrSeveralRows(tagName: String, selection: (attribute: String, isSeveral: Bool)) async throws {
+        let row = tagName == "List" ? "<Text id='b'>b</Text>" : "<TableRow id='b'><Text>b</Text></TableRow>"
+        let column = tagName == "List" ? "" : "<TableColumn title='Name' />"
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<\(tagName) \(selection.attribute)>\(column)\(row)</\(tagName)>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 300))
+        #expect(await waitUntil {
+            window.layout()
+            return window.tableView?.allowsMultipleSelection == selection.isSeveral
         })
         window.close()
         await engine.shutdown()

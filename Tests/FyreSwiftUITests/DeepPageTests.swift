@@ -58,7 +58,7 @@ struct DeepPageTests {
     @Test("Groups that hold rows of a list can not crash an iPhone by nesting")
     func survivesAnyDepthOfRows() async throws {
         let list = FyreSubtreeNode(
-            id: 10, kind: .element, tagName: "List", attributes: ["selectionMode": "single"],
+            id: 10, kind: .element, tagName: "List", attributes: ["selection": ""],
             children: Page.nest(1_000, "DisclosureGroup", around: [Page.text, Page.field])
         )
         let page = try await Page([Page.marker, list])

@@ -176,9 +176,9 @@ struct AddressTests {
             <head><style>@font-face { font-family: "Styled"; src: url("../styled.ttf"); }</style></head>
             <body>
                 <VStack>
-                    <AsyncImage src="../logo.png" />
-                    <AsyncImage src="//cdn.example/a.png" />
-                    <AsyncImage src="https://192.168.0.1/admin.png" />
+                    <AsyncImage url="../logo.png" />
+                    <AsyncImage url="//cdn.example/a.png" />
+                    <AsyncImage url="https://192.168.0.1/admin.png" />
                     <FontFace family="Written" src="../written.ttf" />
                     <FontFace family="Hidden" src="https://user@cdn.example/a.ttf" />
                     <ShareLink item="https://me@app.example/" />

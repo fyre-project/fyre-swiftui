@@ -552,7 +552,7 @@ struct ResiliencyTests {
         let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
         let address = "data:image/png;base64,\(pixel)"
         let host = LocalVMLMockHost()
-        host.registerRoute("/page", vml: #"<AsyncImage src="\#(address)" scale="1e-300" />"#)
+        host.registerRoute("/page", vml: #"<AsyncImage url="\#(address)" scale="1e-300" />"#)
         let engine = FyreEngine(host: host)
         let page = "https://fyre.local/page"
         let session = try await engine.openTab(url: URL(string: page))

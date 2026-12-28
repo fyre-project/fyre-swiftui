@@ -471,7 +471,7 @@ enum ShowcaseFixtures {
         if let textChild = element.children.first(where: { $0.kind == .text }) {
             return .setText(nodeID: textChild.id, text: text)
         }
-        return .setAttribute(nodeID: element.id, name: "content", value: text)
+        return .setAttribute(nodeID: element.id, name: "verbatim", value: text)
     }
 
     /// Builds a `RenderOp.setAttribute` targeting the element with `elementID`.

@@ -10,6 +10,7 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `selection` / `value` - The value of the choice.
+/// * `title` - Describes the picker, if it has no label.
 ///
 /// ## Children
 /// * `content` (default) - The choices (or `<Group>` / `<Section>` wrapping them). The value of each is its `tag`, or else
@@ -66,9 +67,6 @@ struct Picker: View {
     }
 
     private var fallbackLabelText: String? {
-        if let label = node.attributeValue(for: "label"), !label.isEmpty {
-            return label
-        }
         if let title = node.attributeValue(for: "title"), !title.isEmpty {
             return title
         }
@@ -169,6 +167,7 @@ struct Picker: View {
     }
 
     var body: some View {
+        let _ = node.reportUnknown("label", instead: "title", session: session ?? fyreContext.session)
         let buckets = bucketChildren()
         let items = Self.collectItems(from: buckets.content)
 

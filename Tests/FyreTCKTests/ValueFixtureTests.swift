@@ -19,7 +19,7 @@ extension FyreTCKTests {
             now: Date(fixture.string("now"), strategy: .iso8601)
         )
         let cases = try fixture.objects("cases")
-        #expect(cases.count == 151)
+        #expect(cases.count == 152)
         for testCase in cases {
             let vml = try testCase.string("vml")
             page.load(vml)
@@ -166,7 +166,8 @@ private final class ControlPage {
         // This message comes after all others.
         host.emitConsole(tabID: session.id, level: .error, message: "last")
         #expect(await waitUntil { self.session.debugDiagnostics.last?.message == "last" }, place)
-        let messages = session.debugDiagnostics.dropLast()
+        // The client says itself what is wrong with other attributes, such as `disabled="yes"`. The kit says what the engine does.
+        let messages = session.debugDiagnostics.dropLast().filter { $0.code != "FYRE-ATTR-001" }
         session.clearDiagnostics()
 
         #expect(try control?.controlState == expected.object("control_state").controlState(), place)

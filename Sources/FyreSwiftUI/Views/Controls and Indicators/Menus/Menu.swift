@@ -26,13 +26,14 @@ struct Menu: View {
 
     /// What it shows if it has no label.
     private var title: String? {
-        ["label", "title"].compactMap { node.attributeValue(for: $0) }.first { !$0.isEmpty }
+        node.attributeValue(for: "title").flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var body: some View {
+        let _ = node.reportUnknown("label", instead: "title", session: session ?? fyreContext.session)
         StableMenu(
             node: node, session: session ?? fyreContext.session, title: title,
-            hasPrimaryAction: node.presenceBool(for: "primaryAction"),
+            hasPrimaryAction: node.presenceBool(for: "primaryAction", session: session ?? fyreContext.session),
             isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         )
     }

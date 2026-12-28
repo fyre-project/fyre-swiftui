@@ -2467,7 +2467,7 @@ private final class ModelApp {
     func open(_ page: String, with names: [String]) throws {
         let models = names.map { name in
             """
-            <Model3D name="\(name)" src="box.usdz">
+            <Model3D name="\(name)" url="box.usdz">
                 <Color template="phase.empty" style="frame(width: 10, height: 20)" />
                 <Color template="phase.failure" style="frame(width: 30, height: 10)" />
             </Model3D>

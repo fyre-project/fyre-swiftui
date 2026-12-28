@@ -32,7 +32,6 @@ struct ProgressView: View {
 
     private func resolveTotal() -> Double {
         let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "total", session: session)
-            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
         guard let parsed else { return 1.0 }
         guard parsed > 0 else {
             FyreDiagnostics.emit(
@@ -66,6 +65,7 @@ struct ProgressView: View {
     }
 
     var body: some View {
+        let _ = node.reportUnknown("max", instead: "total", session: session)
         let buckets = bucketChildren()
         let labelItems = FyreNode.disambiguatedChildren(buckets.label)
         let currentItems = FyreNode.disambiguatedChildren(buckets.currentValue)

@@ -350,7 +350,7 @@ struct DownloadTests {
 
     /// A page that is only an image. So its view takes the place of the one of the last page, and keeps its state.
     private static func document(_ url: URL, id: FyreNodeID, image: String) -> FyreDocument {
-        FyreDocument(url: url, root: FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": image]))
+        FyreDocument(url: url, root: FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["url": image]))
     }
 
     /// If the navigation event does not come, the client shows the new page without it.
@@ -407,7 +407,7 @@ struct DownloadTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
         func open(_ page: Int, image id: FyreNodeID) {
             let url = URL(string: "https://app.example/\(page)")!
-            let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": "photo.png"], children: [
+            let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["url": "photo.png"], children: [
                 FyreSubtreeNode(id: id + 1, kind: .element, tagName: "Loading", attributes: ["template": "phase.empty"]),
             ])
             host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: url, root: image))])
@@ -439,7 +439,7 @@ struct DownloadTests {
         let server = FileServer(files: Dictionary(uniqueKeysWithValues: addresses.map { ($0, Kind.image.file()) }))
         let host = LocalVMLMockHost()
         for page in ["first", "second"] {
-            host.registerRoute("/\(page)", vml: "<NavigationStack><VStack><AsyncImage src='\(page).png'/></VStack></NavigationStack>")
+            host.registerRoute("/\(page)", vml: "<NavigationStack><VStack><AsyncImage url='\(page).png'/></VStack></NavigationStack>")
         }
         server.serve(host)
         let engine = FyreEngine(host: host)
@@ -457,7 +457,7 @@ struct DownloadTests {
         // This request comes after all that the pages have made before.
         let stack = try #require(session.store.navigationContainers.first?.children.first)
         host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: FyreSubtreeNode(
-            id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
+            id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["url": "last.png"]
         ))])
         #expect(await waitUntil { server.requests.last == addresses.last })
         #expect(server.requests == addresses)

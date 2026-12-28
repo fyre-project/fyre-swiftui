@@ -208,7 +208,7 @@ private final class ImageApp {
     ) async throws {
         let images = zip(["a", "b"], images).map { name, address in
             """
-            <AsyncImage name="\(name)" src="\(address)">
+            <AsyncImage name="\(name)" url="\(address)">
                 <Text template="phase.failure" style="frame(width: 300)">Gone</Text>
             </AsyncImage>
             """
@@ -256,7 +256,7 @@ private final class ImageApp {
     func add(_ address: String, name: String? = nil) {
         guard let stack = session.store.navigationContainers.first?.children.first,
               let id = host.allocateNodeID(in: session.id) else { return }
-        let attributes = ["src": address, "name": name].compactMapValues(\.self)
+        let attributes = ["url": address, "name": name].compactMapValues(\.self)
         let image = FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: attributes)
         host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: image)])
     }

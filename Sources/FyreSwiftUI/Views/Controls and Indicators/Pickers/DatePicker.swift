@@ -103,7 +103,7 @@ struct DatePicker: View {
     }
 
     private var isReadOnly: Bool {
-        node.presenceBool(for: "readonly")
+        node.presenceBool(for: "readonly", session: session ?? fyreContext.session)
     }
 
     var body: some View {

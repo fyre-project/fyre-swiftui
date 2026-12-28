@@ -26,7 +26,7 @@ struct IndicatorTests {
         let data = try #require(Data(base64Encoded: Self.picture))
         let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        try await expectMatch(#"<AsyncImage src="data:image/png;base64,\#(base64)" />"#) {
+        try await expectMatch(#"<AsyncImage url="data:image/png;base64,\#(base64)" />"#) {
             Image(decorative: image, scale: 1)
         }
     }
@@ -39,7 +39,7 @@ struct IndicatorTests {
         let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let style = "renderingMode(.template).resizable().frame(width: 90, height: 90).foregroundStyle(.blue)"
-        try await expectMatch(#"<AsyncImage src="data:image/png;base64,\#(Self.squares)" style="\#(style)" />"#) {
+        try await expectMatch(#"<AsyncImage url="data:image/png;base64,\#(Self.squares)" style="\#(style)" />"#) {
             Image(decorative: image, scale: 1).renderingMode(.template).resizable()
                 .frame(width: 90, height: 90)
                 .foregroundStyle(.blue)

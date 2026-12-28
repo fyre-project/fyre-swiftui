@@ -231,7 +231,7 @@ struct DialectManifestTests {
         host.loadVML(
             """
             <VStack>
-              <Link href="https://fyre.dev">Docs</Link>
+              <Link destination="https://fyre.dev">Docs</Link>
               <RatingBar value="3.5" min="0" max="5" step="0.5" />
               <PinInput value="4242" />
               <ConsentChip checked="" />

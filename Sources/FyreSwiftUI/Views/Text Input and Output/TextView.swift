@@ -8,8 +8,9 @@ import FyreBridge
 
 /// Displays formatted or inline-composed text with context-specific `Text` modifiers.
 ///
+/// The words stand in the element, or in `verbatim`.
+///
 /// ## Attributes
-/// * `content`
 /// * `verbatim`
 /// * `markdown`
 /// * `date` (`2026-12-24` or `2026-12-24T18:30`, in the time zone of the user or in one that it names, such as `Z`)
@@ -59,10 +60,6 @@ struct TextView: View {
         self.surroundings = surroundings
         self.isNested = isNested
         self.depth = depth
-    }
-
-    private var content: String? {
-        node.attributeValue(for: "content")
     }
 
     private var verbatim: String? {
@@ -249,9 +246,8 @@ struct TextView: View {
         links: Links
     ) -> ResolvedTextResult {
         node.reportUnknown("dateStart", "dateEnd", instead: "date:start and date:end", session: session)
-        if let content {
-            return ResolvedTextResult(text: SwiftUI.Text(content), plainText: content)
-        } else if let verbatim {
+        node.reportUnknown("content", instead: "the words in the element, or verbatim", session: session)
+        if let verbatim {
             return ResolvedTextResult(text: SwiftUI.Text(verbatim: verbatim), plainText: verbatim)
         } else if let date {
             let plain = node.attributeValue(for: "date") ?? date.formatted()
@@ -423,6 +419,7 @@ struct TextView: View {
                             plainText.append(flattened)
                         }
                     case "Link":
+                        child.reportUnknown("href", instead: "destination", session: session)
                         let baseURL = FyreControlHelpers.pageURL(of: node, in: session)
                         var attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL)
                         attributed.link = attributed.link.map { links.add(child, to: $0) }

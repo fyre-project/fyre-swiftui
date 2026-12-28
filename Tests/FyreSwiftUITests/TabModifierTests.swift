@@ -19,7 +19,7 @@ struct TabModifierTests {
         host.registerRoute("/page", vml: """
         <TabView style="tabViewStyle(.sidebarAdaptable)">
             <Tab title="Inbox" value="inbox" style='help("Your mail")'><Text>Mail</Text></Tab>
-            <TabSection header="Folders" style="defaultSectionExpansion(.automatic)">
+            <TabSection title="Folders" style="defaultSectionExpansion(.automatic)">
                 <Tab title="Sent" value="sent"><Text>Sent</Text></Tab>
                 <Tab title="Junk" value="junk"><Text>Junk</Text></Tab>
             </TabSection>
@@ -154,7 +154,7 @@ struct TabModifierTests {
         let host = LocalVMLMockHost()
         host.registerRoute("/", vml: """
         <TabView style="tabViewStyle(.sidebarAdaptable)">
-            <TabSection id="section" header="More">
+            <TabSection id="section" title="More">
                 <Button template="menu">Rename</Button>
                 <Tab id="tab" title="Home" value="home"><Kept id="kept" label="0" /></Tab>
                 <Tab title="Jazz" value="jazz"><Text>Jazz</Text></Tab>
@@ -353,7 +353,7 @@ private final class SidebarPage {
                 <Button id="delete" template="swipe">Delete</Button><Button template="mark">Mark</Button>
                 <Text template="hint" style="padding()">A hint</Text>
             </Tab>
-            <TabSection header="Playlists" style="contextMenu(menuItems: :menu)">
+            <TabSection title="Playlists" style="contextMenu(menuItems: :menu)">
                 <Button template="menu">Rename</Button>
                 <Tab title="Jazz" value="jazz"><Text>Jazz</Text></Tab>
             </TabSection>

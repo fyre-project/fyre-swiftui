@@ -118,22 +118,12 @@ private struct SelectableTable: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreNamespace) private var fyreNamespace
 
-    @State private var latchedMultiSelect: Bool
     /// How the user has arranged the columns, until the page asks for something else.
     @State private var arrangedColumns: TableColumnCustomization<FyreTableRowItem>?
 
-    init(node: FyreNode, sections: [FyreTableSection], columns: [FyreTableColumnItem]) {
-        self.node = node
-        self.sections = sections
-        self.columns = columns
-        self._latchedMultiSelect = State(initialValue: List.initialMultiSelectLatch(for: node))
-    }
-
     private var usesSelection: Bool { List.usesSelection(node) }
 
-    private var allowsMultipleSelection: Bool {
-        List.resolvedAllowsMultipleSelection(for: node, latchedMultiSelect: latchedMultiSelect)
-    }
+    private var allowsMultipleSelection: Bool { List.allowsMultipleSelection(node) }
 
     private var singleSelection: Binding<String?> {
         Binding(get: { node.selectedValues.first }, set: { select($0.map { [$0] } ?? []) })
@@ -167,6 +157,7 @@ private struct SelectableTable: View {
     }
 
     var body: some View {
+        let _ = List.reportOldSelectionNames(of: node, session: session ?? fyreContext.session)
         SwiftUI.Group {
             if usesSelection {
                 if allowsMultipleSelection {
@@ -177,12 +168,6 @@ private struct SelectableTable: View {
             } else {
                 plainTable
             }
-        }
-        .onEveryChange(of: node.id) { _, _ in
-            latchedMultiSelect = List.initialMultiSelectLatch(for: node)
-        }
-        .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
-            if isSeveral { latchedMultiSelect = true }
         }
         .modifier(FyreArrangementSync(node: node, attribute: "columnCustomization", arranged: $arrangedColumns))
     }

@@ -99,7 +99,7 @@ private struct FyreSpatialSpecComponent: Component {
 /// * `<Sphere radius="0.09" color="#A855F7" ... />`
 /// * `<Cylinder height="0.18" radius="0.05" color="#F97316" ... />`
 /// * `<Cone height="0.18" radius="0.07" color="#22C55E" ... />`
-/// * `<Text3D text="Fyre" depth="0.012" fontSize="0.045" color="#FFFFFF" ... />`
+/// * `<Text3D depth="0.012" fontSize="0.045" color="#FFFFFF" ...>Fyre</Text3D>`
 ///
 /// ## Templates
 /// * `phase.empty` - Shown until the scene is there.
@@ -189,47 +189,55 @@ struct RealityView: View {
                 collectEntities(from: child.shownChildren, into: &output)
                 continue
             }
-            if let spec = Self.makeSpec(for: child) {
+            if let spec = Self.makeSpec(for: child, session: activeSession) {
                 output.append((child, spec))
             }
         }
     }
 
-    private static func makeSpec(for child: FyreNode) -> FyreSpatialEntitySpec? {
+    private static func makeSpec(for child: FyreNode, session: FyreTabSession?) -> FyreSpatialEntitySpec? {
+        /// A number of this shape, brought into its range.
+        func number(_ name: String, default fallback: Float, min lower: Float, max upper: Float) -> Float {
+            guard let value = child.finiteDouble(for: name, session: session).map(Float.init), value.isFinite else { return fallback }
+            return Swift.min(Swift.max(value, lower), upper)
+        }
+        /// How large a shape is along one side, or its radius, in meters.
+        func length(_ name: String, default fallback: Float) -> Float {
+            number(name, default: fallback, min: 0.005, max: 5.0)
+        }
         let geometry: FyreSpatialEntitySpec.GeometryKind
         switch child.tagName {
         case "Box":
-            let size = clampedPositiveFloat(child.attributeValue(for: "size"), default: 0.14)
-            let w = clampedPositiveFloat(child.attributeValue(for: "width"), default: size)
-            let h = clampedPositiveFloat(child.attributeValue(for: "height"), default: size)
-            let d = clampedPositiveFloat(child.attributeValue(for: "depth"), default: size)
+            let size = length("size", default: 0.14)
+            let w = length("width", default: size)
+            let h = length("height", default: size)
+            let d = length("depth", default: size)
             let maxCorner = min(w, min(h, d)) * 0.45
-            let rawCorner = clampedFloat(child.attributeValue(for: "cornerRadius"), default: 0.012, min: 0, max: maxCorner)
+            let rawCorner = number("cornerRadius", default: 0.012, min: 0, max: maxCorner)
             geometry = .box(width: w, height: h, depth: d, cornerRadius: rawCorner)
 
         case "Sphere":
-            let r = clampedPositiveFloat(child.attributeValue(for: "radius"), default: 0.08)
+            let r = length("radius", default: 0.08)
             geometry = .sphere(radius: r)
 
         case "Cylinder":
-            let h = clampedPositiveFloat(child.attributeValue(for: "height"), default: 0.16)
-            let r = clampedPositiveFloat(child.attributeValue(for: "radius"), default: 0.055)
+            let h = length("height", default: 0.16)
+            let r = length("radius", default: 0.055)
             geometry = .cylinder(height: h, radius: r)
 
         case "Cone":
-            let h = clampedPositiveFloat(child.attributeValue(for: "height"), default: 0.16)
-            let r = clampedPositiveFloat(child.attributeValue(for: "radius"), default: 0.07)
+            let h = length("height", default: 0.16)
+            let r = length("radius", default: 0.07)
             geometry = .cone(height: h, radius: r)
 
         case "Text3D":
-            let attrText = child.attributeValue(for: "text")
-            let childText = TextView.normalizeTextSegment(
+            child.reportUnknown("text", instead: "the words in the element", session: session)
+            let resolvedText = TextView.normalizeTextSegment(
                 child.children.filter { $0.kind == .text }.map(\.textValue).joined()
             )
-            let resolvedText = (attrText?.isEmpty == false ? attrText! : childText)
             let safeText = resolvedText.isEmpty ? "Fyre" : String(resolvedText.prefix(64))
-            let depth = clampedFloat(child.attributeValue(for: "depth"), default: 0.012, min: 0.002, max: 0.25)
-            let fontSize = clampedFloat(child.attributeValue(for: "fontSize"), default: 0.045, min: 0.01, max: 0.5)
+            let depth = number("depth", default: 0.012, min: 0.002, max: 0.25)
+            let fontSize = number("fontSize", default: 0.045, min: 0.01, max: 0.5)
             geometry = .text3D(text: safeText, depth: depth, fontSize: fontSize)
 
         default:
@@ -238,23 +246,23 @@ struct RealityView: View {
 
         let rgba = child.attributeValue(for: "color").flatMap { FyreCSSColor.parseRGBA(from: $0) }
             ?? (r: 0.22, g: 0.74, b: 0.97, a: 1.0)
-        let metallic = child.explicitBool(for: "metallic") ?? false
-        let roughness = clampedFloat(child.attributeValue(for: "roughness"), default: 0.28, min: 0.0, max: 1.0)
+        let metallic = child.explicitBool(for: "metallic", session: session) ?? false
+        let roughness = number("roughness", default: 0.28, min: 0.0, max: 1.0)
 
-        let px = clampedFloat(child.attributeValue(for: "x"), default: 0, min: -20, max: 20)
-        let py = clampedFloat(child.attributeValue(for: "y"), default: 0, min: -20, max: 20)
-        let pz = clampedFloat(child.attributeValue(for: "z"), default: 0, min: -20, max: 20)
+        let px = number("x", default: 0, min: -20, max: 20)
+        let py = number("y", default: 0, min: -20, max: 20)
+        let pz = number("z", default: 0, min: -20, max: 20)
 
-        let rx = clampedFloat(child.attributeValue(for: "rotationX"), default: 0, min: -3600, max: 3600)
-        let ry = clampedFloat(child.attributeValue(for: "rotationY"), default: 0, min: -3600, max: 3600)
-        let rz = clampedFloat(child.attributeValue(for: "rotationZ"), default: 0, min: -3600, max: 3600)
+        let rx = number("rotationX", default: 0, min: -3600, max: 3600)
+        let ry = number("rotationY", default: 0, min: -3600, max: 3600)
+        let rz = number("rotationZ", default: 0, min: -3600, max: 3600)
 
-        let uniformScale = clampedFloat(child.attributeValue(for: "scale"), default: 1.0, min: 0.01, max: 10.0)
-        let sx = clampedFloat(child.attributeValue(for: "scaleX"), default: uniformScale, min: 0.01, max: 10.0)
-        let sy = clampedFloat(child.attributeValue(for: "scaleY"), default: uniformScale, min: 0.01, max: 10.0)
-        let sz = clampedFloat(child.attributeValue(for: "scaleZ"), default: uniformScale, min: 0.01, max: 10.0)
+        let uniformScale = number("scale", default: 1.0, min: 0.01, max: 10.0)
+        let sx = number("scaleX", default: uniformScale, min: 0.01, max: 10.0)
+        let sy = number("scaleY", default: uniformScale, min: 0.01, max: 10.0)
+        let sz = number("scaleZ", default: uniformScale, min: 0.01, max: 10.0)
 
-        let interactive = (child.explicitBool(for: "interactive") ?? true) && !child.isDisabled
+        let interactive = (child.explicitBool(for: "interactive", session: session) ?? true) && !child.isDisabled
 
         return FyreSpatialEntitySpec(
             nodeID: child.id,
@@ -407,21 +415,6 @@ struct RealityView: View {
         )
     }
 
-    private static func clampedPositiveFloat(_ raw: String?, default fallback: Float) -> Float {
-        clampedFloat(raw, default: fallback, min: 0.005, max: 5.0)
-    }
-
-    private static func clampedFloat(
-        _ raw: String?,
-        default fallback: Float,
-        min lower: Float,
-        max upper: Float
-    ) -> Float {
-        guard let value = FyreNumberParsing.parseDouble(raw) else { return fallback }
-        let f = Float(value)
-        guard f.isFinite else { return fallback }
-        return Swift.min(Swift.max(f, lower), upper)
-    }
 }
 
 #if os(visionOS)
@@ -456,11 +449,11 @@ struct Model3D: View {
     }
 
     var body: some View {
+        let _ = node.reportUnknown("src", instead: "url", session: activeSession)
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
         let context = activeSession?.imageContext ?? .image
         let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
-            ?? node.safeURL(for: "src", relativeTo: page, context: context, session: activeSession)
         if let url, let user = FyreControlHelpers.fileUser(node, in: activeSession), let loader = activeSession?.engine.modelLoader {
             DownloadedModel3D(url: url, user: user, loader: loader, content: renderPhase)
                 .id(FyreDownload(url, for: page))
