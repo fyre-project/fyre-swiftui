@@ -856,7 +856,7 @@ struct Phase2DeveloperExperienceTests {
             texts == [
                 "ws://127.0.0.1:9222/devtools/page/1", "http://127.0.0.1:9223/mcp", "Authorization: Bearer \(info.bearerToken)",
             ]
-        }, "\(texts)")
+        }, "\(window.accessibilityElements)")
     }
 
     @Test("DEBUG Overlay.highlightNode & filterable FyreDiagnosticsOverlay mount and update cleanly")
