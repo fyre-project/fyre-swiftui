@@ -124,7 +124,8 @@ private final class HistoryTab {
 
     private func receive(_ events: [Fixture], _ expected: Fixture, place: Comment) async throws {
         // A view that stays has to be where it is, whatever a command says. So first it goes somewhere else.
-        for scrollView in knownScrollViews { move(scrollView, to: scrollView.contentView.bounds.minY + 40) }
+        // Nobody can do that behind another page.
+        for scrollView in knownScrollViews where scrollView.window != nil { move(scrollView, to: scrollView.contentView.bounds.minY + 40) }
         await settle()
         let positions = Dictionary(uniqueKeysWithValues: knownScrollViews.map { ($0, $0.contentView.bounds.minY) })
         let viewsBefore = views.all

@@ -128,7 +128,7 @@ final class TestTab {
     /// What the native stack shows in front of its first page.
     var stackItems: [FyreStackItem] { session.stackItems(in: stackID) }
 
-    /// Returns every position that the scroll view has from now on, if it is another one.
+    /// Returns every other place at which the user sees the scroll view from now on.
     func scroll(_ scrollView: NSScrollView, to y: CGFloat) -> Jumps {
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
@@ -172,24 +172,26 @@ extension HostedWindow {
     }
 }
 
-/// How far a scroll view has moved away from where it should stay.
+/// Every place away from the right one at which the user has seen a scroll view.
 @MainActor
-final class Jumps: NSObject {
+final class Jumps {
     private(set) var positions: [CGFloat] = []
-    private let y: CGFloat
+    private var observer: CFRunLoopObserver?
 
     init(of scrollView: NSScrollView, from y: CGFloat) {
-        self.y = y
-        super.init()
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(move), name: NSView.boundsDidChangeNotification, object: scrollView.contentView
-        )
+        let clip = scrollView.contentView
+        // Core Animation shows a frame when the run loop has nothing left to do, with the order 2,000,000. This comes right after it.
+        let activity = CFRunLoopActivity.beforeWaiting.rawValue
+        observer = CFRunLoopObserverCreateWithHandler(nil, activity, true, 2_000_001) { [weak self, weak clip] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, let clip, clip.window != nil else { return }
+                let position = clip.bounds.minY
+                if abs(position - y) > 1, position != self.positions.last { self.positions.append(position) }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
-    @objc private func move(_ notification: Notification) {
-        guard let position = (notification.object as? NSView)?.bounds.minY, abs(position - y) > 1 else { return }
-        positions.append(position)
-    }
+    isolated deinit { observer.map(CFRunLoopObserverInvalidate) }
 }
 #endif
