@@ -163,7 +163,7 @@ import UIKit
 #if os(visionOS)
 import simd
 
-/// On a Vision Pro, something can also be dropped onto a model. So since visionOS 27.3, SwiftUI asks every drop with this protocol where it
+/// On a Vision Pro, something can also be dropped onto a model. So visionOS 27.2 and later ask every drop with this protocol where it
 /// is. UIKit does not publish it, but every drop of the system has it.
 @MainActor
 @objc(UIEntityDragDropSession)

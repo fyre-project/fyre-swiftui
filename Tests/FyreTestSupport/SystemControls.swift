@@ -264,7 +264,7 @@ extension HostedWindow {
     }
 
     #if os(visionOS)
-    /// Since visionOS 27.3, SwiftUI draws a `Toggle`, a `Slider` and a `Stepper` itself, as on a Mac. VoiceOver can use them.
+    /// On visionOS 27.2 and later, SwiftUI draws a `Toggle`, a `Slider` and a `Stepper` itself, as on a Mac. VoiceOver can use them.
     public func switchToggle() async {
         guard controls(UISwitch.self).isEmpty else { return useSwitch() }
         await useElement("a toggle") { $0.accessibilityTraits.contains(.toggleButton) } change: { #expect($0.accessibilityActivate()) }
