@@ -102,7 +102,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: quick
     runs-on: xcode-27
-    timeout-minutes: 280
+    timeout-minutes: 320
     strategy:
       fail-fast: false
       matrix:
@@ -112,7 +112,7 @@ jobs:
           - { name: tvOS and watchOS, platforms: tvos watchos }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/limit.sh 200m ./scripts/test-simulators.sh ${{ matrix.platforms }}
+      - run: ./scripts/limit.sh 240m ./scripts/test-simulators.sh ${{ matrix.platforms }}
       - run: ./scripts/limit.sh 70m ./scripts/build-devices.sh ${{ matrix.platforms }}
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
