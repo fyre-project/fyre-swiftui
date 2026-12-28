@@ -53,6 +53,8 @@ public enum FyreControlState: Sendable, Equatable, Codable {
     case date(iso8601: String)
     case multiDate(iso8601Values: [String])
     case color(cssValue: String)
+    /// The files of a control with which the user chooses files, by the `id` of their records.
+    case files([String])
     /// The value of a control with a type of its own, written as JSON. Empty for no value.
     case json(String)
 }
@@ -69,6 +71,7 @@ extension FyreControlState: CustomReflectable {
         case .date(let date): date
         case .multiDate(let dates): dates
         case .color(let color): color
+        case .files(let ids): ids
         case .json: "•••"
         }
         return Mirror(self, unlabeledChildren: [value].compactMap(\.self), displayStyle: .enum)
@@ -201,13 +204,17 @@ extension FyreSubtreeNode: CustomReflectable {
     /// What `print` and `dump` show. A node does not know which attribute holds its value, and that can be a password. So a
     /// control only says which attributes it has.
     public var customMirror: Mirror {
-        Mirror(self, children: [
+        // No attribute holds the files of a control.
+        let hasValue = switch controlState {
+        case .none, .files: false
+        default: true
+        }
+        return Mirror(self, children: [
             "id": id,
             "kind": kind,
             "tagName": tagName,
             "textValue": textValue,
-            "attributes": controlState == .none
-                ? FyreSecrets().hide(in: attributes, of: tagName) : attributes.mapValues { _ in "•••" },
+            "attributes": hasValue ? attributes.mapValues { _ in "•••" } : FyreSecrets().hide(in: attributes, of: tagName),
             "controlState": controlState,
             "interactionStates": interactionStates,
             "resolvedStyleStatements": resolvedStyleStatements as Any,

@@ -335,6 +335,7 @@ struct OfflineScreenTests {
         let states: [FyreControlState] = [
             .none, .text(value: "\"Ada\"\n🎄", selectionStart: 0, selectionEnd: 5), .checked(false), .selection(values: ["a", ""]),
             .numeric(value: 0.1, min: -1e300, step: 0.5), .date(iso8601: "2026-12-25"), .multiDate(iso8601Values: []), .color(cssValue: "red"),
+            .files(["k3v9x1", "m7c2q4"]),
         ]
         // The numbers of the nodes are new, in the order of the page.
         var content = states.enumerated().map { index, state in

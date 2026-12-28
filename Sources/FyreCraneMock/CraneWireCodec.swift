@@ -330,8 +330,11 @@ struct CraneWireEncoder {
         case let .color(cssValue):
             writeU8(7)
             writeString(cssValue)
-        case let .json(text):
+        case let .files(ids):
             writeU8(8)
+            writeStringList(ids)
+        case let .json(text):
+            writeU8(9)
             writeString(text)
         }
     }
@@ -1140,6 +1143,8 @@ struct CraneWireDecoder {
         case 7:
             return .color(cssValue: try readString())
         case 8:
+            return .files(try readStringList())
+        case 9:
             return .json(try readString())
         default:
             throw CraneWireError.invalidTag

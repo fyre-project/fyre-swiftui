@@ -851,6 +851,7 @@ private final class Page {
         case let .date(value): value
         case let .multiDate(values): values.joined(separator: ",")
         case let .color(value): value
+        case let .files(ids): ids.joined(separator: ",")
         case let .json(value): value
         case .none: "none"
         }

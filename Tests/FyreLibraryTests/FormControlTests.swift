@@ -416,6 +416,45 @@ struct FormControlTests {
         window.close()
     }
 
+    @Test("A control for files has the files of the page: what a script leaves of them, and none after a reset")
+    func filesOfThePage() async throws {
+        struct Record: Codable {
+            let id, name, type: String
+            let size: Int
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-controls-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = folder.appending(path: "notes.txt"), list = folder.appending(path: "list.txt")
+        try Data("Some notes".utf8).write(to: notes)
+        try Data("A list".utf8).write(to: list)
+
+        let (session, window) = try await open("""
+            <Photo id="photo" name="photo"/>
+            <Button id="start" type="reset">Start Again</Button>
+            """, count: 1)
+        let photo = try views("photo", [URL].self)
+        photo.change(to: [notes, list])
+        #expect(photo.value == [notes, list])
+        #expect(await waitUntil { (try? self.script("files", on: "photo", in: session))?.contains("list.txt") == true })
+
+        let records = try JSONDecoder().decode([Record].self, from: Data(script("files", on: "photo", in: session).utf8))
+        let rest = String(decoding: try JSONEncoder().encode(records.suffix(1)), as: UTF8.self)
+        _ = try script("files", [rest], on: "photo", in: session)
+        #expect(await waitUntil { photo.value == [list] })
+
+        _ = try script("click", on: "start", in: session)
+        #expect(await waitUntil { photo.value == [] })
+
+        photo.change(to: [notes])
+        #expect(photo.value == [notes])
+        #expect(await waitUntil { (try? self.script("files", on: "photo", in: session))?.contains("notes.txt") == true })
+        _ = try script("reset", on: "form", in: session)
+        #expect(await waitUntil { photo.value == [] })
+        #expect(try await send(in: session) == "photo=")
+        window.close()
+    }
+
     @Test("The manifest has what the base gives to each control")
     func manifest() async throws {
         let (_, window) = try await open(Self.every, count: 11)

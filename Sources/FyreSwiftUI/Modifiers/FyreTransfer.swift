@@ -279,9 +279,12 @@ struct FyreTransferElement {
     }
 
     /// Tells the page which files the user has chosen in a dialog. If nobody can read one of them, it gets none.
-    func receive(_ result: Result<[URL], any Error>, as event: String) {
+    ///
+    /// Returns the records that the page has got, or `nil` if it has got none.
+    @discardableResult
+    func receive(_ result: Result<[URL], any Error>, as event: String) -> [FyreFileRecord]? {
         let records = (try? result.get()).flatMap(files.add)
-        send(FyreTransferDetail(files: records ?? [], success: records != nil), as: event)
+        return send(FyreTransferDetail(files: records ?? [], success: records != nil), as: event) ? records : nil
     }
 
     func providers(of payloads: [FyreTransferPayload]) -> [NSItemProvider] {
@@ -298,13 +301,16 @@ struct FyreTransferElement {
         }
     }
 
-    func send(_ detail: FyreTransferDetail, as event: String) {
+    /// Returns `false` if the page does not hear of it.
+    @discardableResult
+    func send(_ detail: FyreTransferDetail, as event: String) -> Bool {
         // The tab can have gone on to another page in the meantime, which must not hear of it.
         guard !session.drops(event, of: node, if: isFrozen || session.pageFiles !== files),
-              let json = try? FyrePageJSON.text(detail) else { return }
+              let json = try? FyrePageJSON.text(detail) else { return false }
         // A wrong control has its files now.
         session.wrongValues.end()
         session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true, isPress: false)
+        return true
     }
 
     /// Tells the page that the user has closed a dialog for files without choosing.
