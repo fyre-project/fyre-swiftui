@@ -114,6 +114,32 @@ final class ControlPage {
     }
 }
 
+/// Every position that the cursor of a text has had, also for a moment.
+@MainActor
+final class CursorTrail {
+    /// The positions in the order in which the cursor got them. The same one twice in a row counts once.
+    private(set) var positions: [NSRange] = []
+    /// The same with the text, and whether an update of SwiftUI has moved the cursor. For the message of a failed test.
+    private(set) var story: [String] = []
+    private var observer: NSObjectProtocol?
+
+    init(_ editor: NSTextView) {
+        observer = NotificationCenter.default.addObserver(
+            forName: NSTextView.didChangeSelectionNotification, object: editor, queue: nil
+        ) { [weak self, weak editor] _ in
+            MainActor.assumeIsolated {
+                guard let self, let editor else { return }
+                let position = editor.selectedRange()
+                let isUpdate = Thread.callStackSymbols.contains { $0.contains("updateNSView") }
+                self.story.append("{\(position.location), \(position.length)} \(editor.string)\(isUpdate ? ", by SwiftUI" : "")")
+                if self.positions.last != position { self.positions.append(position) }
+            }
+        }
+    }
+
+    func stop() { observer.map(NotificationCenter.default.removeObserver) }
+}
+
 extension HostedWindow {
     func view<Found: NSView>(_ type: Found.Type) -> Found? {
         var views: [NSView] = [hosting]

@@ -415,10 +415,15 @@ struct ControlValueTests {
         let editor = try await page.edit()
         func replace(_ range: Range<Int>, with text: String, _ result: String, cursor: Int) async {
             editor.setSelectedRange(NSRange(range))
+            // Once the cursor was at the end here (#487). The message then says every position that it has had.
+            let trail = CursorTrail(editor)
             editor.insertText(text, replacementRange: Self.atTheCursor)
             #expect(await waitUntil { editor.string == result && page.node.typedText == result }, "\(text): \(editor.string)")
             // SwiftUI has no way to put the cursor of a `SecureField` anywhere.
-            if control != "SecureField" { #expect(editor.selectedRange() == NSRange(location: cursor, length: 0), "\(text)") }
+            if control != "SecureField" {
+                #expect(editor.selectedRange() == NSRange(location: cursor, length: 0), "\(text): \(trail.story)")
+            }
+            trail.stop()
         }
         await replace(3..<3, with: "!", "Ada!", cursor: 4)
         // As in a browser, only what comes from the clipboard gets shorter, and not the text behind it.
