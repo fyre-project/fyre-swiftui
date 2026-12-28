@@ -213,13 +213,6 @@ struct PlainAttributeTests {
         }
     }
 
-    #if os(iOS) || os(visionOS)
-    nonisolated private static let multiDates = [
-    ]
-    #else
-    nonisolated private static let multiDates: [OldName] = []
-    #endif
-
     #if os(visionOS)
     nonisolated private static let models = [OldName(#"<Model3D src="/a.usdz"/>"#, "Model3D", #"src="/a.usdz""#, "url")]
     #else
@@ -234,7 +227,7 @@ struct PlainAttributeTests {
     ]
     #endif
 
-    nonisolated private static let oldNames: [OldName] = multiDates + models + notOnTV + [
+    nonisolated private static let oldNames: [OldName] = models + notOnTV + [
         OldName(#"<ProgressView value="1" max="2"/>"#, "ProgressView", #"max="2""#, "total"),
         OldName(#"<Picker label="Size"><Text>a</Text></Picker>"#, "Picker", #"label="Size""#, "title"),
         OldName(#"<Menu label="More"><Button>A</Button></Menu>"#, "Menu", #"label="More""#, "title"),
