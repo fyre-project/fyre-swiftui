@@ -638,6 +638,7 @@ struct ModifierFormTests {
             expectParses("navigationDocument(\(address), preview: \(preview))")
         }
         expectIssue("navigationDocument(\(address), preview: 3)", naming: "preview")
+        expectParses("navigationDocument(attr(report), preview: SharePreview('Report'))")
         #endif
         expectParses("listRowInsets(.horizontal, 20)")
         expectParses("listRowInsets(.all, nil)")
