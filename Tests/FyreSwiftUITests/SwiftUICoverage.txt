@@ -29,6 +29,9 @@
 # [values] names the values of a modifier that no style can write, such as `.custom(_:)` of `presentationDetents`. Each has
 # the name of its type in front. SwiftUIForms.txt has all of them, with a style that writes them, and CoverageTests fails
 # for one that is neither taken nor listed here.
+#
+# [words] does the same for what the attributes of elements say, such as `leading` in `<VStack alignment="leading">`. What
+# [values] leaves out needs no second line there.
 
 [modifiers]
 accentColor                                   ios macos tvos watchos visionos                 | old name
@@ -1389,3 +1392,9 @@ UTType.urlBookmarkData                        ios macos tvos watchos visionos   
 UTType.utf16ExternalPlainText                 ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
 UTType.volume                                 ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
 UTType.xpcService                             ios macos tvos watchos visionos                 | no use in a page: nothing that a user has as a file
+
+[words]
+PHPickerFilter.all(of:)                       ios macos visionos                              | the same as .all(of:) in the style photosPicker(matching:)
+PHPickerFilter.not(_:)                        ios macos visionos                              | the same as .not(_:) in the style photosPicker(matching:)
+PHPickerFilter.playbackStyle(_:)              ios macos visionos                              | the same as .playbackStyle(_:) in the style photosPicker(matching:)
+ToolbarCustomizationOptions.alwaysAvailable   ios macos tvos watchos visionos                 | the same as the attribute alwaysAvailable
