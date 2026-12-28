@@ -511,6 +511,31 @@ public final class HostedWindow<Content: View> {
     }
 }
 
+/// Returns when the system has shown a frame with everything that has changed until now.
+@MainActor
+public func waitForFrame() async {
+    await withCheckedContinuation { end in
+        let clock = FrameClock(end: end)
+        CADisplayLink(target: clock, selector: #selector(FrameClock.tick)).add(to: .main, forMode: .common)
+    }
+}
+
+@MainActor
+private final class FrameClock: NSObject {
+    private let end: CheckedContinuation<Void, Never>
+    private var ticks = 0
+
+    init(end: CheckedContinuation<Void, Never>) { self.end = end }
+
+    @objc func tick(_ link: CADisplayLink) {
+        ticks += 1
+        // The first one can come before the changes are on their way to the screen.
+        guard ticks == 2 else { return }
+        link.invalidate()
+        end.resume()
+    }
+}
+
 #if os(tvOS)
 /// A window in which a test can move the focus. UIKit only does that for something around the view that has the focus now.
 private final class RemoteWindow: UIWindow {
