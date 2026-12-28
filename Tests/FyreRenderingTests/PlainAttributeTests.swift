@@ -214,7 +214,7 @@ struct PlainAttributeTests {
     }
 
     #if os(visionOS)
-    nonisolated private static let models = [OldName(#"<Model3D src="/a.usdz"/>"#, "Model3D", #"src="/a.usdz""#, "url")]
+    nonisolated private static let models = [OldName(#"<Model3D named="Rocket" src="/a.usdz"/>"#, "Model3D", #"src="/a.usdz""#, "url")]
     #else
     nonisolated private static let models: [OldName] = []
     #endif
