@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// Modifier for applying SwiftUI transitions to views.
+/// Says how an element comes and goes while the page changes with an animation.
 ///
-/// ## Examples
-/// * `transition(.opacity)`
-/// * `transition(.blurReplace)`
-/// * `transition(.move(edge: .bottom).combined(with: .opacity))`
-/// * `transition(.asymmetric(insertion: .push(from: .trailing), removal: .scale(scale: 0.7)))`
+/// ```vml
+/// <VStack open="true" style="animation(.default, value: open)">
+///     <Text style="transition(.move(edge: .bottom).combined(with: .opacity))">3 new messages</Text>
+/// </VStack>
+/// ```
+///
+/// Others are `.slide`, `.scale(0.7)`, `.push(from: .trailing)`, `.blurReplace`, `.symbolEffect(.drawOn)` for a symbol, and
+/// `.asymmetric(insertion: .opacity, removal: .slide)`. Each can have its own time with `.opacity.animation(.easeIn(duration: 1))`.
 enum TransitionModifier: @unchecked Sendable {
     case transition(AnyTransition)
-    case blurReplace
 }
 
 extension TransitionModifier: RuntimeViewModifier {
@@ -23,10 +25,6 @@ extension TransitionModifier: RuntimeViewModifier {
         )
         guard let arg = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "TransitionModifier", argument: "transition")
-        }
-        if arg.expression.memberName(allowingBases: ["AnyTransition", "BlurReplaceTransition"]) == "blurReplace" {
-            self = .blurReplace
-            return
         }
         guard let value = AnyTransition(syntax: arg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
@@ -43,8 +41,6 @@ extension TransitionModifier: RuntimeViewModifier {
         switch self {
         case .transition(let transition):
             _content.transition(transition)
-        case .blurReplace:
-            _content.transition(.blurReplace)
         }
     }
 }

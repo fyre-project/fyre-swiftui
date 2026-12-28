@@ -24,6 +24,12 @@ extension AnyTransition: SyntaxConvertible {
             return lhs.combined(with: rhs)
         }
 
+        if case .call(let call) = syntax, case .member(let base?, "animation") = call.callee, base.identifierName != "AnyTransition" {
+            guard call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0),
+                  let animation = Animation?(syntax: argument.expression) else { return nil }
+            return Self.parse(base, depth: depth + 1)?.animation(animation)
+        }
+
         // Handle simple member access like `.opacity`, `.slide`, `.scale`
         if let name = syntax.memberName(allowingBase: "AnyTransition") {
             switch name {
@@ -31,6 +37,8 @@ extension AnyTransition: SyntaxConvertible {
             case "opacity": return .opacity
             case "slide": return .slide
             case "scale": return .scale
+            case "blurReplace": return blurReplace(.downUp)
+            case "symbolEffect": return symbolEffect(nil, options: .default)
             default: return nil
             }
         }
@@ -61,7 +69,7 @@ extension AnyTransition: SyntaxConvertible {
                 var anchorValue: UnitPoint = .center
                 for arg in call.arguments {
                     switch arg.label {
-                    case "scale":
+                    case "scale", nil:
                         guard let parsed = CGFloat(nonNegativeFiniteSyntax: arg.expression) else { return nil }
                         scaleValue = parsed
                     case "anchor":
@@ -74,6 +82,9 @@ extension AnyTransition: SyntaxConvertible {
                 return .scale(scale: scaleValue, anchor: anchorValue)
 
             case "offset":
+                if call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0) {
+                    return CGSize(syntax: argument.expression).flatMap { $0.width.isFinite && $0.height.isFinite ? .offset($0) : nil }
+                }
                 var x: CGFloat = 0
                 var y: CGFloat = 0
                 for arg in call.arguments {
@@ -100,11 +111,53 @@ extension AnyTransition: SyntaxConvertible {
                 }
                 return .asymmetric(insertion: insertion, removal: removal)
 
+            case "blurReplace":
+                guard call.arguments.count <= 1 else { return nil }
+                guard let argument = call.arguments.first else { return blurReplace(.downUp) }
+                guard argument.label == nil else { return nil }
+                return BlurReplaceTransition.Configuration(syntax: argument.expression).flatMap(blurReplace)
+
+            case "symbolEffect":
+                guard (try? call.validateArguments(allowedLabels: ["options"], maxUnlabeled: 1, modifier: "")) != nil,
+                      let effect = call.unlabeledArgument(at: 0) else { return nil }
+                let written = call.argument(named: "options").map { SymbolEffectOptions(syntax: $0.expression) }
+                guard let options = written ?? .default else { return nil }
+                if effect.expression.memberName(allowingBase: "AutomaticSymbolEffect") == "automatic" {
+                    return symbolEffect(nil, options: options)
+                }
+                return AnySymbolEffect(syntax: effect.expression).flatMap { symbolEffect($0, options: options) }
+
             default:
                 return nil
             }
         }
 
         return nil
+    }
+
+    // These transitions of SwiftUI belong to the main actor, as does the parser of styles.
+    private static func blurReplace(_ configuration: BlurReplaceTransition.Configuration) -> AnyTransition? {
+        nonisolated(unsafe) var transition: AnyTransition?
+        MainActor.assumeIsolated { transition = AnyTransition(.blurReplace(configuration)) }
+        return transition
+    }
+
+    /// `nil` stands for the automatic effect.
+    private static func symbolEffect(_ effect: AnySymbolEffect?, options: SymbolEffectOptions) -> AnyTransition? {
+        nonisolated(unsafe) var transition: AnyTransition?
+        MainActor.assumeIsolated {
+            transition = effect.map { $0.transition(options: options) } ?? AnyTransition(.symbolEffect(.automatic, options: options))
+        }
+        return transition
+    }
+}
+
+extension BlurReplaceTransition.Configuration: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "BlurReplaceTransition.Configuration") {
+        case "downUp": self = .downUp
+        case "upUp": self = .upUp
+        default: return nil
+        }
     }
 }

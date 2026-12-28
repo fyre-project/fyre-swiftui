@@ -3,7 +3,7 @@ import Symbols
 import FyreBridge
 
 /// Animates the symbols inside. With `isActive`, the effect goes on while the attribute is true. With `value`, it runs once each time the attribute
-/// changes. Without both, it never stops.
+/// changes. Without both, it never stops. A symbol comes and goes with `.appear`, `.disappear`, `.drawOn` and `.drawOff`, which take no `value`.
 ///
 /// ```vml
 /// <Image systemName="wifi" searching="true" style="symbolEffect(.variableColor.iterative, isActive: attr(searching))" />

@@ -11,6 +11,20 @@ extension SymbolEffectOptions: SyntaxConvertible {
         case repeating
         case speed(Double)
         case repeatCount(Int)
+        case repeatBehavior(SymbolEffectOptions.RepeatBehavior)
+
+        /// `repeat(3)`, or `repeat(.continuous)`
+        init?(repeat call: ModifierCall) {
+            guard call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0) else { return nil }
+            if let count = Int(syntax: argument.expression) {
+                guard count > 0 else { return nil }
+                self = .repeatCount(count)
+            } else if let behavior = SymbolEffectOptions.RepeatBehavior(syntax: argument.expression) {
+                self = .repeatBehavior(behavior)
+            } else {
+                return nil
+            }
+        }
     }
 
     private static func isOptionsNamespace(_ base: ModifierExpr) -> Bool {
@@ -57,13 +71,8 @@ extension SymbolEffectOptions: SyntaxConvertible {
                     current = base
                     continue
                 case "repeat":
-                    guard functionCall.arguments.count == 1,
-                          let countArg = functionCall.unlabeledArgument(at: 0),
-                          let count = Int(syntax: countArg.expression),
-                          count > 0 else {
-                        return nil
-                    }
-                    transforms.append(.repeatCount(count))
+                    guard let transform = OptionTransform(repeat: functionCall) else { return nil }
+                    transforms.append(transform)
                     current = base
                     continue
                 default:
@@ -87,6 +96,8 @@ extension SymbolEffectOptions: SyntaxConvertible {
                 options = options.speed(speed)
             case .repeatCount(let count):
                 options = options.repeat(count)
+            case .repeatBehavior(let behavior):
+                options = options.repeat(behavior)
             }
         }
 
@@ -114,13 +125,11 @@ extension SymbolEffectOptions: SyntaxConvertible {
                 }
                 return .speed(speed)
             case "repeat":
-                guard functionCall.arguments.count == 1,
-                      let countArg = functionCall.unlabeledArgument(at: 0),
-                      let count = Int(syntax: countArg.expression),
-                      count > 0 else {
-                    return nil
+                switch OptionTransform(repeat: functionCall) {
+                case .repeatCount(let count): return .repeat(count)
+                case .repeatBehavior(let behavior): return .repeat(behavior)
+                default: return nil
                 }
-                return .repeat(count)
             default:
                 return nil
             }
@@ -130,13 +139,30 @@ extension SymbolEffectOptions: SyntaxConvertible {
     }
 }
 
+extension SymbolEffectOptions.RepeatBehavior: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        let types = ["SymbolEffectOptions.RepeatBehavior", "RepeatBehavior"]
+        switch syntax.memberName(allowingBases: types) {
+        case "continuous": self = .continuous
+        case "periodic": self = .periodic
+        default:
+            guard let call = syntax.callValue, call.callee.memberName(allowingBases: types) == "periodic",
+                  (try? call.validateArguments(allowedLabels: ["delay"], maxUnlabeled: 1, modifier: "")) != nil else { return nil }
+            let count = call.unlabeledArgument(at: 0).map { Int?(syntax: $0.expression) } ?? .some(nil)
+            let delay = call.argument(named: "delay").map { Double?(syntax: $0.expression) } ?? .some(nil)
+            guard let count, let delay, count ?? 1 > 0, delay.map({ $0.isFinite && $0 >= 0 }) ?? true else { return nil }
+            self = .periodic(count, delay: delay)
+        }
+    }
+}
+
 // MARK: - AnySymbolEffect
 
 /// A type-erased symbol effect that can store any discrete or indefinite symbol effect,
 /// including multi-step modifier chains such as `.bounce.up.byLayer` or
 /// `.variableColor.iterative.reversing.hideInactiveLayers`.
 enum AnySymbolEffect: Sendable, Equatable {
-    enum BaseEffect: String, Sendable, Equatable {
+    enum BaseEffect: String, CaseIterable, Sendable, Equatable {
         case bounce
         case pulse
         case variableColor
@@ -144,6 +170,10 @@ enum AnySymbolEffect: Sendable, Equatable {
         case breathe
         case rotate
         case wiggle
+        case appear
+        case disappear
+        case drawOn
+        case drawOff
     }
 
     enum EffectModifier: Sendable, Equatable {
@@ -166,6 +196,9 @@ enum AnySymbolEffect: Sendable, Equatable {
         case left
         case right
         case customAngle(Double)
+        case individually
+        case reversed
+        case nonReversed
     }
 
     // Discrete effects (triggered by value change)
@@ -211,13 +244,14 @@ enum AnySymbolEffect: Sendable, Equatable {
     case composed(BaseEffect, [EffectModifier])
 
     /// Whether the symbol moves for as long as the effect runs. `.pulse` and `.variableColor` only dim it, and
-    /// `.scale` gives it another size.
+    /// `.scale` gives it another size. `.appear` and the like are over at once.
     var keepsMoving: Bool {
         switch self {
         case .pulse, .pulseWholeSymbol, .pulseByLayer, .composed(.pulse, _),
              .variableColor, .variableColorIterative, .variableColorCumulative, .variableColorReversing,
              .variableColorHideInactiveLayers, .variableColorDimInactiveLayers, .composed(.variableColor, _),
-             .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer, .composed(.scale, _):
+             .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer, .composed(.scale, _),
+             .composed(.appear, _), .composed(.disappear, _), .composed(.drawOn, _), .composed(.drawOff, _):
             false
         default:
             true
@@ -483,6 +517,66 @@ enum AnySymbolEffect: Sendable, Equatable {
         return effect
     }
 
+    private static func buildAppear(_ modifiers: [EffectModifier]) -> AppearSymbolEffect {
+        modifiers.reduce(.appear) { effect, modifier in
+            switch modifier {
+            case .up: effect.up
+            case .down: effect.down
+            case .wholeSymbol: effect.wholeSymbol
+            case .byLayer: effect.byLayer
+            default: effect
+            }
+        }
+    }
+
+    private static func buildDisappear(_ modifiers: [EffectModifier]) -> DisappearSymbolEffect {
+        modifiers.reduce(.disappear) { effect, modifier in
+            switch modifier {
+            case .up: effect.up
+            case .down: effect.down
+            case .wholeSymbol: effect.wholeSymbol
+            case .byLayer: effect.byLayer
+            default: effect
+            }
+        }
+    }
+
+    private static func buildDrawOn(_ modifiers: [EffectModifier]) -> DrawOnSymbolEffect {
+        modifiers.reduce(.drawOn) { effect, modifier in
+            switch modifier {
+            case .wholeSymbol: effect.wholeSymbol
+            case .byLayer: effect.byLayer
+            case .individually: effect.individually
+            default: effect
+            }
+        }
+    }
+
+    private static func buildDrawOff(_ modifiers: [EffectModifier]) -> DrawOffSymbolEffect {
+        modifiers.reduce(.drawOff) { effect, modifier in
+            switch modifier {
+            case .wholeSymbol: effect.wholeSymbol
+            case .byLayer: effect.byLayer
+            case .individually: effect.individually
+            case .reversed: effect.reversed
+            case .nonReversed: effect.nonReversed
+            default: effect
+            }
+        }
+    }
+
+    /// The transition with this effect, or `nil` for an effect that a symbol cannot come or go with.
+    @MainActor
+    func transition(options: SymbolEffectOptions) -> AnyTransition? {
+        switch self {
+        case .composed(.appear, let modifiers): AnyTransition(.symbolEffect(Self.buildAppear(modifiers), options: options))
+        case .composed(.disappear, let modifiers): AnyTransition(.symbolEffect(Self.buildDisappear(modifiers), options: options))
+        case .composed(.drawOn, let modifiers): AnyTransition(.symbolEffect(Self.buildDrawOn(modifiers), options: options))
+        case .composed(.drawOff, let modifiers): AnyTransition(.symbolEffect(Self.buildDrawOff(modifiers), options: options))
+        default: nil
+        }
+    }
+
     @MainActor @ViewBuilder
     private func applyComposedDiscrete<V: View, T: Equatable>(
         base: BaseEffect,
@@ -498,7 +592,8 @@ enum AnySymbolEffect: Sendable, Equatable {
             view.symbolEffect(Self.buildPulse(modifiers), options: options, value: value)
         case .variableColor:
             view.symbolEffect(Self.buildVariableColor(modifiers), options: options, value: value)
-        case .scale:
+        // Like `.scale`, these are only on or off.
+        case .scale, .appear, .disappear, .drawOn, .drawOff:
             view
         case .breathe:
             view.symbolEffect(Self.buildBreathe(modifiers), options: options, value: value)
@@ -532,30 +627,26 @@ enum AnySymbolEffect: Sendable, Equatable {
             view.symbolEffect(Self.buildRotate(modifiers), options: options, isActive: isActive)
         case .wiggle:
             view.symbolEffect(Self.buildWiggle(modifiers), options: options, isActive: isActive)
+        case .appear:
+            view.symbolEffect(Self.buildAppear(modifiers), options: options, isActive: isActive)
+        case .disappear:
+            view.symbolEffect(Self.buildDisappear(modifiers), options: options, isActive: isActive)
+        case .drawOn:
+            view.symbolEffect(Self.buildDrawOn(modifiers), options: options, isActive: isActive)
+        case .drawOff:
+            view.symbolEffect(Self.buildDrawOff(modifiers), options: options, isActive: isActive)
         }
     }
 }
 
 extension AnySymbolEffect: SyntaxConvertible {
-    private static let allowedTypeForBase: [BaseEffect: [String]] = [
-        .bounce: ["BounceSymbolEffect", "Symbols.BounceSymbolEffect"],
-        .pulse: ["PulseSymbolEffect", "Symbols.PulseSymbolEffect"],
-        .variableColor: ["VariableColorSymbolEffect", "Symbols.VariableColorSymbolEffect"],
-        .scale: ["ScaleSymbolEffect", "Symbols.ScaleSymbolEffect"],
-        .breathe: ["BreatheSymbolEffect", "Symbols.BreatheSymbolEffect"],
-        .rotate: ["RotateSymbolEffect", "Symbols.RotateSymbolEffect"],
-        .wiggle: ["WiggleSymbolEffect", "Symbols.WiggleSymbolEffect"],
-    ]
+    /// The names of its type in SwiftUI, such as `BounceSymbolEffect`.
+    private static func types(of effect: BaseEffect) -> [String] {
+        let type = "\(effect.rawValue.prefix(1).uppercased())\(effect.rawValue.dropFirst())SymbolEffect"
+        return [type, "Symbols.\(type)"]
+    }
 
-    private static let allQualifiedEffectTypes: [String] = [
-        "BounceSymbolEffect", "Symbols.BounceSymbolEffect",
-        "PulseSymbolEffect", "Symbols.PulseSymbolEffect",
-        "VariableColorSymbolEffect", "Symbols.VariableColorSymbolEffect",
-        "ScaleSymbolEffect", "Symbols.ScaleSymbolEffect",
-        "BreatheSymbolEffect", "Symbols.BreatheSymbolEffect",
-        "RotateSymbolEffect", "Symbols.RotateSymbolEffect",
-        "WiggleSymbolEffect", "Symbols.WiggleSymbolEffect",
-    ]
+    private static let allQualifiedEffectTypes = BaseEffect.allCases.flatMap(types)
 
     private static func isQualifiedEffectType(_ base: ModifierExpr) -> Bool {
         guard let path = base.dottedIdentifierPath else { return false }
@@ -582,13 +673,16 @@ extension AnySymbolEffect: SyntaxConvertible {
         case "backward": return .backward
         case "left": return .left
         case "right": return .right
+        case "individually": return .individually
+        case "reversed": return .reversed
+        case "nonReversed": return .nonReversed
         default: return nil
         }
     }
 
     private static func isValidModifier(_ modifier: EffectModifier, for base: BaseEffect) -> Bool {
         switch base {
-        case .bounce, .scale:
+        case .bounce, .scale, .appear, .disappear:
             switch modifier {
             case .up, .down, .wholeSymbol, .byLayer: return true
             default: return false
@@ -622,6 +716,16 @@ extension AnySymbolEffect: SyntaxConvertible {
                 return true
             default:
                 return false
+            }
+        case .drawOn:
+            switch modifier {
+            case .wholeSymbol, .byLayer, .individually: return true
+            default: return false
+            }
+        case .drawOff:
+            switch modifier {
+            case .wholeSymbol, .byLayer, .individually, .reversed, .nonReversed: return true
+            default: return false
             }
         }
     }
@@ -673,8 +777,7 @@ extension AnySymbolEffect: SyntaxConvertible {
 
         if let rootBase {
             guard let basePath = rootBase.dottedIdentifierPath,
-                  let allowedTypes = Self.allowedTypeForBase[baseEffect],
-                  ModifierExpr.matchesAllowedTypePath(basePath, allowedTypes: allowedTypes) else {
+                  ModifierExpr.matchesAllowedTypePath(basePath, allowedTypes: Self.types(of: baseEffect)) else {
                 return nil
             }
         }
@@ -694,6 +797,7 @@ extension AnySymbolEffect: SyntaxConvertible {
             case .breathe: self = .breathe
             case .rotate: self = .rotate
             case .wiggle: self = .wiggle
+            case .appear, .disappear, .drawOn, .drawOff: self = .composed(baseEffect, [])
             }
             return
         }

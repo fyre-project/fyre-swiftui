@@ -75,4 +75,56 @@ struct StyleValueTests {
         for text in [".viewAligned(limitBehavior: .often)", ".viewAligned(anchor: middle)", ".viewAligned(.center)", ".pages"] {
             #expect(isRefused(text, AnyScrollTargetBehavior.self), "\(text)")
         }
+    }
+
+    @Test func transitions() throws {
+        let transitions: [(String, AnyTransition)] = [
+            (".scale(0.5)", .scale(scale: 0.5)), (".scale(0.5, anchor: .top)", .scale(scale: 0.5, anchor: .top)),
+            (".offset(CGSize(width: 10, height: 20))", .offset(CGSize(width: 10, height: 20))),
+            (".blurReplace", AnyTransition(.blurReplace)), (".blurReplace(.upUp)", AnyTransition(.blurReplace(.upUp))),
+            (".opacity.animation(.easeIn(duration: 1))", .opacity.animation(.easeIn(duration: 1))),
+            (".slide.combined(with: .blurReplace)", .slide.combined(with: AnyTransition(.blurReplace))),
+            (".symbolEffect", AnyTransition(.symbolEffect)), (".symbolEffect(.automatic)", AnyTransition(.symbolEffect)),
+            (".symbolEffect(.appear.up)", AnyTransition(.symbolEffect(.appear.up))),
+            (".symbolEffect(.disappear.byLayer)", AnyTransition(.symbolEffect(.disappear.byLayer))),
+            (".symbolEffect(.drawOn, options: .speed(2))", AnyTransition(.symbolEffect(.drawOn, options: .speed(2)))),
+            (".symbolEffect(.drawOff.reversed)", AnyTransition(.symbolEffect(.drawOff.reversed))),
+        ]
+        for (text, transition) in transitions {
+            #expect(parts(of: try value(text, AnyTransition.self)) == parts(of: transition), "\(text)")
+        }
+        #expect(parts(of: transitions[3].1) != parts(of: transitions[4].1))
+        // A symbol cannot come or go with a bounce.
+        for text in [".symbolEffect(.bounce)", ".blurReplace(.sideways)", ".scale(half)", ".opacity.animation(fast)"] {
+            #expect(isRefused(text, AnyTransition.self), "\(text)")
+        }
+    }
+
+    @Test func contentTransitions() throws {
+        #expect(try value(".numericText(value: 3)") == ContentTransition.numericText(value: 3))
+        #expect(try value(".symbolEffect(.automatic)") == ContentTransition.symbolEffect(.automatic))
+        #expect(
+            try value(".symbolEffect(.replace.offUp.byLayer, options: .speed(2))")
+                == ContentTransition.symbolEffect(.replace.offUp.byLayer, options: .speed(2))
+        )
+        #expect(
+            try value(".symbolEffect(.replace.magic(fallback: .downUp))") == ContentTransition.symbolEffect(.replace.magic(fallback: .downUp))
+        )
+        #expect(isRefused(".symbolEffect(.bounce)", ContentTransition.self))
+        #expect(isRefused(".numericText(value: many)", ContentTransition.self))
+    }
+
+    @Test func symbolEffects() throws {
+        #expect(try value(".repeat(.continuous)") == SymbolEffectOptions.repeat(.continuous))
+        #expect(try value(".speed(2).repeat(.periodic(3, delay: 1))") == SymbolEffectOptions.speed(2).repeat(.periodic(3, delay: 1)))
+        #expect(try value(".repeat(.periodic(delay: 1))") == SymbolEffectOptions.repeat(.periodic(delay: 1)))
+        #expect(isRefused(".repeat(.periodic(0))", SymbolEffectOptions.self))
+        #expect(isRefused(".repeat(.sometimes)", SymbolEffectOptions.self))
+        #expect(try value(".drawOff.reversed.individually") == AnySymbolEffect.composed(.drawOff, [.reversed, .individually]))
+        #expect(try value("DrawOnSymbolEffect.drawOn") == AnySymbolEffect.composed(.drawOn, []))
+        for text in [".drawOn.reversed", ".appear.individually", ".replace", "BounceSymbolEffect.drawOn"] {
+            #expect(isRefused(text, AnySymbolEffect.self), "\(text)")
+        }
+        // With Reduce Motion, a symbol still comes and goes, but without the way in between.
+        #expect(try !value(".drawOff", AnySymbolEffect.self).keepsMoving)
 }
