@@ -12,12 +12,15 @@ import FyreBridge
 ///
 /// ## Attributes
 /// * `prompt` - Describes the text input being requested.
+/// * `readonly` - The link opens no input.
 struct TextFieldLink: View {
-    let node: FyreNode
+    let control: FyreFormControl<String>
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+
+    private var node: FyreNode { control.node }
 
     private var isDisabled: Bool {
         FyreControlHelpers.isDisabled(node)
@@ -44,19 +47,27 @@ struct TextFieldLink: View {
     }
 
     var body: some View {
-        SwiftUI.TextFieldLink(
-            prompt: prompt.map(SwiftUI.Text.init)
-        ) {
-            labelView
-        } onSubmit: { newValue in
-            guard !isDisabled else { return }
-            FyreControlHelpers.editControl(
-                node,
-                state: .text(value: newValue),
-                session: session,
-                fyreContext: fyreContext,
-                isFrozenSnapshot: isFrozenSnapshot
-            )
+        if control.isReadOnly {
+            // SwiftUI has no `readonly`. This looks like the link, and does nothing.
+            SwiftUI.Button {} label: {
+                labelView
+            }
+        } else {
+            SwiftUI.TextFieldLink(
+                prompt: prompt.map(SwiftUI.Text.init)
+            ) {
+                labelView
+            } onSubmit: { newValue in
+                // The page can have changed while the input was open.
+                guard !isDisabled, !control.isReadOnly else { return }
+                FyreControlHelpers.editControl(
+                    node,
+                    state: .text(value: newValue),
+                    session: session,
+                    fyreContext: fyreContext,
+                    isFrozenSnapshot: isFrozenSnapshot
+                )
+            }
         }
     }
 }

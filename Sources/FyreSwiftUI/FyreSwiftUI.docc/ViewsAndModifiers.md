@@ -70,6 +70,8 @@ There is no binding to the value: the value comes down from the page, and what t
 | `.files` | `[URL]` | `<PhotosPicker>` |
 | `.json(PriceRange.self)` | `PriceRange?` | a type of your own |
 
+With `.files`, the value is the files that the form would send. No attribute names them, `reset` takes them away, and a script can set the property `files`.
+
 `valueAlias` says which attribute `value` is an alias of. For a `<Toggle>`, that is `isOn`, as in SwiftUI: a page writes `<Toggle isOn="true">`, and `value="true"` means the same. Say `nil` if the attribute is `value` itself, as for a `<Slider>` and these stars.
 
 If the user has entered something that is wrong, say so with ``FyreFormControl/setValidity(_:)``. Then the form does not send. [Write an Add-on Library](doc:WritingALibrary#Add-a-Form-Control) shows this with a value of several parts.

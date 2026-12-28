@@ -190,7 +190,7 @@ An attribute without a value means true. Read one that is false when it is missi
 
 `<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
 
-The files of a form come from the events with a `FyreTransferDetail`, and the client does nothing more for them. The engine keeps the file records, and reads each file in parts with `fyre.files` while it sends the form. So `FyreUserFile` never reads a whole file.
+The files of a form come from the events with a `FyreTransferDetail`, and the client does nothing more for them. The engine keeps the file records, and reads each file in parts with `fyre.files` while it sends the form. So `FyreUserFile` never reads a whole file. Which files a control for files has comes down in its `ControlState`, as the `id`s of their records, so that `reset` and a script reach its view.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 

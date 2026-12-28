@@ -132,7 +132,7 @@ extension ShowcaseFixtures {
                         </Button>
                     </HStack>
                     <HStack spacing="8">
-                        <TextField id="font-custom-url" prompt="https://.../Font-Regular.ttf" value="" style="textFieldStyle(.roundedBorder)" />
+                        <TextField id="font-custom-url" prompt="https://.../Font-Regular.ttf" text="" style="textFieldStyle(.roundedBorder)" />
                         <Button id="btn-font-load-url" style="buttonStyle(.borderedProminent).controlSize(.small)">
                             <Text>Fetch URL</Text>
                         </Button>

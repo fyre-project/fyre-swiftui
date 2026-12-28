@@ -103,13 +103,19 @@ extension FyreControlType where Value == Color {
 }
 
 extension FyreControlType where Value == [URL] {
-    /// Files of the user, such as a `<PhotosPicker>` chooses. The page cannot set them: the value is what the view has chosen.
+    /// Files of the user, such as a `<PhotosPicker>` chooses. No attribute names them: the value is what the view has chosen.
+    /// `reset` takes them away, and a script can choose among them. A file of which the app only has a copy is not in the value.
     public static var files: Self {
-        Self(schema: .files, role: "button", defaultValue: nil, read: { $0.node.chosenFiles }, write: { control, files, _ in
+        Self(schema: .files, role: "button", defaultValue: nil, read: { control in
+            guard case .files(let ids) = control.node.controlState else { return [] }
+            let files = FyreControlHelpers.files(of: control.node, in: control.page.session)
+            return ids.compactMap { files?[$0]?.url }
+        }, write: { control, urls, _ in
             guard control.isOpen, let session = control.page.session else { return }
-            control.node.chosenFiles = files
-            FyreTransferElement(node: control.node, session: session, isFrozen: control.page.isFrozenSnapshot)
-                .receive(.success(files), as: "change")
+            let element = FyreTransferElement(node: control.node, session: session, isFrozen: control.page.isFrozenSnapshot)
+            guard let records = element.receive(.success(urls), as: "change") else { return }
+            // The engine says the same, a little later.
+            control.node.controlState = .files(records.map(\.id))
         })
     }
 }

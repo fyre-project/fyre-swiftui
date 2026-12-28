@@ -167,7 +167,7 @@ struct FormControlTests {
     private static let every = """
         <Code id="code" name="code" value="a1"/>
         <Code id="byName" name="byName" text="b2"/>
-        <Code id="both" name="both" value="c3" text="no"/>
+        <Code id="both" name="both" value="no" text="c3"/>
         <Agree id="agree" name="agree" isOn="true"/>
         <Tags id="tags" name="tags" selection='["a","b"]'/>
         <Rating id="rating" name="rating" value="3" min="1" max="5" step="1"/>
@@ -178,7 +178,7 @@ struct FormControlTests {
         <Span id="span" name="span" value='{"low":1,"high":2}'/>
         """
 
-    @Test("Each control starts with what `value` or its alias says, and `value` counts first")
+    @Test("Each control starts with what its attribute or the alias `value` says, and the attribute counts first")
     func startValues() async throws {
         let (session, window) = try await open(Self.every, count: 11)
         #expect(try views("code", String.self).value == "a1")
@@ -413,6 +413,45 @@ struct FormControlTests {
         #expect(await waitUntil { !self.server.requests.withLock { $0.isEmpty } })
         let body = String(decoding: try #require(server.requests.withLock { $0.first }).body, as: UTF8.self)
         #expect(body.contains(#"name="photo"; filename="notes.txt""#) && body.contains("Some notes"), "\(body)")
+        window.close()
+    }
+
+    @Test("A control for files has the files of the page: what a script leaves of them, and none after a reset")
+    func filesOfThePage() async throws {
+        struct Record: Codable {
+            let id, name, type: String
+            let size: Int
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-controls-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = folder.appending(path: "notes.txt"), list = folder.appending(path: "list.txt")
+        try Data("Some notes".utf8).write(to: notes)
+        try Data("A list".utf8).write(to: list)
+
+        let (session, window) = try await open("""
+            <Photo id="photo" name="photo"/>
+            <Button id="start" type="reset">Start Again</Button>
+            """, count: 1)
+        let photo = try views("photo", [URL].self)
+        photo.change(to: [notes, list])
+        #expect(photo.value == [notes, list])
+        #expect(await waitUntil { (try? self.script("files", on: "photo", in: session))?.contains("list.txt") == true })
+
+        let records = try JSONDecoder().decode([Record].self, from: Data(script("files", on: "photo", in: session).utf8))
+        let rest = String(decoding: try JSONEncoder().encode(records.suffix(1)), as: UTF8.self)
+        _ = try script("files", [rest], on: "photo", in: session)
+        #expect(await waitUntil { photo.value == [list] })
+
+        _ = try script("click", on: "start", in: session)
+        #expect(await waitUntil { photo.value == [] })
+
+        photo.change(to: [notes])
+        #expect(photo.value == [notes])
+        #expect(await waitUntil { (try? self.script("files", on: "photo", in: session))?.contains("notes.txt") == true })
+        _ = try script("reset", on: "form", in: session)
+        #expect(await waitUntil { photo.value == [] })
+        #expect(try await send(in: session) == "photo=")
         window.close()
     }
 

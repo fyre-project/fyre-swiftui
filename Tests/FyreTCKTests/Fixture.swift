@@ -99,6 +99,7 @@ extension Fixture {
         case "date": .date(iso8601: try string("value"))
         case "multi_date": .multiDate(iso8601Values: try strings("values"))
         case "color": .color(cssValue: try string("value"))
+        case "files": .files(try strings("values"))
         case "json": .json(try string("value"))
         case let kind: throw Problem.field("kind", in: kind)
         }

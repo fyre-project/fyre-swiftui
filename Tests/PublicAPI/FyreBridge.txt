@@ -111,6 +111,7 @@ FyreContrastLevel: enum FyreContrastLevel : String, Sendable, Equatable, Hashabl
 FyreControlState: case checked(Bool)
 FyreControlState: case color(cssValue: String)
 FyreControlState: case date(iso8601: String)
+FyreControlState: case files([String])
 FyreControlState: case json(String)
 FyreControlState: case multiDate(iso8601Values: [String])
 FyreControlState: case none
