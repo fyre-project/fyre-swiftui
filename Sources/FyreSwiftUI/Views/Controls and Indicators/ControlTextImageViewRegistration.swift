@@ -775,6 +775,20 @@ enum FyreNumberParsing {
         return value
     }
 
+    /// The units of an angle in CSS, and how many degrees one of each is. `grad` stands in front of `rad`, which is its end.
+    static let angleUnits: [(name: String, degrees: Double)] = [("deg", 1), ("grad", 0.9), ("rad", 180 / .pi), ("turn", 360)]
+
+    /// The degrees of an angle as CSS writes it, such as `45deg` or `0.5turn`. Nil without a unit.
+    static func degrees(ofAngle text: String) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for unit in angleUnits where text.hasSuffix(unit.name) {
+            guard let number = parseDouble(String(text.dropLast(unit.name.count))) else { return nil }
+            let degrees = number * unit.degrees
+            return degrees.isFinite ? degrees : nil
+        }
+        return nil
+    }
+
     /// Writes a number as a page does: `1234.5`, and `3` instead of `3.0`.
     static func text(_ value: Double) -> String {
         let text = "\(value)"
@@ -1095,31 +1109,7 @@ enum FyreCSSColor {
     }
 
     private static func parseHueDegrees(_ token: String) -> Double? {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasSuffix("deg") {
-            let num = String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
-            return FyreNumberParsing.parseDouble(num)
-        }
-        if trimmed.hasSuffix("grad") {
-            let num = String(trimmed.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let parsed = FyreNumberParsing.parseDouble(num) else { return nil }
-            let deg = parsed * 0.9
-            return deg.isFinite ? deg : nil
-        }
-        if trimmed.hasSuffix("rad") {
-            let num = String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let parsed = FyreNumberParsing.parseDouble(num) else { return nil }
-            let deg = parsed * (180.0 / Double.pi)
-            return deg.isFinite ? deg : nil
-        }
-        if trimmed.hasSuffix("turn") {
-            let num = String(trimmed.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let parsed = FyreNumberParsing.parseDouble(num) else { return nil }
-            let deg = parsed * 360.0
-            return deg.isFinite ? deg : nil
-        }
-        return FyreNumberParsing.parseDouble(trimmed)
+        FyreNumberParsing.degrees(ofAngle: token) ?? FyreNumberParsing.parseDouble(token)
     }
 
     private static func parseHSLPercentOrNumber(_ token: String) -> Double? {

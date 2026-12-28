@@ -143,6 +143,20 @@ struct PlainAttributeTests {
         }
     }
 
+    @Test("A style reads an angle in every unit of CSS, written out and from attr()", arguments: [
+        ("180deg", 180.0), ("0.5turn", 180), ("200grad", 180), ("3.141592653589793rad", 180), ("0.25TURN", 90), ("-0.25turn", -90),
+    ])
+    func angleOfCSS(angle: String, degrees: Double) async throws {
+        for element in [
+            #"<Image turn="\#(angle)" systemName="arrow.up" style="rotationEffect(attr(turn type(angle)))"/>"#,
+            #"<Image systemName="arrow.up" style="rotationEffect(\#(angle))"/>"#,
+        ] {
+            try await expectMatch("<vml><body>\(element)</body></vml>", size: CGSize(width: 40, height: 40)) {
+                Image(systemName: "arrow.up").rotationEffect(.degrees(degrees))
+            }
+        }
+    }
+
     @Test("A style reads a color as CSS writes it, also with spaces: in a stylesheet, in the element's own style and from attr()", arguments: [
         #"<vml><head><style>Text { foregroundStyle(attr(tint type(color))); }</style></head><body><Text tint="rgb(255 0 0 / 50%)">One</Text></body></vml>"#,
         #"<vml><body><Text tint="rgb(255 0 0 / 50%)" style="foregroundStyle(attr(tint type(color)))">One</Text></body></vml>"#,
