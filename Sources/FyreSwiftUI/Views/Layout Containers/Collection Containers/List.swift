@@ -159,9 +159,9 @@ struct List: View {
         return (try? JSONDecoder().decode([String].self, from: Data(text.utf8))) != nil
     }
 
-    /// `value` counts before `selection`, as for every form control.
+    /// `selection` counts before its alias `value`, as for every form control.
     @MainActor
-    private static func selectionText(of node: FyreNode) -> String? { node.attributes["value"] ?? node.attributes["selection"] }
+    private static func selectionText(of node: FyreNode) -> String? { node.attributes["selection"] ?? node.attributes["value"] }
 
     @MainActor
     static func reportOldSelectionNames(of node: FyreNode, session: FyreTabSession?) {

@@ -167,7 +167,7 @@ struct FormControlTests {
     private static let every = """
         <Code id="code" name="code" value="a1"/>
         <Code id="byName" name="byName" text="b2"/>
-        <Code id="both" name="both" value="c3" text="no"/>
+        <Code id="both" name="both" value="no" text="c3"/>
         <Agree id="agree" name="agree" isOn="true"/>
         <Tags id="tags" name="tags" selection='["a","b"]'/>
         <Rating id="rating" name="rating" value="3" min="1" max="5" step="1"/>
@@ -178,7 +178,7 @@ struct FormControlTests {
         <Span id="span" name="span" value='{"low":1,"high":2}'/>
         """
 
-    @Test("Each control starts with what `value` or its alias says, and `value` counts first")
+    @Test("Each control starts with what its attribute or the alias `value` says, and the attribute counts first")
     func startValues() async throws {
         let (session, window) = try await open(Self.every, count: 11)
         #expect(try views("code", String.self).value == "a1")

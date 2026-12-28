@@ -1005,14 +1005,14 @@ struct LocalVMLMockHostTests {
             #expect(cursorID == 42)
         }
 
-        // 4. Non-finite / hex floats rejected in Slider/Stepper; Toggle value="false" counts before isOn="true".
+        // 4. Non-finite / hex floats rejected in Slider/Stepper; Toggle isOn="false" counts before value="true".
         var formID: FyreNodeID = 1
         let formDoc = try LocalVMLParser.parse(
             """
             <Form>
               <Slider value="nan" min="-inf" max="inf" step="0x1p2" />
               <Stepper value="0X10" min="NaN" max="Infinity" step="-0x1.5p1" />
-              <Toggle value="false" isOn="true" />
+              <Toggle value="true" isOn="false" />
             </Form>
             """,
             manifest: controls,

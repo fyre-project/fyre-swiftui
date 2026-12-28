@@ -1444,7 +1444,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
 
     /// The attributes that hold the value, the first of them counts. A form control has it in one attribute and its alias `value`.
     package var valueNames: [String] {
-        formRole == .control ? ["value"] + (valueAlias.isEmpty ? [] : [valueAlias]) : valueAttributes
+        formRole == .control ? (valueAlias.isEmpty ? [] : [valueAlias]) + ["value"] : valueAttributes
     }
 }
 

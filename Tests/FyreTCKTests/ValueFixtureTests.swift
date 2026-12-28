@@ -19,7 +19,7 @@ extension FyreTCKTests {
             now: Date(fixture.string("now"), strategy: .iso8601)
         )
         let cases = try fixture.objects("cases")
-        #expect(cases.count == 176)
+        #expect(cases.count == 177)
         for testCase in cases {
             let vml = try testCase.string("vml")
             page.load(vml)

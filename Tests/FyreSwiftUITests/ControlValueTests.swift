@@ -153,6 +153,8 @@ struct ControlValueTests {
 
     @Test("What stands in selection says whether the user can select one row or several", arguments: ["List", "Table"], [
         (#"selection="""#, false), (#"selection="b""#, false), (#"selection='[]'"#, true), (#"selection='["b"]'"#, true),
+        // `selection` counts before its alias.
+        (#"selection='[]' value="b""#, true), (#"selection="b" value='[]'"#, false), (#"value='[]'"#, true),
     ])
     func oneOrSeveralRows(tagName: String, selection: (attribute: String, isSeveral: Bool)) async throws {
         let row = tagName == "List" ? "<Text id='b'>b</Text>" : "<TableRow id='b'><Text>b</Text></TableRow>"
@@ -515,10 +517,10 @@ struct ControlValueTests {
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let node = try #require(session.store.root?.all { $0.tagName == "StarRating" }.first)
-        #expect(node.controlState == .numeric(value: 1, min: nil, max: 5, step: nil))
+        #expect(node.controlState == .numeric(value: 4, min: nil, max: 5, step: nil))
 
-        host.emitOps(tabID: session.id, ops: [.removeAttribute(nodeID: node.id, name: "value")])
-        #expect(await waitUntil { node.controlState == .numeric(value: 4, min: nil, max: 5, step: nil) })
+        host.emitOps(tabID: session.id, ops: [.removeAttribute(nodeID: node.id, name: "stars")])
+        #expect(await waitUntil { node.controlState == .numeric(value: 1, min: nil, max: 5, step: nil) })
         await engine.shutdown()
     }
 
@@ -539,7 +541,7 @@ struct ControlValueTests {
         ("<Toggle checked='' />", nil),
         ("<DisclosureGroup isExpanded='' />", nil),
         ("<Toggle isOn>News</Toggle>", nil),
-        ("<Toggle value='true' isOn='yes' />", nil),
+        ("<Toggle isOn='true' value='yes' />", nil),
         ("<List selection='[draft]'><Text id='[draft]'>A</Text></List>", nil),
     ])
     func wrongValues(vml: String, attribute: String?) async throws {
