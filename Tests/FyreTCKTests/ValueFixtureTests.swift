@@ -19,14 +19,14 @@ extension FyreTCKTests {
             now: Date(fixture.string("now"), strategy: .iso8601)
         )
         let cases = try fixture.objects("cases")
-        #expect(cases.count == 152)
+        #expect(cases.count == 176)
         for testCase in cases {
             let vml = try testCase.string("vml")
             page.load(vml)
             try await page.check(testCase.object("expected"), place: "\(vml)")
         }
         let scenarios = try fixture.objects("scenarios")
-        #expect(scenarios.count == 18)
+        #expect(scenarios.count == 20)
         for scenario in scenarios {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step)
@@ -45,8 +45,8 @@ extension FyreTCKTests {
         let manifest = FyreElementRegistry.standard().makeDialectManifest()
         #expect(manifest.fileModifiers == (try Fixture(contentsOf: Self.fixtures("forms/files.json")).strings("file_modifiers")))
         let known = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
-        // A Mac has no `<MultiDatePicker>`.
-        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker"])
+        // A Mac has no `<MultiDatePicker>`. The other two are controls of an app.
+        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker", "PriceRange", "Drawing"])
         for element in elements {
             guard let actual = known[element.tagName] else { continue }
             let name: Comment = "\(element.tagName)"
@@ -54,6 +54,8 @@ extension FyreTCKTests {
             #expect(actual.formRoleAttributes == element.formRoleAttributes, name)
             guard element.formRole == .control else { continue }
             #expect(actual.controlStateSchema == element.controlStateSchema, name)
+            #expect(actual.valueAlias == element.valueAlias, name)
+            #expect(actual.sendsEachMember == element.sendsEachMember, name)
             #expect(actual.valueAttributes == element.valueAttributes, name)
             #expect(actual.presenceAttributes == element.presenceAttributes, name)
             #expect(actual.defaultValue == element.defaultValue, name)
@@ -87,22 +89,9 @@ private final class ControlPage {
     init(elements: [FyreElementDefinitionSpec], timeZone: String, now: Date) async throws {
         let registry = FyreElementRegistry()
         for element in elements {
-            let descriptor = FyreElementDescriptor(
-                formRole: element.formRole,
-                formRoleAttributes: element.formRoleAttributes,
-                controlStateSchema: element.controlStateSchema,
-                valueAttributes: element.valueAttributes,
-                presenceAttributes: element.presenceAttributes,
-                defaultValue: element.defaultValue,
-                valueIsSecret: element.valueIsSecret,
-                minAttributes: element.minAttributes,
-                maxAttributes: element.maxAttributes,
-                stepAttributes: element.stepAttributes,
-                defaultMin: element.defaultMin,
-                defaultMax: element.defaultMax,
-                stateAttributes: element.stateAttributes
-            )
-            registry.registerView(element.tagName, descriptor: descriptor) { _ in SwiftUI.EmptyView() }
+            registry.registerView(element.tagName, descriptor: FyreElementDescriptor(definition: element)) { _ in
+                SwiftUI.EmptyView()
+            }
         }
         host.setTime(now)
         host.onPageEvent { [heard] _, name in

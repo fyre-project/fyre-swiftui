@@ -99,6 +99,7 @@ extension Fixture {
         case "date": .date(iso8601: try string("value"))
         case "multi_date": .multiDate(iso8601Values: try strings("values"))
         case "color": .color(cssValue: try string("value"))
+        case "json": .json(try string("value"))
         case let kind: throw Problem.field("kind", in: kind)
         }
     }
@@ -180,6 +181,7 @@ extension Fixture {
     func inputEvent() throws -> FyreInputEvent {
         switch try string("kind") {
         case "activate": .activate(nodeID: try number("node_id"))
+        case "set_validity": .setValidity(nodeID: try number("node_id"), message: try optional("message"))
         case "edit_control": .editControl(
             nodeID: try number("node_id"),
             state: try object("state").controlState(),
@@ -470,10 +472,12 @@ extension Fixture {
             formRoleAttributes: try optional("form_role_attributes") ?? [],
             controlStateSchema: has("control_state_schema")
                 ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
+            valueAlias: try optional("value_alias") ?? "",
             valueAttributes: try optional("value_attributes") ?? [],
             presenceAttributes: try optional("presence_attributes") ?? [],
             defaultValue: try optional("default_value"),
             valueIsSecret: try optional("value_is_secret") ?? false,
+            sendsEachMember: try optional("sends_each_member") ?? false,
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],
             stepAttributes: try optional("step_attributes") ?? [],

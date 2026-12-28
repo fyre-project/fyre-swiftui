@@ -1797,6 +1797,7 @@ public final class FyreTabSession: Identifiable {
         guard let node = store.node(for: nodeID) else {
             return dispatchInput(.editControl(nodeID: nodeID, state: state, editRevision: outboundEditRevision, isFinal: isFinal))
         }
+        node.hasUnfinishedEdit = !isFinal
         if case .text = state {
             node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
             editedTextControlID = isFinal ? nil : nodeID
@@ -1815,6 +1816,20 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.editControl(
             nodeID: node.id, state: state, editRevision: node.outboundEditRevision, isFinal: isFinal, isFromUser: isFromUser
         ))
+    }
+
+    /// The view of a control says that what the user has entered is wrong, or with `nil` that nothing is.
+    func setValidity(_ message: String?, of node: FyreNode) {
+        // A copy of the page that only shows what it had says nothing.
+        guard store.node(for: node.id) === node else { return }
+        dispatchInput(.setValidity(nodeID: node.id, message: message))
+    }
+
+    /// The view of a control cannot read its value, so it counts as none. That is no edit of the user.
+    func discardValue(of node: FyreNode) {
+        guard store.node(for: node.id) === node else { return }
+        node.controlState = .json("")
+        send(node.controlState, of: node, isFinal: true, isFromUser: false)
     }
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
@@ -2899,7 +2914,8 @@ private extension FyreInputEvent {
              let .editControl(nodeID, _, _, _, _),
              let .ime(nodeID, _, _),
              let .hover(nodeID, _),
-             let .customEvent(nodeID, _, _, _):
+             let .customEvent(nodeID, _, _, _),
+             let .setValidity(nodeID, _):
             nodeID
         case let .key(nodeID, _, _, _, _), let .focus(nodeID):
             nodeID

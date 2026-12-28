@@ -343,6 +343,13 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var textHashBeforeEdit: Int?
 
+    /// The user is not done with what the view of a control has last sent, such as during a drag.
+    @ObservationIgnored
+    var hasUnfinishedEdit = false
+
+    /// The files that the view of a control has chosen. The page cannot set them.
+    var chosenFiles: [URL] = []
+
     /// The text that a text control holds.
     var typedText: String {
         if case let .text(value, _, _) = controlState { value } else { "" }
@@ -1166,7 +1173,11 @@ public final class FyreNode: Identifiable {
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
         // The depth of an element on another page has been counted without that room.
-        if id == previous.id { keepsRoomForEffect = previous.keepsRoomForEffect }
+        if id == previous.id {
+            keepsRoomForEffect = previous.keepsRoomForEffect
+            chosenFiles = previous.chosenFiles
+            hasUnfinishedEdit = previous.hasUnfinishedEdit
+        }
         takeChoice(of: previous)
     }
 

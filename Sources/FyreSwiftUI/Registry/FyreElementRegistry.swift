@@ -5,36 +5,40 @@ import FyreBridge
 
 /// What the engine has to know about an element of the app.
 ///
-/// A control has to say so, and in which attributes its value is. The rest is for scripts and assistive technologies.
+/// A form control is registered with ``FyreElementRegistry/registerFormControl(_:_:valueAlias:onlyWithValue:role:defaultValue:valueIsSecret:defaultMin:defaultMax:stateAttributes:sendsEachMember:reportsTextSelection:observedAttributes:templateSlots:jsProperties:jsMethods:dispatchedEvents:_:)``,
+/// which needs no descriptor. An element that only has a state, such as one that the user can open, says here in which attributes it is.
 public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
+    /// What an element that is no form control can be in a `<WebForm>`.
+    public enum FormRole: Sendable, Equatable, Hashable {
+        case none
+        /// The form itself.
+        case form
+        /// With `type="submit"` or `type="reset"`, it sends or resets its form.
+        case button
+    }
+
     public let observedAttributes: [String]
     /// What the element is in a `<WebForm>`. A form checks the value of a `.control`, and sends it under its `name`.
-    public let formRole: FyreFormRole
-    /// The element only has this role with one of these attributes, whatever it says. So a `<List>` without `selection`
-    /// is no control. If this is empty, the element always has its role.
-    public let formRoleAttributes: [String]
+    public var formRole: FyreFormRole {
+        if control != nil { return .control }
+        return switch ownFormRole {
+        case .none: .none
+        case .form: .form
+        case .button: .button
+        }
+    }
     public let controlStateSchema: FyreControlStateSchema
-    /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
-    /// below.
+    /// The attributes that hold the value of an element that is no form control, such as `isExpanded`. The first one that the
+    /// element has counts.
     public let valueAttributes: [String]
-    /// Those of them that also mean true with their own name, as in `checked="checked"`. In a control that is true or false,
-    /// each attribute means true without a value.
+    /// Those of them that also mean true with their own name, as in `open="open"`. In a state that is true or false, each
+    /// attribute means true without a value.
     public let presenceAttributes: [String]
     /// The value of an element that has none of them, as the first one would write it. So a `<Section>` without
     /// `isExpanded` is open. Without this, the value is empty or false, and a number is the lowest one of its range, or 0.
     public let defaultValue: String?
     /// Whether the value is a password. No style, log or saved file sees it then.
     public let valueIsSecret: Bool
-    /// The attributes that hold the lowest value of a number or a date, such as `min`.
-    public let minAttributes: [String]
-    /// The attributes that hold the highest value of a number or a date, such as `max`.
-    public let maxAttributes: [String]
-    /// The attributes that hold the distance between two values of a number, such as `step`.
-    public let stepAttributes: [String]
-    /// The lowest value without any of ``minAttributes``, as they would write it.
-    public let defaultMin: String?
-    /// The highest value without any of ``maxAttributes``.
-    public let defaultMax: String?
     /// The attributes that say something about the element, such as `axis="vertical"`. `disabled` and `aria-disabled` mean
     /// the same for every element without this, and so do `required`, `readonly` and `multiple` for every control.
     public let stateAttributes: [FyreStateAttribute]
@@ -43,35 +47,27 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     /// How the page of a link comes. With `.push`, the element is a link without an address, too. Then only a script of the page knows
     /// where it leads.
     public let linkOpens: FyreLinkOpens
-    /// The attribute that holds where the selection of a text starts, or an empty string.
-    public let selectionStartAttribute: String
-    /// The attribute that holds where the selection of a text ends, or an empty string.
-    public let selectionEndAttribute: String
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let jsProperties: [String]
     public let jsMethods: [String]
     public let dispatchedEvents: [String]
 
+    private var ownFormRole: FormRole
+    /// What only a form control has. Only ``FyreElementRegistry/registerFormControl`` gives it.
+    private(set) var control: FyreControlTraits?
+
     public init(
         observedAttributes: [String] = [],
-        formRole: FyreFormRole = .none,
-        formRoleAttributes: [String] = [],
+        formRole: FormRole = .none,
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
         defaultValue: String? = nil,
         valueIsSecret: Bool = false,
-        minAttributes: [String] = [],
-        maxAttributes: [String] = [],
-        stepAttributes: [String] = [],
-        defaultMin: String? = nil,
-        defaultMax: String? = nil,
         stateAttributes: [FyreStateAttribute] = [],
         linkAttributes: [String] = [],
         linkOpens: FyreLinkOpens = .inPlace,
-        selectionStartAttribute: String = "",
-        selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         jsProperties: [String] = [],
@@ -79,29 +75,133 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         dispatchedEvents: [String] = []
     ) {
         self.observedAttributes = observedAttributes
-        self.formRole = formRole
-        self.formRoleAttributes = formRoleAttributes
+        ownFormRole = formRole
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes
         self.defaultValue = defaultValue
         self.valueIsSecret = valueIsSecret
-        self.minAttributes = minAttributes
-        self.maxAttributes = maxAttributes
-        self.stepAttributes = stepAttributes
-        self.defaultMin = defaultMin
-        self.defaultMax = defaultMax
         self.stateAttributes = stateAttributes
         self.linkAttributes = linkAttributes
         self.linkOpens = linkOpens
-        self.selectionStartAttribute = selectionStartAttribute
-        self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.jsProperties = jsProperties
         self.jsMethods = jsMethods
         self.dispatchedEvents = dispatchedEvents
     }
+
+    /// The descriptor of an element as the manifest has it.
+    init(definition: FyreElementDefinitionSpec) {
+        self.init(
+            observedAttributes: definition.observedAttributes,
+            formRole: definition.formRole == .form ? .form : definition.formRole == .button ? .button : .none,
+            controlStateSchema: definition.controlStateSchema,
+            valueAttributes: definition.valueAttributes,
+            presenceAttributes: definition.presenceAttributes,
+            defaultValue: definition.defaultValue,
+            valueIsSecret: definition.valueIsSecret,
+            stateAttributes: definition.stateAttributes,
+            linkAttributes: definition.linkAttributes,
+            linkOpens: definition.linkOpens,
+            defaultAriaRole: definition.defaultAriaRole,
+            templateSlots: definition.templateSlots,
+            jsProperties: definition.jsProperties,
+            jsMethods: definition.jsMethods,
+            dispatchedEvents: definition.dispatchedEvents
+        )
+        guard definition.formRole == .control else { return }
+        control = FyreControlTraits(
+            valueAlias: definition.valueAlias,
+            formRoleAttributes: definition.formRoleAttributes,
+            sendsEachMember: definition.sendsEachMember,
+            minAttributes: definition.minAttributes,
+            maxAttributes: definition.maxAttributes,
+            stepAttributes: definition.stepAttributes,
+            defaultMin: definition.defaultMin,
+            defaultMax: definition.defaultMax,
+            selectionStartAttribute: definition.selectionStartAttribute,
+            selectionEndAttribute: definition.selectionEndAttribute
+        )
+    }
+
+    /// The descriptor of a form control.
+    init(
+        control: FyreControlTraits,
+        observedAttributes: [String],
+        controlStateSchema: FyreControlStateSchema,
+        defaultValue: String?,
+        valueIsSecret: Bool,
+        stateAttributes: [FyreStateAttribute],
+        defaultAriaRole: String,
+        templateSlots: [String],
+        jsProperties: [String],
+        jsMethods: [String],
+        dispatchedEvents: [String]
+    ) {
+        self.init(
+            observedAttributes: observedAttributes,
+            controlStateSchema: controlStateSchema,
+            defaultValue: defaultValue,
+            valueIsSecret: valueIsSecret,
+            stateAttributes: stateAttributes,
+            defaultAriaRole: defaultAriaRole,
+            templateSlots: templateSlots,
+            jsProperties: jsProperties,
+            jsMethods: jsMethods,
+            dispatchedEvents: dispatchedEvents
+        )
+        self.control = control
+    }
+
+    /// The element of the manifest.
+    func definition(of tagName: String, contextSpecificModifiers: Bool, dispatchedEvents: [String]) -> FyreElementDefinitionSpec {
+        FyreElementDefinitionSpec(
+            tagName: tagName,
+            observedAttributes: observedAttributes,
+            formRole: formRole,
+            formRoleAttributes: control?.formRoleAttributes ?? [],
+            controlStateSchema: controlStateSchema,
+            valueAlias: control?.valueAlias ?? "",
+            valueAttributes: valueAttributes,
+            presenceAttributes: presenceAttributes,
+            defaultValue: defaultValue,
+            valueIsSecret: valueIsSecret,
+            sendsEachMember: control?.sendsEachMember ?? false,
+            minAttributes: control?.minAttributes ?? [],
+            maxAttributes: control?.maxAttributes ?? [],
+            stepAttributes: control?.stepAttributes ?? [],
+            defaultMin: control?.defaultMin,
+            defaultMax: control?.defaultMax,
+            stateAttributes: stateAttributes,
+            linkAttributes: linkAttributes,
+            linkOpens: linkOpens,
+            selectionStartAttribute: control?.selectionStartAttribute ?? "",
+            selectionEndAttribute: control?.selectionEndAttribute ?? "",
+            defaultAriaRole: defaultAriaRole,
+            templateSlots: templateSlots,
+            contextSpecificModifiers: contextSpecificModifiers,
+            jsProperties: jsProperties,
+            jsMethods: jsMethods,
+            dispatchedEvents: dispatchedEvents
+        )
+    }
+}
+
+/// What the manifest says about a form control, and about no other element.
+struct FyreControlTraits: Sendable, Equatable, Hashable {
+    /// The second word for `value`, or an empty string.
+    var valueAlias = ""
+    /// The element is only a control with one of these attributes. If this is empty, it always is one.
+    var formRoleAttributes: [String] = []
+    var sendsEachMember = false
+    var minAttributes: [String] = []
+    var maxAttributes: [String] = []
+    var stepAttributes: [String] = []
+    var defaultMin: String?
+    var defaultMax: String?
+    var selectionStartAttribute = ""
+    var selectionEndAttribute = ""
 }
 
 /// The elements, modifiers, functions and capabilities that a page can use.
@@ -205,37 +305,16 @@ public final class FyreElementRegistry {
     /// Registers a view of the app for an exact case-sensitive tag name.
     ///
     /// ```swift
-    /// registry.registerView("StarRating") { node in StarRating(node: node) }
+    /// registry.registerView("SalesChart") { node in SalesChart(node: node) }
     /// ```
     ///
     /// The view reads its element, and tells the page what the user wants through ``FyreRenderContext``. If `make` throws an error, the
     /// children of the element take its place, and the rest of the page stays as it is. Return a view of one type, and not an `AnyView`:
     /// that can hold any number of views, so a `<List>` has to build every row with such an element at once to count its rows.
     ///
-    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
-    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
-    ///
-    /// ```swift
-    /// registry.registerView(
-    ///     "StarRating",
-    ///     descriptor: FyreElementDescriptor(
-    ///         formRole: .control,
-    ///         controlStateSchema: .numeric,
-    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
-    ///         maxAttributes: ["max"],
-    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
-    ///     )
-    /// ) { node in StarRating(node: node) }
-    /// ```
-    ///
-    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
-    /// change with ``FyreRenderContext/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
-    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
-    /// what is typed there.
-    ///
-    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
-    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute means true without a
-    /// value. If it also does with its own name, as in `checked="checked"`, name it in `presenceAttributes`, too.
+    /// An element in which people change a value is a form control. Register it with
+    /// ``registerFormControl(_:_:valueAlias:onlyWithValue:role:defaultValue:valueIsSecret:defaultMin:defaultMax:stateAttributes:sendsEachMember:reportsTextSelection:observedAttributes:templateSlots:jsProperties:jsMethods:dispatchedEvents:_:)``
+    /// instead. For all other elements, `descriptor` says what the engine has to know, such as the attributes that a script reads.
     ///
     /// The names of the document itself, such as `body` and `link`, and those that no page can write are refused with `FYRE-TAG-004`.
     public func registerView<V: View>(
@@ -281,7 +360,7 @@ public final class FyreElementRegistry {
         }
     }
 
-    private func register<V: View>(
+    func register<V: View>(
         _ type: V.Type,
         as tagName: String,
         isPlain: Bool = false,
@@ -350,7 +429,7 @@ public final class FyreElementRegistry {
     /// Whether the element is something that people use, and so can have the focus. A list is only if they can select its rows.
     func isControlOrLink(_ node: FyreNode) -> Bool {
         guard isControlOrLink(node.tagName) else { return false }
-        let attributes = elementDescriptors[node.tagName]?.formRoleAttributes ?? []
+        let attributes = elementDescriptors[node.tagName]?.control?.formRoleAttributes ?? []
         return attributes.isEmpty || attributes.contains { node.attributes[$0] != nil }
     }
 
@@ -944,32 +1023,10 @@ public final class FyreElementRegistry {
 
     private var elementDefinitions: [FyreElementDefinitionSpec] {
         registeredElementNames.sorted().map { tagName in
-            let descriptor = elementDescriptors[tagName], events = descriptor?.dispatchedEvents ?? []
-            return FyreElementDefinitionSpec(
-                tagName: tagName,
-                observedAttributes: descriptor?.observedAttributes ?? [],
-                formRole: descriptor?.formRole ?? .none,
-                formRoleAttributes: descriptor?.formRoleAttributes ?? [],
-                controlStateSchema: descriptor?.controlStateSchema ?? .none,
-                valueAttributes: descriptor?.valueAttributes ?? [],
-                presenceAttributes: descriptor?.presenceAttributes ?? [],
-                defaultValue: descriptor?.defaultValue,
-                valueIsSecret: descriptor?.valueIsSecret ?? false,
-                minAttributes: descriptor?.minAttributes ?? [],
-                maxAttributes: descriptor?.maxAttributes ?? [],
-                stepAttributes: descriptor?.stepAttributes ?? [],
-                defaultMin: descriptor?.defaultMin,
-                defaultMax: descriptor?.defaultMax,
-                stateAttributes: descriptor?.stateAttributes ?? [],
-                linkAttributes: descriptor?.linkAttributes ?? [],
-                linkOpens: descriptor?.linkOpens ?? .inPlace,
-                selectionStartAttribute: descriptor?.selectionStartAttribute ?? "",
-                selectionEndAttribute: descriptor?.selectionEndAttribute ?? "",
-                defaultAriaRole: descriptor?.defaultAriaRole ?? "",
-                templateSlots: descriptor?.templateSlots ?? [],
+            let descriptor = elementDescriptors[tagName] ?? FyreElementDescriptor(), events = descriptor.dispatchedEvents
+            return descriptor.definition(
+                of: tagName,
                 contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
-                jsProperties: descriptor?.jsProperties ?? [],
-                jsMethods: descriptor?.jsMethods ?? [],
                 dispatchedEvents: events + (isControlOrLink(tagName) ? ["focus", "blur"].filter { !events.contains($0) } : [])
             )
         }

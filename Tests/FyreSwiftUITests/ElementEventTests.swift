@@ -146,7 +146,8 @@ struct ElementEventTests {
             case .focus(let nodeID): events.insert(nodeID == nil ? "blur" : "focus")
             case .customEvent(_, let name, _, _): events.insert(name)
             // Every element that has the focus hears a key.
-            case .key, .hover: break
+            // The page hears nothing of what a view says about its value.
+            case .key, .hover, .setValidity: break
             }
         }
         return events

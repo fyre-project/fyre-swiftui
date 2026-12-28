@@ -28,6 +28,8 @@ struct DialectManifestTests {
                 formRole: try #require(FyreFormRole(rawValue: UInt8(idx % 4))),
                 formRoleAttributes: idx.isMultiple(of: 2) ? ["selection", "attr\(idx)"] : [],
                 controlStateSchema: schema,
+                valueAlias: idx.isMultiple(of: 2) ? "alias\(idx)" : "",
+                sendsEachMember: idx.isMultiple(of: 2),
                 defaultMin: idx.isMultiple(of: 2) ? "0" : nil,
                 defaultMax: idx.isMultiple(of: 2) ? "\(idx)" : nil,
                 linkAttributes: idx.isMultiple(of: 2) ? ["destination", "href"] : [],
@@ -146,6 +148,15 @@ struct DialectManifestTests {
         await #expect(throws: FyreHostBridgeError.self) {
             try await host.registerDialectManifest(badManifest)
         }
+        // A form control says its value in `value` and its alias only, and the engine says so.
+        let oldControl = FyreDialectManifest(
+            dialect: "swiftui",
+            elements: [FyreElementDefinitionSpec(tagName: "Stars", formRole: .control, controlStateSchema: .numeric, valueAttributes: ["stars"])]
+        )
+        let refusal = await #expect(throws: FyreHostBridgeError.self) {
+            try await host.registerDialectManifest(oldControl)
+        }
+        #expect("\(String(describing: refusal))".contains("<Stars>") && "\(String(describing: refusal))".contains("valueAlias:"))
 
         let manifest = FyreDialectManifest(
             dialect: "swiftui",
@@ -158,7 +169,6 @@ struct DialectManifestTests {
                     observedAttributes: ["value", "min", "max", "step"],
                     formRole: .control,
                     controlStateSchema: .numeric,
-                    valueAttributes: ["value"],
                     minAttributes: ["min"],
                     maxAttributes: ["max"],
                     stepAttributes: ["step"],
@@ -171,17 +181,15 @@ struct DialectManifestTests {
                     observedAttributes: ["value"],
                     formRole: .control,
                     controlStateSchema: .text,
-                    valueAttributes: ["value"],
                     valueIsSecret: true,
                     defaultAriaRole: "textbox"
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "ConsentChip",
-                    observedAttributes: ["checked"],
+                    observedAttributes: ["value", "agreed"],
                     formRole: .control,
                     controlStateSchema: .checked,
-                    valueAttributes: ["checked"],
-                    presenceAttributes: ["checked"],
+                    valueAlias: "agreed",
                     defaultAriaRole: "checkbox"
                 ),
                 FyreElementDefinitionSpec(
@@ -189,7 +197,7 @@ struct DialectManifestTests {
                     observedAttributes: ["values"],
                     formRole: .control,
                     controlStateSchema: .selection,
-                    valueAttributes: ["values"],
+                    valueAlias: "values",
                     stateAttributes: [FyreStateAttribute(.multiple, "multiple")],
                     defaultAriaRole: "listbox"
                 ),
@@ -198,7 +206,6 @@ struct DialectManifestTests {
                     observedAttributes: ["value"],
                     formRole: .control,
                     controlStateSchema: .date,
-                    valueAttributes: ["value"],
                     defaultValue: "2000-01-01",
                     stateAttributes: [FyreStateAttribute(.dayOnly, "")]
                 ),
@@ -207,14 +214,14 @@ struct DialectManifestTests {
                     observedAttributes: ["dates"],
                     formRole: .control,
                     controlStateSchema: .multiDate,
-                    valueAttributes: ["dates"]
+                    valueAlias: "dates"
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "SwatchPicker",
                     observedAttributes: ["color"],
                     formRole: .control,
                     controlStateSchema: .color,
-                    valueAttributes: ["color"]
+                    valueAlias: "color"
                 ),
             ],
             modifiers: ["padding", "foregroundStyle"],
@@ -234,7 +241,7 @@ struct DialectManifestTests {
               <Link destination="https://fyre.dev">Docs</Link>
               <RatingBar value="3.5" min="0" max="5" step="0.5" />
               <PinInput value="4242" />
-              <ConsentChip checked="" />
+              <ConsentChip agreed="true" />
               <TagSelector values="swift,zig" multiple="true" />
               <BirthdayInput />
               <VacationDates dates="2026-12-24,2026-12-25" />

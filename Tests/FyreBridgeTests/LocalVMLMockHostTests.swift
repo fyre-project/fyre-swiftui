@@ -79,34 +79,44 @@ private func findElement(named tagName: String, in node: FyreSubtreeNode) -> Fyr
 private let controls = FyreDialectManifest(elements: [
     FyreElementDefinitionSpec(
         tagName: "TextField",
+        formRole: .control,
         controlStateSchema: .text,
-        valueAttributes: ["value", "text"],
+        valueAlias: "text",
         selectionStartAttribute: "selectionStart",
         selectionEndAttribute: "selectionEnd"
     ),
-    FyreElementDefinitionSpec(tagName: "SecureField", controlStateSchema: .text, valueAttributes: ["value", "text"], valueIsSecret: true),
-    FyreElementDefinitionSpec(tagName: "TextEditor", controlStateSchema: .text, valueAttributes: ["value", "text"]),
-    FyreElementDefinitionSpec(tagName: "Toggle", controlStateSchema: .checked, valueAttributes: ["isOn", "checked"]),
+    control("SecureField", .text, "text", valueIsSecret: true),
+    control("TextEditor", .text, "text"),
+    control("Toggle", .checked, "isOn"),
     number("Slider"),
     number("Stepper"),
     FyreElementDefinitionSpec(tagName: "DisclosureGroup", controlStateSchema: .checked, valueAttributes: ["isExpanded"]),
-    FyreElementDefinitionSpec(tagName: "Picker", controlStateSchema: .selection, valueAttributes: ["selection", "value"]),
+    control("Picker", .selection, "selection"),
     FyreElementDefinitionSpec(
         tagName: "Tags",
+        formRole: .control,
         controlStateSchema: .selection,
-        valueAttributes: ["values"],
+        valueAlias: "values",
         stateAttributes: [FyreStateAttribute(.multiple, "multiple")]
     ),
-    FyreElementDefinitionSpec(tagName: "DatePicker", controlStateSchema: .date, valueAttributes: ["selection"]),
-    FyreElementDefinitionSpec(tagName: "MultiDatePicker", controlStateSchema: .multiDate, valueAttributes: ["selection", "values"]),
-    FyreElementDefinitionSpec(tagName: "ColorPicker", controlStateSchema: .color, valueAttributes: ["selection", "value"]),
+    control("DatePicker", .date, "selection"),
+    control("MultiDatePicker", .multiDate, "selection"),
+    control("ColorPicker", .color, "selection"),
 ])
+
+private func control(
+    _ tagName: String, _ schema: FyreControlStateSchema, _ valueAlias: String, valueIsSecret: Bool = false
+) -> FyreElementDefinitionSpec {
+    FyreElementDefinitionSpec(
+        tagName: tagName, formRole: .control, controlStateSchema: schema, valueAlias: valueAlias, valueIsSecret: valueIsSecret
+    )
+}
 
 private func number(_ tagName: String) -> FyreElementDefinitionSpec {
     FyreElementDefinitionSpec(
         tagName: tagName,
+        formRole: .control,
         controlStateSchema: .numeric,
-        valueAttributes: ["value"],
         minAttributes: ["min"],
         maxAttributes: ["max"],
         stepAttributes: ["step"]
@@ -186,7 +196,7 @@ struct LocalVMLMockHostTests {
           <Picker selection="swift" />
           <Tags values="home, search, profile" multiple="true" />
           <DatePicker selection="2026-12-09T10:30:00Z" />
-          <MultiDatePicker values="2026-12-09, 2026-12-10" />
+          <MultiDatePicker selection="2026-12-09, 2026-12-10" />
           <ColorPicker value="#ff5500" />
           <Button disabled="true">Disabled</Button>
         </Form>
@@ -434,7 +444,7 @@ struct LocalVMLMockHostTests {
         let url3 = try #require(URL(string: "https://fyre.local/3"))
 
         try await host.registerDialectManifest(controls)
-        _ = host.loadVML("<VStack><!-- intro --><Toggle checked=\"true\" /><Text><![CDATA[a < b]]></Text></VStack>", into: tabID, url: url1)
+        _ = host.loadVML("<VStack><!-- intro --><Toggle isOn=\"true\" /><Text><![CDATA[a < b]]></Text></VStack>", into: tabID, url: url1)
         #expect(delegate.navigations.last?.entryIndex == 0)
 
         let root1 = try #require(host.currentRoot(for: tabID))
@@ -995,14 +1005,14 @@ struct LocalVMLMockHostTests {
             #expect(cursorID == 42)
         }
 
-        // 4. Non-finite / hex floats rejected in Slider/Stepper; Toggle isOn="false" is NOT overridden by checked="true".
+        // 4. Non-finite / hex floats rejected in Slider/Stepper; Toggle value="false" counts before isOn="true".
         var formID: FyreNodeID = 1
         let formDoc = try LocalVMLParser.parse(
             """
             <Form>
               <Slider value="nan" min="-inf" max="inf" step="0x1p2" />
               <Stepper value="0X10" min="NaN" max="Infinity" step="-0x1.5p1" />
-              <Toggle isOn="false" checked="true" />
+              <Toggle value="false" isOn="true" />
             </Form>
             """,
             manifest: controls,

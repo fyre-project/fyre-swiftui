@@ -9,7 +9,7 @@ import FyreBridge
 /// A form element for entering text or formatted values.
 ///
 /// ## Attributes
-/// * `value` / `text` - With a `format`, the value and not its look: `0.25` for 25 %, and a date such as `2026-12-24T18:30`.
+/// * `value`, or else `text` - With a `format`, the value and not its look: `0.25` for 25 %, and a date such as `2026-12-24T18:30`.
 /// * `type` - `number` for a number, which the page writes and gets as `1234.5`, whatever the user writes.
 /// * `prompt`
 /// * `axis` (`horizontal`, `vertical`)

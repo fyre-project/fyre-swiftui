@@ -111,6 +111,7 @@ FyreContrastLevel: enum FyreContrastLevel : String, Sendable, Equatable, Hashabl
 FyreControlState: case checked(Bool)
 FyreControlState: case color(cssValue: String)
 FyreControlState: case date(iso8601: String)
+FyreControlState: case json(String)
 FyreControlState: case multiDate(iso8601Values: [String])
 FyreControlState: case none
 FyreControlState: case numeric(value: Double, min: Double? = nil, max: Double? = nil, step: Double? = nil)
@@ -123,6 +124,7 @@ FyreControlStateSchema: case checked
 FyreControlStateSchema: case color
 FyreControlStateSchema: case date
 FyreControlStateSchema: case files
+FyreControlStateSchema: case json
 FyreControlStateSchema: case multiDate
 FyreControlStateSchema: case none
 FyreControlStateSchema: case numeric
@@ -213,7 +215,7 @@ FyreDocument: let root: FyreSubtreeNode
 FyreDocument: let title: String?
 FyreDocument: let url: URL
 FyreDocument: struct FyreDocument : Sendable, Equatable
-FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAlias: String = "", valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, sendsEachMember: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDefinitionSpec: let contextSpecificModifiers: Bool
 FyreElementDefinitionSpec: let controlStateSchema: FyreControlStateSchema
 FyreElementDefinitionSpec: let defaultAriaRole: String
@@ -233,10 +235,12 @@ FyreElementDefinitionSpec: let observedAttributes: [String]
 FyreElementDefinitionSpec: let presenceAttributes: [String]
 FyreElementDefinitionSpec: let selectionEndAttribute: String
 FyreElementDefinitionSpec: let selectionStartAttribute: String
+FyreElementDefinitionSpec: let sendsEachMember: Bool
 FyreElementDefinitionSpec: let stateAttributes: [FyreStateAttribute]
 FyreElementDefinitionSpec: let stepAttributes: [String]
 FyreElementDefinitionSpec: let tagName: String
 FyreElementDefinitionSpec: let templateSlots: [String]
+FyreElementDefinitionSpec: let valueAlias: String
 FyreElementDefinitionSpec: let valueAttributes: [String]
 FyreElementDefinitionSpec: let valueIsSecret: Bool
 FyreElementDefinitionSpec: struct FyreElementDefinitionSpec : Sendable, Equatable, Hashable
@@ -405,6 +409,7 @@ FyreInputEvent: case focus(nodeID: FyreNodeID?)
 FyreInputEvent: case hover(nodeID: FyreNodeID, isHovering: Bool)
 FyreInputEvent: case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)
 FyreInputEvent: case key(nodeID: FyreNodeID?, key: String, code: String, isDown: Bool, modifiers: FyreKeyModifiers)
+FyreInputEvent: case setValidity(nodeID: FyreNodeID, message: String?)
 FyreInputEvent: enum FyreInputEvent : Sendable, Equatable
 FyreInputModality: case crown
 FyreInputModality: case focus

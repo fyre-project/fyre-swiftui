@@ -10,8 +10,6 @@ extension FyreElementRegistry {
     func registerBuiltInContainerNavShapeViews() {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
-        // Without it, a list only arranges its rows, see `List.usesSelection`.
-        let selectionAttributes = ["selection"]
         registerPlainView(
             "VStack",
             descriptor: FyreElementDescriptor(
@@ -75,20 +73,11 @@ extension FyreElementRegistry {
                 defaultAriaRole: "row"
             )
         ) { GridRow(node: $0, session: $1.context.session) }
-        registerView(
-            "List",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "disabled"],
-                formRole: .control,
-                formRoleAttributes: selectionAttributes,
-                controlStateSchema: .selection,
-                valueAttributes: ["selection"],
-                defaultAriaRole: "list",
-                jsProperties: ["selection"] + scrollProperties,
-                jsMethods: scrollMethods,
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { List(node: $0) }
+        registerFormControl(
+            "List", .selection, valueAlias: "selection", onlyWithValue: true, role: "list",
+            jsProperties: scrollProperties,
+            jsMethods: scrollMethods
+        ) { List(node: $0.node) }
         registerView(
             "Section",
             descriptor: FyreElementDescriptor(
@@ -103,21 +92,13 @@ extension FyreElementRegistry {
             )
         ) { Section(node: $0) }
         #if !os(tvOS) && !os(watchOS)
-        registerView(
-            "Table",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "disabled", "columnCustomization"],
-                formRole: .control,
-                formRoleAttributes: selectionAttributes,
-                controlStateSchema: .selection,
-                valueAttributes: ["selection"],
-                defaultAriaRole: "table",
-                templateSlots: ["columns", "rows"],
-                jsProperties: ["selection"] + scrollProperties,
-                jsMethods: scrollMethods,
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { Table(node: $0) }
+        registerFormControl(
+            "Table", .selection, valueAlias: "selection", onlyWithValue: true, role: "table",
+            observedAttributes: ["columnCustomization"],
+            templateSlots: ["columns", "rows"],
+            jsProperties: scrollProperties,
+            jsMethods: scrollMethods
+        ) { Table(node: $0.node) }
         registerView(
             "TableColumn",
             descriptor: FyreElementDescriptor(

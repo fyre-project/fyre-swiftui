@@ -1259,11 +1259,13 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     public func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {
         var encoder = CraneWireEncoder(capacity: 1024)
         encoder.writeDialectManifest(manifest)
+        var why = crane_owned_bytes_t()
         let status = withCraneBytes(encoder.bytes) { manifestBytes in
-            crane_mock_host_register_dialect_manifest(handle, manifestBytes)
+            crane_mock_host_register_dialect_manifest(handle, manifestBytes, &why)
         }
+        defer { crane_bytes_free(why) }
         guard status == CRANE_MOCK_OK else {
-            throw mapCraneStatusError(status, context: "registerDialectManifest(\(manifest.dialect))")
+            throw mapCraneStatusError(status, why: why, context: "registerDialectManifest(\(manifest.dialect))")
         }
     }
 
