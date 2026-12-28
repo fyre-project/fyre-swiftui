@@ -142,6 +142,14 @@ private struct Values {
             isSelectionDisabled = isDisabled
         case let modifier as SystemModifier<ItemProviderModifier>:
             itemProvider = context.session?.isLifecycleScreen == true ? nil : modifier.modifier.action(in: context.withNode(node))
+        #if os(macOS)
+        // In SwiftUI, `draggable` also tells the list what its row offers, and a Mac only asks for that. On other systems, the view itself
+        // offers it.
+        case let modifier as SystemModifier<DraggableModifier>:
+            guard case .draggable(let payload, _) = modifier.modifier else { break }
+            let page = context.withNode(node)
+            itemProvider = context.session?.isLifecycleScreen == true ? nil : { payload.itemProvider(in: page) }
+        #endif
         case .listRowSeparator(let visibility, let edges) as ListRowSeparatorModifier:
             if edges.contains(.top) { topSeparator = visibility }
             if edges.contains(.bottom) { bottomSeparator = visibility }
