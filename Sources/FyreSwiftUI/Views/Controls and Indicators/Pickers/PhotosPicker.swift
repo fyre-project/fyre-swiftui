@@ -130,9 +130,35 @@ private struct PhotosPickerInPage: View {
 #endif
 
 extension PhotosPickerArguments {
-    static func filters(_ text: String) -> [PHPickerFilter]? {
+    /// The filters that `matching` can say, on any system.
+    private static let filterNames = [
+        "images", "videos", "livePhotos", "depthEffectPhotos", "bursts", "panoramas", "screenshots", "screenRecordings", "cinematicVideos",
+        "slomoVideos", "timelapseVideos", "spatialMedia", "landscapeAspectRatio", "portraitAspectRatio",
+    ]
+    private static let filtersHere = filterNames.filter { filters($0) != nil }.listed
+
+    private static func filters(_ text: String) -> [PHPickerFilter]? {
         let words = text.words, filters = words.compactMap { PHPickerFilter(syntax: .member(name: $0)) }
         return filters.count == words.count ? filters : nil
+    }
+
+    @MainActor
+    static func filters(of node: FyreNode, session: FyreTabSession?) -> [PHPickerFilter]? {
+        node.attributeValue(
+            for: "matching", expected: "photo filters: \(filtersHere)", wordsOfSomeSystems: filterNames, session: session, parse: filters
+        )
+    }
+
+    @MainActor
+    static func selectionBehavior(of node: FyreNode, session: FyreTabSession?) -> PhotosPickerSelectionBehavior? {
+        #if os(watchOS)
+        let expected = "default or ordered"
+        #else
+        let expected = "default, ordered, continuous or continuousAndOrdered"
+        #endif
+        return node.value(
+            for: "selectionBehavior", expected: expected, wordsOfSomeSystems: ["continuous", "continuousAndOrdered"], session: session
+        )
     }
 
     /// The attributes of `<PhotosPicker>`. A wrong one is reported, and left out.
@@ -153,12 +179,8 @@ extension PhotosPickerArguments {
         let fewest = end("min", from: 0)
         // It has to leave a photo to choose.
         let range = PhotosPickerSelectionRange(from: fewest, through: end("max", from: max(fewest ?? 1, 1)))
-        let behavior: PhotosPickerSelectionBehavior? = node.value(
-            for: "selectionBehavior", expected: "default, ordered, continuous or continuousAndOrdered", session: session
-        )
-        let filters = node.attributeValue(
-            for: "matching", expected: "photo filters such as images,videos", session: session, parse: Self.filters
-        )
+        let behavior = Self.selectionBehavior(of: node, session: session)
+        let filters = Self.filters(of: node, session: session)
 
         self.init(
             selection: NodeAttributeReference(attributeName: "selection"),

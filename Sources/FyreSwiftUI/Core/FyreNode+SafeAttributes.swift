@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import FyreBridge
 
 /// Central validated attribute extractors on ``FyreNode``.
 ///
@@ -352,13 +353,30 @@ extension FyreNode {
         session: FyreTabSession? = nil,
         parse: (String) -> Value?
     ) -> Value? {
+        attributeValue(for: name, expected: expected, wordsOfSomeSystems: [], session: session, parse: parse)
+    }
+
+    /// Reads an attribute with words that not every system has, or only its newer versions. `parse` returns `nil` for those that this system
+    /// does not have, and the author of the page reads that it does not have them. `expected` names the ones that it has.
+    func attributeValue<Value>(
+        for name: String,
+        expected: String,
+        wordsOfSomeSystems: [String],
+        session: FyreTabSession?,
+        parse: (String) -> Value?
+    ) -> Value? {
         guard let raw = attributeValue(for: name)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
         if let value = parse(raw) { return value }
+        let words = raw.words
+        let missing = wordsOfSomeSystems.first { word in
+            words.contains { $0.caseInsensitiveCompare(word) == .orderedSame } && parse(word) == nil
+        }
         FyreDiagnostics.emit(
             code: .attr001,
-            message: "Ignored invalid attribute \(name)=\"\(raw)\" (expected \(expected)).",
+            message: missing.map { "Ignored \(name)=\"\(raw)\", because \(FyreTargetPlatform.runningSystem) does not have \($0)." }
+                ?? "Ignored invalid attribute \(name)=\"\(raw)\" (expected \(expected)).",
             hint: "Provide \(expected) for '\(name)'.",
             node: self,
             session: session,
@@ -370,12 +388,18 @@ extension FyreNode {
 
     /// Reads what an attribute says in plain words, such as `leading`, or `horizontal,vertical`.
     func words<Strategy: PlainWords>(for name: String, _ strategy: Strategy, session: FyreTabSession?) -> Strategy.ParseOutput? {
-        attributeValue(for: name, expected: Strategy.expected, session: session) { try? strategy.parse($0) }
+        attributeValue(for: name, expected: Strategy.expected, wordsOfSomeSystems: Strategy.wordsOfSomeSystems, session: session) {
+            try? strategy.parse($0)
+        }
     }
 
     /// Reads a word that stands for the value with this name in SwiftUI, such as `perceptual`.
-    func value<Value: SyntaxConvertible>(for name: String, expected: String, session: FyreTabSession?) -> Value? {
-        attributeValue(for: name, expected: expected, session: session) { Value(syntax: .member(name: $0)) }
+    func value<Value: SyntaxConvertible>(
+        for name: String, expected: String, wordsOfSomeSystems: [String] = [], session: FyreTabSession?
+    ) -> Value? {
+        attributeValue(for: name, expected: expected, wordsOfSomeSystems: wordsOfSomeSystems, session: session) {
+            Value(syntax: .member(name: $0))
+        }
     }
 
     /// Tells the author of the page that these attributes mean nothing, and which ones count instead.

@@ -8,6 +8,14 @@ import WatchKit
 import UIKit
 #endif
 
+extension FyreTargetPlatform {
+    /// The system that the app runs on, and its version, such as `macOS 27.3`.
+    static var runningSystem: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(FyreClientProfile.detectedTargetPlatform().displayName) \(version.majorVersion).\(version.minorVersion)"
+    }
+}
+
 extension FyreClientProfile {
     /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell.
     @MainActor
