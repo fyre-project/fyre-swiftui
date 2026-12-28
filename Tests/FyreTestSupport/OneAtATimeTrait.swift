@@ -120,8 +120,11 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         return true
     }()
 
+    @MainActor public static var mayOpenWindows: Bool { hasTurn }
+
+    @MainActor
     static func requireTurn() {
-        precondition(hasTurn, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")
+        precondition(mayOpenWindows, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")
     }
 }
 

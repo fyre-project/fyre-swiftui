@@ -47,6 +47,12 @@ struct TestSupportTests {
         #expect(busy > .zero)
     }
 
+    @Test("A window can also open in a task that knows nothing of the test, such as one of the engine")
+    func windowInAnotherTask() async {
+        let isAllowed = await Task.detached { await OneAtATimeTrait.mayOpenWindows }.value
+        #expect(isAllowed)
+    }
+
     @Test("A test starts with fresh diagnostics and hears about warnings", arguments: 0..<2)
     func diagnosticsAreFresh(_: Int) async {
         let events = await captureDiagnostics {
