@@ -104,10 +104,6 @@ struct PageInPlaceTests {
         if contents == [.tabs, .tabs], difference < 700_000 { return "A mistake of SwiftUI (#390)" }
         // The white of the whole window is 249 in place of 255 in one of the pictures. Nobody sees that.
         return contents == [.plain, .tabs] && difference < 1_000 ? "Another white" : nil
-        #elseif os(iOS)
-        // The page is right at once. Only the glass of the back button takes a moment longer to lose the grey of the last page.
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone, comesFromList = [[.tabs, .plain], [.stack, .plain]].contains(contents)
-        return place == .pushedPage && isPhone && comesFromList && difference < 2_000 ? "#387" : nil
         #else
         return nil
         #endif
@@ -125,8 +121,14 @@ struct PageInPlaceTests {
         #if os(macOS)
         isBarLate = place == .firstPage && [[.plain, .tabs], [.tabs, .plain]].contains(contents)
         #endif
+        // On an iPhone, the glass of the back button takes on the color of what is behind it. If something draws the window before the system has
+        // shown a frame with the new page, the glass keeps the grey of the last list for 400 ms, in SwiftUI alone, too (#387). No user sees that.
+        var hasLateGlass = false
+        #if os(iOS)
+        hasLateGlass = place == .pushedPage && [[.tabs, .plain], [.stack, .plain]].contains(contents)
+        #endif
         let name = "\(contents.map { "\($0)" }.joined(separator: "-"))-\(place)"
-        await expectOneStep(from: before, to: expected, in: window, named: name, isBarLate: isBarLate) {
+        await expectOneStep(from: before, to: expected, in: window, named: name, isBarLate: isBarLate, hasLateGlass: hasLateGlass) {
             session.navigate(to: Self.url("two"))
         } isDone: {
             session.url == Self.url("two")
@@ -277,7 +279,7 @@ struct PageInPlaceTests {
     /// Lets something happen after which the window shows `expected`, and nothing in between.
     private func expectOneStep(
         from before: Drawing, to expected: Drawing, in window: HostedWindow<FyreView>, named name: String, isBarLate: Bool = false,
-        _ change: () -> Void, isDone: @MainActor () -> Bool, knownIssue: (_ difference: Int) -> Comment? = { _ in nil }
+        hasLateGlass: Bool = false, _ change: () -> Void, isDone: @MainActor () -> Bool, knownIssue: (_ difference: Int) -> Comment? = { _ in nil }
     ) async {
         #expect(!before.looksLike(expected))
         var isBarLate = isBarLate
@@ -292,8 +294,15 @@ struct PageInPlaceTests {
             return drawing
         }
         change()
-        let hasCome = await waitUntil { _ = draw(); return isDone() }
+        let hasCome = await waitUntil {
+            if hasLateGlass, isDone() { return true }
+            _ = draw()
+            return isDone()
+        }
         #expect(hasCome)
+        #if os(iOS)
+        if hasLateGlass { await waitForFrame() }
+        #endif
         _ = await settledDrawing(expected: expected, draw: draw)
         if wrong == nil, last?.looksLike(expected) != true { wrong = last }
         if let wrong {
