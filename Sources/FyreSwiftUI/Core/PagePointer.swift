@@ -6,11 +6,6 @@
 import FyreBridge
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Follows the pointer in the page, or in what it has opened above itself.
-    @Entry var fyrePointer: PagePointer?
-}
-
 /// Goes around the page, around everything that it opens above itself, and around what it shows in a toolbar.
 ///
 /// An `onHover` around every element would make scrolling a third slower, also on pages that do not need it. So this

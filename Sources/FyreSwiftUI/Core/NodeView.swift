@@ -4,11 +4,6 @@ import FyreBridge
 
 extension EnvironmentValues {
     @Entry var fyreNamespace: Namespace.ID? = nil
-    @Entry var fyreIsFrozenSnapshot: Bool = false
-    @Entry var fyreZOrder: Int = 0
-    /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
-    /// one of the group.
-    @Entry var fyreGroupZIndex = 0.0
     /// Whether an element is in a toolbar, and not in something that opens above it.
     @Entry var fyreIsInToolbar = false
 }
@@ -108,17 +103,14 @@ struct NodeContent: View {
 
     let node: FyreNode
 
-    // The context also has the engine and the session. To read one of them by its type takes SwiftUI as long as all of these.
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreZOrder) private var parentZOrder
-    @Environment(\.fyreGroupZIndex) private var groupZIndex
-    @Environment(\.fyreOpener) private var opener
-    @Environment(\.fyreButtonsTakeFocus) private var buttonsTakeFocus
-    @Environment(\.fyrePointer) private var pointer
+    @Environment(\.fyreInherited) private var inherited
     @Environment(\.timeZone) private var timeZone
     @State private var views = ShownElement.Views()
 
+    private var fyreContext: FyreRenderContext { inherited.context }
+    private var isFrozenSnapshot: Bool { inherited.isFrozenSnapshot }
+    private var parentZOrder: Int { inherited.zOrder }
+    private var groupZIndex: Double { inherited.groupZIndex }
     private var activeSession: FyreTabSession? { fyreContext.session }
 
     private var nodeContext: FyreRenderContext {
@@ -130,7 +122,7 @@ struct NodeContent: View {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
             EmptyView()
-        case .element where node.depth.isTooDeep(outer: opener?.depth):
+        case .element where node.depth.isTooDeep(outer: inherited.opener?.depth):
             let _ = reportDepth()
             EmptyView()
         case .element:
@@ -255,7 +247,7 @@ struct NodeContent: View {
         /// A text or an image with a style that fits into the usual layer.
         case text(SwiftUI.Text, FyreFastStyle)
         case image(SwiftUI.Image, FyreFastStyle)
-        /// Another element with its style, but without a state that has to stay.
+        /// Another element, or a text with other modifiers, but without a state that has to stay.
         case element(AnyView, FyreFastStyle)
         case formElement(AnyView, FyreFastStyle)
         case other(Content)
@@ -330,18 +322,25 @@ struct NodeContent: View {
     }
 
     private func element(_ view: AnyView, _ layer: FyreFastStyle, zOrderBase: Int) -> some View {
-        layer.layer(on: view, groupZIndex: groupZIndex)
-            .environment(\.fyreGroupZIndex, 0)
-            .environment(node)
-            .environment(\.fyreContext, nodeContext)
-            .environment(\.fyreZOrder, zOrderBase)
+        var forContent = inherited(zOrderBase: zOrderBase)
+        forContent.groupZIndex = 0
+        return layer.layer(on: view, groupZIndex: groupZIndex)
+            .environment(\.fyreHandedOn, forContent)
             .disabled(node.isDisabled)
+    }
+
+    /// For what is in this element.
+    private func inherited(zOrderBase: Int) -> FyreInherited {
+        var inherited = inherited
+        inherited.context = nodeContext
+        inherited.zOrder = zOrderBase
+        return inherited
     }
 
     /// Lets the tab know where the element is. This is no modifier of its own, for which SwiftUI would need more time.
     private func tracked(_ content: some View, zOrderBase: Int, renderedText: String? = nil) -> some View {
         let element = ShownElement(
-            node: node, session: activeSession, pointer: pointer, renderedText: renderedText, zOrderBase: zOrderBase, views: views
+            node: node, session: activeSession, pointer: inherited.pointer, renderedText: renderedText, zOrderBase: zOrderBase, views: views
         )
         element.elementChanged()
         return content.background { element.tracker }
@@ -359,7 +358,7 @@ struct NodeContent: View {
 
     /// Inside the style of the element, so that nothing else is in what has the focus.
     private func withFocus(_ control: AnyView, registry: FyreElementRegistry) -> AnyView {
-        guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: buttonsTakeFocus) else { return control }
+        guard FyreControlFocus.isNeeded(for: node, in: registry, buttonsTakeFocus: inherited.buttonsTakeFocus) else { return control }
         return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
     }
 
@@ -411,15 +410,14 @@ struct NodeContent: View {
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
-        let boundContext = nodeContext
+        let boundContext = nodeContext, forContent = inherited(zOrderBase: zOrderBase)
         switch renderResult {
         case .rendered(let view):
             let rendered = withFocus(view, registry: registry)
             // Always apply `.modifier(modifierCollection)` on the same structural branch so
             // toggling `style=""` <-> `style="opacity(0.5)"` never flips `_ConditionalContent`
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
-            // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
-            // so node-aware modifiers always resolve this node rather than its parent.
+            // Apply style modifiers INSIDE `.environment(\.fyreHandedOn, ...)` so node-aware modifiers always resolve this node rather than its parent.
             let innerZIndex = childGroupZIndex(modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
@@ -427,31 +425,23 @@ struct NodeContent: View {
                     .modifier(FyreControlAttributes(node: node))
                     .environment(\.fyreGroupZIndex, innerZIndex)
                     .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             } else if registry.isContextSpecificModifierView(node.tagName) {
                 // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
                 rendered
                     .zIndex(groupZIndex)
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, innerZIndex)
                     .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
-                    .environment(node)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreZOrder, zOrderBase)
+                    .environment(\.fyreHandedOn, forContent)
             }
 
         case .failedFallback(let fallbackView):
             // Do not distribute `node.style` across every child inside the fallback Group.
             fallbackView
-                .environment(node)
-                .environment(\.fyreContext, boundContext)
-                .environment(\.fyreZOrder, zOrderBase)
+                .environment(\.fyreHandedOn, forContent)
 
         case .unknown where registry.isContent(node.tagName):
             let _ = reportContent()
