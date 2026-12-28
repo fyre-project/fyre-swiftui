@@ -910,6 +910,22 @@ struct FyreShowcaseSimulatorTests {
         await engine.shutdown()
     }
 
+    /// Nothing can tap on a watch from a test, so this asks which view stands there.
+    @Test("A `readonly` <TextFieldLink> is a button with the same label that opens no input")
+    func readOnlyTextFieldLink() throws {
+        func shownView(_ attributes: [String: String]) throws -> String {
+            let node = FyreNode(
+                id: FyreNodeID(1), kind: .element, tagName: "TextFieldLink", attributes: attributes, controlState: .text(value: "A-17"))
+            let control = FyreFormControl<String>(
+                node: node, type: .text, page: FyreRenderContext.detached.withNode(node), timeZone: .gmt, stateAttributes: [])
+            let body = FyreSwiftUI.TextFieldLink(control: control).body
+            let shown = try #require(Mirror(reflecting: body).descendant("storage").flatMap { Mirror(reflecting: $0).children.first })
+            return String(describing: type(of: shown.value))
+        }
+        #expect(try shownView([:]).hasPrefix("TextFieldLink<"))
+        #expect(try shownView(["readonly": ""]).hasPrefix("Button<"))
+    }
+
     /// A watch has no room for a message at the control.
     @Test("A form with a wrong value shows an alert, until the user corrects the value")
     func wrongValueOnAWatch() async throws {

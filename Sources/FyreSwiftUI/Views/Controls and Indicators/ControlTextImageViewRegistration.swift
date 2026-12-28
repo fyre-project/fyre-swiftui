@@ -125,7 +125,7 @@ extension FyreElementRegistry {
         #if os(watchOS)
         registerFormControl(
             "TextFieldLink", .text, valueAlias: "text", stateAttributes: [prompt], observedAttributes: ["prompt"]
-        ) { control in SystemControl(node: control.node) { TextFieldLink(node: control.node) } }
+        ) { control in SystemControl(node: control.node) { TextFieldLink(control: control) } }
         #endif
         #if !os(watchOS)
         registerView(
