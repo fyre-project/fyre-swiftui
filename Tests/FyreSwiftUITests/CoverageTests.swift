@@ -232,8 +232,15 @@ struct CoverageTests {
         let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
         #expect(unknown.isEmpty, "Listed, but no modifier takes such a value: \(unknown.sorted())")
 
+        // A value can be older than the modifier of its style. The style is for a newer system then.
+        let forms = try Self.list("forms", of: "SwiftUIForms").filter { $0.platforms[Self.platform] != nil }
+        let newer = Set(forms.map(\.modifier)).subtracting(forms.filter { $0.isInRunningSystem() }.map(\.modifier))
         let leftOut = Set(listed.filter { $0.isLeftOut(on: Self.platform) }.map(\.name))
-        let here = all.filter { $0.isInRunningSystem() }
+        let here = all.filter { value in
+            value.isInRunningSystem() && !value.note.components(separatedBy: " or ").allSatisfy { style in
+                newer.contains(String(style.prefix { $0 != "(" }))
+            }
+        }
         let silent = here.filter { !leftOut.contains($0.name) && $0.note.isEmpty }.map(\.name)
         #expect(silent.isEmpty, "scripts/swiftui-coverage.py has no style for these: \(silent)")
 
