@@ -215,10 +215,17 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { TabView(node: $0) }
+        #if os(watchOS)
+        let attributesOfTab: [String] = []
+        #elseif os(tvOS)
+        let attributesOfTab = ["disabled"]
+        #else
+        let attributesOfTab = ["badge", "disabled"]
+        #endif
         registerView(
             "Tab",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["title", "image", "systemImage", "value", "badge", "role", "disabled"],
+                observedAttributes: ["title", "image", "systemImage", "value", "role"] + attributesOfTab,
                 defaultAriaRole: "tab",
                 templateSlots: ["content", "label"]
             )
