@@ -258,7 +258,18 @@ enum AnySymbolEffect: Sendable, Equatable {
         }
     }
 
-    /// Apply as a discrete effect triggered by value changes
+    /// Whether SwiftUI has the effect only as one that is on or off, and not as one that runs when a value changes.
+    var isOnOrOff: Bool {
+        switch self {
+        case .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer,
+             .composed(.scale, _), .composed(.appear, _), .composed(.disappear, _), .composed(.drawOn, _), .composed(.drawOff, _):
+            true
+        default:
+            false
+        }
+    }
+
+    /// Apply as a discrete effect triggered by value changes. A style has none that `isOnOrOff`.
     @MainActor @ViewBuilder
     func applyDiscrete<V: View, T: Equatable>(to view: V, options: SymbolEffectOptions, value: T) -> some View {
         switch self {

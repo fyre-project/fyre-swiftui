@@ -130,6 +130,11 @@ private struct PhotosPickerInPage: View {
 #endif
 
 extension PhotosPickerArguments {
+    static func filters(_ text: String) -> [PHPickerFilter]? {
+        let words = text.words, filters = words.compactMap { PHPickerFilter(syntax: .member(name: $0)) }
+        return filters.count == words.count ? filters : nil
+    }
+
     /// The attributes of `<PhotosPicker>`. A wrong one is reported, and left out.
     @MainActor
     init(attributesOf element: FyreTransferElement) {
@@ -151,10 +156,9 @@ extension PhotosPickerArguments {
         let behavior: PhotosPickerSelectionBehavior? = node.value(
             for: "selectionBehavior", expected: "default, ordered, continuous or continuousAndOrdered", session: session
         )
-        let filters: [PHPickerFilter]? = node.attributeValue(for: "matching", expected: "photo filters such as images,videos", session: session) { text in
-            let words = text.words, filters = words.compactMap { PHPickerFilter(syntax: .member(name: $0)) }
-            return filters.count == words.count ? filters : nil
-        }
+        let filters = node.attributeValue(
+            for: "matching", expected: "photo filters such as images,videos", session: session, parse: Self.filters
+        )
 
         self.init(
             selection: NodeAttributeReference(attributeName: "selection"),

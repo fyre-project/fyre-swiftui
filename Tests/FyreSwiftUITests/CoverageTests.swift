@@ -1,4 +1,9 @@
+import AuthenticationServices
 import Foundation
+#if !os(tvOS)
+import PhotosUI
+#endif
+import SwiftUI
 import Testing
 @testable import FyreSwiftUI
 #if SWIFT_PACKAGE
@@ -256,6 +261,102 @@ struct CoverageTests {
         #expect(deaf.isEmpty, "These give no message for a name that SwiftUI does not have: \(deaf.map { Self.withoutValue($0) })")
     }
 
+    /// How the client reads the words of each type: what it makes of the attribute of an element, or `nil`.
+    private static var readers: [String: (FyreNode, String) -> Any?] {
+        func words(_ strategy: some PlainWords) -> (FyreNode, String) -> Any? {
+            { $0.words(for: $1, strategy, session: nil) }
+        }
+        var readers: [String: (FyreNode, String) -> Any?] = [
+            "Alignment": words(AlignmentParseStrategy()), "Axis": words(AxisParseStrategy()), "Axis.Set": words(AxisSetParseStrategy()),
+            "ButtonRole": words(ButtonRoleParseStrategy()), "Color.RGBColorSpace": words(RGBColorSpaceParseStrategy()),
+            "Edge.Corner.Style": { node, _ in ConcentricRectangle(fyreNode: node) },
+            "Gradient.ColorSpace": { $0.value(for: $1, expected: "", session: nil) as Gradient.ColorSpace? },
+            "HorizontalAlignment": words(HorizontalAlignmentParseStrategy()),
+            "NavigationSplitViewColumn": words(NavigationSplitViewColumnParseStrategy()),
+            "NavigationSplitViewVisibility": words(NavigationSplitViewVisibilityParseStrategy()),
+            "PinnedScrollableViews": words(PinnedScrollableViewsParseStrategy()),
+            "RoundedCornerStyle": words(RoundedCornerStyleParseStrategy()),
+            "SignInWithAppleButton.Label": words(SignInLabelParseStrategy()), "TabRole": { node, _ in FyreSwiftUI.TabView.tabRole(for: node) },
+            "Text.DateStyle": words(DateStyleParseStrategy()),
+            "ToolbarCustomizationBehavior": words(ToolbarCustomizationBehaviorParseStrategy()),
+            "ToolbarItemPlacement": { node, _ in FyreSwiftUI.ToolbarItem(node: node).placement }, "UnitPoint": words(UnitPointParseStrategy()),
+            "VerticalAlignment": words(VerticalAlignmentParseStrategy()), "Visibility": words(VisibilityParseStrategy()),
+        ]
+        #if os(iOS) || os(macOS)
+        readers["SpacerSizing"] = { node, _ in FyreSwiftUI.ToolbarSpacer(node: node).sizing }
+        #endif
+        #if !os(tvOS)
+        readers["DatePickerComponents"] = { $0.attributeValue(for: $1).flatMap(FyreSwiftUI.DatePicker.parts) }
+        readers["PHPickerFilter"] = { $0.attributeValue(for: $1).flatMap(PhotosPickerArguments.filters) }
+        readers["PhotosPickerItem.EncodingDisambiguationPolicy"] = {
+            $0.value(for: $1, expected: "", session: nil) as PhotosPickerItem.EncodingDisambiguationPolicy?
+        }
+        readers["PhotosPickerSelectionBehavior"] = { $0.value(for: $1, expected: "", session: nil) as PhotosPickerSelectionBehavior? }
+        #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        readers["UTType"] = { $0.attributeValue(for: $1).flatMap(FyreSwiftUI.PasteButton.types) }
+        #endif
+        return readers
+    }
+
+    /// The element of a line of `[words]`, such as `<ZStack alignment="leading">`, and the attribute with the word.
+    private static func element(_ text: String) throws -> (node: FyreNode, attribute: String) {
+        let match = try #require(text.wholeMatch(of: /<(\w+)((?: [\w:]+="[^"]*")+)>/), "\(text)")
+        let attributes = match.2.matches(of: /([\w:]+)="([^"]*)"/).map { (String($0.1), String($0.2)) }
+        let node = FyreNode(
+            id: 1, kind: .element, tagName: String(match.1), attributes: Dictionary(attributes) { first, _ in first }
+        )
+        return (node, attributes[0].0)
+    }
+
+    @Test("An attribute can say each word that its element takes in SwiftUI, or the list says why not")
+    func words() throws {
+        let registry = FyreElementRegistry.standard(), readers = Self.readers
+        let all = try Self.list("words", of: "SwiftUIForms"), listed = try Self.list("words")
+        #expect(all.count > 200)
+
+        let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
+        #expect(unknown.isEmpty, "Listed, but no element takes such a word: \(unknown.sorted())")
+
+        let leftOut = Set(try (listed + Self.list("values")).filter { $0.isLeftOut(on: Self.platform) }.map(\.name))
+        let here = all.filter { $0.isInRunningSystem() && !leftOut.contains($0.name) }
+        let silent = here.filter { word in word.note.isEmpty || !readers.keys.contains { word.name.hasPrefix("\($0).") } }.map(\.name)
+        #expect(silent.isEmpty, "scripts/swiftui-coverage.py has no element for these, or this test does not read them: \(silent)")
+
+        var unread: [String] = [], deaf: [String] = []
+        for (type, words) in Dictionary(grouping: here.filter { !silent.contains($0.name) }, by: { word in
+            readers.keys.filter { word.name.hasPrefix("\($0).") }.max { $0.count < $1.count } ?? ""
+        }) {
+            let read = try #require(readers[type])
+            /// Everything inside of what the client makes of the attribute.
+            func parts(of node: FyreNode, _ attribute: String) -> String? {
+                guard let value = read(node, attribute) else { return nil }
+                var text = ""
+                dump(value, to: &text)
+                return text
+            }
+            var likeNone: [String] = []
+            for word in words {
+                let (node, attribute) = try Self.element(word.note)
+                for name in node.attributes.keys where !Self.has(Substring(name), in: node.tagName, registry) {
+                    unread.append("\(word.note): <\(node.tagName)> does not know \(name)")
+                }
+                let none = parts(of: FyreNode(id: 1, kind: .element, tagName: node.tagName, attributes: [:]), attribute)
+                switch parts(of: node, attribute) {
+                case nil: unread.append(word.note)
+                case none: likeNone.append(word.note)
+                default: break
+                }
+                let wrong = FyreNode(id: 1, kind: .element, tagName: node.tagName, attributes: [attribute: "notInSwiftUI"])
+                if let parts = parts(of: wrong, attribute), parts != none { deaf.append(word.note) }
+            }
+            // One of the words says the same as no attribute, such as `automatic`. If there are more, the client only took them for that one.
+            if likeNone.count > 1 { unread += likeNone }
+        }
+        #expect(unread.isEmpty, "Not read on \(Self.platform), and the list does not say why: \(unread.sorted())")
+        #expect(deaf.isEmpty, "These elements take a word that SwiftUI does not have: \(deaf)")
+    }
+
     /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
     /// `name(x)`.
     private static let elementStyles = [
@@ -297,7 +398,7 @@ struct CoverageTests {
     @Test("Each note gives a reason")
     func reasons() throws {
         let parts = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
-        let sections = ["modifiers", "elements", "forms", "actions", "values"] + parts
+        let sections = ["modifiers", "elements", "forms", "actions", "values", "words"] + parts
         let unclear = try sections.flatMap { try Self.list($0) }
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: Self.reason) == nil }
             .map { "\($0.name): \($0.note)" }

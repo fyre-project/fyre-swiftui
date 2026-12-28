@@ -266,7 +266,7 @@ struct ToolbarItem: ToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
+        node.toolbarItemPlacement(session: session)
     }
 
     var body: some ToolbarContent {
@@ -292,7 +292,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
+        node.toolbarItemPlacement(session: session)
     }
 
     var itemID: String {

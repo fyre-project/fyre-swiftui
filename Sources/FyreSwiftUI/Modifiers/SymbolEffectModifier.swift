@@ -3,7 +3,8 @@ import Symbols
 import FyreBridge
 
 /// Animates the symbols inside. With `isActive`, the effect goes on while the attribute is true. With `value`, it runs once each time the attribute
-/// changes. Without both, it never stops. A symbol comes and goes with `.appear`, `.disappear`, `.drawOn` and `.drawOff`, which take no `value`.
+/// changes. Without both, it never stops. A symbol comes and goes with `.appear`, `.disappear`, `.drawOn` and `.drawOff`. Like `.scale`, these are
+/// only on or off, so they take no `value`.
 ///
 /// ```vml
 /// <Image systemName="wifi" searching="true" style="symbolEffect(.variableColor.iterative, isActive: attr(searching))" />
@@ -53,6 +54,13 @@ extension SymbolEffectModifier: RuntimeViewModifier {
                     modifier: "SymbolEffectModifier",
                     variant: "symbolEffect",
                     expectedTypes: "specify either isActive or value, not both"
+                )
+            }
+
+            if valueArg != nil, effect.isOnOrOff {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "SymbolEffectModifier", argument: "value",
+                    reason: "this effect is only on or off, so it takes isActive, such as isActive: attr(name)"
                 )
             }
 

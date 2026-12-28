@@ -13,7 +13,7 @@ struct ToolbarSpacer: CustomizableToolbarContent {
     let node: FyreNode
     var session: FyreTabSession?
 
-    private var sizing: SpacerSizing {
+    var sizing: SpacerSizing {
         node.attributeValue(for: "sizing", expected: "flexible or fixed", session: session) {
             switch $0 {
             case "flexible": SpacerSizing.flexible
@@ -24,7 +24,7 @@ struct ToolbarSpacer: CustomizableToolbarContent {
     }
 
     private var placement: ToolbarItemPlacement {
-        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
+        node.toolbarItemPlacement(session: session)
     }
 
     var body: some CustomizableToolbarContent {

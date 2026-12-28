@@ -1,7 +1,7 @@
-# Every form of SwiftUI's modifiers, each action of its modifiers and views, each initializer of its views, and
-# each value that its modifiers take, with a style that writes it. scripts/swiftui-coverage.py wrote this. Do not
-# edit. A form is its argument labels, without those that take code. A view comes as a template, which a page
-# gives.
+# Every form of SwiftUI's modifiers, each action of its modifiers and views, each initializer of its views, each
+# value that its modifiers take, with a style that writes it, and each word that its views take, with an element
+# that says it. scripts/swiftui-coverage.py wrote this. Do not edit. A form is its argument labels, without those
+# that take code. A view comes as a template, which a page gives.
 
 [forms]
 accessibilityAction(_:)                       ios macos tvos watchos visionos
@@ -2027,6 +2027,9 @@ PHAsset.PlaybackStyle.livePhoto               ios macos visionos                
 PHAsset.PlaybackStyle.unsupported             ios macos visionos                              | photosPicker(isPresented: attr(x), selection: attr(x), matching: .playbackStyle(.unsupported))
 PHAsset.PlaybackStyle.video                   ios macos visionos                              | photosPicker(isPresented: attr(x), selection: attr(x), matching: .playbackStyle(.video))
 PHAsset.PlaybackStyle.videoLooping            ios macos visionos                              | photosPicker(isPresented: attr(x), selection: attr(x), matching: .playbackStyle(.videoLooping))
+PhotosPickerItem.EncodingDisambiguationPolicy.automatic  ios macos watchos visionos                      | photosPicker(isPresented: attr(x), selection: attr(x), preferredItemEncoding: .automatic)
+PhotosPickerItem.EncodingDisambiguationPolicy.compatible  ios macos watchos visionos                      | photosPicker(isPresented: attr(x), selection: attr(x), preferredItemEncoding: .compatible)
+PhotosPickerItem.EncodingDisambiguationPolicy.current  ios macos watchos visionos                      | photosPicker(isPresented: attr(x), selection: attr(x), preferredItemEncoding: .current)
 PhotosPickerSelectionBehavior.continuous      ios macos visionos                              | photosPicker(isPresented: attr(x), selection: attr(x), selectionBehavior: .continuous)
 PhotosPickerSelectionBehavior.continuousAndOrdered  ios macos visionos                              | photosPicker(isPresented: attr(x), selection: attr(x), selectionBehavior: .continuousAndOrdered)
 PhotosPickerSelectionBehavior.default         ios macos watchos visionos                      | photosPicker(isPresented: attr(x), selection: attr(x), selectionBehavior: .default)
@@ -2359,6 +2362,9 @@ ShapeStyle.ultraThinMaterial                  ios macos tvos watchos visionos   
 ShapeStyle.white                              ios macos tvos watchos visionos                 | backgroundStyle(.white)
 ShapeStyle.windowBackground                   ios macos tvos watchos                          | backgroundStyle(.windowBackground)
 ShapeStyle.yellow                             ios macos tvos watchos visionos                 | backgroundStyle(.yellow)
+SignInWithAppleButton.Style.black             ios macos tvos watchos visionos                 | signInWithAppleButtonStyle(.black)
+SignInWithAppleButton.Style.white             ios macos tvos watchos visionos                 | signInWithAppleButtonStyle(.white)
+SignInWithAppleButton.Style.whiteOutline      ios macos tvos watchos visionos                 | signInWithAppleButtonStyle(.whiteOutline)
 Spring.bouncy                                 ios macos tvos watchos visionos
 Spring.bouncy(duration:extraBounce:)          ios macos tvos watchos visionos
 Spring.smooth                                 ios macos tvos watchos visionos
@@ -2976,3 +2982,275 @@ WritingToolsBehavior.automatic                ios macos visionos                
 WritingToolsBehavior.complete                 ios macos visionos                              | writingToolsBehavior(.complete)
 WritingToolsBehavior.disabled                 ios macos visionos                              | writingToolsBehavior(.disabled)
 WritingToolsBehavior.limited                  ios macos visionos                              | writingToolsBehavior(.limited)
+
+[words]
+Alignment.bottom                              ios macos tvos watchos visionos                 | <ZStack alignment="bottom">
+Alignment.bottomLeading                       ios macos tvos watchos visionos                 | <ZStack alignment="bottomLeading">
+Alignment.bottomTrailing                      ios macos tvos watchos visionos                 | <ZStack alignment="bottomTrailing">
+Alignment.center                              ios macos tvos watchos visionos                 | <ZStack alignment="center">
+Alignment.centerFirstTextBaseline             ios macos tvos watchos visionos                 | <ZStack alignment="centerFirstTextBaseline">
+Alignment.centerLastTextBaseline              ios macos tvos watchos visionos                 | <ZStack alignment="centerLastTextBaseline">
+Alignment.leading                             ios macos tvos watchos visionos                 | <ZStack alignment="leading">
+Alignment.leadingFirstTextBaseline            ios macos tvos watchos visionos                 | <ZStack alignment="leadingFirstTextBaseline">
+Alignment.leadingLastTextBaseline             ios macos tvos watchos visionos                 | <ZStack alignment="leadingLastTextBaseline">
+Alignment.top                                 ios macos tvos watchos visionos                 | <ZStack alignment="top">
+Alignment.topLeading                          ios macos tvos watchos visionos                 | <ZStack alignment="topLeading">
+Alignment.topTrailing                         ios macos tvos watchos visionos                 | <ZStack alignment="topTrailing">
+Alignment.trailing                            ios macos tvos watchos visionos                 | <ZStack alignment="trailing">
+Alignment.trailingFirstTextBaseline           ios macos tvos watchos visionos                 | <ZStack alignment="trailingFirstTextBaseline">
+Alignment.trailingLastTextBaseline            ios macos tvos watchos visionos                 | <ZStack alignment="trailingLastTextBaseline">
+Axis.horizontal                               ios macos tvos watchos visionos                 | <TextField axis="horizontal">
+Axis.Set.horizontal                           ios macos tvos watchos visionos                 | <ScrollView axes="horizontal">
+Axis.Set.vertical                             ios macos tvos watchos visionos                 | <ScrollView axes="vertical">
+Axis.vertical                                 ios macos tvos watchos visionos                 | <TextField axis="vertical">
+ButtonRole.cancel                             ios macos tvos watchos visionos                 | <Button role="cancel">
+ButtonRole.close                              ios macos tvos watchos visionos                 | <Button role="close">
+ButtonRole.confirm                            ios macos tvos watchos visionos                 | <Button role="confirm">
+ButtonRole.destructive                        ios macos tvos watchos visionos                 | <Button role="destructive">
+Color.RGBColorSpace.displayP3                 ios macos tvos watchos visionos                 | <Color colorSpace="displayP3">
+Color.RGBColorSpace.sRGB                      ios macos tvos watchos visionos                 | <Color colorSpace="sRGB">
+Color.RGBColorSpace.sRGBLinear                ios macos tvos watchos visionos                 | <Color colorSpace="sRGBLinear">
+DatePickerComponents.date                     ios macos watchos visionos                      | <DatePicker displayedComponents="date">
+DatePickerComponents.hourAndMinute            ios macos watchos visionos                      | <DatePicker displayedComponents="hourAndMinute">
+DatePickerComponents.hourMinuteAndSecond      watchos                                         | <DatePicker displayedComponents="hourMinuteAndSecond">
+Edge.Corner.Style.concentric                  ios macos tvos watchos visionos                 | <ConcentricRectangle corners="concentric">
+Edge.Corner.Style.concentric(minimum:)        ios macos tvos watchos visionos                 | <ConcentricRectangle corners="concentric" corners:minimum="8">
+Edge.Corner.Style.fixed(_:)                   ios macos tvos watchos visionos                 | <ConcentricRectangle corners="8">
+Gradient.ColorSpace.device                    ios macos tvos watchos visionos                 | <MeshGradient colorSpace="device">
+Gradient.ColorSpace.perceptual                ios macos tvos watchos visionos                 | <MeshGradient colorSpace="perceptual">
+HorizontalAlignment.center                    ios macos tvos watchos visionos                 | <VStack alignment="center">
+HorizontalAlignment.leading                   ios macos tvos watchos visionos                 | <VStack alignment="leading">
+HorizontalAlignment.listRowSeparatorLeading   ios macos visionos                              | <VStack alignment="listRowSeparatorLeading">
+HorizontalAlignment.listRowSeparatorTrailing  ios macos visionos                              | <VStack alignment="listRowSeparatorTrailing">
+HorizontalAlignment.trailing                  ios macos tvos watchos visionos                 | <VStack alignment="trailing">
+NavigationSplitViewColumn.content             ios macos tvos watchos visionos                 | <NavigationSplitView preferredCompactColumn="content">
+NavigationSplitViewColumn.detail              ios macos tvos watchos visionos                 | <NavigationSplitView preferredCompactColumn="detail">
+NavigationSplitViewColumn.sidebar             ios macos tvos watchos visionos                 | <NavigationSplitView preferredCompactColumn="sidebar">
+NavigationSplitViewVisibility.all             ios macos tvos watchos visionos                 | <NavigationSplitView columnVisibility="all">
+NavigationSplitViewVisibility.automatic       ios macos tvos watchos visionos                 | <NavigationSplitView columnVisibility="automatic">
+NavigationSplitViewVisibility.detailOnly      ios macos tvos watchos visionos                 | <NavigationSplitView columnVisibility="detailOnly">
+NavigationSplitViewVisibility.doubleColumn    ios macos tvos watchos visionos                 | <NavigationSplitView columnVisibility="doubleColumn">
+PhotosPickerItem.EncodingDisambiguationPolicy.automatic  ios macos watchos visionos                      | <PhotosPicker preferredItemEncoding="automatic">
+PhotosPickerItem.EncodingDisambiguationPolicy.compatible  ios macos watchos visionos                      | <PhotosPicker preferredItemEncoding="compatible">
+PhotosPickerItem.EncodingDisambiguationPolicy.current  ios macos watchos visionos                      | <PhotosPicker preferredItemEncoding="current">
+PhotosPickerSelectionBehavior.continuous      ios macos visionos                              | <PhotosPicker selectionBehavior="continuous">
+PhotosPickerSelectionBehavior.continuousAndOrdered  ios macos visionos                              | <PhotosPicker selectionBehavior="continuousAndOrdered">
+PhotosPickerSelectionBehavior.default         ios macos watchos visionos                      | <PhotosPicker selectionBehavior="default">
+PhotosPickerSelectionBehavior.ordered         ios macos watchos visionos                      | <PhotosPicker selectionBehavior="ordered">
+PHPickerFilter.all(of:)                       ios macos visionos                              | <PhotosPicker matching="all" matching:of="[.images]">
+PHPickerFilter.any(of:)                       ios macos visionos                              | <PhotosPicker matching="images,videos">
+PHPickerFilter.bursts                         ios macos visionos                              | <PhotosPicker matching="bursts">
+PHPickerFilter.cinematicVideos                ios macos visionos                              | <PhotosPicker matching="cinematicVideos">
+PHPickerFilter.depthEffectPhotos              ios macos visionos                              | <PhotosPicker matching="depthEffectPhotos">
+PHPickerFilter.images                         ios macos watchos visionos                      | <PhotosPicker matching="images">
+PHPickerFilter.landscapeAspectRatio           ios:27.3 macos:27.3 visionos:27.3               | <PhotosPicker matching="landscapeAspectRatio">
+PHPickerFilter.livePhotos                     ios macos visionos                              | <PhotosPicker matching="livePhotos">
+PHPickerFilter.not(_:)                        ios macos visionos                              | <PhotosPicker matching="not" matching:_=".images">
+PHPickerFilter.panoramas                      ios macos visionos                              | <PhotosPicker matching="panoramas">
+PHPickerFilter.playbackStyle(_:)              ios macos visionos                              | <PhotosPicker matching="playbackStyle" matching:_=".video">
+PHPickerFilter.portraitAspectRatio            ios:27.3 macos:27.3 visionos:27.3               | <PhotosPicker matching="portraitAspectRatio">
+PHPickerFilter.screenRecordings               ios macos visionos                              | <PhotosPicker matching="screenRecordings">
+PHPickerFilter.screenshots                    ios macos visionos                              | <PhotosPicker matching="screenshots">
+PHPickerFilter.slomoVideos                    ios macos visionos                              | <PhotosPicker matching="slomoVideos">
+PHPickerFilter.spatialMedia                   ios macos visionos                              | <PhotosPicker matching="spatialMedia">
+PHPickerFilter.timelapseVideos                ios macos visionos                              | <PhotosPicker matching="timelapseVideos">
+PHPickerFilter.videos                         ios macos visionos                              | <PhotosPicker matching="videos">
+PinnedScrollableViews.sectionFooters          ios macos tvos watchos visionos                 | <LazyVStack pinnedViews="sectionFooters">
+PinnedScrollableViews.sectionHeaders          ios macos tvos watchos visionos                 | <LazyVStack pinnedViews="sectionHeaders">
+RoundedCornerStyle.circular                   ios macos tvos watchos visionos                 | <Capsule cornerStyle="circular">
+RoundedCornerStyle.continuous                 ios macos tvos watchos visionos                 | <Capsule cornerStyle="continuous">
+SignInWithAppleButton.Label.continue          ios macos tvos watchos visionos                 | <SignInWithAppleButton type="continue">
+SignInWithAppleButton.Label.signIn            ios macos tvos watchos visionos                 | <SignInWithAppleButton type="signIn">
+SignInWithAppleButton.Label.signUp            ios macos tvos watchos visionos                 | <SignInWithAppleButton type="signUp">
+SpacerSizing.fixed                            ios macos                                       | <ToolbarSpacer sizing="fixed">
+SpacerSizing.flexible                         ios macos                                       | <ToolbarSpacer sizing="flexible">
+TabRole.prominent                             ios:27 macos:27 tvos:27 watchos:27 visionos:27  | <Tab role="prominent">
+TabRole.search                                ios macos tvos watchos visionos                 | <Tab role="search">
+Text.DateStyle.date                           ios macos tvos watchos visionos                 | <Text dateStyle="date">
+Text.DateStyle.offset                         ios macos tvos watchos visionos                 | <Text dateStyle="offset">
+Text.DateStyle.relative                       ios macos tvos watchos visionos                 | <Text dateStyle="relative">
+Text.DateStyle.time                           ios macos tvos watchos visionos                 | <Text dateStyle="time">
+Text.DateStyle.timer                          ios macos tvos watchos visionos                 | <Text dateStyle="timer">
+ToolbarCustomizationBehavior.default          ios macos tvos watchos visionos                 | <ToolbarItem customizationBehavior="default">
+ToolbarCustomizationBehavior.disabled         ios macos tvos watchos visionos                 | <ToolbarItem customizationBehavior="disabled">
+ToolbarCustomizationBehavior.reorderable      ios macos tvos watchos visionos                 | <ToolbarItem customizationBehavior="reorderable">
+ToolbarCustomizationOptions.alwaysAvailable   ios macos tvos watchos visionos
+ToolbarItemPlacement.accessoryBar(id:)        macos                                           | <ToolbarItem placement="accessoryBar" placement:id="x">
+ToolbarItemPlacement.automatic                ios macos tvos watchos visionos                 | <ToolbarItem placement="automatic">
+ToolbarItemPlacement.bottomBar                ios tvos watchos visionos                       | <ToolbarItem placement="bottomBar">
+ToolbarItemPlacement.bottomOrnament           visionos                                        | <ToolbarItem placement="bottomOrnament">
+ToolbarItemPlacement.cancellationAction       ios macos tvos watchos visionos                 | <ToolbarItem placement="cancellationAction">
+ToolbarItemPlacement.confirmationAction       ios macos tvos watchos visionos                 | <ToolbarItem placement="confirmationAction">
+ToolbarItemPlacement.destructiveAction        ios macos tvos watchos visionos                 | <ToolbarItem placement="destructiveAction">
+ToolbarItemPlacement.keyboard                 ios macos                                       | <ToolbarItem placement="keyboard">
+ToolbarItemPlacement.largeSubtitle            ios                                             | <ToolbarItem placement="largeSubtitle">
+ToolbarItemPlacement.largeTitle               ios                                             | <ToolbarItem placement="largeTitle">
+ToolbarItemPlacement.navigation               ios macos tvos visionos                         | <ToolbarItem placement="navigation">
+ToolbarItemPlacement.primaryAction            ios macos tvos watchos visionos                 | <ToolbarItem placement="primaryAction">
+ToolbarItemPlacement.principal                ios macos tvos visionos                         | <ToolbarItem placement="principal">
+ToolbarItemPlacement.secondaryAction          ios macos visionos                              | <ToolbarItem placement="secondaryAction">
+ToolbarItemPlacement.status                   ios macos tvos visionos                         | <ToolbarItem placement="status">
+ToolbarItemPlacement.subtitle                 ios                                             | <ToolbarItem placement="subtitle">
+ToolbarItemPlacement.title                    ios                                             | <ToolbarItem placement="title">
+ToolbarItemPlacement.topBarLeading            ios tvos watchos visionos                       | <ToolbarItem placement="topBarLeading">
+ToolbarItemPlacement.topBarPinnedTrailing     ios:27 visionos:27                              | <ToolbarItem placement="topBarPinnedTrailing">
+ToolbarItemPlacement.topBarTrailing           ios tvos watchos visionos                       | <ToolbarItem placement="topBarTrailing">
+UnitPoint.bottom                              ios macos tvos watchos visionos                 | <LinearGradient startPoint="bottom">
+UnitPoint.bottomLeading                       ios macos tvos watchos visionos                 | <LinearGradient startPoint="bottomLeading">
+UnitPoint.bottomTrailing                      ios macos tvos watchos visionos                 | <LinearGradient startPoint="bottomTrailing">
+UnitPoint.center                              ios macos tvos watchos visionos                 | <LinearGradient startPoint="center">
+UnitPoint.leading                             ios macos tvos watchos visionos                 | <LinearGradient startPoint="leading">
+UnitPoint.top                                 ios macos tvos watchos visionos                 | <LinearGradient startPoint="top">
+UnitPoint.topLeading                          ios macos tvos watchos visionos                 | <LinearGradient startPoint="topLeading">
+UnitPoint.topTrailing                         ios macos tvos watchos visionos                 | <LinearGradient startPoint="topTrailing">
+UnitPoint.trailing                            ios macos tvos watchos visionos                 | <LinearGradient startPoint="trailing">
+UnitPoint.zero                                ios macos tvos watchos visionos                 | <LinearGradient startPoint="zero">
+UTType.ahap                                   ios macos visionos                              | <PasteButton supportedContentTypes="ahap">
+UTType.aiff                                   ios macos visionos                              | <PasteButton supportedContentTypes="aiff">
+UTType.aliasFile                              ios macos visionos                              | <PasteButton supportedContentTypes="aliasFile">
+UTType.appleArchive                           ios macos visionos                              | <PasteButton supportedContentTypes="appleArchive">
+UTType.appleProtectedMPEG4Audio               ios macos visionos                              | <PasteButton supportedContentTypes="appleProtectedMPEG4Audio">
+UTType.appleProtectedMPEG4Video               ios macos visionos                              | <PasteButton supportedContentTypes="appleProtectedMPEG4Video">
+UTType.appleScript                            ios macos visionos                              | <PasteButton supportedContentTypes="appleScript">
+UTType.application                            ios macos visionos                              | <PasteButton supportedContentTypes="application">
+UTType.applicationBundle                      ios macos visionos                              | <PasteButton supportedContentTypes="applicationBundle">
+UTType.applicationExtension                   ios macos visionos                              | <PasteButton supportedContentTypes="applicationExtension">
+UTType.archive                                ios macos visionos                              | <PasteButton supportedContentTypes="archive">
+UTType.arReferenceObject                      ios macos visionos                              | <PasteButton supportedContentTypes="arReferenceObject">
+UTType.assemblyLanguageSource                 ios macos visionos                              | <PasteButton supportedContentTypes="assemblyLanguageSource">
+UTType.audio                                  ios macos visionos                              | <PasteButton supportedContentTypes="audio">
+UTType.audiovisualContent                     ios macos visionos                              | <PasteButton supportedContentTypes="audiovisualContent">
+UTType.avi                                    ios macos visionos                              | <PasteButton supportedContentTypes="avi">
+UTType.binaryPropertyList                     ios macos visionos                              | <PasteButton supportedContentTypes="binaryPropertyList">
+UTType.bmp                                    ios macos visionos                              | <PasteButton supportedContentTypes="bmp">
+UTType.bookmark                               ios macos visionos                              | <PasteButton supportedContentTypes="bookmark">
+UTType.bundle                                 ios macos visionos                              | <PasteButton supportedContentTypes="bundle">
+UTType.bz2                                    ios macos visionos                              | <PasteButton supportedContentTypes="bz2">
+UTType.calendarEvent                          ios macos visionos                              | <PasteButton supportedContentTypes="calendarEvent">
+UTType.cHeader                                ios macos visionos                              | <PasteButton supportedContentTypes="cHeader">
+UTType.commaSeparatedText                     ios macos visionos                              | <PasteButton supportedContentTypes="commaSeparatedText">
+UTType.compositeContent                       ios macos visionos                              | <PasteButton supportedContentTypes="compositeContent">
+UTType.contact                                ios macos visionos                              | <PasteButton supportedContentTypes="contact">
+UTType.content                                ios macos visionos                              | <PasteButton supportedContentTypes="content">
+UTType.cPlusPlusHeader                        ios macos visionos                              | <PasteButton supportedContentTypes="cPlusPlusHeader">
+UTType.cPlusPlusSource                        ios macos visionos                              | <PasteButton supportedContentTypes="cPlusPlusSource">
+UTType.cSource                                ios macos visionos                              | <PasteButton supportedContentTypes="cSource">
+UTType.css                                    ios macos visionos                              | <PasteButton supportedContentTypes="css">
+UTType.data                                   ios macos visionos                              | <PasteButton supportedContentTypes="data">
+UTType.database                               ios macos visionos                              | <PasteButton supportedContentTypes="database">
+UTType.delimitedText                          ios macos visionos                              | <PasteButton supportedContentTypes="delimitedText">
+UTType.directory                              ios macos visionos                              | <PasteButton supportedContentTypes="directory">
+UTType.diskImage                              ios macos visionos                              | <PasteButton supportedContentTypes="diskImage">
+UTType.dng                                    ios macos visionos                              | <PasteButton supportedContentTypes="dng">
+UTType.emailMessage                           ios macos visionos                              | <PasteButton supportedContentTypes="emailMessage">
+UTType.epub                                   ios macos visionos                              | <PasteButton supportedContentTypes="epub">
+UTType.exe                                    ios macos visionos                              | <PasteButton supportedContentTypes="exe">
+UTType.executable                             ios macos visionos                              | <PasteButton supportedContentTypes="executable">
+UTType.exr                                    ios macos visionos                              | <PasteButton supportedContentTypes="exr">
+UTType.fileURL                                ios macos visionos                              | <PasteButton supportedContentTypes="fileURL">
+UTType.flatRTFD                               ios macos visionos                              | <PasteButton supportedContentTypes="flatRTFD">
+UTType.folder                                 ios macos visionos                              | <PasteButton supportedContentTypes="folder">
+UTType.font                                   ios macos visionos                              | <PasteButton supportedContentTypes="font">
+UTType.framework                              ios macos visionos                              | <PasteButton supportedContentTypes="framework">
+UTType.geoJSON                                ios macos visionos                              | <PasteButton supportedContentTypes="geoJSON">
+UTType.gif                                    ios macos visionos                              | <PasteButton supportedContentTypes="gif">
+UTType.gzip                                   ios macos visionos                              | <PasteButton supportedContentTypes="gzip">
+UTType.heic                                   ios macos visionos                              | <PasteButton supportedContentTypes="heic">
+UTType.heics                                  ios macos visionos                              | <PasteButton supportedContentTypes="heics">
+UTType.heif                                   ios macos visionos                              | <PasteButton supportedContentTypes="heif">
+UTType.html                                   ios macos visionos                              | <PasteButton supportedContentTypes="html">
+UTType.icns                                   ios macos visionos                              | <PasteButton supportedContentTypes="icns">
+UTType.ico                                    ios macos visionos                              | <PasteButton supportedContentTypes="ico">
+UTType.image                                  ios macos visionos                              | <PasteButton supportedContentTypes="image">
+UTType.internetLocation                       ios macos visionos                              | <PasteButton supportedContentTypes="internetLocation">
+UTType.internetShortcut                       ios macos visionos                              | <PasteButton supportedContentTypes="internetShortcut">
+UTType.item                                   ios macos visionos                              | <PasteButton supportedContentTypes="item">
+UTType.javaScript                             ios macos visionos                              | <PasteButton supportedContentTypes="javaScript">
+UTType.jpeg                                   ios macos visionos                              | <PasteButton supportedContentTypes="jpeg">
+UTType.jpegxl                                 ios macos visionos                              | <PasteButton supportedContentTypes="jpegxl">
+UTType.json                                   ios macos visionos                              | <PasteButton supportedContentTypes="json">
+UTType.linkPresentationMetadata               ios macos visionos                              | <PasteButton supportedContentTypes="linkPresentationMetadata">
+UTType.livePhoto                              ios macos visionos                              | <PasteButton supportedContentTypes="livePhoto">
+UTType.log                                    ios macos visionos                              | <PasteButton supportedContentTypes="log">
+UTType.m3uPlaylist                            ios macos visionos                              | <PasteButton supportedContentTypes="m3uPlaylist">
+UTType.makefile                               ios macos visionos                              | <PasteButton supportedContentTypes="makefile">
+UTType.markdown                               ios:27 macos:27 visionos:27                     | <PasteButton supportedContentTypes="markdown">
+UTType.message                                ios macos visionos                              | <PasteButton supportedContentTypes="message">
+UTType.midi                                   ios macos visionos                              | <PasteButton supportedContentTypes="midi">
+UTType.mountPoint                             ios macos visionos                              | <PasteButton supportedContentTypes="mountPoint">
+UTType.movie                                  ios macos visionos                              | <PasteButton supportedContentTypes="movie">
+UTType.mp3                                    ios macos visionos                              | <PasteButton supportedContentTypes="mp3">
+UTType.mpeg                                   ios macos visionos                              | <PasteButton supportedContentTypes="mpeg">
+UTType.mpeg2TransportStream                   ios macos visionos                              | <PasteButton supportedContentTypes="mpeg2TransportStream">
+UTType.mpeg2Video                             ios macos visionos                              | <PasteButton supportedContentTypes="mpeg2Video">
+UTType.mpeg4Audio                             ios macos visionos                              | <PasteButton supportedContentTypes="mpeg4Audio">
+UTType.mpeg4Movie                             ios macos visionos                              | <PasteButton supportedContentTypes="mpeg4Movie">
+UTType.objectiveCPlusPlusSource               ios macos visionos                              | <PasteButton supportedContentTypes="objectiveCPlusPlusSource">
+UTType.objectiveCSource                       ios macos visionos                              | <PasteButton supportedContentTypes="objectiveCSource">
+UTType.osaScript                              ios macos visionos                              | <PasteButton supportedContentTypes="osaScript">
+UTType.osaScriptBundle                        ios macos visionos                              | <PasteButton supportedContentTypes="osaScriptBundle">
+UTType.package                                ios macos visionos                              | <PasteButton supportedContentTypes="package">
+UTType.pdf                                    ios macos visionos                              | <PasteButton supportedContentTypes="pdf">
+UTType.perlScript                             ios macos visionos                              | <PasteButton supportedContentTypes="perlScript">
+UTType.phpScript                              ios macos visionos                              | <PasteButton supportedContentTypes="phpScript">
+UTType.pkcs12                                 ios macos visionos                              | <PasteButton supportedContentTypes="pkcs12">
+UTType.plainText                              ios macos visionos                              | <PasteButton supportedContentTypes="plainText">
+UTType.playlist                               ios macos visionos                              | <PasteButton supportedContentTypes="playlist">
+UTType.pluginBundle                           ios macos visionos                              | <PasteButton supportedContentTypes="pluginBundle">
+UTType.png                                    ios macos visionos                              | <PasteButton supportedContentTypes="png">
+UTType.presentation                           ios macos visionos                              | <PasteButton supportedContentTypes="presentation">
+UTType.propertyList                           ios macos visionos                              | <PasteButton supportedContentTypes="propertyList">
+UTType.pythonScript                           ios macos visionos                              | <PasteButton supportedContentTypes="pythonScript">
+UTType.quickLookGenerator                     ios macos visionos                              | <PasteButton supportedContentTypes="quickLookGenerator">
+UTType.quickTimeMovie                         ios macos visionos                              | <PasteButton supportedContentTypes="quickTimeMovie">
+UTType.rawImage                               ios macos visionos                              | <PasteButton supportedContentTypes="rawImage">
+UTType.realityFile                            ios macos visionos                              | <PasteButton supportedContentTypes="realityFile">
+UTType.resolvable                             ios macos visionos                              | <PasteButton supportedContentTypes="resolvable">
+UTType.rtf                                    ios macos visionos                              | <PasteButton supportedContentTypes="rtf">
+UTType.rtfd                                   ios macos visionos                              | <PasteButton supportedContentTypes="rtfd">
+UTType.rubyScript                             ios macos visionos                              | <PasteButton supportedContentTypes="rubyScript">
+UTType.sceneKitScene                          ios macos visionos                              | <PasteButton supportedContentTypes="sceneKitScene">
+UTType.script                                 ios macos visionos                              | <PasteButton supportedContentTypes="script">
+UTType.shellScript                            ios macos visionos                              | <PasteButton supportedContentTypes="shellScript">
+UTType.sourceCode                             ios macos visionos                              | <PasteButton supportedContentTypes="sourceCode">
+UTType.spotlightImporter                      ios macos visionos                              | <PasteButton supportedContentTypes="spotlightImporter">
+UTType.spreadsheet                            ios macos visionos                              | <PasteButton supportedContentTypes="spreadsheet">
+UTType.svg                                    ios macos visionos                              | <PasteButton supportedContentTypes="svg">
+UTType.swiftSource                            ios macos visionos                              | <PasteButton supportedContentTypes="swiftSource">
+UTType.symbolicLink                           ios macos visionos                              | <PasteButton supportedContentTypes="symbolicLink">
+UTType.systemPreferencesPane                  ios macos visionos                              | <PasteButton supportedContentTypes="systemPreferencesPane">
+UTType.tabSeparatedText                       ios macos visionos                              | <PasteButton supportedContentTypes="tabSeparatedText">
+UTType.tarArchive                             ios macos visionos                              | <PasteButton supportedContentTypes="tarArchive">
+UTType.text                                   ios macos visionos                              | <PasteButton supportedContentTypes="text">
+UTType.threeDContent                          ios macos visionos                              | <PasteButton supportedContentTypes="threeDContent">
+UTType.tiff                                   ios macos visionos                              | <PasteButton supportedContentTypes="tiff">
+UTType.toDoItem                               ios macos visionos                              | <PasteButton supportedContentTypes="toDoItem">
+UTType.unixExecutable                         ios macos visionos                              | <PasteButton supportedContentTypes="unixExecutable">
+UTType.url                                    ios macos visionos                              | <PasteButton supportedContentTypes="url">
+UTType.urlBookmarkData                        ios macos visionos                              | <PasteButton supportedContentTypes="urlBookmarkData">
+UTType.usd                                    ios macos visionos                              | <PasteButton supportedContentTypes="usd">
+UTType.usdz                                   ios macos visionos                              | <PasteButton supportedContentTypes="usdz">
+UTType.utf16ExternalPlainText                 ios macos visionos                              | <PasteButton supportedContentTypes="utf16ExternalPlainText">
+UTType.utf16PlainText                         ios macos visionos                              | <PasteButton supportedContentTypes="utf16PlainText">
+UTType.utf8PlainText                          ios macos visionos                              | <PasteButton supportedContentTypes="utf8PlainText">
+UTType.utf8TabSeparatedText                   ios macos visionos                              | <PasteButton supportedContentTypes="utf8TabSeparatedText">
+UTType.vCard                                  ios macos visionos                              | <PasteButton supportedContentTypes="vCard">
+UTType.video                                  ios macos visionos                              | <PasteButton supportedContentTypes="video">
+UTType.volume                                 ios macos visionos                              | <PasteButton supportedContentTypes="volume">
+UTType.wav                                    ios macos visionos                              | <PasteButton supportedContentTypes="wav">
+UTType.webArchive                             ios macos visionos                              | <PasteButton supportedContentTypes="webArchive">
+UTType.webP                                   ios macos visionos                              | <PasteButton supportedContentTypes="webP">
+UTType.x509Certificate                        ios macos visionos                              | <PasteButton supportedContentTypes="x509Certificate">
+UTType.xml                                    ios macos visionos                              | <PasteButton supportedContentTypes="xml">
+UTType.xmlPropertyList                        ios macos visionos                              | <PasteButton supportedContentTypes="xmlPropertyList">
+UTType.xpcService                             ios macos visionos                              | <PasteButton supportedContentTypes="xpcService">
+UTType.yaml                                   ios macos visionos                              | <PasteButton supportedContentTypes="yaml">
+UTType.zip                                    ios macos visionos                              | <PasteButton supportedContentTypes="zip">
+VerticalAlignment.bottom                      ios macos tvos watchos visionos                 | <HStack alignment="bottom">
+VerticalAlignment.center                      ios macos tvos watchos visionos                 | <HStack alignment="center">
+VerticalAlignment.firstTextBaseline           ios macos tvos watchos visionos                 | <HStack alignment="firstTextBaseline">
+VerticalAlignment.lastTextBaseline            ios macos tvos watchos visionos                 | <HStack alignment="lastTextBaseline">
+VerticalAlignment.top                         ios macos tvos watchos visionos                 | <HStack alignment="top">
+Visibility.automatic                          ios macos tvos watchos visionos                 | <ToolbarItem defaultVisibility="automatic">
+Visibility.hidden                             ios macos tvos watchos visionos                 | <ToolbarItem defaultVisibility="hidden">
+Visibility.visible                            ios macos tvos watchos visionos                 | <ToolbarItem defaultVisibility="visible">

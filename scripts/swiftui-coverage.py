@@ -25,6 +25,10 @@ static member or a case of a type that a modifier of the client takes, or that s
 one, such as `.red.opacity(0.5)`. SwiftUIForms.txt has all of them, each with a style that writes it. The list names
 those that no style of the client takes, and CoverageTests fails until each new value is taken or named there. This part
 takes some minutes, because the types of UIKit and others come from a tool of the compiler.
+
+A word is what an attribute says for such a value, such as `leading` in `<VStack alignment="leading">`. SwiftUIForms.txt
+has those of each type that an initializer of an element takes, or a modifier that is an attribute here. The list names
+those that no attribute can say, and CoverageTests fails until each new word is read or named there.
 """
 
 import json
@@ -81,7 +85,7 @@ OBJECTIVE_C = {
 # A page gives them something else, such as a template, a text or an attribute of `<ToolbarItem>`. Of the last ones, a
 # style only takes the sets.
 NO_VALUES = {
-    "AnyView", "Entity", "Image", "Never", "QueryPredicate", "ReferenceFileDocument", "Text",
+    "Anchor.Source", "AnyView", "BoundingBox", "Entity", "Image", "Never", "QueryPredicate", "ReferenceFileDocument", "Text",
     "ToolbarCustomizationBehavior", "ToolbarCustomizationOptions", "Transform", "View",
     "Edge3D", "FrameResizeDirection", "HorizontalDirection", "Manipulable.Operation", "SquareAzimuth",
     "VerticalDirection",
@@ -163,6 +167,38 @@ STYLES = {
     "VerticalPageTabViewStyle.TransitionStyle": "tabViewStyle(.verticalPage(transitionStyle: $))",
     "ViewAlignedScrollTargetBehavior.LimitBehavior": "scrollTargetBehavior(.viewAligned(limitBehavior: $))",
     "VolumeViewpointUpdateStrategy": "onVolumeViewpointChange(updateStrategy: $, action: x)",
+}
+
+
+# An element that says a word of each type, with `$` in its place, and one for each word that is written otherwise.
+WORDS = {
+    "Alignment": '<ZStack alignment="$">', "Axis": '<TextField axis="$">', "Axis.Set": '<ScrollView axes="$">',
+    "ButtonRole": '<Button role="$">', "Color.RGBColorSpace": '<Color colorSpace="$">',
+    "DatePickerComponents": '<DatePicker displayedComponents="$">',
+    "Edge.Corner.Style": '<ConcentricRectangle corners="$">',
+    "Edge.Corner.Style.concentric(minimum:)": '<ConcentricRectangle corners="concentric" corners:minimum="8">',
+    "Edge.Corner.Style.fixed(_:)": '<ConcentricRectangle corners="8">',
+    "Gradient.ColorSpace": '<MeshGradient colorSpace="$">', "HorizontalAlignment": '<VStack alignment="$">',
+    "NavigationSplitViewColumn": '<NavigationSplitView preferredCompactColumn="$">',
+    "NavigationSplitViewVisibility": '<NavigationSplitView columnVisibility="$">',
+    "PHPickerFilter": '<PhotosPicker matching="$">',
+    "PHPickerFilter.any(of:)": '<PhotosPicker matching="images,videos">',
+    "PhotosPickerItem.EncodingDisambiguationPolicy": '<PhotosPicker preferredItemEncoding="$">',
+    "PhotosPickerSelectionBehavior": '<PhotosPicker selectionBehavior="$">',
+    "PinnedScrollableViews": '<LazyVStack pinnedViews="$">', "RoundedCornerStyle": '<Capsule cornerStyle="$">',
+    "SignInWithAppleButton.Label": '<SignInWithAppleButton type="$">', "SpacerSizing": '<ToolbarSpacer sizing="$">',
+    "TabRole": '<Tab role="$">', "Text.DateStyle": '<Text dateStyle="$">',
+    "ToolbarCustomizationBehavior": '<ToolbarItem customizationBehavior="$">',
+    "ToolbarItemPlacement": '<ToolbarItem placement="$">', "UTType": '<PasteButton supportedContentTypes="$">',
+    "UnitPoint": '<LinearGradient startPoint="$">',
+    "VerticalAlignment": '<HStack alignment="$">', "Visibility": '<ToolbarItem defaultVisibility="$">',
+}
+# What an attribute says for these is no word: a number, a color, a text, JSON, or several attributes. `EditActions` are
+# modifiers.
+NO_WORDS = {
+    *NO_VALUES - {"ToolbarCustomizationBehavior", "ToolbarCustomizationOptions"}, "Angle", "Binding", "Color",
+    "EditActions", "Font", "FormatStyle", "Gradient", "LocalizedStringKey", "MeshGradient.Colors",
+    "MeshGradient.Locations", "Shape", "ShapeStyle", "TimeDataSource",
 }
 
 
@@ -435,14 +471,16 @@ class ValueType:
 def without_modules(source):
     """The interface without the names of modules, which stand in front of each type."""
     modules = set(re.findall(r'^(?:@\S+ )*(?:public )?import (?:\w+ )?([A-Za-z_]\w*)', source, re.M))
-    modules |= {*OBJECTIVE_C, *VALUE_FRAMEWORKS, "CoreFoundation", "Swift", "SwiftUI", "SwiftUICore"}
+    modules |= {*FRAMEWORKS, *OBJECTIVE_C, *VALUE_FRAMEWORKS, "CoreFoundation", "Swift"}
     return re.sub(rf'\b(?:{"|".join(sorted(modules))})(?:\.|::)(?=`?[A-Za-z_])', "", source)
 
 
 def type_names(kind, stands_for):
     """The types in the type of an argument. A generic name such as `S` stands for what its constraint names."""
     found = set()
-    for name in re.findall(r'\b[A-Z]\w*(?:\.[A-Z]\w*)*', kind.split(" = ")[0]):
+    kind = kind.split(" = ")[0]
+    # `DatePicker<Label>.Components` is `DatePicker.Components`, too.
+    for name in re.findall(r'\b[A-Z]\w*(?:\.[A-Z]\w*)*', f"{kind} {re.sub(r'<[^<>]*>(?=[.])', '', kind)}"):
         found |= stands_for.get(name, {name})
     return found
 
@@ -482,9 +520,11 @@ def cases(text):
 
 
 def value_types():
-    """Every type of the SDKs as {name: ValueType}, and what the modifiers take: {platform: {form: [(arguments, types)]}}.
-    """
-    types, taken = {}, {platform: {} for platform in PLATFORMS}
+    """Every type of the SDKs as {name: ValueType}, and what the modifiers and the initializers take, each as
+    {platform: {form: [(arguments, types)]}}. With the initializers are the modifiers of content, such as
+    `ToolbarContent.defaultCustomization`."""
+    types, taken, given = {}, {platform: {} for platform in PLATFORMS}, {platform: {} for platform in PLATFORMS}
+    aliases = {}
     for platform, sdk in PLATFORMS.items():
         print(f"Reading the values of {AVAILABILITY_NAMES[platform]}")
         for file in interface_files(sdk, FRAMEWORKS + VALUE_FRAMEWORKS):
@@ -501,10 +541,18 @@ def value_types():
                     if not unavailable:
                         read_member(types.setdefault(owner, ValueType()), owner, line, platform, introduced, deprecated)
                         method = re.match(r'((?:[\w()]+ )*?)func ([a-z]\w*)', line)
+                        if method and owner in CONTENT and not deprecated:
+                            given[platform].setdefault(f"{owner}.{method[2]}", []).append(value_arguments(line))
                         modifies = owner in MODIFIED or owner in CONTENT
                         if method and modifies and not deprecated and "static" not in method[1]:
                             form = f"{method[2]}({''.join(label + ':' for label in labels(line)[0])})"
                             taken[platform].setdefault(form, []).append(value_arguments(line))
+                        head = line.split(" {")[0]
+                        if len(stack) == 1 and "public" in head.split() and not deprecated and re.search(r'\binit\??[<(]', head):
+                            form = f"{owner}({''.join(label + ':' for label in labels(head)[0])})"
+                            given[platform].setdefault(form, []).append(value_arguments(head))
+                        if alias := re.match(r'public typealias (\w+) = ([\w.]+)$', line):
+                            aliases[f"{owner}.{alias[1]}"] = alias[2]
                 depth += opens - closes
                 while stack and depth <= stack[-1][0]:
                     stack.pop()
@@ -512,7 +560,10 @@ def value_types():
         with tempfile.TemporaryDirectory() as cache:
             for module, names in OBJECTIVE_C.items():
                 read_objective_c(types, module, names, platform, sdk, cache)
-    return types, taken
+    for forms in (*taken.values(), *given.values()):
+        for form, overloads in forms.items():
+            forms[form] = [(arguments, {aliases.get(name, name) for name in names}) for arguments, names in overloads]
+    return types, taken, given
 
 
 def read_member(owner, owner_name, line, platform, introduced, deprecated):
@@ -639,23 +690,22 @@ def style_with(name, platforms, types, taken):
     return None
 
 
-def read_values(old):
+def left_out(old, section, name, platform):
+    """Whether a note of the list says why something is not there on a platform."""
+    note = old[section].get(name, ("", ""))[1]
+    head = note.partition(":")[0].split()
+    return bool(note) and not note.startswith("own name") and (not set(head) <= PLATFORMS.keys() or platform in head)
+
+
+def read_values(old, types, taken):
     """Every value as {name: {platform: (version, deprecated)}}, and a style that writes each. A name has the type in
     front, such as `Font.system(_:design:weight:)`, or a value and what is chained on it, such as
     `Color.red.opacity(_:)`."""
-    types, taken = value_types()
-    values, styles = {}, {}
-
-    def left_out(section, name, platform):
-        note = old[section].get(name, ("", ""))[1]
-        head = note.partition(":")[0].split()
-        return bool(note) and not note.startswith("own name") and (not set(head) <= PLATFORMS.keys() or platform in head)
-
-    reached = {}
+    values, styles, reached = {}, {}, {}
     for platform, forms in taken.items():
         forms = {
             form: found for form, found in forms.items()
-            if not left_out("modifiers", form.split("(")[0], platform) and not left_out("forms", form, platform)
+            if not left_out(old, "modifiers", form.split("(")[0], platform) and not left_out(old, "forms", form, platform)
         }
         taken[platform] = forms
         waiting = {name for overloads in forms.values() for _, names in overloads for name in names}
@@ -687,6 +737,37 @@ def read_values(old):
     return values, styles
 
 
+def read_words(old, types, given):
+    """Every word as {name: {platform: (version, deprecated)}}, and an element that says each. A name has the type in
+    front, such as `ToolbarItemPlacement.accessoryBar(id:)`."""
+    words, elements = {}, {}
+    for platform in PLATFORMS:
+        names = set()
+        for form, overloads in given[platform].items():
+            owner, _, modifier = form.partition("(")[0].partition(".")
+            if owner in CONTENT and modifier:
+                is_said = old[owner].get(modifier, ("", ""))[1] == "an attribute"
+            else:
+                note = old["initializers"].get(form, ("", ""))[1]
+                is_said = note and not re.match(r'takes code|SwiftUI makes it|old name|not done yet', note)
+            if is_said:
+                names |= {name for _, found in overloads for name in found}
+        for name in names - NO_WORDS:
+            for form, (_, arguments, found) in types[name].members.items() if name in types else []:
+                if platform not in found:
+                    continue
+                word = f"{name}.{form}"
+                words.setdefault(word, {})[platform] = found[platform]
+                element = WORDS.get(word, WORDS.get(name, "")).replace("$", form.split("(")[0])
+                # Each part has an attribute of its own.
+                attribute = re.search(r'([\w:]+)="', element)
+                for label, kind, _ in (arguments or []) if attribute and word not in WORDS else []:
+                    value = (example(kind, types, set(found)) or "").strip("'")
+                    element = element.replace(">", f' {attribute[1]}:{label}="{value}">')
+                elements[word] = element
+    return words, elements
+
+
 def platform_words(found):
     words = []
     for platform in PLATFORMS:
@@ -700,7 +781,7 @@ def platform_words(found):
 
 def read_list():
     """The sections of the list, each as {name: (platforms, note)}."""
-    names = ["modifiers", "elements", *CONTENT, "forms", "actions", "initializers", "values"]
+    names = ["modifiers", "elements", *CONTENT, "forms", "actions", "initializers", "values", "words"]
     sections, section = {name: {} for name in names}, None
     if LIST.exists():
         for line in LIST.read_text().splitlines():
@@ -769,27 +850,31 @@ def main():
     for name in sorted(initializers, key=str.lower):
         note = old["initializers"].get(name, ("", ""))[1] or old["elements"].get(name.split("(")[0], ("", ""))[1]
         lines.append(row(name, initializers[name], note))
-    values, styles = read_values(old)
-    values = current(values)
-    lines += ["", "[values]"]
-    for name in sorted(old["values"].keys() & values.keys(), key=str.lower):
-        lines.append(row(name, values[name], old["values"][name][1]))
+    types, taken, given = value_types()
+    words, said = read_words(old, types, given)
+    values, styles = read_values(old, types, taken)
+    values, words = current(values), current(words)
+    for section, found in (("values", values), ("words", words)):
+        lines += ["", f"[{section}]"]
+        for name in sorted(old[section].keys() & found.keys(), key=str.lower):
+            lines.append(row(name, found[name], old[section][name][1]))
     LIST.write_text("\n".join(lines).strip() + "\n")
     lines = [
-        "# Every form of SwiftUI's modifiers, each action of its modifiers and views, each initializer of its views, and",
-        "# each value that its modifiers take, with a style that writes it. scripts/swiftui-coverage.py wrote this. Do not",
-        "# edit. A form is its argument labels, without those that take code. A view comes as a template, which a page",
-        "# gives.", "", "[forms]",
+        "# Every form of SwiftUI's modifiers, each action of its modifiers and views, each initializer of its views, each",
+        "# value that its modifiers take, with a style that writes it, and each word that its views take, with an element",
+        "# that says it. scripts/swiftui-coverage.py wrote this. Do not edit. A form is its argument labels, without those",
+        "# that take code. A view comes as a template, which a page gives.", "", "[forms]",
     ]
     lines += [row(form, forms[form]) for form in sorted(forms, key=str.lower)]
     lines += ["", "[actions]"] + [row(name, actions[name]) for name in sorted(actions, key=str.lower)]
     lines += ["", "[initializers]"] + [row(name, initializers[name]) for name in sorted(initializers, key=str.lower)]
     lines += ["", "[values]"] + [row(name, values[name], styles[name]) for name in sorted(values, key=str.lower)]
+    lines += ["", "[words]"] + [row(name, words[name], said[name]) for name in sorted(words, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
     of_content = sum(len(names) for names in contents.values())
     print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {of_content} modifiers of elements without "
-          f"a view, {len(forms)} forms, {len(actions)} actions, {len(initializers)} initializers and {len(values)} values to "
-          f"{LIST.parent}")
+          f"a view, {len(forms)} forms, {len(actions)} actions, {len(initializers)} initializers, {len(values)} values "
+          f"and {len(words)} words to {LIST.parent}")
 
 
 if __name__ == "__main__":

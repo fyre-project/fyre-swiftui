@@ -51,14 +51,7 @@ struct SignInWithAppleButtonView: View {
     }
 
     private var label: SignInWithAppleButton.Label? {
-        node.attributeValue(for: "type", expected: "signIn, signUp or continue", session: activeSession) {
-            switch $0 {
-            case "signIn": .signIn
-            case "signUp": .signUp
-            case "continue": .continue
-            default: nil
-            }
-        }
+        node.words(for: "type", SignInLabelParseStrategy(), session: activeSession)
     }
 
     private var requestedScopes: [ASAuthorization.Scope]? {
@@ -139,4 +132,17 @@ struct AppleSignIn: Sendable {
 
 extension EnvironmentValues {
     @Entry var appleSignIn = AppleSignIn()
+}
+
+struct SignInLabelParseStrategy: PlainWords {
+    static let expected = "signIn, signUp or continue"
+
+    func parse(_ value: String) throws -> SignInWithAppleButton.Label {
+        switch value.word {
+        case "signIn": .signIn
+        case "signUp": .signUp
+        case "continue": .continue
+        default: throw PlainWordsError.unknown
+        }
+    }
 }

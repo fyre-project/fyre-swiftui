@@ -879,6 +879,14 @@ struct ModifierParserTests {
         }
 
         // Invalid option bounds (.speed(0), .repeat(0)) must fail cleanly
+        // SwiftUI has these only as on or off, so nothing would happen when the value changes.
+        for effect in ["scale", "scale.up", "scale.up.byLayer", "appear", "disappear.byLayer", "drawOn", "drawOff.reversed"] {
+            #expect(!parser.parse("symbolEffect(.\(effect), isActive: attr(rings))").hasIssues, "\(effect)")
+            #expect(!parser.parse("symbolEffect(.\(effect))").hasIssues, "\(effect)")
+            let message = parser.parse("symbolEffect(.\(effect), value: attr(rings))").issues.first?.message ?? ""
+            #expect(message.contains("isActive: attr(name)"), "\(effect): \(message)")
+        }
+        #expect(!parser.parse("symbolEffect(.wiggle.left, value: attr(rings))").hasIssues)
         #expect(parser.parse("symbolEffect(.bounce, options: .speed(0))").modifiers.first?.issue?.code == "FYRE-MOD-002")
         #expect(parser.parse("symbolEffect(.bounce, options: .repeat(0))").modifiers.first?.issue?.code == "FYRE-MOD-002")
     }
