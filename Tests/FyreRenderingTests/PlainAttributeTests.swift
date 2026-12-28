@@ -143,6 +143,21 @@ struct PlainAttributeTests {
         }
     }
 
+    @Test("A style reads a color as CSS writes it, also with spaces: in a stylesheet, in the element's own style and from attr()", arguments: [
+        #"<vml><head><style>Text { foregroundStyle(attr(tint type(color))); }</style></head><body><Text tint="rgb(255 0 0 / 50%)">One</Text></body></vml>"#,
+        #"<vml><body><Text tint="rgb(255 0 0 / 50%)" style="foregroundStyle(attr(tint type(color)))">One</Text></body></vml>"#,
+        #"<vml><head><style>Text { foregroundStyle(rgb(255 0 0 / 50%)); }</style></head><body><Text>One</Text></body></vml>"#,
+        #"<vml><body><Text style="foregroundStyle(hsl(0 100% 50% / 0.5))">One</Text></body></vml>"#,
+        #"<vml><body><Text style="foregroundStyle(RGB(255 0 0).opacity(0.5))">One</Text></body></vml>"#,
+        #"<vml><body><Text style="foregroundStyle(color(srgb 1 0 0 / 0.5))">One</Text></body></vml>"#,
+        #"<vml><body><Text style="foregroundStyle(hsl(1turn, 100%, 50%, 0.5))">One</Text></body></vml>"#,
+    ])
+    func colorOfCSS(vml: String) async throws {
+        try await expectMatch(vml, size: CGSize(width: 90, height: 40)) {
+            Text("One").foregroundStyle(Color(red: 1, green: 0, blue: 0, opacity: 0.5))
+        }
+    }
+
     @Test("Plain words, lists with commas, points, angles and bounds say the same, without a message", arguments: [
         """
         <VStack alignment="leading">
