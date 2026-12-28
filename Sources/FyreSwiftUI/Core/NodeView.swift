@@ -246,30 +246,96 @@ struct NodeContent: View {
         return sum
     }
 
+    /// What an element consists of.
+    ///
+    /// For SwiftUI, a condition inside of a modifier is as much work as the modifier itself. So most elements have only one, around everything, and
+    /// just ``other`` has more of them. When an element becomes another one of these, SwiftUI builds its view again. So that may only happen where it
+    /// has to happen anyway, because other modifiers come or go.
+    private enum Look {
+        /// A text or an image with a style that fits into the usual layer.
+        case text(SwiftUI.Text, FyreFastStyle)
+        case image(SwiftUI.Image, FyreFastStyle)
+        /// Another element with its style, but without a state that has to stay.
+        case element(AnyView, FyreFastStyle)
+        case formElement(AnyView, FyreFastStyle)
+        case other(Content)
+    }
+
+    /// What is inside the style of an element, or has it already.
+    private enum Content {
+        case text(TextView, TextView.Parts)
+        case view(FyreElementRegistry.ViewRenderResult)
+    }
+
     @ViewBuilder
     private var trackedElementView: some View {
-        let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = fyreContext.engine?.registry {
-            let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let view = resolvedElementView(
-                registry: registry,
-                modifierCollection: styleAndZOrder.modifierCollection,
-                zOrderBase: styleAndZOrder.zOrderBase
-            )
-            let content = withAccessibility(view, isStructural: isStructural)
-            if isStructural {
-                content
-            } else {
-                markingWrongValue(tracked(content, zOrderBase: styleAndZOrder.zOrderBase), registry: registry)
+            let (modifiers, zOrderBase) = resolveElementStyleAndZOrder(registry: registry)
+            let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+            switch look(registry: registry, modifiers: modifiers, zOrderBase: zOrderBase, isPlain: !isStructural && !bridge.isNeeded) {
+            case .text(let text, let layer):
+                tracked(layer.layer(on: text, groupZIndex: groupZIndex).disabled(node.isDisabled), zOrderBase: zOrderBase)
+            case .image(let image, let layer):
+                tracked(layer.layer(on: image, groupZIndex: groupZIndex).disabled(node.isDisabled), zOrderBase: zOrderBase)
+            case .element(let view, let layer):
+                tracked(element(view, layer, zOrderBase: zOrderBase), zOrderBase: zOrderBase)
+            case .formElement(let view, let layer):
+                tracked(element(view, layer, zOrderBase: zOrderBase), zOrderBase: zOrderBase).modifier(FyreWrongValueMark(node: node))
+            case .other(let content):
+                let view = withAccessibility(
+                    otherView(content, registry: registry, modifierCollection: modifiers, zOrderBase: zOrderBase), bridge: bridge
+                )
+                if isStructural {
+                    view
+                } else {
+                    markingWrongValue(tracked(view, zOrderBase: zOrderBase), registry: registry)
+                }
             }
         } else {
-            let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
+            let content = withAccessibility(
+                unknownElementFallback(boundContext: nodeContext),
+                bridge: FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+            )
             if isStructural {
                 content
             } else {
                 tracked(content, zOrderBase: parentZOrder)
             }
         }
+    }
+
+    private var isStructural: Bool { Self.structuralContainerTags.contains(node.tagName) }
+
+    /// `isPlain` says that nothing but `disabled` is around the element and its style.
+    private func look(registry: FyreElementRegistry, modifiers: ModifierCollection, zOrderBase: Int, isPlain: Bool) -> Look {
+        let context = nodeContext
+        var surroundings = FyreElementSurroundings(context: context, timeZone: timeZone)
+        if registry.isBuiltInText(node.tagName) {
+            surroundings.environment = FyreElementEnvironment(node: node, context: context, zOrder: zOrderBase)
+            surroundings.groupZIndex = groupZIndex
+            let view = TextView(node: node, in: surroundings), text = view.parts
+            guard isPlain, text.isPlain, let style = text.modifiers.parts else { return .other(.text(view, text)) }
+            return style.isOnlyLayer ? .text(text.text, style.layer) : .element(style.applied(to: text.text), style.layer)
+        }
+        if isPlain, registry.isBuiltInImage(node.tagName), let image = ImageView(node: node, in: context).parts(groupZIndex: groupZIndex) {
+            guard let style = image.modifiers.parts else { return .other(.view(.rendered(AnyView(image.view)))) }
+            return style.isOnlyLayer ? .image(image.image, style.layer) : .element(style.applied(to: image.image), style.layer)
+        }
+        let result = registry.renderViewResult(for: node, in: surroundings, onError: report)
+        guard isPlain, case .rendered(let view) = result, !FyreControlAttributes.areOnControl(node),
+              !registry.isContextSpecificModifierView(node.tagName), let style = modifiers.on(node, groupZIndex: groupZIndex).parts
+        else { return .other(.view(result)) }
+        let control = withFocus(view, registry: registry), styled = style.isOnlyLayer ? control : style.applied(to: control)
+        return takesPartInForm(in: registry) ? .formElement(styled, style.layer) : .element(styled, style.layer)
+    }
+
+    private func element(_ view: AnyView, _ layer: FyreFastStyle, zOrderBase: Int) -> some View {
+        layer.layer(on: view, groupZIndex: groupZIndex)
+            .environment(\.fyreGroupZIndex, 0)
+            .environment(node)
+            .environment(\.fyreContext, nodeContext)
+            .environment(\.fyreZOrder, zOrderBase)
+            .disabled(node.isDisabled)
     }
 
     /// Lets the tab know where the element is. This is no modifier of its own, for which SwiftUI would need more time.
@@ -283,8 +349,7 @@ struct NodeContent: View {
 
     /// Most elements have nothing for VoiceOver, and a long page opens faster without an empty layer around each of them.
     @ViewBuilder
-    private func withAccessibility(_ content: some View, isStructural: Bool) -> some View {
-        let bridge = FyreAccessibilityBridgeModifier(node: node, isFrozenSnapshot: isFrozenSnapshot, isStructuralContainer: isStructural)
+    private func withAccessibility(_ content: some View, bridge: FyreAccessibilityBridgeModifier) -> some View {
         if bridge.isNeeded {
             content.modifier(bridge)
         } else {
@@ -298,10 +363,14 @@ struct NodeContent: View {
         return AnyView(control.modifier(FyreControlFocus(node: node, session: activeSession, isFrozen: isFrozenSnapshot)))
     }
 
+    private func takesPartInForm(in registry: FyreElementRegistry) -> Bool {
+        registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none
+    }
+
     /// Only what takes part in a form can have a wrong value.
     @ViewBuilder
     private func markingWrongValue(_ content: some View, registry: FyreElementRegistry) -> some View {
-        if registry.elementDescriptor(for: node.tagName)?.formRole ?? .none != .none {
+        if takesPartInForm(in: registry) {
             content.modifier(FyreWrongValueMark(node: node))
         } else {
             content
@@ -309,43 +378,40 @@ struct NodeContent: View {
     }
 
     @ViewBuilder
-    private func resolvedElementView(
+    private func otherView(
+        _ content: Content,
         registry: FyreElementRegistry,
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
-        if registry.isBuiltInText(node.tagName) {
-            // A long page has thousands of texts, so this has no `AnyView`. A text applies its style itself, and puts its element into the
-            // environment only where the style can ask for it.
-            TextView(node: node, in: FyreElementSurroundings(
-                context: nodeContext, timeZone: timeZone,
-                environment: FyreElementEnvironment(node: node, context: nodeContext, zOrder: zOrderBase), groupZIndex: groupZIndex
-            )).body
-        } else {
-            registeredView(registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
+        switch content {
+        case .text(let view, let parts):
+            view.view(of: parts)
+        case .view(let result):
+            registeredView(result, registry: registry, modifierCollection: modifierCollection, zOrderBase: zOrderBase)
         }
+    }
+
+    private func report(_ error: any Error) {
+        FyreDiagnostics.emit(
+            code: .view001,
+            message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
+            hint: "Inspect the registered view builder for '<\(node.tagName)>' and validate required attributes before throwing.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "view-error:\(node.id):\(node.tagName)",
+            deferSessionRecord: true
+        )
     }
 
     @ViewBuilder
     private func registeredView(
+        _ renderResult: FyreElementRegistry.ViewRenderResult,
         registry: FyreElementRegistry,
         modifierCollection: ModifierCollection,
         zOrderBase: Int
     ) -> some View {
         let boundContext = nodeContext
-        let surroundings = FyreElementSurroundings(context: boundContext, timeZone: timeZone)
-        let renderResult = registry.renderViewResult(for: node, in: surroundings, onError: { error in
-            FyreDiagnostics.emit(
-                code: .view001,
-                message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
-                hint: "Inspect the registered view builder for '<\(node.tagName)>' and validate required attributes before throwing.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "view-error:\(node.id):\(node.tagName)",
-                deferSessionRecord: true
-            )
-        })
-
         switch renderResult {
         case .rendered(let view):
             let rendered = withFocus(view, registry: registry)

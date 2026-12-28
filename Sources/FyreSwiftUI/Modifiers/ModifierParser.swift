@@ -683,13 +683,23 @@ final class ModifierParser {
 // MARK: - Modifier Collection (ViewModifier)
 
 /// The values of ``FyreFastStyleLayer``.
-private struct FyreFastStyle {
-    var opacity: Double = 1.0
-    var effect = StyleEffect()
-    var offset = CGSize.zero
-    var blurRadius: CGFloat = 0.0
-    var blurOpaque: Bool = false
-    var zIndex: Double?
+struct FyreFastStyle {
+    fileprivate(set) var opacity: Double = 1.0
+    fileprivate var effect = StyleEffect()
+    fileprivate(set) var offset = CGSize.zero
+    fileprivate(set) var blurRadius: CGFloat = 0.0
+    fileprivate(set) var blurOpaque: Bool = false
+    fileprivate(set) var zIndex: Double?
+
+    /// The same as the layer, for an element without room for a scale and a rotation. SwiftUI needs less time for this than for a modifier.
+    @MainActor
+    func layer(on view: some View, groupZIndex: Double) -> some View {
+        view
+            .opacity(opacity)
+            .blur(radius: blurRadius, opaque: blurOpaque)
+            .offset(offset)
+            .zIndex(zIndex ?? groupZIndex)
+    }
 }
 
 /// Concrete, zero-`AnyView` visual modifier layer applied unconditionally on `ModifierCollection`
@@ -739,6 +749,26 @@ struct ModifierCollection: ViewModifier, Sendable {
     /// Whether the view has room for a scale and a rotation, also while it has none.
     var hasEffect: Bool { !viewState.isEmpty }
 
+    /// The style of an element without a ``FyreViewState``, in two parts: what SwiftUI builds again when it changes, and the values of the layer around that.
+    struct Parts {
+        fileprivate let modifiers: ArraySlice<AnyRuntimeViewModifier>
+        let layer: FyreFastStyle
+
+        /// Whether the layer is all.
+        var isOnlyLayer: Bool { modifiers.isEmpty }
+
+        /// `view` with all that is not in the layer.
+        @MainActor
+        func applied(to view: some View) -> AnyView { ModifierCollection.applyDynamic(modifiers, to: view) }
+    }
+
+    /// `nil` if the view has room for what comes later, see ``SlottedModifiers``.
+    var parts: Parts? {
+        guard !hasEffect else { return nil }
+        let (dynamic, fast) = Self.decompose(modifiers, hasEffect: false)
+        return Parts(modifiers: dynamic, layer: fast)
+    }
+
     /// Whether something in it can ask for its element or for the page. When that changes, SwiftUI builds the view again anyway.
     var needsEnvironment: Bool { hasEffect || !Self.decompose(modifiers, hasEffect: false).dynamic.isEmpty }
 
@@ -783,12 +813,7 @@ struct ModifierCollection: ViewModifier, Sendable {
             Self.applyDynamic(dynamic, to: content)
                 .modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
         } else if let groupZIndex {
-            // The same as the layer.
-            content
-                .opacity(fast.opacity)
-                .blur(radius: fast.blurRadius, opaque: fast.blurOpaque)
-                .offset(fast.offset)
-                .zIndex(fast.zIndex ?? groupZIndex)
+            fast.layer(on: content, groupZIndex: groupZIndex)
         } else {
             content.modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
         }
@@ -878,7 +903,7 @@ struct ModifierCollection: ViewModifier, Sendable {
     @MainActor
     private static func applyDynamic(
         _ slice: ArraySlice<AnyRuntimeViewModifier>,
-        to content: Content
+        to content: some View
     ) -> AnyView {
         var cursor = slice.startIndex
         let end = slice.endIndex

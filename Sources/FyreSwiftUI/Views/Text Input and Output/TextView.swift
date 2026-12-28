@@ -102,7 +102,23 @@ struct TextView: View {
         node.words(for: "dateStyle", DateStyleParseStrategy(), session: surroundings.context.session) ?? .date
     }
 
-    var body: some View {
+    /// What a text consists of.
+    @MainActor
+    struct Parts {
+        let text: SwiftUI.Text
+        let modifiers: ModifierCollection
+        fileprivate let usesSizeDependentVariant: Bool
+        fileprivate let links: Links
+
+        /// Whether there is nothing but a text and its modifiers.
+        var isPlain: Bool { !usesSizeDependentVariant && !hasLinks }
+        fileprivate var hasLinks: Bool { !links.nodes.isEmpty || links.hasMarkdown }
+    }
+
+    var body: some View { view(of: parts) }
+
+    /// Builds the text, and tells the page what it shows. So ask only once for each `body`.
+    var parts: Parts {
         let context = surroundings.context
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session)
@@ -110,7 +126,7 @@ struct TextView: View {
         let resolved = buildText(using: parser, session: context.session, fonts: fonts, links: links)
         // Here, because no view follows what this changes. With an `onAppear` and an `onReceive` for each text, a long page opens later, and takes
         // much longer to close.
-        let _ = reportRenderedText(resolved.plainText)
+        reportRenderedText(resolved.plainText)
         let (styledText, viewModifiers, usesSizeDependentVariant): (SwiftUI.Text, ModifierCollection, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
@@ -123,17 +139,24 @@ struct TextView: View {
                 return (resolved.text, .empty, false)
             }
         }()
-
-        let view = Self.styled(
-            Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant), with: viewModifiers.on(node, groupZIndex: surroundings.groupZIndex),
-            in: surroundings.environment
+        return Parts(
+            text: styledText, modifiers: viewModifiers.on(node, groupZIndex: surroundings.groupZIndex),
+            usesSizeDependentVariant: usesSizeDependentVariant, links: links
         )
-        if links.nodes.isEmpty, !links.hasMarkdown {
-            view
-        } else {
+    }
+
+    @ViewBuilder
+    func view(of parts: Parts) -> some View {
+        let context = surroundings.context, links = parts.links
+        let view = Self.styled(
+            Self.variant(of: parts.text, sizeDependent: parts.usesSizeDependentVariant), with: parts.modifiers, in: surroundings.environment
+        )
+        if parts.hasLinks {
             view.modifier(
                 PageLinks(node: node, links: links.nodes.isEmpty ? nil : links, session: context.session, isFrozen: context.isFrozenSnapshot)
             )
+        } else {
+            view
         }
     }
 

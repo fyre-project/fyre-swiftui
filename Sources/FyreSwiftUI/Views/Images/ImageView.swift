@@ -63,28 +63,34 @@ struct ImageView: View {
         return node.presenceBool(for: "decorative", session: context.session)
     }
 
+    /// What an image consists of.
+    struct Parts {
+        let image: SwiftUI.Image
+        let modifiers: ModifierCollection
+
+        var view: some View { image.modifier(modifiers) }
+    }
+
     @ViewBuilder
     var body: some View {
-        let parser = context.modifierParser
-        if let baseImage = resolvedImage(using: parser) {
-            switch source {
-            case let .node(node):
-                let (modifiedImage, viewModifiers): (SwiftUI.Image, ModifierCollection) = {
-                    guard node.hasEffectiveStyle else {
-                        return (baseImage, .empty)
-                    }
-                    let parsed = parser?.parse(for: node)
-                        ?? ModifierParser.parseStatic(for: node)
-                    if parsed.hasIssues {
-                        FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
-                    }
-                    return parsed.applyToImage(baseImage)
-                }()
-                modifiedImage.modifier(viewModifiers.on(node))
-            case .image:
-                baseImage
-            }
+        if case .image(let image) = source {
+            image
+        } else if let parts = parts(groupZIndex: nil) {
+            parts.view
         }
+    }
+
+    /// `nil` if the element names no image. `groupZIndex` is for ``ModifierCollection/on(_:groupZIndex:)``.
+    func parts(groupZIndex: Double?) -> Parts? {
+        let parser = context.modifierParser
+        guard case .node(let node) = source, let image = resolvedImage(using: parser) else { return nil }
+        guard node.hasEffectiveStyle else { return Parts(image: image, modifiers: ModifierCollection.empty.on(node, groupZIndex: groupZIndex)) }
+        let parsed = parser?.parse(for: node) ?? ModifierParser.parseStatic(for: node)
+        if parsed.hasIssues {
+            FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
+        }
+        let (modifiedImage, modifiers) = parsed.applyToImage(image)
+        return Parts(image: modifiedImage, modifiers: modifiers.on(node, groupZIndex: groupZIndex))
     }
 
     /// Returns the image with image-specific modifiers applied (for embedding inside `Text` or `SharePreview`).
