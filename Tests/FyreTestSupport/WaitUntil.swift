@@ -34,8 +34,8 @@ public func waitUntil(
 
 /// Whether `condition` holds now and for the next 700 ms.
 ///
-/// Only for what a timer of the client could undo. It looks 300 ms after the way back whether a field has the keyboard, and once took it away
-/// then (#454).
+/// Only for what SwiftUI or a timer of the client could undo a moment later. The client looks 300 ms after the way back whether a field has
+/// the keyboard, and once took it away then (#454).
 @MainActor
 public func staysTrue(_ condition: @MainActor () -> Bool) async -> Bool {
     await !waitUntil(timeout: .milliseconds(700), minimumChecks: 100) { !condition() }
