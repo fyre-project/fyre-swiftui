@@ -127,13 +127,6 @@ extension FyreNode {
     }
 }
 
-extension String {
-    /// An address for the console, without a user name and a password (client-spec 5.3): `https://…@bank.example/`.
-    var withoutCredentials: String {
-        replacing(/^(\s*(?:[a-z][a-z0-9+.\-]*:)?[\/\\]{2,}|\s*https?:[\/\\]*)[^\/\\?#]*@/.ignoresCase()) { "\($0.1)…@" }
-    }
-}
-
 extension URL {
     /// Whether a browser shows what is at the address.
     var isWebsite: Bool {

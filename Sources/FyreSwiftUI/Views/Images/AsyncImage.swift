@@ -231,7 +231,7 @@ struct AsyncImage: View {
     private func reportUnusableURL(_ address: String, reason: String) {
         FyreDiagnostics.emit(
             code: .attr001,
-            message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
+            message: "Cannot show image URL \"\(address.excerpt(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
             hint: imageContext.rule,
             node: node,
             session: activeSession,

@@ -217,7 +217,7 @@ final class ModifierParser {
         }
 
         if didTruncate {
-            let preview = String(statements.joined(separator: "; ").prefix(80))
+            let preview = statements.joined(separator: "; ").excerpt(80)
             let issue = ModifierResolutionIssue(
                 code: "FYRE-MOD-004",
                 name: "style",
@@ -264,7 +264,7 @@ final class ModifierParser {
         let issue = ModifierResolutionIssue(
             code: "FYRE-MOD-004",
             name: "style",
-            rawSyntax: String(input.prefix(80)),
+            rawSyntax: input.excerpt(80),
             message: "Modifier style string exceeds maximum length of \(maxInputBytes) bytes (\(byteCount) bytes) — rejected.",
             hint: "Reduce the style attribute size below \(maxInputBytes) bytes."
         )
@@ -290,7 +290,7 @@ final class ModifierParser {
             let issue = ModifierResolutionIssue(
                 code: "FYRE-MOD-004",
                 name: "style",
-                rawSyntax: String(input.prefix(80)),
+                rawSyntax: input.excerpt(80),
                 message: "Modifier style string exceeded maximum of \(maxModifiersPerStyle) modifiers — truncated.",
                 hint: "Limit chained modifiers in a single style attribute to at most \(maxModifiersPerStyle)."
             )
@@ -327,7 +327,7 @@ final class ModifierParser {
             let issue = ModifierResolutionIssue(
                 code: "FYRE-MOD-004",
                 name: "style",
-                rawSyntax: String(input.prefix(80)),
+                rawSyntax: input.excerpt(80),
                 message: "Modifier style string exceeded maximum of \(maxModifiersPerStyle) modifiers — truncated.",
                 hint: "Limit chained modifiers in a single style attribute to at most \(maxModifiersPerStyle)."
             )
@@ -1007,6 +1007,7 @@ struct ModifierResolutionIssue: Error, Equatable {
 
     internal static func truncateRawSyntax(_ text: String, maxCharacters: Int = maxRawSyntaxLength) -> String {
         guard maxCharacters > 0 else { return "" }
+        let text = text.withoutCredentials
         guard text.count > maxCharacters else { return text }
         if maxCharacters <= 3 {
             return String(text.prefix(maxCharacters))

@@ -255,7 +255,7 @@ public enum FyreDiagnostics {
     /// Pass `dedupeKey` when emitting from SwiftUI `View.body` or attribute getters so
     /// repeated re-renders of the same malformed node emit once rather than flooding logs.
     ///
-    /// The system log keeps `message` and `hint` private. It shows the scheme and host of `address`,
+    /// Nobody sees a password that is in an address in `message` or `hint` (client-spec 5.3). The system log keeps both private. It shows the scheme and host of `address`,
     /// the one that the diagnostic is about.
     static func emit(
         code: FyreDiagnosticCode,
@@ -278,7 +278,8 @@ public enum FyreDiagnostics {
             guard recordDedupeKey(scopedKey) else { return }
         }
 
-        let message = message()
+        // What a script writes to the console is its own affair.
+        let message = category == .console ? message() : message().withoutCredentials, hint = hint?.withoutCredentials
         let event = FyreDiagnosticEvent(
             severity: severity,
             category: category,
