@@ -42,7 +42,39 @@ enum WebsiteArea {
 }
 #endif
 
-#if os(iOS) || os(visionOS)
+#if os(macOS)
+/// A press of the mouse in a website, or a pinch there. SwiftUI also tells the gestures around a web view of it.
+@MainActor
+struct WebsiteTouch {
+    static let events: NSEvent.EventTypeMask = [
+        .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp, .magnify, .rotate,
+    ]
+
+    private let isDown: Bool
+    private let time = CACurrentMediaTime()
+
+    /// `last` is what the user has done before this event. Only where it began counts: with the mouse down, the pointer can leave the website.
+    init?(_ event: NSEvent, after last: Self?) {
+        let begins: Bool
+        switch event.type {
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: (begins, isDown) = (false, false)
+        case .magnify, .rotate:
+            begins = event.phase.isEmpty || !event.phase.isDisjoint(with: [.mayBegin, .began])
+            isDown = event.phase.isDisjoint(with: [.ended, .cancelled])
+        default: (begins, isDown) = (true, true)
+        }
+        guard begins ? WebsiteArea.contains(event.window?.contentView?.hitTest(event.locationInWindow)) : last != nil else { return nil }
+    }
+
+    /// Whether what SwiftUI tells now can come from this press. A click can wait for a second one first. After that, a gesture has another cause, such
+    /// as VoiceOver, which does not press the mouse.
+    var isRecent: Bool {
+        let age = CACurrentMediaTime() - time
+        // A menu takes the release of the mouse for itself. So after a while, only the mouse knows whether it is still down.
+        return isDown ? age < 10 || NSEvent.pressedMouseButtons != 0 : age < NSEvent.doubleClickInterval + 0.5
+    }
+}
+#elseif os(iOS) || os(visionOS)
 /// A touch in a website. SwiftUI also tells the gestures around a web view of it.
 @MainActor
 struct WebsiteTouch {
@@ -66,9 +98,9 @@ struct WebsiteTouch {
 #endif
 
 extension FyreTabSession {
-    /// Whether the page can hear of a gesture now. It cannot while the user touches a website on it.
+    /// Whether the page can hear of a gesture now. It cannot while the user touches a website on it, or clicks there.
     var hearsGestures: Bool {
-        #if os(iOS) || os(visionOS)
+        #if os(iOS) || os(macOS) || os(visionOS)
         keyboard.websiteTouch?.isRecent != true
         #else
         true

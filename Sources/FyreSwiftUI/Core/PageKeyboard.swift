@@ -83,10 +83,8 @@ final class PageKeyboard {
 
     /// The views behind the page that are in a window.
     private let anchors = NSHashTable<AnchorView>.weakObjects()
-    #if !os(macOS)
-    /// The last touch, if it is one in a website.
+    /// The last touch, if it is one in a website. On a Mac, the last press of the mouse or the last pinch.
     fileprivate(set) var websiteTouch: WebsiteTouch?
-    #endif
     private weak var session: FyreTabSession?
     /// The keys that the page takes for pressed.
     private var pressedKeys: Set<Int> = []
@@ -124,8 +122,13 @@ final class PageKeyboard {
     private func listen() {
         #if os(macOS)
         // AppKit asks it before the menus, the shortcuts and the controls, and they all still get the event.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
-            self?.report(event)
+        let keys: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: keys.union(WebsiteTouch.events)) { [weak self] event in
+            if keys.contains(.init(type: event.type)) {
+                self?.report(event)
+            } else {
+                self?.websiteTouch = WebsiteTouch(event, after: self?.websiteTouch)
+            }
             return event
         }
         // After each step with a wheel, a trackpad or a scroll bar.
