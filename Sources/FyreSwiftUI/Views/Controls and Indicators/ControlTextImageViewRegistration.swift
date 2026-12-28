@@ -34,10 +34,8 @@ extension FyreElementRegistry {
         #if !os(tvOS)
         registerFormControl(
             "PhotosPicker", .files, valueAlias: nil,
-            observedAttributes: [
-                "selection", "maxSelectionCount", "selectionRange:min", "selectionRange:max", "selectionBehavior", "matching",
-                "preferredItemEncoding",
-            ]
+            observedAttributes: ["selection", "maxSelectionCount", "selectionBehavior", "matching", "preferredItemEncoding"]
+                + (PhotosPickerSelectionRange.isAvailable ? ["selectionRange:min", "selectionRange:max"] : [])
         ) { control in SystemControl(node: control.node) { PhotosPickerView(node: control.node) } }
         #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
