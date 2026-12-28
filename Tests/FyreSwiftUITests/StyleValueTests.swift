@@ -52,4 +52,27 @@ struct StyleValueTests {
         #expect(try value(".bezier(startControlPoint: UnitPoint(x: 0.2, y: 0), endControlPoint: .bottomTrailing)") == bezier)
         #expect(isRefused(".timingCurve(.easeIn)", Animation.self))
         #expect(isRefused(".bezier(startControlPoint: .top)", UnitCurve.self))
+    }
+
+    @Test func scrollTargets() throws {
+        func behavior(_ text: String) throws -> ViewAlignedScrollTargetBehavior {
+            guard case .viewAligned(let behavior) = try value(text, AnyScrollTargetBehavior.self) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: text, argument: "viewAligned")
+            }
+            return behavior
+        }
+        #expect(parts(of: try behavior(".viewAligned")) == parts(of: ViewAlignedScrollTargetBehavior()))
+        #expect(
+            parts(of: try behavior(".viewAligned(limitBehavior: .alwaysByOne)"))
+                == parts(of: ViewAlignedScrollTargetBehavior(limitBehavior: .alwaysByOne))
+        )
+        #expect(
+            parts(of: try behavior(".viewAligned(limitBehavior: .never, anchor: .center)"))
+                == parts(of: ViewAlignedScrollTargetBehavior(limitBehavior: .never, anchor: .center))
+        )
+        #expect(parts(of: try behavior(".viewAligned(anchor: nil)")) == parts(of: ViewAlignedScrollTargetBehavior(anchor: nil)))
+        #expect(parts(of: try behavior(".viewAligned(anchor: .top)")) != parts(of: try behavior(".viewAligned(anchor: .bottom)")))
+        for text in [".viewAligned(limitBehavior: .often)", ".viewAligned(anchor: middle)", ".viewAligned(.center)", ".pages"] {
+            #expect(isRefused(text, AnyScrollTargetBehavior.self), "\(text)")
+        }
 }

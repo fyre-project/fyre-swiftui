@@ -48,33 +48,45 @@ extension ScrollDismissesKeyboardMode: SyntaxConvertible {
 }
 #endif
 
-// MARK: - ScrollTargetBehavior wrapper
+// MARK: - ScrollTargetBehavior
 
-/// A type-erased scroll target behavior for use in modifiers
-struct AnyScrollTargetBehavior: ScrollTargetBehavior, SyntaxConvertible {
-    private let _updateTarget: (inout ScrollTarget, ScrollTargetBehaviorContext) -> Void
-
-    init<T: ScrollTargetBehavior>(_ behavior: T) {
-        self._updateTarget = behavior.updateTarget
-    }
-
-    func updateTarget(_ target: inout ScrollTarget, context: ScrollTargetBehaviorContext) {
-        _updateTarget(&target, context)
-    }
+/// Where scrolling stops: `.paging`, `.viewAligned` or `.viewAligned(limitBehavior: .alwaysByOne, anchor: .center)`.
+enum AnyScrollTargetBehavior: SyntaxConvertible {
+    case paging
+    case viewAligned(ViewAlignedScrollTargetBehavior)
 
     init?(syntax: ModifierExpr) {
-        guard case .member(let base, let name) = syntax,
-              base == nil else {
-            return nil
-        }
-
-        switch name {
-        case "paging":
-            self.init(PagingScrollTargetBehavior())
-        case "viewAligned":
-            self.init(ViewAlignedScrollTargetBehavior())
+        switch syntax.memberName(allowingBase: "ScrollTargetBehavior") {
+        case "paging": self = .paging
+        case "viewAligned": self = .viewAligned(.viewAligned)
         default:
-            return nil
+            guard let call = syntax.callValue, call.callee.memberName(allowingBase: "ScrollTargetBehavior") == "viewAligned",
+                  (try? call.validateArguments(allowedLabels: ["limitBehavior", "anchor"], maxUnlabeled: 0, modifier: "")) != nil
+            else { return nil }
+            var limit = ViewAlignedScrollTargetBehavior.LimitBehavior.automatic
+            if let argument = call.argument(named: "limitBehavior") {
+                guard let written = ViewAlignedScrollTargetBehavior.LimitBehavior(syntax: argument.expression) else { return nil }
+                limit = written
+            }
+            guard let argument = call.argument(named: "anchor") else {
+                self = .viewAligned(.viewAligned(limitBehavior: limit))
+                return
+            }
+            guard let anchor = UnitPoint?(syntax: argument.expression) else { return nil }
+            self = .viewAligned(.viewAligned(limitBehavior: limit, anchor: anchor))
+        }
+    }
+}
+
+extension ViewAlignedScrollTargetBehavior.LimitBehavior: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBases: ["ViewAlignedScrollTargetBehavior.LimitBehavior", "LimitBehavior"]) {
+        case "automatic": self = .automatic
+        case "always": self = .always
+        case "alwaysByFew": self = .alwaysByFew
+        case "alwaysByOne": self = .alwaysByOne
+        case "never": self = .never
+        default: return nil
         }
     }
 }
