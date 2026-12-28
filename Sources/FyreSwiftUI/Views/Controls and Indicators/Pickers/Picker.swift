@@ -9,7 +9,7 @@ import FyreBridge
 /// A control that picks one of several values.
 ///
 /// ## Attributes
-/// * `value`, or else `selection` - The value of the choice.
+/// * `selection`, or its alias `value` - The value of the choice.
 /// * `title` - Describes the picker, if it has no label.
 ///
 /// ## Children

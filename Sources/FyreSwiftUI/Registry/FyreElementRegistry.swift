@@ -190,7 +190,7 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 
 /// What the manifest says about a form control, and about no other element.
 struct FyreControlTraits: Sendable, Equatable, Hashable {
-    /// The second word for `value`, or an empty string.
+    /// The attribute that `value` is an alias of, or an empty string if it is `value` itself.
     var valueAlias = ""
     /// The element is only a control with one of these attributes. If this is empty, it always is one.
     var formRoleAttributes: [String] = []

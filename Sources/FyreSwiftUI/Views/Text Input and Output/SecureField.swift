@@ -9,7 +9,7 @@ import FyreBridge
 /// A form element for entering private text such as passwords.
 ///
 /// ## Attributes
-/// * `value`, or else `text`
+/// * `text`, or its alias `value`
 /// * `prompt`
 struct SecureField: View {
     let node: FyreNode

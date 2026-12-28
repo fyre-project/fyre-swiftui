@@ -123,7 +123,7 @@ A control is an element in which people choose a value that a `<WebForm>` sends,
 
 ```vml
 <WebForm method="get" action="/shoes">
-    <PriceRange name="price" value='{"low": 20, "high": 80}'/>
+    <PriceRange name="price" range='{"low": 20, "high": 80}'/>
     <Button type="submit">Show shoes</Button>
 </WebForm>
 ```
@@ -141,7 +141,7 @@ extension FyreElementRegistry {
 }
 ```
 
-The page writes the value as JSON, and a script reads and sets the same text. With `sendsEachMember`, the form sends the fields `price[low]` and `price[high]`, as servers read a structure. Without it, it sends the JSON as `price`.
+The page writes the value as JSON in `range`, and `value` is an alias of it, as in every form control. A script reads and sets the same text. With `sendsEachMember`, the form sends the fields `price[low]` and `price[high]`, as servers read a structure. Without it, it sends the JSON as `price`.
 
 The view gets the value as the type of the library, or `nil` without one, and tells the page a new one with `change(to:)`. It also says what is wrong with it, as `setValidity()` of a browser does:
 

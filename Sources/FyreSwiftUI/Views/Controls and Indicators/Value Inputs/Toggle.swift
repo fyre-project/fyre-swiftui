@@ -9,7 +9,7 @@ import FyreBridge
 /// A form element that controls a boolean value.
 ///
 /// ## Attributes
-/// * `value`, or else `isOn`
+/// * `isOn`, or its alias `value`
 struct Toggle: View {
     let node: FyreNode
 

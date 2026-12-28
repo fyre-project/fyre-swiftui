@@ -11,7 +11,7 @@ import FyreBridge
 /// A control that lets the user pick a date and/or time.
 ///
 /// ## Attributes
-/// * `value`, or else `selection` - The date, such as `2026-12-24T18:30`, in the time zone of the user.
+/// * `selection`, or its alias `value` - The date, such as `2026-12-24T18:30`, in the time zone of the user.
 /// * `min` - The first date that the user can choose.
 /// * `max` - The last date that the user can choose.
 /// * `displayedComponents` - `date`, `hourAndMinute`, or both (default). On Apple Watch also `hourMinuteAndSecond`.

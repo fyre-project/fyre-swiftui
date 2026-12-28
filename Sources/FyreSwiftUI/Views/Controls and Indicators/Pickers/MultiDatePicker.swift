@@ -11,7 +11,7 @@ import FyreBridge
 /// A control that allows the user to pick multiple calendar dates.
 ///
 /// ## Attributes
-/// * `value`, or else `selection` - JSON array or comma-separated list of days, such as `2026-12-24`.
+/// * `selection`, or its alias `value` - JSON array or comma-separated list of days, such as `2026-12-24`.
 /// * `min` - The first day that the user can choose.
 /// * `max` - The last day that the user can choose.
 struct MultiDatePicker: View {

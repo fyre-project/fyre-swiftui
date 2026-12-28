@@ -51,7 +51,7 @@ struct StarRating: View {
 
 Now a page can write `<StarRating name="stars" value="4"/>`. The control has all that the controls of the client have, because they are registered in the same way:
 
-- The attributes `value`, `name`, `form`, `disabled`, `required` and `readonly`. A number also has `min`, `max` and `step`, and a date `min` and `max`.
+- The attribute with its value, here `value`, and `name`, `form`, `disabled`, `required` and `readonly`. A number also has `min`, `max` and `step`, and a date `min` and `max`.
 - With `readonly`, the user cannot change a text, a date or a `.json` value, and ``FyreFormControl/isReadOnly`` says so. All others can still be changed, as in a browser.
 - A `<WebForm>` sends it, checks it, and sets it back with `reset`.
 - A script reads and sets `value`, and the page hears `input` and `change`.
@@ -70,7 +70,7 @@ There is no binding to the value: the value comes down from the page, and what t
 | `.files` | `[URL]` | `<PhotosPicker>` |
 | `.json(PriceRange.self)` | `PriceRange?` | a type of your own |
 
-`valueAlias` is a second word that a page can write instead of `value`, such as `isOn` for a `<Toggle>`. Say `nil` if there is none.
+`valueAlias` says which attribute `value` is an alias of. For a `<Toggle>`, that is `isOn`, as in SwiftUI: a page writes `<Toggle isOn="true">`, and `value="true"` means the same. Say `nil` if the attribute is `value` itself, as for a `<Slider>` and these stars.
 
 If the user has entered something that is wrong, say so with ``FyreFormControl/setValidity(_:)``. Then the form does not send. [Write an Add-on Library](doc:WritingALibrary#Add-a-Form-Control) shows this with a value of several parts.
 

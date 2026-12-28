@@ -11,7 +11,7 @@ import FyreBridge
 /// Presents a system color picker when tapped.
 ///
 /// ## Attributes
-/// * `value`, or else `selection` - Any color of CSS, such as `#1a2b3c` or `rebeccapurple`.
+/// * `selection`, or its alias `value` - Any color of CSS, such as `#1a2b3c` or `rebeccapurple`.
 /// * `supportsOpacity` - Enables transparent color selection (defaults to `true`).
 struct ColorPicker: View {
     let node: FyreNode

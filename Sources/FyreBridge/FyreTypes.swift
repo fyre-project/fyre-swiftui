@@ -1335,7 +1335,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     /// The element only has this role with one of these attributes, whatever it says. If this is empty, it always has it.
     public let formRoleAttributes: [String]
     public let controlStateSchema: FyreControlStateSchema
-    /// The second word for `value` of a form control, such as `isOn`, or an empty string. `value` counts first.
+    /// The attribute of a form control that `value` is an alias of, such as `isOn`, or an empty string if it is `value` itself.
     public let valueAlias: String
     /// The attributes that hold the value of an element that is no form control, such as `isExpanded`. The first one that the
     /// element has counts, here and below.
@@ -1435,7 +1435,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.dispatchedEvents = dispatchedEvents
     }
 
-    /// The attributes that hold the value, the first of them counts. A form control has it in `value` and its alias.
+    /// The attributes that hold the value, the first of them counts. A form control has it in one attribute and its alias `value`.
     package var valueNames: [String] {
         formRole == .control ? ["value"] + (valueAlias.isEmpty ? [] : [valueAlias]) : valueAttributes
     }

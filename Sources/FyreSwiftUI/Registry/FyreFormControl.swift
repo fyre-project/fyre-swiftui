@@ -335,18 +335,19 @@ extension FyreElementRegistry {
     /// }
     /// ```
     ///
-    /// The page writes `<StarRating name="stars" value="4"/>`. Every form control has `value`, `name`, `form`, `disabled`, `required` and
-    /// `readonly`, a script finds its value in `value`, and the page hears `input` and `change`. A number also has `min`, `max` and
-    /// `step`, a date `min` and `max`, and a text `focus`, `blur` and, unless it always has several lines (``FyreStateAttribute``
-    /// `.multiline` without the name of an attribute), `submit`. The client's own controls are registered in the same way.
+    /// The page writes `<StarRating name="stars" value="4"/>`. Every form control has `name`, `form`, `disabled`, `required` and
+    /// `readonly`, and `value` as an alias of the attribute with its value. A script finds the value in `value`, and the page hears
+    /// `input` and `change`. A number also has `min`, `max` and `step`, a date `min` and `max`, and a text `focus`, `blur` and,
+    /// unless it always has several lines (``FyreStateAttribute`` `.multiline` without the name of an attribute), `submit`. The
+    /// client's own controls are registered in the same way.
     ///
     /// A control can have any view, with children, slots, attributes and events of its own. The names that a page cannot write are
     /// refused with `FYRE-TAG-004`, as for ``registerView(_:descriptor:_:)``.
     ///
     /// - Parameters:
     ///   - type: What the user chooses, such as `.text` or `.numeric`, or `.json(PriceRange.self)` for a type of the app.
-    ///   - valueAlias: A second word for `value` that the page can write instead, such as `isOn` for a `<Toggle>`, or `nil`. `value`
-    ///     counts first.
+    ///   - valueAlias: The attribute that `value` is an alias of, such as `isOn` for a `<Toggle>`, or `nil` if the page only writes
+    ///     `value`.
     ///   - onlyWithValue: The element is only a control if the page has written its value, as a `<List>` is only with a `selection`.
     ///   - role: The role for assistive technologies, instead of the one of the type.
     ///   - defaultValue: The value without an attribute, as the page would write it.
