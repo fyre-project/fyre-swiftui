@@ -41,6 +41,8 @@ final class FyreImageFile: Sendable {
         var decoding: Task<FyreDecodedImage, any Error>?
     }
 
+    /// With fewer pixels for each one on the screen, an image looks soft.
+    static let sharpness: CGFloat = 1.4
     private static let smallestSide: CGFloat = 200
     /// Not every graphics chip draws an image with a longer side.
     private static let longestSide: CGFloat = 8192
@@ -119,8 +121,7 @@ final class FyreImageFile: Sendable {
     func halvings(for pixels: CGSize?) -> Int {
         var halvings = fewestHalvings
         guard let pixels, !isSmall else { return halvings }
-        // With fewer than 1.4 pixels for each one on the screen, an image looks soft.
-        let needed = 1.4 * max(pixels.width / CGFloat(width), pixels.height / CGFloat(height)) * side(halved: 0)
+        let needed = Self.sharpness * max(pixels.width / CGFloat(width), pixels.height / CGFloat(height)) * side(halved: 0)
         while side(halved: halvings + step) >= max(needed, Self.smallestSide) { halvings += step }
         return halvings
     }

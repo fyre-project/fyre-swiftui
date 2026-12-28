@@ -277,12 +277,12 @@ struct FormDataTests {
             // A form always has these two signs between two lines, as in a browser.
             expected.append("note=Dear Ada,\r\nhello")
             #endif
-            switchToggle()
+            await switchToggle()
             window.choose(1)
             expected += ["news=weekly", "plan=Team"]
             #if !os(tvOS)
-            window.slide(to: 7, of: 10)
-            window.step(to: 4)
+            await window.slide(to: 7, of: 10)
+            await window.step(to: 4)
             for (index, date) in ["2026-12-25T06:45:00Z", "2026-10-25T22:30:00Z", "2001-01-01T06:05:00Z"].enumerated() {
                 window.pick(try Date(date, strategy: .iso8601), in: index)
             }
@@ -331,9 +331,9 @@ struct FormDataTests {
         }
 
         /// On an Apple TV, SwiftUI draws the switch itself.
-        private func switchToggle() {
+        private func switchToggle() async {
             #if !os(tvOS)
-            window.switchToggle()
+            await window.switchToggle()
             #else
             if let toggle = node("news") { session.editControl(toggle.id, state: .checked(true), isFinal: true) }
             #endif

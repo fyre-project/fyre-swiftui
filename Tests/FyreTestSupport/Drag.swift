@@ -160,6 +160,35 @@ extension NSPasteboardItem {
 #elseif os(iOS) || os(visionOS)
 import SwiftUI
 import UIKit
+#if os(visionOS)
+import simd
+
+/// On a Vision Pro, something can also be dropped onto a model. So since visionOS 27.3, SwiftUI asks every drop with this protocol where it
+/// is. UIKit does not publish it, but every drop of the system has it.
+@MainActor
+@objc(UIEntityDragDropSession)
+private protocol EntityDropSession {
+    var _manipulatorType: Int { get }
+    var _manipulatorSourceGroup: Int { get }
+    var _manipulatorOrientationInRealityCoordinateSpace: simd_quatf { get }
+    var _serverHitTestedResponder: AnyObject? { get }
+    // Both return a point with three numbers, which come back in the same way as the first three of a rectangle.
+    func location(inEntity entity: OpaquePointer?) -> CGRect
+    func location(inRealityCoordinateSpace space: AnyObject?) -> CGRect
+}
+
+extension Drag: @MainActor EntityDropSession {
+    fileprivate var _manipulatorType: Int { 0 }
+    fileprivate var _manipulatorSourceGroup: Int { 0 }
+    fileprivate var _manipulatorOrientationInRealityCoordinateSpace: simd_quatf { simd_quatf(ix: 0, iy: 0, iz: 0, r: 1) }
+    fileprivate var _serverHitTestedResponder: AnyObject? { window.hitTest(location(in: window), with: nil) }
+    fileprivate func location(inEntity entity: OpaquePointer?) -> CGRect { .zero }
+
+    fileprivate func location(inRealityCoordinateSpace space: AnyObject?) -> CGRect {
+        CGRect(origin: location(in: space as? UIView ?? window), size: .zero)
+    }
+}
+#endif
 
 /// Drags something onto the middle of a window, as UIKit would.
 @MainActor
@@ -170,7 +199,7 @@ public final class Drag: NSObject, @MainActor UIDropSession {
     public let localDragSession: (any UIDragSession)? = nil
     public let allowsMoveOperation = true
     public let isRestrictedToDraggingApplication = false
-    private let window: UIWindow
+    fileprivate let window: UIWindow
 
     public init(of items: [NSItemProvider], in window: UIWindow) {
         self.items = items.map(UIDragItem.init)

@@ -391,9 +391,14 @@ private final class Room: Sendable {
     var size: CGSize { largest.withLock { $0 } }
 
     /// The views around ask a view several times, also how small or large it can be. So the largest offer with an end counts.
-    func note(_ offer: ProposedViewSize) {
-        let offer = offer.replacingUnspecifiedDimensions(by: .zero)
+    ///
+    /// `scaledToFit()` and `scaledToFill()` offer a room with the shape of the `placeholder`, but the image can have another one. Mostly
+    /// its width is right, because a page scrolls down. So for the height, the image only gets one pixel for each one on the screen.
+    func note(_ offer: ProposedViewSize, for placeholder: CGSize = .zero) {
+        var offer = offer.replacingUnspecifiedDimensions(by: .zero)
         guard offer.width.isFinite, offer.height.isFinite else { return }
+        let (area, sameArea) = (offer.width * placeholder.height, offer.height * placeholder.width)
+        if area > 0, abs(area - sameArea) < area / 100 { offer.height /= FyreImageFile.sharpness }
         largest.withLock { $0 = CGSize(width: max($0.width, offer.width), height: max($0.height, offer.height)) }
     }
 }
@@ -403,8 +408,9 @@ private struct RoomLayout: Layout {
     let room: Room
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        room.note(proposal)
-        return subviews.first?.sizeThatFits(proposal) ?? .zero
+        guard let placeholder = subviews.first else { return .zero }
+        room.note(proposal, for: placeholder.sizeThatFits(.unspecified))
+        return placeholder.sizeThatFits(proposal)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

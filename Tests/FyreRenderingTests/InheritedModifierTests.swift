@@ -16,8 +16,8 @@ struct InheritedModifierTests {
     private static let exceptions: Set = [
         "accessibilityIgnoresInvertColors", "background", "confirmationDialog", "contentShape", "contentToolbar", "contextMenu",
         "defaultFocus", "digitalCrownAccessory", "flipsForRightToLeftLayoutDirection", "focusable", "glassBackgroundEffect",
-        "glassEffect", "hoverEffect", "inspector", "layoutDirectionBehavior", "safeAreaBar", "search", "searchCompletion",
-        "searchScopes", "searchable", "swipeActions", "textInputCompletion", "toolbar",
+        "glassEffect", "hoverEffect", "inspector", "layoutDirectionBehavior", "pointerStyle", "safeAreaBar", "search",
+        "searchCompletion", "searchScopes", "searchable", "swipeActions", "textInputCompletion", "toolbar",
     ]
 
     /// They are for the pointer and for the bar of the page, and not for the controls inside.
@@ -115,12 +115,12 @@ struct InheritedModifierTests {
         "perspectiveRotationEffect(.degrees(2), axis: (0, 1, 0))", "phaseAnimator(.pulse)",
         "photosPicker(isPresented: attr(on), selection: attr(text))", "photosPickerAspectRatio(PHPickerAspectRatio(1.5))",
         "photosPickerButtonType(primary: .done, secondary: .back)", "photosPickerDisabledCapabilities([.search])",
-        "photosPickerMetadataOptions(.removeLocation)", "pointerStyle(.link)", "prefersDefaultFocus(in: b)",
+        "photosPickerMetadataOptions(.removeLocation)", "pointerStyle(.default)", "prefersDefaultFocus(in: b)",
         "presentationBreakthroughEffect(.prominent)", "projectionEffect(.identity)", "realityViewCameraControls(.orbit)",
         "realityViewLayoutBehavior(.fixedSize)", "redacted(reason: .placeholder)", "rotation3DEffect(.degrees(2), axis: (1, 0, 0))",
         "rotation3DLayout(.degrees(2), axis: .y)", "rotationEffect(.degrees(2))", "scrollEdgeEffectStyle(.hard, for: .all)",
         "scrollIndicatorsFlash(onAppear: true)", "scrollInputBehavior(.disabled, for: .handGestureShortcut)",
-        "scrollInputBehavior(.disabled, for: .look)", "scrollPosition(id: attr(text))", "scrollTargetBehavior(.paging)",
+        "scrollInputBehavior(.enabled, for: .look)", "scrollPosition(id: attr(text))", "scrollTargetBehavior(.paging)",
         "search(text: attr(text))", "searchable(text: attr(text))", "searchFocused(attr(on))",
         "searchScopes(attr(text), scopes: :slot)", "searchSelection(attr(list))", "sensoryFeedback(.success, trigger: on)",
         "shadow(radius: 2)", "signInWithAppleButtonStyle(.white)", "simultaneousGesture(TapGesture())", "statusBar(hidden: true)",

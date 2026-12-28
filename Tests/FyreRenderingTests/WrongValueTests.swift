@@ -407,12 +407,12 @@ struct WrongValueTests {
                 page.session.editControl(try #require(page.node("wrong")).id, state: state, isFinal: true)
             case .textEditor, .list, .slider, .stepper, .date, .color: break
             #else
-            case .toggle: window.switchToggle()
+            case .toggle: await window.switchToggle()
             case .picker: window.choose(1)
             case .textEditor: window.writeInEditor("Ada")
             case .list: window.selectRow(1)
-            case .slider: window.slide(to: 3, of: 10)
-            case .stepper: window.step(to: 2)
+            case .slider: await window.slide(to: 3, of: 10)
+            case .stepper: await window.step(to: 2)
             case .date: window.pick(Date(timeIntervalSinceReferenceDate: 0), in: 0)
             case .color: window.pick(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
             #endif

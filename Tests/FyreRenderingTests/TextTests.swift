@@ -98,7 +98,8 @@ struct TextTests {
         let date = Date(timeIntervalSince1970: 1_673_931_600)
         let style = "textVariant(.sizeDependent).frame(width: 90).lineLimit(1)"
         try await expectMatch(#"<Text date="\#(date.formatted(.iso8601))" style="\#(style)" />"#) {
-            Text(date, style: .date).textVariant(.sizeDependent).frame(width: 90).lineLimit(1)
+            // A page is always in a stack. Outside of one, visionOS 27.3 draws a shorter variant in another color than all other text.
+            NavigationStack { Text(date, style: .date).textVariant(.sizeDependent).frame(width: 90).lineLimit(1) }
         }
     }
 
