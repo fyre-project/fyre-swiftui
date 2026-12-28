@@ -133,7 +133,7 @@ private struct FyreScrollContainer: ViewModifier {
                 .modifier(StartAnchor(anchors: anchors, isNew: isNew))
                 .scrollPosition($position, anchor: rowPosition?.anchor)
                 .onEveryChange(of: position) { reportRow() }
-                .onScrollGeometryChange(for: Position.self) {
+                .onEveryScrollGeometryChange(for: Position.self) {
                     Position(
                         metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top,
                         hasSize: $0.containerSize.width > 0 && $0.containerSize.height > 0

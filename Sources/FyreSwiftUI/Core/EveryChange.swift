@@ -31,6 +31,18 @@ extension View {
         onGeometryChange(for: Unlike<Value>.self) { Unlike(value: value($0)) } action: { action($0.value) }
     }
 
+    /// Does what `onScrollGeometryChange` does, and hears of the last value for sure.
+    ///
+    /// SwiftUI only runs the action of its own for the first two values in a frame. When a script scrolls a page and SwiftUI moves the focus in the
+    /// same frame, the third one can be where the view stands in the end.
+    func onEveryScrollGeometryChange<Value: Equatable>(
+        for type: Value.Type,
+        of value: @escaping (ScrollGeometry) -> Value,
+        action: @escaping (_ oldValue: Value, _ newValue: Value) -> Void
+    ) -> some View {
+        modifier(EveryScrollGeometryChange(value: value, action: action))
+    }
+
     /// Does what `task(id:)` does, and starts for the last value for sure. `task(id:)` has the same limit as `onChange`.
     func task<ID: Equatable>(every id: ID, _ action: @escaping @MainActor () async -> Void) -> some View {
         modifier(EveryTask(id: id, action: action))
@@ -63,6 +75,46 @@ private struct Unlike<Value: Sendable>: Equatable, Sendable {
     let value: Value
 
     static func == (first: Self, second: Self) -> Bool { false }
+}
+
+private struct EveryScrollGeometryChange<Value: Equatable>: ViewModifier {
+    private final class Last {
+        /// SwiftUI computes each value, also those that it does not tell.
+        var seen: Value?
+        var told: Value?
+        var check: Task<Void, Never>?
+    }
+
+    let value: (ScrollGeometry) -> Value
+    let action: (Value, Value) -> Void
+
+    @State private var last = Last()
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: Value.self) { geometry in
+            let value = value(geometry)
+            last.seen = value
+            checkSoon()
+            return value
+        } action: { oldValue, newValue in
+            if newValue != last.told { tell(newValue, after: last.told ?? oldValue) }
+            checkSoon()
+        }
+    }
+
+    private func tell(_ newValue: Value, after oldValue: Value) {
+        last.told = newValue
+        action(oldValue, newValue)
+    }
+
+    /// SwiftUI tells a value in the same turn of the main thread, or never.
+    private func checkSoon() {
+        guard last.check == nil, last.told != nil, last.seen != last.told else { return }
+        last.check = Task {
+            last.check = nil
+            if let told = last.told, let seen = last.seen, seen != told { tell(seen, after: told) }
+        }
+    }
 }
 
 private struct EveryTask<ID: Equatable>: ViewModifier {
