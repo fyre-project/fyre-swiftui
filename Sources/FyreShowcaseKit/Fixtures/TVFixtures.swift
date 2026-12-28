@@ -408,14 +408,14 @@ extension ShowcaseFixtures {
 
                     <VStack alignment="leading" spacing="12" style="frame(maxWidth: .infinity, alignment: .leading)">
                         <Text style="font(.caption).bold().foregroundStyle(.secondary)">Display Name</Text>
-                        <TextField id="form-textfield" value="\(formsInitialText)" prompt="Enter display name">
+                        <TextField id="form-textfield" text="\(formsInitialText)" prompt="Enter display name">
                             <Text>Display Name</Text>
                         </TextField>
                     </VStack>
 
                     <VStack alignment="leading" spacing="12" style="frame(maxWidth: .infinity, alignment: .leading)">
                         <Text style="font(.caption).bold().foregroundStyle(.secondary)">Passphrase</Text>
-                        <SecureField id="form-securefield" value="" prompt="Enter passphrase">
+                        <SecureField id="form-securefield" text="" prompt="Enter passphrase">
                             <Text>Passphrase</Text>
                         </SecureField>
                     </VStack>

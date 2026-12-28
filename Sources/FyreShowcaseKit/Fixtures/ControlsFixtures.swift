@@ -214,15 +214,15 @@ extension ShowcaseFixtures {
         \(signUp.isAtTop ? form : "")
         <Section>
             <Text template="header">Text Inputs</Text>
-            <TextField id="form-textfield" value="\(formsInitialText)" prompt="Enter display name">
+            <TextField id="form-textfield" text="\(formsInitialText)" prompt="Enter display name">
                 <Text>Display Name</Text>
             </TextField>
-            <SecureField id="form-securefield" value="" prompt="Enter passphrase">
+            <SecureField id="form-securefield" text="" prompt="Enter passphrase">
                 <Text>Passphrase</Text>
             </SecureField>
             <VStack alignment="leading" spacing="6" style="padding(.vertical, 4)">
                 <Text style="font(.subheadline).foregroundStyle(.secondary)">Notes</Text>
-                <TextEditor id="form-texteditor" value="\(formsInitialEditorText)" style="frame(minHeight: 84).padding(6).scrollContentBackground(.hidden).background(.quinary, in: .rect(cornerRadius: 8, style: .continuous))" />
+                <TextEditor id="form-texteditor" text="\(formsInitialEditorText)" style="frame(minHeight: 84).padding(6).scrollContentBackground(.hidden).background(.quinary, in: .rect(cornerRadius: 8, style: .continuous))" />
             </VStack>
         </Section>
 

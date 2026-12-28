@@ -277,7 +277,7 @@ extension ShowcaseFixtures {
 
             <VStack alignment="leading" spacing="8" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                 <Text style="font(.caption2).bold().foregroundStyle(.blue)">TEXT &amp; TOGGLE</Text>
-                <TextField id="form-textfield" value="\(formsInitialText)" prompt="Name">
+                <TextField id="form-textfield" text="\(formsInitialText)" prompt="Name">
                     <Text>Display Name</Text>
                 </TextField>
                 <Toggle id="form-toggle" isOn="true">
