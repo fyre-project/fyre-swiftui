@@ -795,29 +795,32 @@ struct StackTests {
     @Test("A path that has to wait for the stack slides in after a push, and not if a page has come in place of another one", arguments: Reason.allCases)
     func latePath(reason: Reason) async throws {
         let session = try await FyreEngine(host: ProgrammaticMockHost()).openTab()
-        let wanted = WantedPath()
-        let follower = PathFollower(wanted: wanted, session: session, changesAtOnce: reason != .inPlaceInDestination)
+        let (wanted, stack) = (WantedPath(), NativeStack())
+        let follower = PathFollower(wanted: wanted, session: session, stack: stack, isWhole: reason != .inPlaceInDestination)
         let window = HostedWindow(follower, size: CGSize(width: 100, height: 100))
         #expect(await waitUntil { window.hasAppeared })
+        func change(to page: Int) {
+            wanted.path = [page]
+            if reason != .push { session.changesInPlace += 1 }
+            window.layout()
+        }
         wanted.path = [1]
         window.layout()
         #expect(wanted.shown.map(\.path) == [[1]])
         // The stack still has to do that, so this one waits.
-        wanted.path = [2]
-        if reason != .push { session.changesInPlace += 1 }
-        window.layout()
+        change(to: 2)
         #expect(wanted.shown.map(\.path) == [[1]])
         #expect(await waitUntil { wanted.shown.last?.path == [2] })
-        #expect(wanted.shown.map(\.isAnimated) == [true, reason == .push])
-        if reason != .push {
-            // Without a slide, a whole path has nothing to wait for. SwiftUI could still lose what a `navigationDestination` opens.
-            wanted.path = [3]
-            session.changesInPlace += 1
-            window.layout()
-            #expect(wanted.shown.last?.path == (reason == .inPlace ? [3] : [2]))
-            #expect(await waitUntil { wanted.shown.last?.path == [3] })
-            #expect(wanted.shown.last?.isAnimated == false)
-        }
+
+        let other = ShownPath(.constant([0]), in: stack) { 0 }
+        #expect(await waitUntil { stack.canChange(for: other) })
+        change(to: 3)
+        #expect(wanted.shown.last?.path == [3])
+        // Without a slide, a whole path has nothing to wait for. SwiftUI could still lose what a `navigationDestination` opens.
+        change(to: 4)
+        #expect(wanted.shown.last?.path == (reason == .inPlace ? [4] : [3]))
+        #expect(await waitUntil { wanted.shown.last?.path == [4] })
+        #expect(wanted.shown.map(\.isAnimated) == [true] + Array(repeating: reason == .push, count: 3))
         window.close()
         await session.engine.shutdown()
     }
@@ -834,25 +837,32 @@ private final class WantedPath {
 private struct PathFollower: View {
     let wanted: WantedPath
     let session: FyreTabSession
-    let changesAtOnce: Bool
+    let stack: NativeStack
+    let isWhole: Bool
 
     var body: some View {
         @Bindable var wanted = wanted
-        let follower = FollowsTab($wanted.path, of: session, changesAtOnce: changesAtOnce) { path, _ in PathReader(path: path.wrappedValue, wanted: wanted) }
-        if changesAtOnce { follower.modifier(ChangesInPlace(session: session)) } else { follower }
+        let follower = FollowsTab($wanted.path, of: session, in: stack, changesAtOnce: isWhole) { path, _ in
+            PathReader(path: path, wanted: wanted, isWhole: isWhole)
+        }
+        if isWhole { follower.modifier(ChangesInPlace(session: session)) } else { follower }
     }
 }
 
-/// Notes each path, and whether the update that brings it allows animations.
+/// Notes each path, and whether it slides. For that, a `NavigationStack` asks the update that brings its path, and a `navigationDestination` its
+/// binding.
 private struct PathReader: NSViewRepresentable {
-    let path: [Int]
+    let path: Binding<[Int]>
     let wanted: WantedPath
+    let isWhole: Bool
 
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        guard path != wanted.shown.last?.path ?? [] else { return }
-        wanted.shown.append((path, !context.transaction.disablesAnimations))
+        let page = path.wrappedValue
+        guard page != wanted.shown.last?.path ?? [] else { return }
+        let transaction = isWhole ? context.transaction : path.transaction
+        wanted.shown.append((page, !transaction.disablesAnimations))
     }
 }
 
