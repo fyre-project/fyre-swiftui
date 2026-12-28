@@ -127,4 +127,23 @@ struct StyleValueTests {
         }
         // With Reduce Motion, a symbol still comes and goes, but without the way in between.
         #expect(try !value(".drawOff", AnySymbolEffect.self).keepsMoving)
+    }
+
+    /// As everywhere else, a style of another system gives a message. Before, a list took the automatic one without a word.
+    @Test func listStyles() {
+        #if os(iOS) || os(visionOS)
+        let here = ["inset", "sidebar", "grouped", "insetGrouped"], elsewhere = ["bordered", "carousel", "elliptical"]
+        #elseif os(macOS)
+        let here = ["inset", "sidebar", "bordered"], elsewhere = ["grouped", "insetGrouped", "carousel", "elliptical"]
+        #elseif os(tvOS)
+        let here = ["grouped"], elsewhere = ["inset", "sidebar", "insetGrouped", "bordered", "carousel", "elliptical"]
+        #else
+        let here = ["carousel", "elliptical"], elsewhere = ["inset", "sidebar", "grouped", "insetGrouped", "bordered"]
+        #endif
+        for name in here + ["automatic", "plain"] {
+            #expect(ModifierParser.parseStatic("listStyle(.\(name))").issues.isEmpty, "\(name)")
+        }
+        for name in elsewhere {
+            #expect(!ModifierParser.parseStatic("listStyle(.\(name))").issues.isEmpty, "\(name)")
+        }
 }

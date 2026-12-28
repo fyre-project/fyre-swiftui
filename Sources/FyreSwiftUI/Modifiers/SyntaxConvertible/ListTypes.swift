@@ -27,50 +27,28 @@ extension ControlSize: SyntaxConvertible {
 
 // MARK: - AnyListStyle
 
-/// Type-erased list style for runtime parsing.
-/// Uses an enum internally since ListStyle has internal protocol requirements.
-struct AnyListStyle: @unchecked Sendable {
-    enum Style {
-        case automatic
-        case plain
-        case inset
-        case insetGrouped
-        case sidebar
-        case grouped
-        case bordered
-    }
+/// The styles of a list that this system has. `ListStyle` itself cannot be a value.
+enum AnyListStyle: String, Sendable, SyntaxConvertible {
+    case automatic, plain
+    #if os(iOS) || os(macOS) || os(visionOS)
+    case inset, sidebar
+    #endif
+    #if os(iOS) || os(tvOS) || os(visionOS)
+    case grouped
+    #endif
+    #if os(iOS) || os(visionOS)
+    case insetGrouped
+    #endif
+    #if os(macOS)
+    case bordered
+    #endif
+    #if os(watchOS)
+    case carousel, elliptical
+    #endif
 
-    let style: Style
-
-    init(_ style: Style) {
-        self.style = style
-    }
-}
-
-extension AnyListStyle: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        guard let name = syntax.memberName(allowingBase: "ListStyle") else {
-            return nil
-        }
-
-        switch name {
-        case "automatic":
-            self.style = .automatic
-        case "plain":
-            self.style = .plain
-        case "inset":
-            self.style = .inset
-        case "insetGrouped":
-            self.style = .insetGrouped
-        case "sidebar":
-            self.style = .sidebar
-        case "grouped":
-            self.style = .grouped
-        case "bordered":
-            self.style = .bordered
-        default:
-            return nil
-        }
+        guard let name = syntax.memberName(allowingBase: "ListStyle"), let style = Self(rawValue: name) else { return nil }
+        self = style
     }
 }
 
