@@ -150,6 +150,20 @@ struct FormControlTests {
 
     private func resolved(_ color: Color) -> Color.Resolved { color.resolve(in: EnvironmentValues()) }
 
+    /// Changes a read-only control, and says whether it has kept its value. `isReadOnly` has to say the same.
+    private func keeps<Value, Seen: Equatable>(_ id: String, changedTo value: Value, seenAs: (Value) -> Seen) throws -> Bool {
+        let control = try views(id, Value.self)
+        let before = seenAs(control.value)
+        control.change(to: value)
+        let isKept = seenAs(control.value) == before
+        #expect(control.isReadOnly == isKept, "\(id)")
+        return isKept
+    }
+
+    private func keeps<Value: Equatable>(_ id: String, changedTo value: Value) throws -> Bool {
+        try keeps(id, changedTo: value) { $0 }
+    }
+
     private static let every = """
         <Code id="code" name="code" value="a1"/>
         <Code id="byName" name="byName" text="b2"/>
@@ -291,6 +305,44 @@ struct FormControlTests {
         await answers("value", on: "code", #""y""#, in: session)
         // A control that is only one with a value sends nothing without it.
         #expect(try await send(in: session) == "code=y&rating=3&fixed=f")
+        window.close()
+    }
+
+    /// VML 6.5. The client's own controls have the same rules, whatever an element of the same type does.
+    @Test("With `readonly`, the user cannot change a text, a date or a value of the app, and can change all else")
+    func readOnly() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-controls-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "notes.txt")
+        try Data("Some notes".utf8).write(to: file)
+
+        let (session, window) = try await open("""
+            <Code id="code" name="code" value="a" readonly="true"/>
+            <Agree id="agree" name="agree" value="false" readonly="true"/>
+            <Tags id="tags" name="tags" value='["a"]' readonly="true"/>
+            <Rating id="rating" name="rating" value="3" readonly="true"/>
+            <Day id="day" name="day" value="2026-12-24" readonly="true"/>
+            <Days id="days" name="days" value="2026-12-24" readonly="true"/>
+            <Tint id="tint" name="tint" value="#ff0000" readonly="true"/>
+            <Photo id="photo" name="photo" readonly="true"/>
+            <Price id="price" name="price" value='{"low":10,"high":20}' readonly="true"/>
+            """, count: 9)
+        #expect(try keeps("code", changedTo: "b"))
+        #expect(try keeps("day", changedTo: day(26)))
+        #expect(try keeps("price", changedTo: PriceRange?.some(PriceRange(low: 7, high: 8))))
+        #expect(try !keeps("agree", changedTo: true))
+        #expect(try !keeps("tags", changedTo: ["c"]))
+        #expect(try !keeps("rating", changedTo: 4.0))
+        #expect(try !keeps("days", changedTo: Set([DateComponents(year: 2026, month: 12, day: 25)])))
+        #expect(try !keeps("tint", changedTo: Color(.sRGB, red: 0, green: 0, blue: 1), seenAs: resolved))
+        #expect(try !keeps("photo", changedTo: [file]))
+        // The last of the changes.
+        #expect(await waitUntil { (try? self.script("files", on: "photo", in: session))?.contains("notes.txt") == true })
+        #expect(try await send(in: session) == """
+            code=a&agree=true&tags=c&rating=4&day=2026-12-24&days=2026-12-25&tint=#0000ff&photo=notes.txt\
+            &price={"low":10,"high":20}
+            """)
         window.close()
     }
 

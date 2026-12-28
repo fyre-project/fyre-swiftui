@@ -156,6 +156,7 @@ struct PriceRangeView: View {
             price("Lowest price", \.low)
             price("Highest price", \.high)
         }
+        .disabled(control.isReadOnly)
         .onChange(of: control.value, initial: true) {
             control.setValidity(prices.low > prices.high ? "The lowest price is above the highest one." : nil)
         }
@@ -177,7 +178,7 @@ struct PriceRangeView: View {
 }
 ```
 
-Everything else that a control has comes from the client: `required`, `disabled`, `readonly`, `reset`, the events and the script property `value`. A view of SwiftUI that wants a `Binding` gets one from the value and `change(to:)`.
+With `readonly`, the user cannot change a value of your own: `change(to:)` does nothing, and `isReadOnly` says so, so the view disables its buttons. Everything else that a control has comes from the client: `required`, `disabled`, `reset`, the events and the script property `value`. A view of SwiftUI that wants a `Binding` gets one from the value and `change(to:)`.
 
 ## Let a Guest Ask the User
 

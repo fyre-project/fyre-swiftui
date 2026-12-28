@@ -52,6 +52,7 @@ struct StarRating: View {
 Now a page can write `<StarRating name="stars" value="4"/>`. The control has all that the controls of the client have, because they are registered in the same way:
 
 - The attributes `value`, `name`, `form`, `disabled`, `required` and `readonly`. A number also has `min`, `max` and `step`, and a date `min` and `max`.
+- With `readonly`, the user cannot change a text, a date or a `.json` value, and ``FyreFormControl/isReadOnly`` says so. All others can still be changed, as in a browser.
 - A `<WebForm>` sends it, checks it, and sets it back with `reset`.
 - A script reads and sets `value`, and the page hears `input` and `change`.
 

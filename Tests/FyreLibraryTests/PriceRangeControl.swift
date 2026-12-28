@@ -26,6 +26,7 @@ struct PriceRangeView: View {
             price("Lowest price", \.low)
             price("Highest price", \.high)
         }
+        .disabled(control.isReadOnly)
         .onChange(of: control.value, initial: true) {
             control.setValidity(prices.low > prices.high ? "The lowest price is above the highest one." : nil)
         }

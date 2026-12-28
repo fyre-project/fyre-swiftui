@@ -168,9 +168,17 @@ public struct FyreFormControl<Value> {
     /// What the page has, or what the user has chosen since.
     public var value: Value { type.read(self) }
 
-    /// Whether the user can only look at the control, such as with `readonly`. Then ``change(to:isFinal:)`` does nothing.
+    /// Whether `readonly` keeps the user from changing the value, or what a state attribute says in its place. Then
+    /// ``change(to:isFinal:)`` does nothing, and the view disables what changes the value.
+    ///
+    /// The rules are those of VML 6.5, as for the client's own controls: this is so for a text, a date and a `.json` value. With
+    /// every other type, it is always `false`, because the user can still change a switch, a number, a color and files, and
+    /// `readonly` means nothing for a choice.
     public var isReadOnly: Bool {
-        node.presenceBool(for: "readonly", session: page.session) || says(.readOnly)
+        switch type.schema {
+        case .text, .date, .json: node.presenceBool(for: "readonly", session: page.session) || says(.readOnly)
+        default: false
+        }
     }
 
     /// Tells the page what the user has chosen. It hears `input`, and with `isFinal` also `change`, once the user is done: a drag
