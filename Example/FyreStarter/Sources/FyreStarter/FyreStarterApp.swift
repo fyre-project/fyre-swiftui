@@ -21,12 +21,7 @@ struct FyreStarterApp: App {
     /// What a page can use besides the views and modifiers of SwiftUI.
     private static func makeRegistry() -> FyreElementRegistry {
         let registry = FyreElementRegistry.standard()
-        registry.registerView(
-            "StarRating",
-            descriptor: FyreElementDescriptor(
-                formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"], jsProperties: ["value"]
-            )
-        ) { node in StarRating(node: node) }
+        registry.registerFormControl("StarRating", .numeric, valueAlias: nil) { rating in StarRating(rating: rating) }
         registry.registerViewModifier("card") { arguments in
             Card(tint: try arguments.valueIfPresent("tint") ?? .blue)
         }
@@ -34,20 +29,15 @@ struct FyreStarterApp: App {
     }
 }
 
-/// Five stars. The user taps on one of them.
+/// Five stars. The user taps on one of them. There is no binding: the value comes down, and `change(to:)` tells the page.
 struct StarRating: View {
-    let node: FyreNode
-    @Environment(\.fyreContext) private var page
-
-    private var value: Double {
-        if case .numeric(let value, _, _, _) = node.controlState { value } else { 0 }
-    }
+    let rating: FyreFormControl<Double>
 
     var body: some View {
         HStack {
             ForEach(1...5, id: \.self) { star in
-                Button("\(star) of 5 stars", systemImage: Double(star) <= value ? "star.fill" : "star") {
-                    page.editControl(node.id, state: .numeric(value: Double(star)), isFinal: true)
+                Button("\(star) of 5 stars", systemImage: Double(star) <= rating.value ? "star.fill" : "star") {
+                    rating.change(to: Double(star))
                 }
             }
         }

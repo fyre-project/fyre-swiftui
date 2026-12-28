@@ -21,6 +21,7 @@ struct DocumentationTests {
         "Example/FyreStarter/Sources/FyreStarter/FyreStarterApp.swift",
         "Example/FyreShowcase/Tests/SampleTests.swift",
         "Tests/FyreLibraryTests/Roadmap.swift",
+        "Tests/FyreLibraryTests/PriceRangeControl.swift",
         "Tests/FyreLibraryTests/LibraryTests.swift",
         "Tests/FyreOwnEngineTests/CounterEngine.swift",
     ]
@@ -41,7 +42,10 @@ struct DocumentationTests {
     @Test("No page in an example has a mistake", arguments: documents + samples.prefix(2))
     func pages(document: String) async throws {
         let registry = FyreElementRegistry.standard()
-        for name in ["StarRating", "SalesChart", "Roadmap"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        for name in ["SalesChart", "Roadmap"] { registry.registerView(name) { _ in SwiftUI.EmptyView() } }
+        for name in ["StarRating", "PriceRange"] {
+            registry.registerFormControl(name, .text, valueAlias: nil) { _ in SwiftUI.EmptyView() }
+        }
         registry.registerViewModifier("roadmapSymbols") { arguments in
             _ = arguments.listIfPresent(at: 0).map { ($0.callIfPresent(at: 0, named: "flag.fill"), $0.callIfPresent(at: 1, named: "star")) }
             return EmptyModifier()

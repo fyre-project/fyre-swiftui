@@ -11,7 +11,7 @@ import FyreBridge
 /// A multi-line, long-form text editor with optional rich Markdown editing.
 ///
 /// ## Attributes
-/// * `value` / `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
+/// * `value`, or else `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing
 ///

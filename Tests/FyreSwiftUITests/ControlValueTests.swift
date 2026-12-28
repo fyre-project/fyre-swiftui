@@ -13,58 +13,57 @@ import FyreTestSupport
 struct ControlValueTests {
     @Test("The engine learns where the value of each built-in control is")
     func builtInControls() {
-        func number(_ tagName: String, _ range: ClosedRange<Int>? = nil) -> FyreElementDefinitionSpec {
-            FyreElementDefinitionSpec(
+        func control(_ tagName: String, _ schema: FyreControlStateSchema, _ alias: String = "") -> FyreElementDefinitionSpec {
+            let isDate = [.date, .multiDate].contains(schema), isNumber = schema == .numeric
+            return FyreElementDefinitionSpec(
                 tagName: tagName,
                 formRole: .control,
-                controlStateSchema: .numeric,
-                valueAttributes: ["value"],
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                stepAttributes: ["step"],
-                defaultMin: range.map { "\($0.lowerBound)" },
-                defaultMax: range.map { "\($0.upperBound)" }
+                // Without a selection, a list or a table only arranges its rows.
+                formRoleAttributes: ["List", "Table"].contains(tagName) ? ["value", "selection"] : [],
+                controlStateSchema: schema,
+                valueAlias: alias,
+                // Without a value, these are black and today. All others are off or empty.
+                defaultValue: ["ColorPicker": "#000000", "DatePicker": "now"][tagName],
+                valueIsSecret: tagName == "SecureField",
+                minAttributes: isDate || isNumber ? ["min"] : [],
+                maxAttributes: isDate || isNumber ? ["max"] : [],
+                stepAttributes: isNumber ? ["step"] : [],
+                defaultMin: tagName == "Slider" ? "0" : nil,
+                defaultMax: tagName == "Slider" ? "1" : nil
             )
         }
-        func control(_ tagName: String, _ schema: FyreControlStateSchema, _ attributes: String...) -> FyreElementDefinitionSpec {
+        /// What is open or shown is no value of a form.
+        func state(_ tagName: String, _ schema: FyreControlStateSchema, _ attribute: String) -> FyreElementDefinitionSpec {
             FyreElementDefinitionSpec(
-                tagName: tagName,
-                // What is open is no value of a form.
-                formRole: ["DisclosureGroup", "Section", "TabView"].contains(tagName) ? .none : .control,
-                controlStateSchema: schema,
-                valueAttributes: attributes,
-                // `isOn="isOn"` means nothing.
-                presenceAttributes: attributes.filter { $0 == "checked" },
-                // Without a value, these are open, black, and today. All others are closed, off or empty.
-                defaultValue: ["Section": "true", "ColorPicker": "#000000", "DatePicker": "now"][tagName],
-                valueIsSecret: tagName == "SecureField",
-                minAttributes: tagName == "DatePicker" ? ["min"] : [],
-                maxAttributes: tagName == "DatePicker" ? ["max"] : []
+                tagName: tagName, controlStateSchema: schema, valueAttributes: [attribute],
+                defaultValue: tagName == "Section" ? "true" : nil
             )
         }
         let expected = [
-            control("ColorPicker", .color, "selection", "value", "color"),
-            control("DatePicker", .date, "selection", "value", "date"),
-            control("DisclosureGroup", .checked, "isExpanded"),
+            control("ColorPicker", .color, "selection"),
+            control("DatePicker", .date, "selection"),
+            state("DisclosureGroup", .checked, "isExpanded"),
             control("List", .selection, "selection"),
             control("PhotosPicker", .files),
-            control("Picker", .selection, "selection", "value"),
-            control("Section", .checked, "isExpanded"),
-            control("SecureField", .text, "value", "text"),
-            number("Slider", 0...1),
-            number("Stepper"),
-            control("TabView", .selection, "selection"),
+            control("Picker", .selection, "selection"),
+            state("Section", .checked, "isExpanded"),
+            control("SecureField", .text, "text"),
+            control("Slider", .numeric),
+            control("Stepper", .numeric),
+            state("TabView", .selection, "selection"),
             control("Table", .selection, "selection"),
-            control("TextEditor", .text, "value", "text"),
-            control("TextField", .text, "value", "text"),
-            control("Toggle", .checked, "isOn", "checked"),
+            control("TextEditor", .text, "text"),
+            control("TextField", .text, "text"),
+            control("Toggle", .checked, "isOn"),
         ]
         let elements = FyreDialectManifest.standard.elements
         let controls = elements.filter { $0.controlStateSchema != .none || !$0.valueAttributes.isEmpty }.map {
             FyreElementDefinitionSpec(
                 tagName: $0.tagName,
                 formRole: $0.formRole,
+                formRoleAttributes: $0.formRoleAttributes,
                 controlStateSchema: $0.controlStateSchema,
+                valueAlias: $0.valueAlias,
                 valueAttributes: $0.valueAttributes,
                 presenceAttributes: $0.presenceAttributes,
                 defaultValue: $0.defaultValue,
@@ -79,30 +78,36 @@ struct ControlValueTests {
         #expect(controls == expected)
     }
 
-    @Test("A script finds the value of each built-in control under the name of its first attribute")
+    @Test("A script finds the value of each built-in control in `value` and under its alias")
     func scriptProperties() {
         for element in FyreDialectManifest.standard.elements {
-            guard let name = element.valueAttributes.first else { continue }
-            #expect(element.jsProperties.contains(name), "\(element.tagName)")
+            let names = element.formRole == .control
+                ? ["value"] + (element.valueAlias.isEmpty ? [] : [element.valueAlias])
+                : Array(element.valueAttributes.prefix(1))
+            #expect(names.allSatisfy(element.jsProperties.contains), "\(element.tagName)")
         }
     }
 
     @Test("Stylesheets know what an attribute says about a control", arguments: [
         ("<TextField required='true' />", ["invalid"]),
         ("<TextField required='true' value='Ada' />", []),
+        ("<TextField required='true' text='Ada' />", []),
         ("<TextField prompt='Name' />", ["placeholder-shown"]),
         ("<TextField prompt='Name' value='Ada' />", []),
         ("<SecureField prompt='Password' required='true' />", ["invalid", "placeholder-shown"]),
         ("<TextEditor required='true' />", ["invalid"]),
         ("<Toggle required='true' />", ["invalid"]),
         ("<Toggle required='true' isOn='true' />", ["checked"]),
-        ("<Toggle checked='' />", ["checked"]),
+        ("<Toggle value='true' />", ["checked"]),
+        // SwiftUI has no `checked`, so it says nothing.
+        ("<Toggle checked='' />", []),
         ("<Section />", ["checked"]),
         ("<Section isExpanded='false' />", []),
         ("<DisclosureGroup />", []),
         ("<Picker required='true' />", ["invalid"]),
         ("<Picker required='true' selection='a' />", []),
         ("<List selection='' required='true' />", ["invalid"]),
+        ("<List value='' required='true' />", ["invalid"]),
         ("<Table selection='' required='true' />", ["invalid"]),
         // Without a selection, it only arranges its rows, and is no control.
         ("<List required='true' />", []),
@@ -126,6 +131,7 @@ struct ControlValueTests {
     @Test("A list and a table show every row that the page selects", arguments: ["List", "Table"], [
         #"selection='["b", "c"]'"#,
         #"selection=' [ "b" , "c" ] '"#,
+        #"value='["b", "c"]'"#,
     ])
     func severalRows(tagName: String, attributes: String) async throws {
         let rows = ["a", "b", "c"].map {
@@ -502,22 +508,17 @@ struct ControlValueTests {
     @Test("The engine reads the value of an element that only this app has")
     func controlOfApp() async throws {
         let registry = FyreElementRegistry.standard()
-        registry.registerView(
-            "StarRating",
-            descriptor: FyreElementDescriptor(
-                controlStateSchema: .numeric, valueAttributes: ["stars", "value"], maxAttributes: ["max"]
-            )
-        ) { _ in SwiftUI.Text("Stars") }
+        registry.registerFormControl("StarRating", .numeric, valueAlias: "stars") { _ in SwiftUI.Text("Stars") }
         let host = LocalVMLMockHost()
         host.registerRoute("/", vml: "<StarRating value='1' stars='4' max='5' />")
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
         let node = try #require(session.store.root?.all { $0.tagName == "StarRating" }.first)
-        #expect(node.controlState == .numeric(value: 4, min: nil, max: 5, step: nil))
+        #expect(node.controlState == .numeric(value: 1, min: nil, max: 5, step: nil))
 
-        host.emitOps(tabID: session.id, ops: [.removeAttribute(nodeID: node.id, name: "stars")])
-        #expect(await waitUntil { node.controlState == .numeric(value: 1, min: nil, max: 5, step: nil) })
+        host.emitOps(tabID: session.id, ops: [.removeAttribute(nodeID: node.id, name: "value")])
+        #expect(await waitUntil { node.controlState == .numeric(value: 4, min: nil, max: 5, step: nil) })
         await engine.shutdown()
     }
 
@@ -527,7 +528,8 @@ struct ControlValueTests {
         ("<Slider max='NaN' />", "max"),
         ("<Stepper step='0x1p2' />", "step"),
         ("<Toggle isOn='yes' />", "isOn"),
-        ("<Toggle checked='yes' />", "checked"),
+        ("<Toggle value='yes' />", "value"),
+        ("<Toggle checked='yes' />", nil),
         ("<DisclosureGroup isExpanded='open' />", "isExpanded"),
         ("<List><Section isExpanded='no'><Text>A</Text></Section></List>", "isExpanded"),
         ("<DatePicker selection='tomorrow' />", "selection"),
@@ -537,7 +539,7 @@ struct ControlValueTests {
         ("<Toggle checked='' />", nil),
         ("<DisclosureGroup isExpanded='' />", nil),
         ("<Toggle isOn>News</Toggle>", nil),
-        ("<Toggle isOn='false' checked='yes' />", nil),
+        ("<Toggle value='true' isOn='yes' />", nil),
         ("<List selection='[draft]'><Text id='[draft]'>A</Text></List>", nil),
     ])
     func wrongValues(vml: String, attribute: String?) async throws {

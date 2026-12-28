@@ -316,7 +316,7 @@ struct CoverageTests {
             return element.templateSlots.contains(String(words[0]))
                 && (words.count == 1 || has(words[1], in: tag, registry))
         }
-        let selection = [element.selectionStartAttribute, element.selectionEndAttribute]
+        let selection = [element.control?.selectionStartAttribute, element.control?.selectionEndAttribute].compactMap(\.self)
         return (element.observedAttributes + selection + unobserved[tag, default: []]).contains(String(part))
     }
 

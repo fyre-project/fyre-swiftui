@@ -32,19 +32,13 @@ extension FyreElementRegistry {
         ) { node in SystemControl(node: node) { PasteButton(node: node) } }
         #endif
         #if !os(tvOS)
-        registerView(
-            "PhotosPicker",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: [
-                    "selection", "maxSelectionCount", "selectionRange:min", "selectionRange:max", "selectionBehavior",
-                    "matching", "preferredItemEncoding", "disabled",
-                ],
-                formRole: .control,
-                controlStateSchema: .files,
-                defaultAriaRole: "button",
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { node in SystemControl(node: node) { PhotosPickerView(node: node) } }
+        registerFormControl(
+            "PhotosPicker", .files, valueAlias: nil,
+            observedAttributes: [
+                "selection", "maxSelectionCount", "selectionRange:min", "selectionRange:max", "selectionBehavior", "matching",
+                "preferredItemEncoding",
+            ]
+        ) { control in SystemControl(node: control.node) { PhotosPickerView(node: control.node) } }
         #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
@@ -129,19 +123,9 @@ extension FyreElementRegistry {
         ) { _ in EmptyView() }
         #endif
         #if os(watchOS)
-        registerView(
-            "TextFieldLink",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["prompt", "value", "text", "disabled"],
-                formRole: .control,
-                controlStateSchema: .text,
-                valueAttributes: ["value", "text"],
-                stateAttributes: [prompt],
-                defaultAriaRole: "textbox",
-                jsProperties: ["value"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { node in SystemControl(node: node) { TextFieldLink(node: node) } }
+        registerFormControl(
+            "TextFieldLink", .text, valueAlias: "text", stateAttributes: [prompt], observedAttributes: ["prompt"]
+        ) { control in SystemControl(node: control.node) { TextFieldLink(node: control.node) } }
         #endif
         #if !os(watchOS)
         registerView(
@@ -154,20 +138,11 @@ extension FyreElementRegistry {
         ) { Menu(node: $0) }
         #endif
         #if !os(tvOS) && !os(watchOS)
-        registerView(
-            "ColorPicker",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "color", "supportsOpacity", "disabled"],
-                formRole: .control,
-                controlStateSchema: .color,
-                valueAttributes: ["selection", "value", "color"],
-                defaultValue: "#000000",
-                stateAttributes: ["false", "0"].map { FyreStateAttribute(.opaque, "supportsOpacity", value: $0) },
-                defaultAriaRole: "button",
-                jsProperties: ["selection"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { ColorPicker(node: $0) }
+        registerFormControl(
+            "ColorPicker", .color, valueAlias: "selection",
+            stateAttributes: ["false", "0"].map { FyreStateAttribute(.opaque, "supportsOpacity", value: $0) },
+            observedAttributes: ["supportsOpacity"]
+        ) { ColorPicker(node: $0.node) }
         #endif
         #if !os(tvOS)
         #if os(watchOS)
@@ -177,107 +152,38 @@ extension FyreElementRegistry {
         #else
         let timesWithSeconds: [FyreStateAttribute] = []
         #endif
-        registerView(
-            "DatePicker",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "date", "displayedComponents", "min", "max", "disabled"],
-                formRole: .control,
-                controlStateSchema: .date,
-                valueAttributes: ["selection", "value", "date"],
-                defaultValue: "now",
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                stateAttributes: [
-                    FyreStateAttribute(.dayOnly, "displayedComponents", value: DatePicker.day),
-                    FyreStateAttribute(.timeOnly, "displayedComponents", value: DatePicker.time),
-                ] + timesWithSeconds,
-                defaultAriaRole: "textbox",
-                jsProperties: ["selection"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { DatePicker(node: $0) }
+        registerFormControl(
+            "DatePicker", .date, valueAlias: "selection",
+            stateAttributes: [
+                FyreStateAttribute(.dayOnly, "displayedComponents", value: DatePicker.day),
+                FyreStateAttribute(.timeOnly, "displayedComponents", value: DatePicker.time),
+            ] + timesWithSeconds,
+            observedAttributes: ["displayedComponents"]
+        ) { DatePicker(node: $0.node) }
         #endif
         #if os(iOS) || os(visionOS)
-        registerView(
-            "MultiDatePicker",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "values", "value", "dates", "min", "max", "disabled"],
-                formRole: .control,
-                controlStateSchema: .multiDate,
-                valueAttributes: ["selection", "values", "value", "dates"],
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                defaultAriaRole: "grid",
-                jsProperties: ["selection"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { MultiDatePicker(node: $0) }
+        registerFormControl("MultiDatePicker", .multiDate, valueAlias: "selection") { MultiDatePicker(node: $0.node) }
         #endif
-        registerView(
-            "Picker",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "title", "disabled"],
-                formRole: .control,
-                controlStateSchema: .selection,
-                valueAttributes: ["selection", "value"],
-                defaultAriaRole: "listbox",
-                templateSlots: ["content", "label"],
-                jsProperties: ["selection", "selectedOptions"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { Picker(node: $0) }
+        registerFormControl(
+            "Picker", .selection, valueAlias: "selection",
+            observedAttributes: ["title"],
+            templateSlots: ["content", "label"],
+            jsProperties: ["selectedOptions"]
+        ) { Picker(node: $0.node) }
         #if !os(tvOS)
-        registerView(
-            "Slider",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "step", "disabled"],
-                formRole: .control,
-                controlStateSchema: .numeric,
-                valueAttributes: ["value"],
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                stepAttributes: ["step"],
-                defaultMin: "0",
-                defaultMax: "1",
-                defaultAriaRole: "slider",
-                templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
-                jsProperties: ["value"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { Slider(node: $0) }
+        registerFormControl(
+            "Slider", .numeric, valueAlias: nil,
+            defaultMin: "0",
+            defaultMax: "1",
+            templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"]
+        ) { Slider(node: $0.node) }
         #endif
         #if !os(tvOS)
-        registerView(
-            "Stepper",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: [
-                    "value", "min", "max", "step", "format", "currencyCode", "disabled",
-                ],
-                formRole: .control,
-                controlStateSchema: .numeric,
-                valueAttributes: ["value"],
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                stepAttributes: ["step"],
-                defaultAriaRole: "spinbutton",
-                jsProperties: ["value"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { Stepper(node: $0) }
+        registerFormControl(
+            "Stepper", .numeric, valueAlias: nil, role: "spinbutton", observedAttributes: ["format", "currencyCode"]
+        ) { Stepper(node: $0.node) }
         #endif
-        registerView(
-            "Toggle",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["isOn", "checked", "disabled"],
-                formRole: .control,
-                controlStateSchema: .checked,
-                valueAttributes: ["isOn", "checked"],
-                presenceAttributes: ["checked"],
-                defaultAriaRole: "switch",
-                jsProperties: ["isOn"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { Toggle(node: $0) }
+        registerFormControl("Toggle", .checked, valueAlias: "isOn") { Toggle(node: $0.node) }
         registerPlainView(
             "Label",
             descriptor: FyreElementDescriptor(
@@ -285,62 +191,34 @@ extension FyreElementRegistry {
                 templateSlots: ["title", "icon"]
             )
         ) { node, _ in Label(node: node) }
-        registerView(
-            "SecureField",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "prompt", "disabled"],
-                formRole: .control,
-                controlStateSchema: .text,
-                valueAttributes: ["value", "text"],
-                valueIsSecret: true,
-                stateAttributes: [prompt],
-                defaultAriaRole: "textbox",
-                jsProperties: ["value"],
-                jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
-            )
-        ) { SecureField(node: $0).modifier(FyreToolbarFocus()) }
+        registerFormControl(
+            "SecureField", .text, valueAlias: "text",
+            valueIsSecret: true,
+            stateAttributes: [prompt],
+            observedAttributes: ["prompt"]
+        ) { SecureField(node: $0.node) }
         #if !os(tvOS) && !os(watchOS)
-        registerView(
-            "TextEditor",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "rich", "format", "disabled"],
-                formRole: .control,
-                controlStateSchema: .text,
-                valueAttributes: ["value", "text"],
-                stateAttributes: [FyreStateAttribute(.multiline, "")],
-                selectionStartAttribute: "selectionStart",
-                selectionEndAttribute: "selectionEnd",
-                defaultAriaRole: "textbox",
-                jsProperties: ["value", "selectionStart", "selectionEnd"],
-                jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "focus", "blur"] + Self.eventsOfSystemText
-            )
-        ) { TextEditor(node: $0).modifier(FyreToolbarFocus()) }
+        registerFormControl(
+            "TextEditor", .text, valueAlias: "text",
+            stateAttributes: [FyreStateAttribute(.multiline, "")],
+            reportsTextSelection: true,
+            observedAttributes: ["rich", "format"],
+            dispatchedEvents: Self.eventsOfSystemText
+        ) { TextEditor(node: $0.node) }
         #endif
         // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
         #if os(tvOS) || os(watchOS)
-        let selectionProperties: [String] = []
+        let hasSelection = false
         #else
-        let selectionProperties = ["selectionStart", "selectionEnd"]
+        let hasSelection = true
         #endif
-        registerView(
-            "TextField",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "prompt", "axis", "format", "currencyCode", "nameStyle", "disabled"],
-                formRole: .control,
-                controlStateSchema: .text,
-                valueAttributes: ["value", "text"],
-                stateAttributes: [prompt]
-                    + [FyreStateAttribute(.multiline, "axis", value: "vertical")],
-                selectionStartAttribute: selectionProperties.first ?? "",
-                selectionEndAttribute: selectionProperties.last ?? "",
-                defaultAriaRole: "textbox",
-                jsProperties: ["value"] + selectionProperties,
-                jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + Self.eventsOfSystemText
-            )
-        ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
+        registerFormControl(
+            "TextField", .text, valueAlias: "text",
+            stateAttributes: [prompt, FyreStateAttribute(.multiline, "axis", value: "vertical")],
+            reportsTextSelection: hasSelection,
+            observedAttributes: ["prompt", "axis", "format", "currencyCode", "nameStyle"],
+            dispatchedEvents: Self.eventsOfSystemText
+        ) { TextField(node: $0.node) }
         registerPlainView(
             "Text",
             contextSpecificModifiers: true,

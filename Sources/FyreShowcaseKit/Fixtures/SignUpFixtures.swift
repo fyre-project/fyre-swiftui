@@ -26,7 +26,7 @@ extension ShowcaseFixtures {
                 let problem = name.isEmpty ? "Please enter a name." : "\u{201C}\(name)\u{201D} is taken. Please choose another name."
                 return .vml(activeFormsVML(SignUp(name: name, answer: problem, isWrong: true)), status: 422)
             }
-            let news = data["news"].map { "The newsletter comes \($0)." } ?? "There is no newsletter for you."
+            let news = data["news"] == nil ? "There is no newsletter for you." : "The newsletter comes weekly."
             let answer = "Welcome, \(name)! You are member number \(members.next()). \(news)"
             return .vml(activeFormsVML(SignUp(answer: answer)))
         }
@@ -53,7 +53,7 @@ extension ShowcaseFixtures {
         <TextField id="signup-name" name="name" value="\(signUpText(signUp.name))" prompt="Name" style="autocorrectionDisabled()" required="true">
             <Text>Name</Text>
         </TextField>
-        <Toggle id="signup-news" name="news" value="weekly" isOn="true">
+        <Toggle id="signup-news" name="news" isOn="true">
             <Text>Newsletter</Text>
         </Toggle>
         <Text id="signup-answer" style="font(.callout).foregroundStyle(\(signUp.isWrong ? ".red" : ".secondary"))">\(signUpText(signUp.answer ?? "Try the name \u{201C}fyre\u{201D}, too. It is taken."))</Text>

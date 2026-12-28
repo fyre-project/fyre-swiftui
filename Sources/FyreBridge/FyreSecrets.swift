@@ -6,7 +6,7 @@ package struct FyreSecrets: Sendable {
     /// `elements` are those of the ``FyreDialectManifest``. Without them, no element has a value.
     package init(elements: [FyreElementDefinitionSpec] = []) {
         controls = Dictionary(
-            elements.filter { !$0.valueAttributes.isEmpty }.map { ($0.tagName, $0) },
+            elements.filter { !$0.valueNames.isEmpty }.map { ($0.tagName, $0) },
             uniquingKeysWith: { _, last in last }
         )
     }
@@ -17,7 +17,7 @@ package struct FyreSecrets: Sendable {
         switch name {
         case "nonce": true
         case "content" where tagName == "meta": true
-        default: secretValue(of: tagName, attributes: attributes)?.valueAttributes.contains(name) == true
+        default: secretValue(of: tagName, attributes: attributes)?.valueNames.contains(name) == true
         }
     }
 
@@ -25,7 +25,7 @@ package struct FyreSecrets: Sendable {
     package func hide(in attributes: [String: String], of tagName: String) -> [String: String] {
         guard !attributes.isEmpty else { return attributes }
         var hidden = attributes
-        let names = (secretValue(of: tagName, attributes: attributes)?.valueAttributes ?? [])
+        let names = (secretValue(of: tagName, attributes: attributes)?.valueNames ?? [])
             + (tagName == "meta" ? ["nonce", "content"] : ["nonce"])
         for name in names where attributes[name] != nil { hidden[name] = "•••" }
         return hidden

@@ -148,16 +148,20 @@ struct List: View {
 
     // MARK: - Whether the user can select rows, also for `<Table>`
 
-    /// Whether the user can select rows. Every list has a state, so the page has to say it with `selection`.
+    /// Whether the user can select rows. Every list has a state, so the page has to say it with `selection` or `value`.
     @MainActor
-    static func usesSelection(_ node: FyreNode) -> Bool { node.attributes["selection"] != nil }
+    static func usesSelection(_ node: FyreNode) -> Bool { selectionText(of: node) != nil }
 
     /// Whether the user can select several rows. The page says it with a list in `selection`, such as `["a", "b"]`, also an empty one.
     @MainActor
     static func allowsMultipleSelection(_ node: FyreNode) -> Bool {
-        guard let text = node.attributes["selection"], text.first(where: { !$0.isWhitespace }) == "[" else { return false }
+        guard let text = selectionText(of: node), text.first(where: { !$0.isWhitespace }) == "[" else { return false }
         return (try? JSONDecoder().decode([String].self, from: Data(text.utf8))) != nil
     }
+
+    /// `value` counts before `selection`, as for every form control.
+    @MainActor
+    private static func selectionText(of node: FyreNode) -> String? { node.attributes["value"] ?? node.attributes["selection"] }
 
     @MainActor
     static func reportOldSelectionNames(of node: FyreNode, session: FyreTabSession?) {

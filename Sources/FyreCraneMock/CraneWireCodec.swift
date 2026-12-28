@@ -162,6 +162,12 @@ func mapCraneStatusError(
     }
 }
 
+/// The error of a refused call. `why` is what the engine says about it, for the author of the app, and can be empty.
+func mapCraneStatusError(_ status: crane_mock_status, why: crane_owned_bytes_t, context: String) -> FyreHostBridgeError {
+    let words = String(decoding: UnsafeBufferPointer(start: why.ptr, count: why.len), as: UTF8.self)
+    return mapCraneStatusError(status, context: words.isEmpty ? context : "\(context): \(words)")
+}
+
 // MARK: - Wire Encoder
 
 struct CraneWireEncoder {
@@ -324,6 +330,9 @@ struct CraneWireEncoder {
         case let .color(cssValue):
             writeU8(7)
             writeString(cssValue)
+        case let .json(text):
+            writeU8(8)
+            writeString(text)
         }
     }
 
@@ -752,6 +761,10 @@ struct CraneWireEncoder {
             writeString(name)
             writeOptString(detailJSON)
             writeBool(isFromUser)
+        case let .setValidity(nodeID, message):
+            writeU8(7)
+            writeU64(nodeID)
+            writeOptString(message)
         }
     }
 
@@ -789,10 +802,12 @@ struct CraneWireEncoder {
         writeU8(spec.formRole.rawValue)
         writeStringList(spec.formRoleAttributes)
         writeU8(spec.controlStateSchema.rawValue)
+        writeString(spec.valueAlias)
         writeStringList(spec.valueAttributes)
         writeStringList(spec.presenceAttributes)
         writeOptString(spec.defaultValue)
         writeBool(spec.valueIsSecret)
+        writeBool(spec.sendsEachMember)
         writeStringList(spec.minAttributes)
         writeStringList(spec.maxAttributes)
         writeStringList(spec.stepAttributes)
@@ -1124,6 +1139,8 @@ struct CraneWireDecoder {
             return .multiDate(iso8601Values: try readStringList())
         case 7:
             return .color(cssValue: try readString())
+        case 8:
+            return .json(try readString())
         default:
             throw CraneWireError.invalidTag
         }
@@ -1774,6 +1791,9 @@ struct CraneWireDecoder {
             let detail = try readOptString()
             let isFromUser = try readBool()
             return .customEvent(nodeID: nodeID, name: name, detailJSON: detail, isFromUser: isFromUser)
+        case 7:
+            let nodeID = try readU64()
+            return .setValidity(nodeID: nodeID, message: try readOptString())
         default:
             throw CraneWireError.invalidTag
         }
@@ -1921,10 +1941,12 @@ struct CraneWireDecoder {
         guard let schema = FyreControlStateSchema(rawValue: schemaRaw) else {
             throw CraneWireError.invalidTag
         }
+        let valueAlias = try readString()
         let valueAttributes = try readStringList()
         let presenceAttributes = try readStringList()
         let defaultValue = try readOptString()
         let valueIsSecret = try readBool()
+        let sendsEachMember = try readBool()
         let minAttributes = try readStringList()
         let maxAttributes = try readStringList()
         let stepAttributes = try readStringList()
@@ -1954,10 +1976,12 @@ struct CraneWireDecoder {
             formRole: formRole,
             formRoleAttributes: formRoleAttributes,
             controlStateSchema: schema,
+            valueAlias: valueAlias,
             valueAttributes: valueAttributes,
             presenceAttributes: presenceAttributes,
             defaultValue: defaultValue,
             valueIsSecret: valueIsSecret,
+            sendsEachMember: sendsEachMember,
             minAttributes: minAttributes,
             maxAttributes: maxAttributes,
             stepAttributes: stepAttributes,

@@ -373,9 +373,7 @@ private final class FormPage {
         answer: @escaping @Sendable (FyreRouteRequest) -> FyreRouteResponse = { _ in .vml("<Text>Thanks</Text>") }
     ) async throws {
         let registry = FyreElementRegistry.standard()
-        registry.registerView("Stars", descriptor: FyreElementDescriptor(
-            formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"]
-        )) { _ in SwiftUI.Text("Stars") }
+        registry.registerFormControl("Stars", .numeric, valueAlias: nil) { _ in SwiftUI.Text("Stars") }
         host.registerRoute("/", vml: vml)
         host.registerRoute("/next", vml: next)
         host.registerRoute("/last", vml: "<Text>Last</Text>")
