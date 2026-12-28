@@ -161,7 +161,10 @@ struct AppWebViewTests {
         await gesture.make(at: inside, in: page.window)
         #expect(!(await page.hearsGesture()), "in the website: \(page.events)")
         await gesture.make(at: nextToIt, in: page.window)
-        #expect(await page.hearsGesture(), "next to it: \(page.events)")
+        // On macOS 26, SwiftUI loses the pinches and turns of an element for good once one has begun in a web view inside of it, also in an app
+        // without pages.
+        let losesIt = if #available(macOS 27, *) { false } else { isAround && [.pinch, .turn].contains(gesture) }
+        #expect(await page.hearsGesture() != losesIt, "next to it: \(page.events)")
         await page.close()
     }
     #else
