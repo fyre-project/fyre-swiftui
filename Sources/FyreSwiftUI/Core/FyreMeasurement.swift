@@ -237,13 +237,17 @@ struct ViewTracker: View {
     let measurement: FyreMeasurement?
     /// The row of a table that the view is in.
     var row: MeasuredRow?
-    /// Runs after ``TrackedView/frame`` has changed.
-    let onMove: (TrackedView) -> Void
-    var onAppear: (TrackedView) -> Void = { _ in }
-    var onDisappear: (TrackedView) -> Void = { _ in }
+    /// Hears what happens to the view.
+    let onEvent: (Event, TrackedView) -> Void
 
     @State private var view = TrackedView()
     @State private var builds = 0
+
+    enum Event {
+        case appeared, disappeared
+        /// ``TrackedView/frame`` has changed.
+        case moved
+    }
 
     /// SwiftUI makes it anywhere, but only the main actor gets it.
     private struct Answer: Equatable, @unchecked Sendable {
@@ -282,20 +286,20 @@ struct ViewTracker: View {
                 }
                 if let frame = FyreRect(frame) {
                     view.frame = frame
-                    onMove(view)
+                    onEvent(.moved, view)
                 }
                 measurement?.receiveAnswer(to: request, from: view)
             }
-            .onAppear {
+            // `onAppear` and `onDisappear` in one.
+            .modifier(_AppearanceActionModifier {
                 view.isShown = true
                 measurement?.add(view)
-                onAppear(view)
-            }
-            .onDisappear {
+                onEvent(.appeared, view)
+            } disappear: {
                 view.isShown = false
-                onDisappear(view)
+                onEvent(.disappeared, view)
                 measurement?.remove(view)
-            }
+            })
     }
 }
 

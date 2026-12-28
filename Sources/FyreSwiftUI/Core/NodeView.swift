@@ -1,4 +1,3 @@
-import Combine
 import os
 import SwiftUI
 import FyreBridge
@@ -116,7 +115,9 @@ struct NodeContent: View {
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
     @Environment(\.fyreButtonsTakeFocus) private var buttonsTakeFocus
+    @Environment(\.fyrePointer) private var pointer
     @Environment(\.timeZone) private var timeZone
+    @State private var views = ShownElement.Views()
 
     private var activeSession: FyreTabSession? { fyreContext.session }
 
@@ -259,34 +260,25 @@ struct NodeContent: View {
             if isStructural {
                 content
             } else {
-                markingWrongValue(
-                    content.modifier(
-                        NodeGeometryTrackingModifier(
-                            node: node,
-                            session: activeSession,
-                            renderedText: nil,
-                            zOrderBase: styleAndZOrder.zOrderBase
-                        )
-                    ),
-                    registry: registry
-                )
+                markingWrongValue(tracked(content, zOrderBase: styleAndZOrder.zOrderBase), registry: registry)
             }
         } else {
             let content = withAccessibility(unknownElementFallback(boundContext: nodeContext), isStructural: isStructural)
             if isStructural {
                 content
             } else {
-                content
-                    .modifier(
-                        NodeGeometryTrackingModifier(
-                            node: node,
-                            session: activeSession,
-                            renderedText: nil,
-                            zOrderBase: parentZOrder
-                        )
-                    )
+                tracked(content, zOrderBase: parentZOrder)
             }
         }
+    }
+
+    /// Lets the tab know where the element is. This is no modifier of its own, for which SwiftUI would need more time.
+    private func tracked(_ content: some View, zOrderBase: Int, renderedText: String? = nil) -> some View {
+        let element = ShownElement(
+            node: node, session: activeSession, pointer: pointer, renderedText: renderedText, zOrderBase: zOrderBase, views: views
+        )
+        element.elementChanged()
+        return content.background { element.tracker }
     }
 
     /// Most elements have nothing for VoiceOver, and a long page opens faster without an empty layer around each of them.
@@ -476,15 +468,7 @@ struct NodeContent: View {
     private var textBody: some View {
         if !node.textValue.allSatisfy(\.isVMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
-            let content = SwiftUI.Text(text)
-                .modifier(
-                    NodeGeometryTrackingModifier(
-                        node: node,
-                        session: activeSession,
-                        renderedText: text,
-                        zOrderBase: parentZOrder
-                    )
-                )
+            let content = tracked(SwiftUI.Text(text), zOrderBase: parentZOrder, renderedText: text)
             if node.hasHadFocus {
                 content.modifier(FyreVoiceOverGoal(nodeID: node.id))
             } else {
@@ -494,84 +478,69 @@ struct NodeContent: View {
     }
 }
 
-/// Reports where an element is, and whether it is on the screen. Structural containers do not get it, so that they have
-/// no `@State` for each node.
+/// Tells the tab where an element is, and whether it is on the screen. Structural containers do not have it.
 ///
 /// It measures views in the background of the element. A modifier around the element itself would make one view of all
 /// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.
 @MainActor
-struct NodeGeometryTrackingModifier: ViewModifier {
-    private let node: FyreNode
-    private let session: FyreTabSession?
-    /// Only a text node has one.
-    private let renderedText: String?
-    private let zOrderBase: Int
-
-    @Environment(\.fyrePointer) private var pointer
-
-    init(node: FyreNode, session: FyreTabSession?, renderedText: String?, zOrderBase: Int) {
-        self.node = node
-        self.session = session
-        self.renderedText = renderedText
-        self.zOrderBase = zOrderBase
-    }
-
-    /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
-    /// off a SwiftUI update.
+struct ShownElement {
+    /// Holds the views of the element and the last reported node. SwiftUI does not follow it, so that changing it never sets off an update.
     @MainActor
-    final class RenderStateBox {
+    final class Views {
         /// Almost every element is one view.
         private var views: [WeakTrackedView] = []
-        weak var lastNode: FyreNode?
+        fileprivate weak var lastNode: FyreNode?
+
+        nonisolated init() {}
 
         private var shownViews: [TrackedView] { views.compactMap(\.view).filter(\.isShown) }
 
         var isShown: Bool { !shownViews.isEmpty }
 
         /// The frame around all views that are shown, or `nil` while nobody asks.
-        var frame: FyreRect? {
+        fileprivate var frame: FyreRect? {
             let frames = shownViews.compactMap(\.frame)
-            return frames.first.map { frames.dropFirst().reduce($0, NodeGeometryTrackingModifier.union) }
+            return frames.first.map { frames.dropFirst().reduce($0, ShownElement.union) }
         }
 
-        func add(_ view: TrackedView) {
+        fileprivate func add(_ view: TrackedView) {
             guard !views.contains(where: { $0.view === view }) else { return }
             views.removeAll { $0.view == nil }
             views.append(WeakTrackedView(view: view))
         }
 
-        func set(_ element: PagePointer.Element?) {
+        fileprivate func set(_ element: PagePointer.Element?) {
             for view in shownViews { view.element = element }
         }
     }
 
-    // Lazily allocated on first lifecycle/geometry callback so SwiftUI body passes do not
-    // construct throwaway RenderStateBox instances on every evaluation.
-    @State private var stateBox: RenderStateBox?
+    let node: FyreNode
+    let session: FyreTabSession?
+    let pointer: PagePointer?
+    /// Only a text node has one.
+    let renderedText: String?
+    let zOrderBase: Int
+    let views: Views
 
-    private func resolvedStateBox() -> RenderStateBox {
-        if let existing = stateBox {
-            return existing
+    /// Goes behind each view of the element.
+    var tracker: some View {
+        // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
+        ViewTracker(measurement: session?.measurement, row: node.enclosingMeasuredRow) { event, view in
+            switch event {
+            case .appeared, .moved: report(view)
+            case .disappeared: viewDisappeared()
+            }
         }
-        let created = RenderStateBox()
-        stateBox = created
-        return created
     }
 
-    func body(content: Content) -> some View {
-        content.background {
-            // Without a condition. If there could be nothing behind each text of a page, SwiftUI would need a quarter more time to open it.
-            ViewTracker(
-                measurement: session?.measurement,
-                row: node.enclosingMeasuredRow,
-                onMove: report,
-                onAppear: report,
-                onDisappear: { _ in viewDisappeared() }
-            )
-            // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
-            // tell of the same values again.
-            .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged() }
-        }
+    /// Runs whenever something about the element may have changed. To listen for that behind each element would take SwiftUI a twentieth more time
+    /// to open a long page.
+    func elementChanged() {
+        guard let session else { return }
+        if let previousNode = views.lastNode, previousNode !== node { reportGone(previousNode, to: session) }
+        guard views.isShown else { return }
+        views.set(element)
+        report(to: session)
     }
 
     private var element: PagePointer.Element? {
@@ -580,22 +549,21 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     private func report(_ view: TrackedView) {
         guard let session else { return }
-        resolvedStateBox().add(view)
+        views.add(view)
         view.element = element
         report(to: session)
     }
 
     private func report(to session: FyreTabSession) {
-        let box = resolvedStateBox()
-        guard box.isShown, session.store.node(for: node.id) === node else { return }
-        box.lastNode = node
-        if node.renderStates.last !== box {
-            node.renderStates.removeAll { $0 === box || !$0.isShown }
-            node.renderStates.append(box)
+        guard views.isShown, session.store.node(for: node.id) === node else { return }
+        views.lastNode = node
+        if node.renderStates.last !== views {
+            node.renderStates.removeAll { $0 === views || !$0.isShown }
+            node.renderStates.append(views)
         }
         node.lastReportedIsRendered = true
         node.enclosingMeasuredRow.map(session.measurement.noteShown)
-        guard let frame = box.frame else { return }
+        guard let frame = views.frame else { return }
         session.enqueueGeometryUpdate(
             node: node,
             frame: frame,
@@ -607,28 +575,18 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     private func viewDisappeared() {
         guard let session else { return }
-        if resolvedStateBox().isShown {
+        if views.isShown {
             report(to: session)
         } else {
             reportGone(node, to: session)
         }
     }
 
-    private func elementChanged() {
-        guard let session else { return }
-        if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
-            reportGone(previousNode, to: session)
-        }
-        resolvedStateBox().set(element)
-        report(to: session)
-    }
-
     private func reportGone(_ node: FyreNode, to session: FyreTabSession) {
-        let box = resolvedStateBox()
-        let states = node.renderStates.filter { $0 === box || $0.isShown }
-        node.renderStates = states.filter { $0 !== box }
+        let shown = node.renderStates.filter { $0 === views || $0.isShown }
+        node.renderStates = shown.filter { $0 !== views }
         session.elementHasGone()
-        guard states.last === box, session.store.node(for: node.id) === node else { return }
+        guard shown.last === views, session.store.node(for: node.id) === node else { return }
         // SwiftUI updates a view once more that it is about to replace. Then another one still shows the element.
         let other = node.renderStates.last
         node.lastReportedIsRendered = other != nil

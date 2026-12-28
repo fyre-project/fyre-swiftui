@@ -476,7 +476,7 @@ public final class FyreNode: Identifiable {
 
     /// What shows this element on the screen, the newest one last. While SwiftUI replaces a view, there are several.
     @ObservationIgnored
-    var renderStates: [NodeGeometryTrackingModifier.RenderStateBox] = []
+    var renderStates: [ShownElement.Views] = []
 
     #if os(macOS)
     /// If this is a `<TableRow>` that has been on the screen.
