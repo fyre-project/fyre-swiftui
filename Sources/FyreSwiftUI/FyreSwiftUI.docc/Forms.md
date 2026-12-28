@@ -122,4 +122,4 @@ The other names of the standard have no content type, such as `language` or `tel
 
 ## Controls of Your App
 
-A view of your app takes part in a form if its descriptor says `formRole: .control`: [Views and Modifiers of Your App](doc:ViewsAndModifiers).
+A control of your app takes part in a form as those of the client do, once you have registered it as a form control: [Views and Modifiers of Your App](doc:ViewsAndModifiers#Add-a-Form-Control).

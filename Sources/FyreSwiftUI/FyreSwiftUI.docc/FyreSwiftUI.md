@@ -32,6 +32,8 @@ A ``FyreView`` shows a page that is written in VML, the View Markup Language. Th
 
 - ``FyreElementRegistry``
 - ``FyreElementDescriptor``
+- ``FyreFormControl``
+- ``FyreControlType``
 - ``FyreNode``
 - ``FyreRenderContext``
 - ``FyreArguments``

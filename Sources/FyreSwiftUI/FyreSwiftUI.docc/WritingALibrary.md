@@ -117,6 +117,68 @@ struct RoadmapSelection: ViewModifier {
 
 The registration names the label of this argument in `attributeLabels`. Without that, the modifier gets what is in the attribute, and cannot know where it comes from.
 
+## Add a Form Control
+
+A control is an element in which people choose a value that a `<WebForm>` sends, such as the lowest and the highest price of a shop:
+
+```vml
+<WebForm method="get" action="/shoes">
+    <PriceRange name="price" value='{"low": 20, "high": 80}'/>
+    <Button type="submit">Show shoes</Button>
+</WebForm>
+```
+
+[All of its code](https://github.com/fyre-project/fyre-swiftui/blob/main/Tests/FyreLibraryTests/PriceRangeControl.swift) is short. The library registers it with the type of its value, which can be one of its own:
+
+```swift
+extension FyreElementRegistry {
+    /// Lets the pages of your app ask for a price range.
+    public func registerPriceRange() {
+        registerFormControl("PriceRange", .json(Prices.self), valueAlias: "range", sendsEachMember: true) { control in
+            PriceRangeView(control: control)
+        }
+    }
+}
+```
+
+The page writes the value as JSON, and a script reads and sets the same text. With `sendsEachMember`, the form sends the fields `price[low]` and `price[high]`, as servers read a structure. Without it, it sends the JSON as `price`.
+
+The view gets the value as the type of the library, or `nil` without one, and tells the page a new one with `change(to:)`. It also says what is wrong with it, as `setValidity()` of a browser does:
+
+```swift
+struct PriceRangeView: View {
+    let control: FyreFormControl<Prices?>
+
+    private var prices: Prices { control.value ?? Prices(low: 0, high: 100) }
+
+    var body: some View {
+        VStack {
+            price("Lowest price", \.low)
+            price("Highest price", \.high)
+        }
+        .onChange(of: control.value, initial: true) {
+            control.setValidity(prices.low > prices.high ? "The lowest price is above the highest one." : nil)
+        }
+    }
+
+    private func price(_ title: String, _ end: WritableKeyPath<Prices, Double>) -> some View {
+        HStack {
+            Text("\(title): \(prices[keyPath: end], format: .number)")
+            Button("Less", systemImage: "minus") { change(end, by: -10) }
+            Button("More", systemImage: "plus") { change(end, by: 10) }
+        }
+    }
+
+    private func change(_ end: WritableKeyPath<Prices, Double>, by step: Double) {
+        var prices = prices
+        prices[keyPath: end] += step
+        control.change(to: prices)
+    }
+}
+```
+
+Everything else that a control has comes from the client: `required`, `disabled`, `readonly`, `reset`, the events and the script property `value`. A view of SwiftUI that wants a `Binding` gets one from the value and `change(to:)`.
+
 ## Let a Guest Ask the User
 
 A view can have a guest that asks questions by itself, such as a website with `alert()`, `confirm()` and `prompt()`. ``FyreGuestDialogs`` shows them where the dialogs of a script on the page appear:

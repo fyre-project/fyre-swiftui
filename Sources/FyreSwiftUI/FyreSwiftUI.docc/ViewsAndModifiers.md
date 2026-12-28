@@ -8,34 +8,39 @@ A page can use views and modifiers of your app like those of SwiftUI. Add them t
 
 ## Add a View
 
-The name is the one that a page writes, as in `<StarRating />`. The view gets its element:
+The name is the one that a page writes, as in `<SalesChart />`. The view gets its element:
 
 ```swift
-let registry = FyreElementRegistry.standard()
-registry.registerView(
-    "StarRating",
-    descriptor: FyreElementDescriptor(
-        formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"], jsProperties: ["value"]
-    )
-) { node in StarRating(node: node) }
+registry.registerView("SalesChart") { node in SalesChart(node: node) }
 ```
 
-It reads the element and draws it anew when something changes, but never changes it. What the user does goes to the page, and the page decides what is different then. A control sends the new value:
+It reads the element and draws it anew when something changes, but never changes it. What the user does goes to the page, and the page decides what is different then. The modifier below shows how to send it an event.
+
+Its other attributes come from ``FyreNode``, and `childrenViews()` shows its children. An attribute holds data, and never Swift: a number, a word such as `large`, or several with commas in between. `attributeValue(for:expected:session:parse:)` reads it in your own way, and tells the author of the page what you expect when it can't. An address in an attribute can lead anywhere, so read it with ``FyreRenderContext/url(for:of:as:)``, which only returns one that the page may use.
+
+A view that leads to another page is a link. Register it with a ``FyreElementDescriptor``: name the attribute with the address in `linkAttributes`, say with `linkOpens` how the page comes, and call ``FyreRenderContext/activate(_:)`` when the user taps. The engine then opens the address, unless a script of the page stops the tap.
+
+If the closure throws an error, the children of the element take its place, and the rest of the page stays as it is.
+
+## Add a Form Control
+
+A form control is an element in which people choose a value that a `<WebForm>` sends. The app registers it with the type of its value:
+
+```swift
+registry.registerFormControl("StarRating", .numeric, valueAlias: nil) { rating in StarRating(rating: rating) }
+```
+
+The view gets a ``FyreFormControl``. It has the value of the page, and ``FyreFormControl/change(to:isFinal:)`` tells the page what the user chooses:
 
 ```swift
 struct StarRating: View {
-    let node: FyreNode
-    @Environment(\.fyreContext) private var page
-
-    private var value: Double {
-        if case .numeric(let value, _, _, _) = node.controlState { value } else { 0 }
-    }
+    let rating: FyreFormControl<Double>
 
     var body: some View {
         HStack {
             ForEach(1...5, id: \.self) { star in
-                Button("\(star) of 5 stars", systemImage: Double(star) <= value ? "star.fill" : "star") {
-                    page.editControl(node.id, state: .numeric(value: Double(star)), isFinal: true)
+                Button("\(star) of 5 stars", systemImage: Double(star) <= rating.value ? "star.fill" : "star") {
+                    rating.change(to: Double(star))
                 }
             }
         }
@@ -44,13 +49,29 @@ struct StarRating: View {
 }
 ```
 
-``FyreElementDescriptor`` tells the engine what kind of value the element has, and in which attribute. So a form sends it, and `<StarRating name="stars" value="4" />` starts with four stars. A view that is no control needs no descriptor. It sends an event, as the modifier below does.
+Now a page can write `<StarRating name="stars" value="4"/>`. The control has all that the controls of the client have, because they are registered in the same way:
 
-Its other attributes come from ``FyreNode``, and `childrenViews()` shows its children. An attribute holds data, and never Swift: a number, a word such as `large`, or several with commas in between. `attributeValue(for:expected:session:parse:)` reads it in your own way, and tells the author of the page what you expect when it can't. An address in an attribute can lead anywhere, so read it with ``FyreRenderContext/url(for:of:as:)``, which only returns one that the page may use.
+- The attributes `value`, `name`, `form`, `disabled`, `required` and `readonly`. A number also has `min`, `max` and `step`, and a date `min` and `max`.
+- A `<WebForm>` sends it, checks it, and sets it back with `reset`.
+- A script reads and sets `value`, and the page hears `input` and `change`.
 
-A view that leads to another page is a link. Name the attribute with the address in `linkAttributes`, say with `linkOpens` how the page comes, and call ``FyreRenderContext/activate(_:)`` when the user taps. The engine then opens the address, unless a script of the page stops the tap.
+There is no binding to the value: the value comes down from the page, and what the user wants goes up. The type says what the view gets:
 
-If the closure throws an error, the children of the element take its place, and the rest of the page stays as it is.
+| Type | The view gets | Such as |
+| --- | --- | --- |
+| `.text` | `String` | `<TextField>` |
+| `.checked` | `Bool` | `<Toggle>` |
+| `.selection` | `[String]` | `<Picker>`, `<List>` |
+| `.numeric` | `Double` | `<Slider>`, `<Stepper>` |
+| `.date` | `Date` | `<DatePicker>` |
+| `.multiDate` | `Set<DateComponents>` | `<MultiDatePicker>` |
+| `.color` | `Color` | `<ColorPicker>` |
+| `.files` | `[URL]` | `<PhotosPicker>` |
+| `.json(PriceRange.self)` | `PriceRange?` | a type of your own |
+
+`valueAlias` is a second word that a page can write instead of `value`, such as `isOn` for a `<Toggle>`. Say `nil` if there is none.
+
+If the user has entered something that is wrong, say so with ``FyreFormControl/setValidity(_:)``. Then the form does not send. [Write an Add-on Library](doc:WritingALibrary#Add-a-Form-Control) shows this with a value of several parts.
 
 ## Add a Modifier
 
