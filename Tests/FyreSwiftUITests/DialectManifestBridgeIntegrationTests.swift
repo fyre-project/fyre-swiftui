@@ -169,19 +169,9 @@ struct DialectManifestBridgeIntegrationTests {
     @MainActor
     func standardRegistryManifestCompleteness() throws {
         let registry = FyreElementRegistry.standard()
-        registry.registerView(
-            "StarRating",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "step"],
-                formRole: .control,
-                controlStateSchema: .numeric,
-                defaultAriaRole: "slider",
-                templateSlots: ["star"],
-                jsProperties: ["value"],
-                jsMethods: ["reset"],
-                dispatchedEvents: ["input", "change"]
-            )
-        ) { _ in SwiftUI.EmptyView() }
+        registry.registerFormControl("StarRating", .numeric, valueAlias: nil, templateSlots: ["star"], jsMethods: ["reset"]) { _ in
+            SwiftUI.EmptyView()
+        }
         registry.registerFunction("scrollToSection") { _ in }
         registry.registerCapability(
             FyreClipboardProvider(read: { "ok" }, write: { _ in true })
@@ -273,19 +263,7 @@ struct DialectManifestBridgeIntegrationTests {
     @MainActor
     func enginePublishesManifestAndInfersCustomFormControlState() async throws {
         let registry = FyreElementRegistry.standard()
-        registry.registerView(
-            "StarRating",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "step"],
-                formRole: .control,
-                controlStateSchema: .numeric,
-                valueAttributes: ["value"],
-                minAttributes: ["min"],
-                maxAttributes: ["max"],
-                stepAttributes: ["step"],
-                defaultAriaRole: "slider"
-            )
-        ) { _ in SwiftUI.EmptyView() }
+        registry.registerFormControl("StarRating", .numeric, valueAlias: nil) { _ in SwiftUI.EmptyView() }
 
         let host = LocalVMLMockHost()
         host.registerRoute(

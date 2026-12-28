@@ -469,7 +469,7 @@ extension ShowcaseFixtures {
                 <Spacer />
                 <Text id="dn-ios-dates-readout" style="font(.caption2).monospaced().foregroundStyle(.secondary)">\(vmlEscape(dateReadout))</Text>
               </HStack>
-              <MultiDatePicker id="dn-ios-multidate" values="\(vmlEscape(joinedDates))">
+              <MultiDatePicker id="dn-ios-multidate" selection="\(vmlEscape(joinedDates))">
                 <Text>Schedule Dates</Text>
               </MultiDatePicker>
             </VStack>

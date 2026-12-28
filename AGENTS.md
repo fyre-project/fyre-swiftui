@@ -162,58 +162,29 @@ An app needs a few dozen types, and everything else can change at any time. So a
 - Use the `template` attribute for named view slots: `<Text template="label">Label</Text>`, `<Text template="header">Section Title</Text>`, `<ScrollView template="destination">...</ScrollView>`, `<VStack template="phase.empty">...</VStack>`.
 - Access slotted children in SwiftUI view implementations via `node.children(in: "label")` or `node.childrenViews(in: "label")`.
 
-## Form Controls (`FyreControlState`)
+## Form Controls (`FyreFormControl`)
 
-The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`, in the form of client-spec 3.4: a date is `2026-12-24T18:30`, in the time zone of the user (`FyreDates`). In the same descriptor, `formRole` says what the element is in a `<WebForm>`, and `stateAttributes` names what the engine cannot know about it, such as `axis="vertical"`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
+Every form control has one base, in the client, in an add-on and in an app: `registerFormControl(_:_:valueAlias:…)` of `FyreElementRegistry`, which is public. The client's own controls are registered with it, too, and have no private way. The base gives each control `value`, `name`, `form`, `disabled`, `required` and `readonly`, the script property `value` (and `checked` for one that is on or off), the events `input` and `change` (a text also `focus`, `blur` and, unless it always has several lines, `submit`), `min`, `max` and `step`, and a role. `readonly` counts as VML 6.5 says, for every control of a type alike: with `.text`, `.date` and `.json`, `isReadOnly` is true and `change(to:)` does nothing, and every other type can still be changed. So a control declares only its type, its other word for `value` (`valueAlias`, such as `isOn`, or `nil`), and what only it has:
 
 ```swift
-// Its value is `isOn`, or else `checked`.
-registerView(
-    "Toggle",
-    descriptor: FyreElementDescriptor(
-        formRole: .control, controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
-    )
-) { Toggle(node: $0) }
+registry.registerFormControl("StarRating", .numeric, valueAlias: nil) { rating in StarRating(rating: rating) }
 
-struct Toggle: View {
-    let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var isDisabled: Bool {
-        FyreControlHelpers.isDisabled(node)
-    }
-
-    @MainActor
-    static func resolveIsOn(for node: FyreNode) -> Bool {
-        if case let .checked(value) = node.controlState { value } else { false }
-    }
-
-    private var isOn: Binding<Bool> {
-        Binding(
-            get: { Self.resolveIsOn(for: node) },
-            set: { newValue in
-                guard !isDisabled, newValue != Self.resolveIsOn(for: node) else { return }
-                activeSession?.editControl(node.id, state: .checked(newValue))
-            }
-        )
-    }
+struct StarRating: View {
+    let rating: FyreFormControl<Double>
 
     var body: some View {
-        SwiftUI.Toggle(isOn: isOn) {
-            node.childrenViews()
+        HStack {
+            ForEach(1...5, id: \.self) { star in
+                Button("\(star) of 5 stars", systemImage: Double(star) <= rating.value ? "star.fill" : "star") {
+                    rating.change(to: Double(star))
+                }
+            }
         }
-        .disabled(isDisabled)
     }
 }
 ```
 
-A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
+The value comes only from the engine (`rating.value`), never from the attributes. The engine makes it from `value` or else the alias, sends a new one when the page changes them, and reports one that it cannot read. The view tells the page what the user wants with `change(to:)`, and never gets a binding. The engine also gets the value in the form of client-spec 3.4: a date is `2026-12-24T18:30`, in the time zone of the user (`FyreDates`). `FyreElementDescriptor` is for what other elements need, and what only controls need is a parameter of `registerFormControl`. A password says `valueIsSecret: true`, and everything that hides secrets asks the registry for its attributes. `stateAttributes` names what the engine cannot know about a control, such as `axis="vertical"`.
 
 An attribute without a value means true. Read one that is false when it is missing (`disabled`) with `presenceBool(for:)`, and one with a default of its own (`showsIndicators`) with `explicitBool(for:)`. The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
@@ -223,7 +194,7 @@ The files of a form come from the events with a `FyreTransferDetail`, and the cl
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
-A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac. Every other control and every link gets `FyreControlFocus` by itself if its descriptor has a `formRole`, or the `defaultAriaRole` of a button or a link. The manifest then also names `focus` and `blur` among its events. An element of SwiftUI that can have the focus only with the keyboard navigation of the system, such as a button, goes into `FyreControlFocus.buttons`, because the modifier makes long pages open slower.
+A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). `registerFormControl` gives every control of the type `.text` `FyreToolbarFocus`, without which it has no focus in a toolbar on a Mac. Every other control and every link gets `FyreControlFocus` by itself if its descriptor has a `formRole`, or the `defaultAriaRole` of a button or a link. The manifest then also names `focus` and `blur` among its events. An element of SwiftUI that can have the focus only with the keyboard navigation of the system, such as a button, goes into `FyreControlFocus.buttons`, because the modifier makes long pages open slower.
 
 A button, a toggle or a menu can also stand in a `<ControlGroup>`. Its label is a `ControlLabel`, and the view that makes the control runs again only if it has to (`StableButton`). Otherwise, SwiftUI builds the whole group again, and on Vision Pro its text gets another color.
 

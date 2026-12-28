@@ -53,6 +53,8 @@ public enum FyreControlState: Sendable, Equatable, Codable {
     case date(iso8601: String)
     case multiDate(iso8601Values: [String])
     case color(cssValue: String)
+    /// The value of a control with a type of its own, written as JSON. Empty for no value.
+    case json(String)
 }
 
 extension FyreControlState: CustomReflectable {
@@ -67,6 +69,7 @@ extension FyreControlState: CustomReflectable {
         case .date(let date): date
         case .multiDate(let dates): dates
         case .color(let color): color
+        case .json: "•••"
         }
         return Mirror(self, unlabeledChildren: [value].compactMap(\.self), displayStyle: .enum)
     }
@@ -873,6 +876,9 @@ public enum FyreInputEvent: Sendable, Equatable {
     /// `isFinal` says that the user is done with this change, for example by leaving the text field. Without `isFromUser`, the client only says
     /// what a control shows already, such as the tab that has stayed selected from the page before. The page hears no event then.
     case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false, isFromUser: Bool = true)
+    /// The view of a form control says that what the user has entered is wrong, as `setValidity()` of a browser does, or with
+    /// `nil` that nothing is. A form treats it as a message of `setCustomValidity()`.
+    case setValidity(nodeID: FyreNodeID, message: String?)
     case key(nodeID: FyreNodeID?, key: String, code: String, isDown: Bool, modifiers: FyreKeyModifiers)
     case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)
     case focus(nodeID: FyreNodeID?)
@@ -1263,7 +1269,7 @@ public enum FyreFormRole: UInt8, Sendable, CaseIterable {
 
 /// Typed control-state schema declared for an element with a value in a ``FyreDialectManifest``.
 ///
-/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `8 = files`).
+/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `9 = json`).
 public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
     case none = 0
     case text = 1
@@ -1275,6 +1281,8 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case color = 7
     /// The user chooses files with it. They are in no control state, but in the event `change`.
     case files = 8
+    /// A value of a type that the app defines, written as JSON.
+    case json = 9
 }
 
 /// An attribute that says something about its element, such as `axis="vertical"`. The value of a control and selectors like
@@ -1327,8 +1335,10 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     /// The element only has this role with one of these attributes, whatever it says. If this is empty, it always has it.
     public let formRoleAttributes: [String]
     public let controlStateSchema: FyreControlStateSchema
-    /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
-    /// below.
+    /// The second word for `value` of a form control, such as `isOn`, or an empty string. `value` counts first.
+    public let valueAlias: String
+    /// The attributes that hold the value of an element that is no form control, such as `isExpanded`. The first one that the
+    /// element has counts, here and below.
     public let valueAttributes: [String]
     /// Those of them that also mean true with their own name, as in `checked="checked"`. Without a value, each attribute means true.
     public let presenceAttributes: [String]
@@ -1337,6 +1347,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let defaultValue: String?
     /// Whether the value is a password.
     public let valueIsSecret: Bool
+    /// Whether a form sends each member of the value as a field of its own. Only for ``FyreControlStateSchema/json``.
+    public let sendsEachMember: Bool
     /// The attributes that hold the lowest value of a number or a date.
     public let minAttributes: [String]
     /// The attributes that hold the highest value of a number or a date.
@@ -1371,10 +1383,12 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         formRole: FyreFormRole = .none,
         formRoleAttributes: [String] = [],
         controlStateSchema: FyreControlStateSchema = .none,
+        valueAlias: String = "",
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
         defaultValue: String? = nil,
         valueIsSecret: Bool = false,
+        sendsEachMember: Bool = false,
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
@@ -1397,10 +1411,12 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.formRole = formRole
         self.formRoleAttributes = formRoleAttributes
         self.controlStateSchema = controlStateSchema
+        self.valueAlias = valueAlias
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes
         self.defaultValue = defaultValue
         self.valueIsSecret = valueIsSecret
+        self.sendsEachMember = sendsEachMember
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
@@ -1417,6 +1433,11 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.jsProperties = jsProperties
         self.jsMethods = jsMethods
         self.dispatchedEvents = dispatchedEvents
+    }
+
+    /// The attributes that hold the value, the first of them counts. A form control has it in `value` and its alias.
+    package var valueNames: [String] {
+        formRole == .control ? ["value"] + (valueAlias.isEmpty ? [] : [valueAlias]) : valueAttributes
     }
 }
 

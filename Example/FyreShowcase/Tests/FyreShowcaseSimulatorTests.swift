@@ -871,7 +871,7 @@ struct FyreShowcaseSimulatorTests {
             <TextField id="number" name="number" type="number" value="1.5">Number</TextField>
             <SecureField id="password" name="password">Password</SecureField>
             <TextFieldLink id="link" name="link">Link</TextFieldLink>
-            <Toggle id="news" name="news" value="weekly">News</Toggle>
+            <Toggle id="news" name="news">News</Toggle>
             <Picker id="plan" name="plan"><Text template="label">Plan</Text><Text>Free</Text><Text>Team</Text></Picker>
             <Slider id="size" name="size" min="0" max="10" step="1">Size</Slider>
             <Stepper id="guests" name="guests" value="3">Guests</Stepper>
@@ -904,7 +904,7 @@ struct FyreShowcaseSimulatorTests {
             #expect(await waitUntil { received.withLock { $0 != nil } })
         }
         #expect(received.withLock { $0 ?? [] }.map(\.description) == [
-            "text=Grace", "number=2.5", "password=swordfish", "link=Hello", "news=weekly", "plan=Team", "size=7", "guests=4",
+            "text=Grace", "number=2.5", "password=swordfish", "link=Hello", "news=true", "plan=Team", "size=7", "guests=4",
             "party=2026-12-25T07:45", "birthday=2026-12-24",
         ])
         await engine.shutdown()

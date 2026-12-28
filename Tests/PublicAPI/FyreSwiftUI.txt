@@ -49,6 +49,16 @@ FyreAttribute: struct FyreAttribute : FyreStyleValue
 FyreContent: let content: Content
 FyreContent: let id: AnyHashable
 FyreContent: struct FyreContent<Content> : Identifiable
+FyreControlType: @MainActor static func json<Wrapped>(_ type: Wrapped.Type) -> FyreControlType<Value> where Value == Wrapped?, Wrapped : Decodable, Wrapped : Encodable, Wrapped : Equatable
+FyreControlType: static var checked: FyreControlType<Bool> { get }
+FyreControlType: static var color: FyreControlType<Color> { get }
+FyreControlType: static var date: FyreControlType<Date> { get }
+FyreControlType: static var files: FyreControlType<[URL]> { get }
+FyreControlType: static var multiDate: FyreControlType<Set<DateComponents>> { get }
+FyreControlType: static var numeric: FyreControlType<Double> { get }
+FyreControlType: static var selection: FyreControlType<[String]> { get }
+FyreControlType: static var text: FyreControlType<String> { get }
+FyreControlType: struct FyreControlType<Value> : Sendable
 FyreCustomCapability: @MainActor func respond(to call: FyrePageCall) async throws -> (any Encodable)?
 FyreCustomCapability: protocol FyreCustomCapability : FyreCapabilityProvider
 FyreDateStrategy: func parse(_ text: String) throws -> Date
@@ -94,35 +104,32 @@ FyreDiagnostics: @MainActor static var minimumSeverity: FyreDiagnosticSeverity
 FyreDiagnostics: @MainActor static var mirrorToStderr: Bool
 FyreDiagnostics: @MainActor static var onEvent: (@MainActor @Sendable (FyreDiagnosticEvent) -> Void)?
 FyreDiagnostics: @discardableResult @MainActor static func addObserver(_ observer: @escaping @MainActor @Sendable (FyreDiagnosticEvent) -> Void) -> UUID
-FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDescriptor.FormRole: case button
+FyreElementDescriptor.FormRole: case form
+FyreElementDescriptor.FormRole: case none
+FyreElementDescriptor.FormRole: enum FormRole : Sendable, Equatable, Hashable
+FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreElementDescriptor.FormRole = .none, controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, stateAttributes: [FyreStateAttribute] = [], linkAttributes: [String] = [], linkOpens: FyreLinkOpens = .inPlace, defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDescriptor: let controlStateSchema: FyreControlStateSchema
 FyreElementDescriptor: let defaultAriaRole: String
-FyreElementDescriptor: let defaultMax: String?
-FyreElementDescriptor: let defaultMin: String?
 FyreElementDescriptor: let defaultValue: String?
 FyreElementDescriptor: let dispatchedEvents: [String]
-FyreElementDescriptor: let formRole: FyreFormRole
-FyreElementDescriptor: let formRoleAttributes: [String]
 FyreElementDescriptor: let jsMethods: [String]
 FyreElementDescriptor: let jsProperties: [String]
 FyreElementDescriptor: let linkAttributes: [String]
 FyreElementDescriptor: let linkOpens: FyreLinkOpens
-FyreElementDescriptor: let maxAttributes: [String]
-FyreElementDescriptor: let minAttributes: [String]
 FyreElementDescriptor: let observedAttributes: [String]
 FyreElementDescriptor: let presenceAttributes: [String]
-FyreElementDescriptor: let selectionEndAttribute: String
-FyreElementDescriptor: let selectionStartAttribute: String
 FyreElementDescriptor: let stateAttributes: [FyreStateAttribute]
-FyreElementDescriptor: let stepAttributes: [String]
 FyreElementDescriptor: let templateSlots: [String]
 FyreElementDescriptor: let valueAttributes: [String]
 FyreElementDescriptor: let valueIsSecret: Bool
 FyreElementDescriptor: struct FyreElementDescriptor : Sendable, Equatable, Hashable
+FyreElementDescriptor: var formRole: FyreFormRole { get }
 FyreElementRegistry: @MainActor final class FyreElementRegistry
 FyreElementRegistry: @MainActor func registerCapability(_ provider: any FyreCapabilityProvider)
 FyreElementRegistry: @MainActor func registerContent<Content>(_ tagName: String, _ make: @escaping @MainActor @Sendable (_ node: FyreNode, _ page: FyreRenderContext) throws -> Content)
 FyreElementRegistry: @MainActor func registerContentModifier<Content>(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (Content) -> Content)
+FyreElementRegistry: @MainActor func registerFormControl<Value, Content>(_ tagName: String, _ type: FyreControlType<Value>, valueAlias: String?, onlyWithValue: Bool = false, role: String? = nil, defaultValue: String? = nil, valueIsSecret: Bool = false, defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], sendsEachMember: Bool = false, reportsTextSelection: Bool = false, observedAttributes: [String] = [], templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [], _ make: @escaping @MainActor @Sendable (FyreFormControl<Value>) throws -> Content) where Content : View
 FyreElementRegistry: @MainActor func registerFunction(_ name: String, handler: @escaping @MainActor @Sendable (FyrePageCall) async throws -> Void)
 FyreElementRegistry: @MainActor func registerFunction<Result>(_ name: String, handler: @escaping @MainActor @Sendable (FyrePageCall) async throws -> Result) where Result : Encodable
 FyreElementRegistry: @MainActor func registerImageModifier(_ name: String, _ make: @escaping @MainActor @Sendable (FyreArguments) throws -> @MainActor @Sendable (Image) -> Image)
@@ -165,6 +172,19 @@ FyreFileHandling: case refuse
 FyreFileHandling: case show
 FyreFileHandling: case take(@MainActor @Sendable (URL) async -> Void)
 FyreFileHandling: enum FyreFileHandling
+FyreFormControl: @MainActor func change(to value: String, selection: Range<String.Index>?, isFinal: Bool = false)
+FyreFormControl: @MainActor func change(to value: Value, isFinal: Bool = true)
+FyreFormControl: @MainActor func setValidity(_ message: String?)
+FyreFormControl: @MainActor func submit()
+FyreFormControl: @MainActor let node: FyreNode
+FyreFormControl: @MainActor struct FyreFormControl<Value>
+FyreFormControl: @MainActor var isReadOnly: Bool { get }
+FyreFormControl: @MainActor var max: Date? { get }
+FyreFormControl: @MainActor var max: Double? { get }
+FyreFormControl: @MainActor var min: Date? { get }
+FyreFormControl: @MainActor var min: Double? { get }
+FyreFormControl: @MainActor var step: Double? { get }
+FyreFormControl: @MainActor var value: Value { get }
 FyreGuestDialogs: @MainActor final class FyreGuestDialogs
 FyreGuestDialogs: @MainActor func ask(_ kind: FyreDialogKind, from origin: String, on page: FyreRenderContext) async -> FyreDialogResponse
 FyreGuestDialogs: @MainActor func close()

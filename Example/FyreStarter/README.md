@@ -3,7 +3,7 @@
 A small app to begin with, for all six systems. All of it is in [FyreStarterApp.swift](Sources/FyreStarter/FyreStarterApp.swift):
 
 - a page with reviews, and a form to write one
-- a SwiftUI view of the app in the form, `<StarRating>`
+- a form control of the app, `<StarRating>`
 - a modifier of the app around each review, `card(tint: .yellow)`
 - the answers to the form, which the app gives itself as long as there is no real server
 
