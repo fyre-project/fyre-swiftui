@@ -109,29 +109,60 @@ struct OfferTests {
         await page.close()
     }
 
-    @Test("People can drag a row of a list", arguments: [
-        #"<Text style='itemProvider("ada")'>Ada</Text>"#,
-        #"<Label title="Ada" style='itemProvider("ada")'/>"#,
-        #"<Group style='itemProvider("ada")'><Text>Ada</Text></Group>"#,
-        #"<HStack style='itemProvider("ada")'><Text>Ada</Text></HStack>"#,
-    ])
-    func dragsRow(row: String) async throws {
-        let page = try await FilePage("<List>\(row)</List>")
-        var writer: (any NSPasteboardWriting)? {
-            page.window.layout()
-            var views: [NSView] = [page.window.hosting]
-            while let view = views.popLast() {
-                if let list = view as? NSOutlineView, let item = list.item(atRow: 0) {
-                    return list.dataSource?.outlineView?(list, pasteboardWriterForItem: item)
-                }
-                views += view.subviews
+    /// A row of a list that people can drag, in a page and in SwiftUI.
+    enum Row: CaseIterable {
+        case provider, text, address, picture, withPreview, label, stack, group, textInStack
+        case innerProvider, innerText, innerNothing
+
+        var vml: String {
+            switch self {
+            case .provider: #"<Text id="a" style='itemProvider("ada")'>Ada</Text>"#
+            case .text: #"<Text id="a" style='draggable("ada")'>Ada</Text>"#
+            case .address: #"<Text id="a" style='draggable(URL(string: "https://fyre.dev/a"))'>Ada</Text>"#
+            case .picture: #"<Text id="a" style='draggable(Image(systemName: "star"))'>Ada</Text>"#
+            case .withPreview: #"<Text id="a" style='draggable("ada", preview: :p)'>Ada<Text template="p">Preview</Text></Text>"#
+            case .label: #"<Label id="a" title="Ada" style='draggable("ada")'/>"#
+            case .stack: #"<HStack id="a" style='draggable("ada")'><Text>Ada</Text></HStack>"#
+            case .group: #"<Group style='draggable("ada")'><Text id="a">Ada</Text></Group>"#
+            case .textInStack: #"<HStack id="a"><Text style='draggable("ada")'>Ada</Text></HStack>"#
+            case .innerProvider: #"<Text id="a" style='itemProvider("bob").draggable("ada")'>Ada</Text>"#
+            case .innerText: #"<Text id="a" style='draggable("ada").itemProvider("bob")'>Ada</Text>"#
+            case .innerNothing: #"<Text id="a" style='itemProvider(nil).draggable("ada")'>Ada</Text>"#
             }
-            return nil
         }
-        #expect(await waitUntil { writer != nil })
-        let clipboard = Clipboard([try #require(writer)])
-        #expect(clipboard.text == ["ada"])
-        clipboard.close()
+
+        @MainActor @ViewBuilder
+        var view: some View {
+            let text = SwiftUI.Text("Ada")
+            switch self {
+            case .provider: text.itemProvider { NSItemProvider(object: "ada" as NSString) }
+            case .text: text.draggable("ada")
+            case .address: text.draggable(URL(string: "https://fyre.dev/a")!)
+            case .picture: text.draggable(SwiftUI.Image(systemName: "star"))
+            case .withPreview: text.draggable("ada") { SwiftUI.Text("Preview") }
+            case .label: SwiftUI.Label("Ada", systemImage: "").draggable("ada")
+            case .stack: SwiftUI.HStack { text }.draggable("ada")
+            case .group: SwiftUI.Group { text }.draggable("ada")
+            case .textInStack: SwiftUI.HStack { text.draggable("ada") }
+            case .innerProvider: text.itemProvider { NSItemProvider(object: "bob" as NSString) }.draggable("ada")
+            case .innerText: text.draggable("ada").itemProvider { NSItemProvider(object: "bob" as NSString) }
+            case .innerNothing: text.itemProvider(nil).draggable("ada")
+            }
+        }
+    }
+
+    @Test("A row of a list offers the same to a drag as in SwiftUI", arguments: Row.allCases, [false, true])
+    func dragsRow(row: Row, isSelectable: Bool) async throws {
+        let list = SwiftUI.Group {
+            if isSelectable { SwiftUI.List(selection: .constant("a" as String?)) { row.view.tag("a") } } else { SwiftUI.List { row.view } }
+        }
+        let stock = HostedWindow(list, size: CGSize(width: 320, height: 240))
+        #expect(await waitUntil { stock.offerOfFirstRow != nil })
+        let expected = stock.offerOfFirstRow
+        stock.close()
+
+        let page = try await FilePage(isSelectable ? #"<List selection="a">\#(row.vml)</List>"# : "<List>\(row.vml)</List>")
+        #expect(await waitUntil { page.window.offerOfFirstRow == expected }, "\(page.window.offerOfFirstRow ?? []), not \(expected ?? [])")
         await page.close()
     }
 
@@ -160,6 +191,26 @@ struct OfferTests {
             #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
             #expect(parsed.issues.map(\.code) == ["FYRE-MOD-002"])
         }
+    }
+}
+
+extension HostedWindow {
+    /// What the first row of a list offers to a drag: each type, with its text or its address. `nil` if there is no list yet.
+    fileprivate var offerOfFirstRow: [String]? {
+        layout()
+        var views: [NSView] = [hosting]
+        while let view = views.popLast() {
+            if let list = view as? NSOutlineView, let item = list.item(atRow: 0) {
+                guard let writer = list.dataSource?.outlineView?(list, pasteboardWriterForItem: item) else { return [] }
+                let clipboard = Clipboard([writer])
+                defer { clipboard.close() }
+                return clipboard.items.flatMap { item in
+                    item.types.map { [.string, .URL].contains($0) ? "\($0.rawValue): \(item.string(forType: $0) ?? "")" : $0.rawValue }
+                }
+            }
+            views += view.subviews
+        }
+        return nil
     }
 }
 #endif
