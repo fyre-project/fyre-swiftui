@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendable {
-    private enum Kind: Sendable {
+    // Swift 6.4.4 crashes with "Broken module found" if this is private: `ButtonStyleModifier` needs its layout because of `Glass`.
+    enum Kind: Sendable {
         case automatic
         case bordered
         case borderedProminent
@@ -15,7 +16,7 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
         case card
         #endif
         #if !os(visionOS)
-        case glass
+        case glass(Glass?)
         case glassProminent
         #endif
         case plain
@@ -24,10 +25,18 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
     private let kind: Kind
 
     nonisolated init?(syntax: ModifierExpr) {
-        guard case .member(let base, let name) = syntax,
-              base == nil else { return nil }
+        let types = ["PrimitiveButtonStyle", "ButtonStyle"]
+        #if !os(visionOS)
+        // `.glass(.regular.tint(.red))`
+        if let call = syntax.callValue {
+            guard call.callee.memberName(allowingBases: types) == "glass", call.arguments.count == 1,
+                  let glass = call.unlabeledArgument(at: 0).flatMap({ Glass(syntax: $0.expression) }) else { return nil }
+            kind = .glass(glass)
+            return
+        }
+        #endif
 
-        switch name {
+        switch syntax.memberName(allowingBases: types) {
         case "automatic":
             self.kind = .automatic
         case "bordered":
@@ -50,7 +59,7 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
         #endif
         #if !os(visionOS)
         case "glass":
-            self.kind = .glass
+            self.kind = .glass(nil)
         case "glassProminent":
             self.kind = .glassProminent
         #endif
@@ -87,7 +96,9 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendabl
             button.buttonStyle(.card)
         #endif
         #if !os(visionOS)
-        case .glass:
+        case .glass(let glass?):
+            button.buttonStyle(.glass(glass))
+        case .glass(nil):
             button.buttonStyle(.glass)
         case .glassProminent:
             button.buttonStyle(.glassProminent)

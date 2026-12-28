@@ -4,6 +4,8 @@ extension Color: SyntaxConvertible {
     private enum ColorTransform {
         case opacity(Double)
         case mix(with: Color, by: Double, in: Gradient.ColorSpace)
+        case headroom(Double?)
+        case exposureAdjust(Double)
     }
 
     init?(syntax: ModifierExpr) {
@@ -29,6 +31,16 @@ extension Color: SyntaxConvertible {
                 }
                 transforms.append(mixTransform)
                 current = base
+            case "headroom":
+                guard call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0),
+                      let headroom = Double?(syntax: argument.expression), headroom.map({ $0.isFinite && $0 > 0 }) ?? true else { return nil }
+                transforms.append(.headroom(headroom))
+                current = base
+            case "exposureAdjust":
+                guard call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0),
+                      let stops = Double(finiteSyntax: argument.expression) else { return nil }
+                transforms.append(.exposureAdjust(stops))
+                current = base
             default:
                 break peelLoop
             }
@@ -44,6 +56,10 @@ extension Color: SyntaxConvertible {
                 color = color.opacity(opacity)
             case .mix(let other, let fraction, let colorSpace):
                 color = color.mix(with: other, by: fraction, in: colorSpace)
+            case .headroom(let headroom):
+                color = color.headroom(headroom)
+            case .exposureAdjust(let stops):
+                color = color.exposureAdjust(stops)
             }
         }
 

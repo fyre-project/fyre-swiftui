@@ -9,6 +9,7 @@ extension AnyShapeStyle: SyntaxConvertible {
         case opacity(Double)
         case blendMode(BlendMode)
         case shadow(ShadowStyle)
+        case materialActiveAppearance(MaterialActiveAppearance)
     }
 
     init?(syntax: ModifierExpr) {
@@ -85,6 +86,14 @@ extension AnyShapeStyle: SyntaxConvertible {
                     transforms.append(.shadow(shadowStyle))
                     current = base
                     continue
+                case "materialActiveAppearance":
+                    guard functionCall.arguments.count == 1, let argument = functionCall.unlabeledArgument(at: 0),
+                          let appearance = MaterialActiveAppearance(syntax: argument.expression) else {
+                        return nil
+                    }
+                    transforms.append(.materialActiveAppearance(appearance))
+                    current = base
+                    continue
                 default:
                     break
                 }
@@ -112,6 +121,8 @@ extension AnyShapeStyle: SyntaxConvertible {
                 style = AnyShapeStyle(style.blendMode(blendMode))
             case .shadow(let shadowStyle):
                 style = AnyShapeStyle(style.shadow(shadowStyle))
+            case .materialActiveAppearance(let appearance):
+                style = AnyShapeStyle(style.materialActiveAppearance(appearance))
             }
         }
 
@@ -173,6 +184,18 @@ extension AnyShapeStyle: SyntaxConvertible {
             }
         }
 
+        // `Material.thin`, which has no short form
+        if case .member(_?, let name) = syntax, syntax.memberName(allowingBase: "Material") != nil {
+            switch name {
+            case "ultraThin": return AnyShapeStyle(Material.ultraThin)
+            case "thin": return AnyShapeStyle(Material.thin)
+            case "regular": return AnyShapeStyle(Material.regular)
+            case "thick": return AnyShapeStyle(Material.thick)
+            case "ultraThick": return AnyShapeStyle(Material.ultraThick)
+            default: break
+            }
+        }
+
         // Standalone semantic styles require `base == nil`
         if case .member(let base, let name) = syntax,
            base == nil {
@@ -204,12 +227,45 @@ extension AnyShapeStyle: SyntaxConvertible {
             }
         }
 
+        // `.image(Image("wood"), scale: 0.5)`
+        if let call = syntax.callValue,
+           call.callee.memberName() == "image" || call.isInitializerCall(for: "ImagePaint", allowImplicitInit: false) {
+            return imagePaint(call).map { AnyShapeStyle($0) }
+        }
+
+        if let style = syntax.callValue.flatMap(changedForeground) { return style }
+
         // Gradients (.linearGradient(...), .radialGradient(...), etc.)
         if case .call(let functionCall) = syntax {
             return parseGradient(functionCall)
         }
 
         return nil
+    }
+
+    /// `.opacity(0.5)`, `.blendMode(.multiply)` and `.shadow(.inner(radius: 4))` without a style in front change the one from around.
+    private static func changedForeground(_ call: ModifierCall) -> AnyShapeStyle? {
+        guard call.arguments.count == 1, let value = call.unlabeledArgument(at: 0)?.expression else { return nil }
+        switch call.callee.memberName() {
+        case "opacity": return Double(finiteSyntax: value).map { AnyShapeStyle(.opacity($0)) }
+        case "blendMode": return BlendMode(syntax: value).map { AnyShapeStyle(.blendMode($0)) }
+        case "shadow": return ShadowStyle(syntax: value).map { AnyShapeStyle(.shadow($0)) }
+        default: return nil
+        }
+    }
+
+    private static func imagePaint(_ call: ModifierCall) -> ImagePaint? {
+        let isType = call.callee.memberName() != "image"
+        guard (try? call.validateArguments(
+            allowedLabels: isType ? ["image", "sourceRect", "scale"] : ["sourceRect", "scale"], maxUnlabeled: isType ? 0 : 1, modifier: ""
+        )) != nil else { return nil }
+        guard let image = (isType ? call.argument(named: "image") : call.unlabeledArgument(at: 0)).flatMap({ Image(syntax: $0.expression) }) else {
+            return nil
+        }
+        let rect = call.argument(named: "sourceRect").map { CGRect(syntax: $0.expression) } ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        let scale = call.argument(named: "scale").map { CGFloat(positiveFiniteSyntax: $0.expression) } ?? 1
+        guard let rect, let scale else { return nil }
+        return ImagePaint(image: image, sourceRect: rect, scale: scale)
     }
 
     // MARK: - Gradient Parsing

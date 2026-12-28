@@ -29,8 +29,57 @@ struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
 
 extension AnyShape: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
+        // It has no `inset(by:)`, so it is not one of the shapes below.
+        if let rectangle = ConcentricRectangle(syntax: syntax) {
+            self.init(rectangle)
+            return
+        }
         guard let shape = ShapeSyntax.shape(from: syntax) else { return nil }
         self.init(shape)
+    }
+}
+
+/// A rectangle whose corners follow those of the shape around it, `.rect(corners: .concentric)`, or have a radius, `.fixed(8)`:
+/// `.rect(uniformTopCorners: .concentric, uniformBottomCorners: .fixed(4))` and SwiftUI's other forms.
+extension ConcentricRectangle: SyntaxConvertible {
+    init?(syntax: ModifierExpr) {
+        guard let call = syntax.callValue else { return nil }
+        guard call.callee.memberName() == "rect" || call.isInitializerCall(for: "ConcentricRectangle", allowImplicitInit: false) else {
+            return nil
+        }
+        var arguments = call.arguments, isUniform = false
+        if arguments.count == 2, arguments[1].label == "isUniform" {
+            guard let written = Bool(syntax: arguments.removeLast().expression) else { return nil }
+            isUniform = written
+        }
+        let corners = arguments.compactMap { Edge.Corner.Style(syntax: $0.expression) }
+        guard corners.count == arguments.count else { return nil }
+        switch arguments.map(\.label) {
+        case [] where call.isInitializerCall(for: "ConcentricRectangle", allowImplicitInit: false):
+            self.init()
+        case ["corners"]:
+            self = .rect(corners: corners[0], isUniform: isUniform)
+        case _ where isUniform:
+            return nil
+        case ["topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner", "bottomTrailingCorner"]:
+            self = .rect(
+                topLeadingCorner: corners[0], topTrailingCorner: corners[1], bottomLeadingCorner: corners[2], bottomTrailingCorner: corners[3]
+            )
+        case ["uniformTopCorners", "uniformBottomCorners"]:
+            self = .rect(uniformTopCorners: corners[0], uniformBottomCorners: corners[1])
+        case ["uniformLeadingCorners", "uniformTrailingCorners"]:
+            self = .rect(uniformLeadingCorners: corners[0], uniformTrailingCorners: corners[1])
+        case ["uniformTopCorners", "bottomLeadingCorner", "bottomTrailingCorner"]:
+            self = .rect(uniformTopCorners: corners[0], bottomLeadingCorner: corners[1], bottomTrailingCorner: corners[2])
+        case ["uniformBottomCorners", "topLeadingCorner", "topTrailingCorner"]:
+            self = .rect(uniformBottomCorners: corners[0], topLeadingCorner: corners[1], topTrailingCorner: corners[2])
+        case ["uniformLeadingCorners", "topTrailingCorner", "bottomTrailingCorner"]:
+            self = .rect(uniformLeadingCorners: corners[0], topTrailingCorner: corners[1], bottomTrailingCorner: corners[2])
+        case ["uniformTrailingCorners", "topLeadingCorner", "bottomLeadingCorner"]:
+            self = .rect(uniformTrailingCorners: corners[0], topLeadingCorner: corners[1], bottomLeadingCorner: corners[2])
+        default:
+            return nil
+        }
     }
 }
 
@@ -45,6 +94,11 @@ private enum ShapeSyntax {
         case .member(nil, "containerRelative"): return ContainerRelativeShape()
         case .member(nil, "ellipse"): return Ellipse()
         case .member(nil, "rect"): return Rectangle()
+        case .member(nil, "textInputBorder"):
+            if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+                return TextInputBorderShape.textInputBorder
+            }
+            return nil
         case .call(let call): return shape(from: call)
         default: return nil
         }

@@ -129,6 +129,15 @@ struct StyleValueTests {
         #expect(try !value(".drawOff", AnySymbolEffect.self).keepsMoving)
     }
 
+    @Test func colorsAndGradients() throws {
+        #expect(try value(".red.headroom(2)") == Color.red.headroom(2))
+        #expect(try value(".red.headroom(nil)") == Color.red.headroom(nil))
+        #expect(try value(".red.exposureAdjust(1).opacity(0.5)") == Color.red.exposureAdjust(1).opacity(0.5))
+        #expect(try value(".red.gradient.colorSpace(.perceptual)") == Color.red.gradient.colorSpace(.perceptual))
+        #expect(try value(".red.gradient.colorSpace(.device)", AnyGradient.self) != Color.red.gradient.colorSpace(.perceptual))
+        #expect(isRefused(".red.gradient.colorSpace(.loud)", AnyGradient.self))
+    }
+
     /// As everywhere else, a style of another system gives a message. Before, a list took the automatic one without a word.
     @Test func listStyles() {
         #if os(iOS) || os(visionOS)
