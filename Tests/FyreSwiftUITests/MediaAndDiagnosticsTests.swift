@@ -851,7 +851,15 @@ struct Phase2DeveloperExperienceTests {
         )
         let window = HostedWindow(FyreDevToolsStatusRow(info: info), size: CGSize(width: 400, height: 100))
         defer { window.close() }
-        var texts: [String] { window.accessibilityElements.flatMap(\.all).compactMap { $0.value ?? $0.label } }
+        func words(of element: AccessibilityElement) -> [String] {
+            let text = element.value ?? element.label
+            // On macOS 27.0.1, a text that the user can select holds itself once more in the first window of an app, also in SwiftUI alone.
+            if element.children.count == 1, let child = element.children.first, text != nil, (child.value ?? child.label) == text, child.isAtPlace(of: element) {
+                return words(of: child)
+            }
+            return [text].compactMap(\.self) + element.children.flatMap(words)
+        }
+        var texts: [String] { window.accessibilityElements.flatMap(words) }
         #expect(await waitUntil {
             texts == [
                 "ws://127.0.0.1:9222/devtools/page/1", "http://127.0.0.1:9223/mcp", "Authorization: Bearer \(info.bearerToken)",
