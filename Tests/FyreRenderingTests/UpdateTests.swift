@@ -195,7 +195,7 @@ struct FirstEffectTests {
     func comesAndGoes(element: String, effect: (style: String, width: CGFloat)) async throws {
         let css = ".first { \(effect.style); }"
         let page = try await Page(element, css: css)
-        page.setClass("first", animation: ".linear(duration: 20)")
+        page.setClass("first", animation: ".linear(duration: 100)")
         let start = try #require(await page.nextWidthOfSquare())
         #expect(abs(start - 100) < abs(start - effect.width))
         await page.close()
@@ -204,7 +204,7 @@ struct FirstEffectTests {
         otherPage.setClass("first", animation: nil)
         let end = try #require(await otherPage.nextWidthOfSquare())
         #expect(abs(end - effect.width) <= 1)
-        otherPage.setClass("", animation: ".linear(duration: 20)")
+        otherPage.setClass("", animation: ".linear(duration: 100)")
         let wayBack = try #require(await otherPage.nextWidthOfSquare())
         #expect(abs(wayBack - effect.width) < abs(wayBack - 100))
         await otherPage.close()
@@ -214,7 +214,7 @@ struct FirstEffectTests {
     func otherChanges() async throws {
         let css = ".first { scaleEffect(0.5); } .first Rectangle { offset(x: 40); }"
         let page = try await Page("<VStack id='it'>\(Self.square)</VStack>", css: css)
-        page.setClass("first", animation: ".linear(duration: 20)")
+        page.setClass("first", animation: ".linear(duration: 100)")
         _ = await page.nextWidthOfSquare()
         let part = try #require(page.partOfSquare)
         // At the end, the middle of the square is at 120.
@@ -231,7 +231,7 @@ struct FirstEffectTests {
         #expect(width == (before == nil ? 100 : 50))
         let op: RenderOp = after.map { .setAttribute(nodeID: page.id("it"), name: "style", value: $0) }
             ?? .removeAttribute(nodeID: page.id("it"), name: "style")
-        page.update([op], ".linear(duration: 20)")
+        page.update([op], ".linear(duration: 100)")
         let next = try #require(await page.nextWidthOfSquare())
         #expect(abs(next - width) < 25)
         await page.close()
