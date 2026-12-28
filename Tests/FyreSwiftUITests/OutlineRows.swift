@@ -33,6 +33,23 @@ extension NSTableView {
         return pasteboard.string(forType: type)
     }
 
+    /// The picture under the pointer while the user drags a row. `nil` if the row cannot be dragged, or if AppKit shows the row itself, which it draws
+    /// before it asks SwiftUI for something else. No drag starts.
+    func pictureOfDrag(row: Int) -> Drawing? {
+        guard let outline = self as? NSOutlineView, let item = outline.item(atRow: row), let source = outline.dataSource,
+              let writer = source.outlineView?(outline, pasteboardWriterForItem: item), let session = PictureSession.shared else { return nil }
+        let itself = NSImage(size: rect(ofRow: row).size), pasteboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
+        defer { pasteboard.releaseGlobally() }
+        let dragged = NSDraggingItem(pasteboardWriter: writer)
+        dragged.setDraggingFrame(rect(ofRow: row), contents: itself)
+        (session.item, session.pasteboard) = (dragged, pasteboard)
+        defer { (session.item, session.pasteboard) = (nil, nil) }
+        source.outlineView?(outline, draggingSession: session, willBeginAt: middle(ofRow: row), forItems: [item])
+        defer { source.outlineView?(outline, draggingSession: session, endedAt: .zero, operation: []) }
+        guard let picture = dragged.imageComponents?.first?.contents as? NSImage, picture !== itself else { return nil }
+        return picture.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { Drawing($0, scale: 2) }
+    }
+
     /// Drops something on a row, and says whether the view takes it. The caller releases the pasteboard of the drag
     /// later, because SwiftUI loads what is on it after the drop.
     func drop(_ items: [any NSPasteboardWriting], onRow row: Int) -> (Drag?, Bool) {
@@ -80,6 +97,24 @@ extension NSTableView {
         let operation = source.outlineView?(outline, validateDrop: drag, proposedItem: parent, proposedChildIndex: child)
         guard let operation, !operation.isEmpty else { return (drag, false) }
         return (drag, source.outlineView?(outline, acceptDrop: drag, item: parent, childIndex: child) == true)
+    }
+}
+
+/// A session with one item that no system has started. AppKit has no way to make one, so it is never thrown away.
+private final class PictureSession: NSDraggingSession {
+    @MainActor static let shared = class_createInstance(PictureSession.self, 0) as? PictureSession
+
+    var item: NSDraggingItem?
+    var pasteboard: NSPasteboard?
+
+    override var draggingPasteboard: NSPasteboard { pasteboard ?? NSPasteboard(name: .init("fyre-test")) }
+
+    override func enumerateDraggingItems(
+        options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {
+        var stop = ObjCBool(false)
+        if let item { block(item, 0, &stop) }
     }
 }
 

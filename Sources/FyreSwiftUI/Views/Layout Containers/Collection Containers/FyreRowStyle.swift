@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// It always applies all of these modifiers, so that a row stays the same view when its style changes, and a list knows
 /// from the type that a row is one view.
-struct FyreRowStyle: ViewModifier {
+struct FyreRowStyle<Picture: FyreDragPicture>: ViewModifier {
     let row: FyreNode
     let container: FyreRowContainer
     /// The view of the row, if its Swift code can have such a style too.
@@ -54,6 +54,7 @@ struct FyreRowStyle: ViewModifier {
             .listRowPlatterColor(values.platterColor)
             #endif
             .zIndex(values.zIndex)
+            .modifier(Picture(values.dragPreview))
     }
 
     /// As in SwiftUI, a row without a tag of its own has the one of the `<DisclosureGroup>` around it.
@@ -80,6 +81,54 @@ struct FyreRowStyle: ViewModifier {
     }
 }
 
+/// What is under the pointer while people drag a row, if that is not the row itself.
+///
+/// The kind of container decides that with a type. With a condition around each row, a list with 20,000 rows takes seconds to open.
+protocol FyreDragPicture: ViewModifier {
+    init(_ preview: FyreDragPreview?)
+}
+
+/// The row itself, or what its element says without the list.
+struct NoDragPicture: FyreDragPicture {
+    init(_ preview: FyreDragPreview?) {}
+
+    func body(content: Content) -> some View { content }
+}
+
+#if os(macOS)
+/// A list on a Mac asks each row for its preview, as for what the row offers. The stack in the row would keep it to itself.
+///
+/// The empty text here never counts, because the `itemProvider` of the row is further inside, also if it offers nothing. This is only for lists: in
+/// a lazy stack, it would let people drag every row.
+struct ListDragPicture: FyreDragPicture {
+    private let preview: FyreDragPreview?
+
+    init(_ preview: FyreDragPreview?) { self.preview = preview }
+
+    func body(content: Content) -> some View { content.draggable("") { preview } }
+}
+#else
+typealias ListDragPicture = NoDragPicture
+#endif
+
+/// The view that `draggable` names as its `preview`.
+struct FyreDragPreview: View {
+    let reference: ViewReference
+    /// The element with the `draggable`.
+    let node: FyreNode
+    let context: FyreRenderContext
+
+    var body: some View {
+        if let session = context.session {
+            reference
+                .environment(node)
+                .fyreSessionEnvironment(session, namespace: context.namespace)
+                .environment(\.fyreContext, context.withNode(node))
+                .environment(\.fyreIsFrozenSnapshot, context.isFrozenSnapshot)
+        }
+    }
+}
+
 extension View {
     fileprivate func listRowInsets(_ insets: EdgeInsets?, edges: [Edge: CGFloat]) -> some View {
         listRowInsets(insets)
@@ -101,6 +150,7 @@ private struct Values {
     var isMoveDisabled = false
     var isSelectionDisabled = false
     var itemProvider: (() -> NSItemProvider?)?
+    var dragPreview: FyreDragPreview?
     var topSeparator = Visibility.automatic
     var bottomSeparator = Visibility.automatic
     var topSeparatorTint: Color?
@@ -146,9 +196,13 @@ private struct Values {
         // In SwiftUI, `draggable` also tells the list what its row offers, and a Mac only asks for that. On other systems, the view itself
         // offers it.
         case let modifier as SystemModifier<DraggableModifier>:
-            guard case .draggable(let payload, _) = modifier.modifier else { break }
+            guard case .draggable(let payload, let preview) = modifier.modifier else { break }
             let page = context.withNode(node)
             itemProvider = context.session?.isLifecycleScreen == true ? nil : { payload.itemProvider(in: page) }
+            // Without such an element, the picture would be empty.
+            dragPreview = preview.flatMap { preview in
+                preview.reference.map { node.hasTemplate($0) } == true ? FyreDragPreview(reference: preview, node: node, context: context) : nil
+            }
         #endif
         case .listRowSeparator(let visibility, let edges) as ListRowSeparatorModifier:
             if edges.contains(.top) { topSeparator = visibility }

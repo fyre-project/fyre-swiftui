@@ -166,6 +166,97 @@ struct OfferTests {
         await page.close()
     }
 
+    /// How a row of a list says what is under the pointer while people drag it, in a page and in SwiftUI.
+    enum Preview: CaseIterable {
+        case none, card, onStack, onGroup, outsideOfProvider, outsideOfNothing, inside, outside, both, forNothing
+
+        private static let redCard = #"<Color name="red" template="p" style="frame(width: 77, height: 33)"/>"#
+        private static let blueCard = #"<Color name="blue" template="q" style="frame(width: 55, height: 22)"/>"#
+
+        var vml: String {
+            switch self {
+            case .none: #"<Text style='draggable("ada")'>Ada</Text>"#
+            case .card: #"<Text style='draggable("ada", preview: :p)'>Ada\#(Self.redCard)</Text>"#
+            case .onStack: #"<HStack style='draggable("ada", preview: :p)'><Text>Ada</Text>\#(Self.redCard)</HStack>"#
+            case .onGroup: #"<Group style='draggable("ada", preview: :p)'><Text>Ada</Text>\#(Self.redCard)</Group>"#
+            case .outsideOfProvider: #"<Text style='itemProvider("bob").draggable("ada", preview: :p)'>Ada\#(Self.redCard)</Text>"#
+            case .outsideOfNothing: #"<Text style='itemProvider(nil).draggable("ada", preview: :p)'>Ada\#(Self.redCard)</Text>"#
+            case .inside: #"<Text style='draggable("ada", preview: :p).draggable("bob")'>Ada\#(Self.redCard)</Text>"#
+            case .outside: #"<Text style='draggable("ada").draggable("bob", preview: :p)'>Ada\#(Self.redCard)</Text>"#
+            case .both: #"<Text style='draggable("ada", preview: :p).draggable("bob", preview: :q)'>Ada\#(Self.redCard)\#(Self.blueCard)</Text>"#
+            case .forNothing: "<Text>Ada</Text>"
+            }
+        }
+
+        @MainActor @ViewBuilder
+        var view: some View {
+            let text = SwiftUI.Text("Ada"), card = SwiftUI.Color.red.frame(width: 77, height: 33)
+            let other = SwiftUI.Color.blue.frame(width: 55, height: 22)
+            switch self {
+            case .none: text.draggable("ada")
+            case .card: text.draggable("ada") { card }
+            case .onStack: SwiftUI.HStack { text }.draggable("ada") { card }
+            case .onGroup: SwiftUI.Group { text }.draggable("ada") { card }
+            case .outsideOfProvider: text.itemProvider { NSItemProvider(object: "bob" as NSString) }.draggable("ada") { card }
+            case .outsideOfNothing: text.itemProvider(nil).draggable("ada") { card }
+            case .inside: text.draggable("ada") { card }.draggable("bob")
+            case .outside: text.draggable("ada").draggable("bob") { card }
+            case .both: text.draggable("ada") { card }.draggable("bob") { other }
+            case .forNothing: text
+            }
+        }
+    }
+
+    /// Rows that people can move are built in another way, and so are those of a long list.
+    enum ListOfRow: CaseIterable {
+        case short, reorderable, long
+
+        static var allCases: [Self] { if #available(macOS 27, *) { [.short, .reorderable, .long] } else { [.short, .long] } }
+
+        @MainActor @ViewBuilder
+        func view(_ row: some View) -> some View {
+            if self == .reorderable, #available(macOS 27, *) {
+                SwiftUI.List { SwiftUI.ForEach([0], id: \.self) { _ in row }.reorderable() }.reorderContainer(for: Int.self, itemID: \.self) { _ in }
+            } else {
+                SwiftUI.List { row }
+            }
+        }
+
+        func vml(_ row: String) -> String {
+            switch self {
+            case .short: "<List>\(row)</List>"
+            case .reorderable: "<List style='reorderable().reorderContainer(move: moved)'>\(row)</List>"
+            case .long: "<List>\(row)\(String(repeating: "<Text>Bob</Text>", count: 600))</List>"
+            }
+        }
+    }
+
+    @Test("While people drag a row of a list, they see the same as in SwiftUI", arguments: Preview.allCases, ListOfRow.allCases)
+    func picturesOfRow(preview: Preview, list: ListOfRow) async throws {
+        let size = CGSize(width: 320, height: 240)
+        let stock = HostedWindow(list.view(preview.view), size: size)
+        #expect(await waitUntil { stock.offerOfFirstRow != nil })
+        let (offer, expected) = (stock.offerOfFirstRow, stock.window.outlineView?.pictureOfDrag(row: 0))
+        stock.close()
+        // Without this, the test would prove nothing.
+        if preview == .card, list != .reorderable { #expect(expected != nil) }
+
+        let page = try await FilePage(list.vml(preview.vml))
+        #expect(await waitUntil { page.window.offerOfFirstRow == offer }, "\(page.window.offerOfFirstRow ?? []), not \(offer ?? [])")
+        let actual = page.window.window.outlineView?.pictureOfDrag(row: 0)
+        #expect((actual == nil) == (expected == nil), "\(actual.map { "\($0.width) x \($0.height)" } ?? "the row itself")")
+        if let actual, let expected { expectMatch(actual, expected, "\(preview) \(list)") }
+        await page.close()
+    }
+
+    @Test("If the preview is missing on the page, people see the row that they drag")
+    func missingPreview() async throws {
+        let page = try await FilePage(#"<List><Text style='draggable("ada", preview: :p)'>Ada</Text></List>"#)
+        #expect(await waitUntil { page.window.offerOfFirstRow == ["public.utf8-plain-text: ada"] }, "\(page.window.offerOfFirstRow ?? [])")
+        #expect(page.window.window.outlineView?.pictureOfDrag(row: 0) == nil)
+        await page.close()
+    }
+
     // A real drag would take the mouse of whoever works on this Mac.
     @Test("onDrag offers a text, an address or a picture", arguments: [
         (#""Ada""#, [UTType.utf8PlainText]),
