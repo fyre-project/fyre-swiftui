@@ -241,6 +241,77 @@ struct TypingTests {
         await page.close()
     }
 
+    /// What the control does not take from the user leaves the cursor where it was, as in a browser (#489). The second letter is
+    /// also the one next to it, so the texts alone do not say where the user has typed it.
+    @Test("A letter that is refused leaves the cursor where it was", arguments: TextControl.withSelection, [
+        Refusal("maxlength", "5", "x", at: 1), Refusal("maxlength", "5", "l", at: 2),
+        Refusal("readonly", "true", "x", at: 1), Refusal("readonly", "true", "l", at: 2),
+    ])
+    func keepsCursorWithRefusedLetter(control: TextControl, refusal: Refusal) async throws {
+        let page = try await Page(control)
+        await page.answer("Hello", to: 0)
+        page.change([.setAttribute(nodeID: Page.controlID, name: refusal.name, value: refusal.value)])
+        await page.settle()
+        await page.select(refusal.position..<refusal.position)
+
+        let trail = CursorTrail(try #require(page.editor))
+        await page.type(refusal.letter)
+        trail.stop()
+        #expect(page.text == "Hello")
+        #expect(page.selection == NSRange(location: refusal.position, length: 0), "\(trail.story)")
+        await page.close()
+    }
+
+    /// The texts of both look the same: only where the cursor was says which key it was.
+    @Test("With `readonly`, deleting in either direction leaves the cursor where it was", arguments: TextControl.withSelection, [
+        KeyEquivalent.delete, .deleteForward,
+    ])
+    func keepsCursorWithRefusedDeletion(control: TextControl, key: KeyEquivalent) async throws {
+        let page = try await Page(control)
+        await page.answer("Hello", to: 0)
+        page.change([.setAttribute(nodeID: Page.controlID, name: "readonly", value: "true")])
+        await page.settle()
+        await page.select(2..<2)
+
+        let trail = CursorTrail(try #require(page.editor))
+        await page.press(key)
+        trail.stop()
+        #expect(page.text == "Hello")
+        #expect(page.selection == NSRange(location: 2, length: 0), "\(trail.story)")
+        await page.close()
+    }
+
+    @Test("A text that is too long leaves the cursor behind what fits of it", arguments: TextControl.withSelection)
+    func keepsCursorWithRefusedText(control: TextControl) async throws {
+        let page = try await Page(control)
+        page.change([.setAttribute(nodeID: Page.controlID, name: "maxlength", value: "5")])
+        await page.answer("Hello", to: 0)
+        await page.select(1..<3)
+
+        let trail = CursorTrail(try #require(page.editor))
+        await page.insert("abc")
+        trail.stop()
+        // A part of a Markdown text could mean something else, so a rich text takes all or nothing.
+        #expect(page.text == (control == .richTextEditor ? "Hello" : "Hablo"))
+        #expect(page.selection == NSRange(location: 3, length: 0), "\(trail.story)")
+        await page.close()
+    }
+
+    /// As in a browser, where a script that writes the value puts the cursor at its end.
+    @Test("A letter that the page takes back puts the cursor at the end", arguments: TextControl.withSelection)
+    func movesCursorWhenPageTakesBack(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.answer("abcd", to: 0)
+        await page.select(1..<1)
+
+        let trail = CursorTrail(try #require(page.editor))
+        await page.press("x", thenApply: "abcd", to: 1)
+        trail.stop()
+        #expect(page.text == "abcd")
+        #expect(page.selection == NSRange(location: 4, length: 0), "\(trail.story)")
+        await page.close()
+    }
+
     @Test("A new color or font leaves the cursor where the user has moved it", arguments: TextControl.withSelection, [false, true])
     func keepsCursorWithNewLook(control: TextControl, hasSelectionOfPage: Bool) async throws {
         let page = try await Page(control)
@@ -944,6 +1015,20 @@ struct TypingTests {
         }
         for page in pages { await page.close() }
     }
+}
+
+/// An attribute that lets a text control refuse a letter.
+struct Refusal: CustomTestStringConvertible {
+    let name: String
+    let value: String
+    let letter: String
+    let position: Int
+
+    init(_ name: String, _ value: String, _ letter: String, at position: Int) {
+        (self.name, self.value, self.letter, self.position) = (name, value, letter, position)
+    }
+
+    var testDescription: String { "\(letter) at \(position) with \(name)" }
 }
 
 /// When an input method finishes a word after the user has left the control.

@@ -42,22 +42,45 @@ struct FyreTextLimit {
     var isNone: Bool { !isReadOnly && maxLength == nil }
 
     /// Cuts a text that the user has made out of `old`. As in a browser, only what is new gets shorter. Returns nil if all of
-    /// it can stay.
-    func cut(_ new: String, from old: String) -> Cut? {
-        let start = zip(old, new).prefix { $0 == $1 }.count
-        let head = new.prefix(start)
-        if isReadOnly { return new == old ? nil : Cut(text: old, cursor: head.utf16.count) }
+    /// it can stay. `cursor` is where the user is in `new`, and `known` is where they were in `old`, as far as the page knows.
+    func cut(_ new: String, from old: String, cursor: Int? = nil, known: Int? = nil) -> Cut? {
+        if isReadOnly {
+            return new == old ? nil : Cut(text: old, cursor: Self.cursor(before: new, from: old, now: cursor, known: known))
+        }
         guard let maxLength, new.utf16.count > maxLength else { return nil }
         if isMarkdown { return new.utf16.count > old.utf16.count ? Cut(text: old, cursor: 0) : nil }
 
-        let sameAtEnd = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
-        let tail = new.suffix(min(sameAtEnd, min(old.count, new.count) - start))
+        let (head, tail) = Self.kept(of: new, from: old, cursor: cursor)
         var room = maxLength - head.utf16.count - tail.utf16.count
-        let added = new.dropFirst(start).dropLast(tail.count).prefix {
+        let added = new.dropFirst(head.count).dropLast(tail.count).prefix {
             room -= $0.utf16.count
             return room >= 0
         }
         let text = String(head) + added + tail
         return text == new ? nil : Cut(text: text, cursor: head.utf16.count + added.utf16.count)
+    }
+
+    /// Where the cursor was in `old` before the user has made `new` out of it: behind what the user has replaced. `cursor` and
+    /// `known` are as for ``cut(_:from:cursor:known:)``.
+    static func cursor(before new: String, from old: String, now cursor: Int?, known: Int?) -> Int {
+        // A forward delete leaves the cursor where it was. The texts look as after a Backspace.
+        if let cursor, cursor == known, new.utf16.count < old.utf16.count { return cursor }
+        return old.utf16.count - kept(of: new, from: old, cursor: cursor).tail.utf16.count
+    }
+
+    /// What of `old` the user has left at the start and at the end of `new`. With equal letters side by side, the texts do not
+    /// say where the user has written, but the cursor does.
+    private static func kept(of new: String, from old: String, cursor: Int?) -> (head: Substring, tail: Substring) {
+        let start = zip(old, new).prefix { $0 == $1 }.count
+        let end = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+        let shorter = min(old.count, new.count)
+        let behind = cursor.flatMap { cursor -> Int? in
+            guard (0...new.utf16.count).contains(cursor),
+                  let index = String.Index(utf16Offset: cursor, in: new).samePosition(in: new) else { return nil }
+            return new[index...].count
+        }
+        var tail = min(end, shorter - start)
+        if let behind, (tail...min(end, shorter)).contains(behind) { tail = behind }
+        return (new.prefix(min(start, shorter - tail)), new.suffix(tail))
     }
 }
