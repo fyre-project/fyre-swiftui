@@ -13,7 +13,7 @@ struct ToolbarItemGroup: ToolbarContent {
     @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
-        node.words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
+        node.toolbarItemPlacement(session: session)
     }
 
     var body: some ToolbarContent {
@@ -47,12 +47,32 @@ struct ToolbarItemGroup: ToolbarContent {
     }
 }
 
+extension FyreNode {
+    /// Where an item of a toolbar is: its `placement`. On a Mac, `accessoryBar` is a bar of its own below the toolbar, for all items with the
+    /// same `placement:id`.
+    func toolbarItemPlacement(session: FyreTabSession?) -> ToolbarItemPlacement {
+        #if os(macOS)
+        if attributeValue(for: "placement")?.word == "accessoryBar" {
+            if let id = attributeValue(for: "placement:id")?.word, !id.isEmpty { return .accessoryBar(id: id) }
+            FyreDiagnostics.emit(
+                code: .attr001, message: "Ignored placement=\"accessoryBar\", because it needs placement:id.",
+                hint: "Give all items of the bar the same one, such as placement:id=\"filter\".",
+                node: self, session: session, dedupeKey: "attr-accessory-bar:\(id)", deferSessionRecord: true
+            )
+            return .automatic
+        }
+        #endif
+        return words(for: "placement", ToolbarItemPlacementParseStrategy(), session: session) ?? .automatic
+    }
+}
+
+/// All placements that are only a word. `FyreNode.toolbarItemPlacement(session:)` reads `accessoryBar`, which has an `id`, and only a Mac has.
 struct ToolbarItemPlacementParseStrategy: PlainWords {
     static let expected = "a placement such as primaryAction, topBarLeading or topBarTrailing"
     /// Those that only some systems have.
     private static let places: Set = [
         "principal", "navigation", "secondaryAction", "status", "keyboard", "topBarLeading", "topBarTrailing", "bottomBar",
-        "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle",
+        "bottomOrnament", "title", "largeTitle", "subtitle", "largeSubtitle", "topBarPinnedTrailing", "accessoryBar",
     ]
 
     func parse(_ value: String) throws -> ToolbarItemPlacement {
@@ -92,6 +112,12 @@ struct ToolbarItemPlacementParseStrategy: PlainWords {
             return .topBarTrailing
         case "bottomBar":
             return .bottomBar
+        #endif
+        #if os(iOS) || os(visionOS)
+        case "topBarPinnedTrailing":
+            if #available(iOS 27.0, visionOS 27.0, *) { return .topBarPinnedTrailing }
+            // Before version 27, no item stays when the bar gets small.
+            return .topBarTrailing
         #endif
         #if os(visionOS)
         case "bottomOrnament":

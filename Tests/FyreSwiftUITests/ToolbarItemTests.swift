@@ -52,6 +52,49 @@ struct ToolbarItemTests {
         await engine.shutdown()
     }
 
+    @Test("Items of an accessory bar are in a bar of their own, which a style can hide", arguments: [false, true])
+    func accessoryBars(isHidden: Bool) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <NavigationStack>
+            <Text style="toolbar(content: :bars)\(isHidden ? ".toolbar(.hidden, for: .accessoryBar(id: 'filter'))" : "")">Body
+                <ToolbarItem template="bars" placement="accessoryBar" placement:id="filter"><Button>Unread</Button></ToolbarItem>
+                <ToolbarItemGroup template="bars" placement="accessoryBar" placement:id="filter"><Button>Flagged</Button></ToolbarItemGroup>
+                <ToolbarItem template="bars" placement="accessoryBar" placement:id="time"><Button>Today and tomorrow</Button></ToolbarItem>
+            </Text>
+        </NavigationStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let size = CGSize(width: 600, height: 300)
+        let page = HostedWindow(FyreView(session: session), size: size)
+        let expected = HostedWindow(SameBars(isHidden: isHidden), size: size)
+        func bars(_ window: NSWindow) -> [String] {
+            window.titlebarAccessoryViewControllers.map { "\($0.layoutAttribute.rawValue) isHidden=\($0.isHidden) \($0.view.fittingSize)" }
+        }
+
+        let isSame = await waitUntil {
+            page.layout()
+            expected.layout()
+            return bars(expected.window).count == 2 && bars(page.window) == bars(expected.window)
+        }
+        #expect(isSame, "The page has\n\(bars(page.window))\nSwiftUI has\n\(bars(expected.window))")
+        #expect(session.debugDiagnostics.isEmpty, "\(session.debugDiagnostics)")
+        page.close()
+        expected.close()
+        await engine.shutdown()
+    }
+
+    @Test("An accessory bar without an id is told to the author")
+    func accessoryBarWithoutID() async {
+        var messages: [String] = []
+        let observer = FyreDiagnostics.addObserver { messages.append($0.message) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+        let node = FyreNode(id: 1, kind: .element, tagName: "ToolbarItem", attributes: ["placement": "accessoryBar", "placement:id": " "])
+        _ = FyreSwiftUI.ToolbarItem(node: node).placement
+        #expect(await waitUntil { messages.contains { $0.contains("needs placement:id") } }, "\(messages)")
+    }
+
     // A text control in a toolbar is in a container. In a form or an alert, that would change how it looks.
     @Test("An element knows whether it is in a toolbar, and what a toolbar opens is not")
     func placesInToolbar() async throws {
@@ -118,6 +161,21 @@ private struct Place: View {
 
     var body: some View {
         SwiftUI.Text("Place").onAppear { tell(isInToolbar) }
+    }
+}
+
+private struct SameBars: View {
+    let isHidden: Bool
+
+    var body: some View {
+        SwiftUI.NavigationStack {
+            SwiftUI.Text("Body").toolbar {
+                SwiftUI.ToolbarItem(placement: .accessoryBar(id: "filter")) { SwiftUI.Button("Unread") {} }
+                SwiftUI.ToolbarItemGroup(placement: .accessoryBar(id: "filter")) { SwiftUI.Button("Flagged") {} }
+                SwiftUI.ToolbarItem(placement: .accessoryBar(id: "time")) { SwiftUI.Button("Today and tomorrow") {} }
+            }
+            .toolbar(isHidden ? .hidden : .automatic, for: .accessoryBar(id: "filter"))
+        }
     }
 }
 

@@ -241,14 +241,14 @@ extension FyreElementRegistry {
         registerView(
             "ToolbarItem",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["placement", "id", "defaultVisibility", "alwaysAvailable", "customizationBehavior"],
+                observedAttributes: ["placement", "placement:id", "id", "defaultVisibility", "alwaysAvailable", "customizationBehavior"],
                 templateSlots: ["content"]
             )
         ) { _ in EmptyView() }
         registerView(
             "ToolbarItemGroup",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["placement"],
+                observedAttributes: ["placement", "placement:id"],
                 templateSlots: ["content", "label"]
             )
         ) { _ in EmptyView() }
@@ -256,7 +256,7 @@ extension FyreElementRegistry {
         registerView(
             "ToolbarSpacer",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["placement", "sizing"]
+                observedAttributes: ["placement", "placement:id", "sizing"]
             )
         ) { _ in EmptyView() }
         #endif
