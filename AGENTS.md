@@ -296,7 +296,7 @@ The mark of a chart or the pin on a map is no view. A library registers those wi
 
 ### Adding a New Modifier
 
-1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable).
+1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable). Its comment says what the modifier does, and shows a short page in a block marked `vml`. `DocumentationTests` loads each page, and `DocCommentTests` checks the ones for other systems than macOS there.
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.

@@ -51,21 +51,36 @@ struct DocumentationTests {
             return EmptyModifier()
         }
         for page in try Self.pages(in: document) {
-            let host = LocalVMLMockHost()
-            host.registerRoute("/", vml: page)
-            host.registerStylesheet("/styles/app.vss", vss: ".title { bold(); }")
-            host.registerDynamicRoute("*") { _ in .file(imageFile(width: 10)) }
-            let engine = FyreEngine(host: host, registry: registry)
-            var events: [FyreDiagnosticEvent] = []
-            FyreDiagnostics.onEvent = { events.append($0) }
-            let session = try await engine.openTab(url: URL(string: "https://app.example/"))
-            let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 400))
-            #expect(await waitUntil { session.store.root != nil && window.hasAppeared })
-            _ = await waitUntilStill { events.count }
-            #expect(events.map(\.message) == [], "\(page)")
-            window.close()
-            await engine.shutdown()
+            #expect(try await messages(of: page, registry: registry) == [], "\(page)")
         }
+    }
+
+    @Test("No page in a doc comment has a mistake", arguments: DocCommentTests.pages)
+    func docComments(page: DocCommentTests.Page) async throws {
+        let messages = try await messages(of: page.text, registry: .standard())
+        // The server of this test cannot send parts of a file, so a video says that it needs them.
+        #expect(try messages.filter { try !DocCommentTests.isForAnotherSystem($0) && !$0.contains("(byte ranges)") } == [], "\(page.text)")
+    }
+
+    @Test("The doc comments have pages")
+    func docCommentCount() { #expect(DocCommentTests.pages.count > 90) }
+
+    /// What the author of a page reads when it has loaded.
+    private func messages(of page: String, registry: FyreElementRegistry) async throws -> [String] {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: page)
+        host.registerStylesheet("/styles/app.vss", vss: ".title { bold(); }")
+        host.registerDynamicRoute("*") { _ in .file(imageFile(width: 10)) }
+        let engine = FyreEngine(host: host, registry: registry)
+        var events: [FyreDiagnosticEvent] = []
+        FyreDiagnostics.onEvent = { events.append($0) }
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 400))
+        #expect(await waitUntil { session.store.root != nil && window.hasAppeared })
+        _ = await waitUntilStill { events.count }
+        window.close()
+        await engine.shutdown()
+        return events.map(\.message)
     }
 
     @Test("Each page in a document or a doc comment is marked as VML, so that the test above reads it")
