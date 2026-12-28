@@ -482,16 +482,24 @@ struct TabView: View {
 
     @MainActor
     static func tabRole(for tabNode: FyreNode, session: FyreTabSession? = nil) -> TabRole? {
-        let role = tabNode.attributeValue(for: "role", expected: "search or prominent", session: session) { text -> TabRole?? in
-            switch text.lowercased() {
-            case "search": return .search
-            case "prominent":
-                guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { return .some(nil) }
-                return .prominent
-            default: return nil
-            }
+        tabNode.words(for: "role", TabRoleParseStrategy(), session: session)
+    }
+}
+
+struct TabRoleParseStrategy: PlainWords {
+    static let wordsOfSomeSystems = ["prominent"]
+    static let expected = ["search", "prominent"].filter { (try? Self().parse($0)) != nil }.listed
+
+    func parse(_ value: String) throws -> TabRole {
+        switch value.word.lowercased() {
+        case "search":
+            return .search
+        case "prominent":
+            guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { throw PlainWordsError.unknown }
+            return .prominent
+        default:
+            throw PlainWordsError.unknown
         }
-        return role ?? nil
     }
 }
 
