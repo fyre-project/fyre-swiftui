@@ -82,6 +82,34 @@ struct ManyChangesTests {
         await page.close()
     }
 
+    /// The client scrolls once more as long as the view says that it is still at its start. If SwiftUI has scrolled by then, and only not said so
+    /// yet, it misses the next command. It also misses one that comes before the end of an animation, like the way back here.
+    @Test("A command to scroll is not lost, however soon after another one it comes", arguments: [0, 3, 8], [false, true])
+    func quickScrollCommands(milliseconds: Int, isSmooth: Bool) async throws {
+        let page = try await Page("""
+        <ScrollView id="it"><ZStack id="page"><Rectangle id="box" style="frame(width: 10, height: 5000)" /></ZStack></ScrollView>
+        """)
+        #expect(await waitUntil { page.frame(of: "box")?.height == 5000 })
+        var isOnTheWay = false
+        for round in 1...10 {
+            await page.scroll("it", to: 100)
+            page.beBusy(for: .milliseconds(milliseconds))
+            await page.scroll("it", to: 300, isSmooth: isSmooth)
+            let isThere = await waitUntil {
+                let offset = page.scrollOffset(of: "it") ?? 0
+                if offset > 101, offset < 299 { isOnTheWay = true }
+                return offset == 300
+            }
+            #expect(isThere, "\(page.scrollOffset(of: "it") ?? -1) in round \(round)")
+            await page.scroll("it", to: 0)
+            let isBack = await waitUntil { page.scrollOffset(of: "it") == 0 }
+            #expect(isBack, "\(page.scrollOffset(of: "it") ?? -1) in round \(round)")
+            guard isThere, isBack else { break }
+        }
+        #expect(isOnTheWay == isSmooth)
+        await page.close()
+    }
+
     /// SwiftUI alone would tell only of the first two.
     @Test("The engine knows the last length of what a scroll view holds", arguments: Pace.allCases)
     func lengthsOfAPage(pace: Pace) async throws {
@@ -249,6 +277,19 @@ private final class Page {
             if pace == .oneByOne { await waitInFrame { self.seen.step == "\(step)" } }
         }
         #expect(await waitUntil { self.seen.step == "6" })
+    }
+
+    /// Sends a command, and waits until the view has taken it.
+    func scroll(_ name: String, to offset: Double, isSmooth: Bool = false) async {
+        let last = session.lastScrollCommandID
+        host.emitOps(tabID: session.id, ops: [.scrollTo(nodeID: id(name), x: 0, y: offset, animated: isSmooth)])
+        await waitInFrame { self.session.lastScrollCommandID > last && self.session.scrollCommands.isEmpty }
+    }
+
+    /// The app does something else, and nothing on the screen can change.
+    func beBusy(for duration: Duration) {
+        let end = ContinuousClock.now + duration
+        while ContinuousClock.now < end {}
     }
 
     /// Lets the app change the size of the page six times before the next frame.
