@@ -686,32 +686,22 @@ enum ModifierSyntaxParser {
             let numberRaw = sliceString(start..<cursor)
             let cleaned = Self.stripUnderscores(numberRaw)
 
-            // Check for VML/CSS `deg` angle suffix (e.g. `45deg`, `12.5deg`), only when
-            // `deg` is not immediately followed by an identifier continuation character.
-            if cursor < end,
-               utf8[cursor] == 0x64, // 'd'
-               peekByte(offset: 1) == 0x65, // 'e'
-               peekByte(offset: 2) == 0x67  // 'g'
-            {
+            // An angle as CSS writes it (`45deg`, `0.5turn`), only when the unit is not immediately followed by an
+            // identifier continuation character.
+            for unit in FyreNumberParsing.angleUnits {
+                guard let unitEnd = utf8.index(cursor, offsetBy: unit.name.utf8.count, limitedBy: end),
+                      utf8[cursor..<unitEnd].elementsEqual(unit.name.utf8, by: { $0 | 0x20 == $1 }) else { continue }
                 let continuesIdentifier: Bool
-                var afterDegIdx = cursor
-                for _ in 0..<3 {
-                    afterDegIdx = utf8.index(after: afterDegIdx)
-                }
-                if afterDegIdx < end {
-                    let afterByte = utf8[afterDegIdx]
-                    if afterByte < 0x80 {
-                        continuesIdentifier = Self.isASCIIIdentifierContinue(afterByte)
-                    } else {
-                        continuesIdentifier = scalars[afterDegIdx].properties.isXIDContinue
-                    }
+                if unitEnd < end {
+                    let afterByte = utf8[unitEnd]
+                    continuesIdentifier = afterByte < 0x80
+                        ? Self.isASCIIIdentifierContinue(afterByte) : scalars[unitEnd].properties.isXIDContinue
                 } else {
                     continuesIdentifier = false
                 }
-
-                if !continuesIdentifier, let parsedDouble = Double(cleaned), parsedDouble.isFinite {
-                    advanceASCIIBytes(3)
-                    return .angleDegrees(parsedDouble, raw: sliceString(start..<cursor))
+                if !continuesIdentifier, let number = Double(cleaned), (number * unit.degrees).isFinite {
+                    advanceASCIIBytes(unit.name.utf8.count)
+                    return .angleDegrees(number * unit.degrees, raw: sliceString(start..<cursor))
                 }
             }
 

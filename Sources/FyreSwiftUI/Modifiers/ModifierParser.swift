@@ -550,18 +550,11 @@ final class ModifierParser {
 
         case .angle:
             let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if trimmed.lowercased().hasSuffix("deg") {
-                let numPart = String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let deg = FyreNumberParsing.parseDouble(numPart) else {
-                    return nil
-                }
-                return .angleDegrees(deg, raw: trimmed)
+            if let degrees = FyreNumberParsing.degrees(ofAngle: trimmed) {
+                return .angleDegrees(degrees, raw: trimmed)
             }
-            if let deg = FyreNumberParsing.parseDouble(trimmed) {
-                return .angleDegrees(deg, raw: "\(trimmed)deg")
-            }
-            return nil
+            // A number without a unit is in degrees.
+            return FyreNumberParsing.parseDouble(trimmed).map { .angleDegrees($0, raw: "\(trimmed)deg") }
 
         case .color:
             // The attribute holds a color as CSS writes it, and never one of Swift.
