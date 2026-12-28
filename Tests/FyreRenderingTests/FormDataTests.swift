@@ -228,7 +228,7 @@ struct FormDataTests {
             <TextField name="share" format="percent" value="0.25">Share</TextField>
             <SecureField name="password">Password</SecureField>
             <TextEditor name="note" value="Hello" style="frame(height: 60)" />
-            <Toggle id="news" name="news" value="weekly">News</Toggle>
+            <Toggle id="news" name="news">News</Toggle>
             <Picker name="plan" style="pickerStyle(.segmented)"><Text tag="1">Free</Text><Text>Team</Text></Picker>
             <Slider name="size" min="0" max="10" step="1">Size</Slider>
             <Stepper name="guests" value="3">Guests</Stepper>
@@ -279,7 +279,7 @@ struct FormDataTests {
             #endif
             await switchToggle()
             window.choose(1)
-            expected += ["news=weekly", "plan=Team"]
+            expected += ["news=true", "plan=Team"]
             #if !os(tvOS)
             await window.slide(to: 7, of: 10)
             await window.step(to: 4)
