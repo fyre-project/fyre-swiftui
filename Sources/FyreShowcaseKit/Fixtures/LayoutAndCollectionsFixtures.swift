@@ -399,6 +399,12 @@ extension ShowcaseFixtures {
         let escapedSelectionAttr = vmlEscape(activeSelection ?? "")
         let selectionReadout = activeSelection.map { "Selected: \(vmlEscape($0))" } ?? "Selected: None"
 
+        // The other systems do not have this style.
+        #if os(iOS) || os(visionOS)
+        let listStyle = "listStyle(.insetGrouped)."
+        #else
+        let listStyle = ""
+        #endif
         let listRowsVML = filteredItems.map { item in
             let title = vmlEscape(item.component)
             let badge = vmlEscape(item.badge)
@@ -515,7 +521,7 @@ extension ShowcaseFixtures {
               <Label systemImage="list.bullet.rectangle.portrait.fill" style="font(.headline).foregroundStyle(.brown)">
                 <Text>Grouped List with Badges</Text>
               </Label>
-              <List id="col-list" style="listStyle(.insetGrouped).frame(height: 240).clipShape(.rect(cornerRadius: 14))">
+              <List id="col-list" style="\(listStyle)frame(height: 240).clipShape(.rect(cornerRadius: 14))">
                 <Section>
                   <Text template="header" style="font(.caption).foregroundStyle(.secondary)">\(sectionHeader)</Text>
         \(listRowsVML)

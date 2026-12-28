@@ -6,25 +6,32 @@ struct AnyWindowToolbarStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case expanded
-        case unified
-        case unifiedCompact
+        case unified(showsTitle: Bool)
+        case unifiedCompact(showsTitle: Bool)
     }
 
     let style: Style
 
     init?(syntax: ModifierExpr) {
-        guard case .member(let base, let name) = syntax,
-              base == nil else { return nil }
+        if let call = syntax.callValue {
+            guard call.arguments.count == 1, let showsTitle: Bool = call.argument(named: "showsTitle") else { return nil }
+            switch call.callee.memberName(allowingBase: "WindowToolbarStyle") {
+            case "unified": style = .unified(showsTitle: showsTitle)
+            case "unifiedCompact": style = .unifiedCompact(showsTitle: showsTitle)
+            default: return nil
+            }
+            return
+        }
 
-        switch name {
+        switch syntax.memberName(allowingBase: "WindowToolbarStyle") {
         case "automatic":
             self.style = .automatic
         case "expanded":
             self.style = .expanded
         case "unified":
-            self.style = .unified
+            self.style = .unified(showsTitle: true)
         case "unifiedCompact":
-            self.style = .unifiedCompact
+            self.style = .unifiedCompact(showsTitle: true)
         default:
             return nil
         }
@@ -44,10 +51,10 @@ extension View {
             return _unboxWindowToolbarStyle(style: .automatic, on: self)
         case .expanded:
             return _unboxWindowToolbarStyle(style: .expanded, on: self)
-        case .unified:
-            return _unboxWindowToolbarStyle(style: .unified, on: self)
-        case .unifiedCompact:
-            return _unboxWindowToolbarStyle(style: .unifiedCompact, on: self)
+        case .unified(let showsTitle):
+            return _unboxWindowToolbarStyle(style: .unified(showsTitle: showsTitle), on: self)
+        case .unifiedCompact(let showsTitle):
+            return _unboxWindowToolbarStyle(style: .unifiedCompact(showsTitle: showsTitle), on: self)
         }
     }
 }

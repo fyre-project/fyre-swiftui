@@ -7,6 +7,13 @@ struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
         case never
     }
 
+    #if os(watchOS)
+    /// How a page of `.verticalPage(transitionStyle:)` becomes the next one.
+    enum VerticalTransition: String, Sendable, Equatable {
+        case automatic, blur, identity
+    }
+    #endif
+
     enum Style: Sendable, Equatable {
         case automatic
         #if !os(macOS)
@@ -14,7 +21,7 @@ struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
         #endif
         #if os(watchOS)
         case carousel
-        case verticalPage
+        case verticalPage(VerticalTransition)
         #else
         case sidebarAdaptable
         case tabBarOnly
@@ -59,7 +66,7 @@ struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
             return .carousel
         }
         if syntax.memberName(allowingBases: ["TabViewStyle", "VerticalPageTabViewStyle"]) == "verticalPage" {
-            return .verticalPage
+            return .verticalPage(.automatic)
         }
         #else
         if syntax.memberName(allowingBases: ["TabViewStyle", "SidebarAdaptableTabViewStyle"]) == "sidebarAdaptable" {
@@ -86,7 +93,14 @@ struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
             return call.arguments.isEmpty ? .carousel : nil
         }
         if call.isInitializerCall(for: "VerticalPageTabViewStyle", allowImplicitInit: false) {
-            return call.arguments.isEmpty ? .verticalPage : nil
+            return call.arguments.isEmpty ? .verticalPage(.automatic) : nil
+        }
+        if call.callee.memberName(allowingBases: ["TabViewStyle", "VerticalPageTabViewStyle"]) == "verticalPage", call.arguments.count == 1,
+           let name = call.argument(named: "transitionStyle")?.expression.memberName(
+               allowingBases: ["VerticalPageTabViewStyle.TransitionStyle", "TransitionStyle"]
+           ),
+           let transition = VerticalTransition(rawValue: name) {
+            return .verticalPage(transition)
         }
         #else
         if call.isInitializerCall(for: "SidebarAdaptableTabViewStyle", allowImplicitInit: false) {
@@ -157,8 +171,12 @@ extension View {
         #if os(watchOS)
         case .carousel:
             return _unbox(style: .carousel, on: self)
-        case .verticalPage:
+        case .verticalPage(.automatic):
             return _unbox(style: .verticalPage, on: self)
+        case .verticalPage(.blur):
+            return _unbox(style: .verticalPage(transitionStyle: .blur), on: self)
+        case .verticalPage(.identity):
+            return _unbox(style: .verticalPage(transitionStyle: .identity), on: self)
         #else
         case .sidebarAdaptable:
             return _unbox(style: .sidebarAdaptable, on: self)

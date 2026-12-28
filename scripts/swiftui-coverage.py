@@ -19,11 +19,19 @@ tells a page.
 An initializer of an element is a form too, also of one that has no view in SwiftUI, such as `<Tab>`. SwiftUIForms.txt
 has all of them, and the list has a line for each one, which says how a page writes it, or why it cannot. CoverageTests
 fails until each new one has such a line.
+
+A value is what a style writes with a dot in front, such as `.window` in `containerBackground(.blue, for: .window)`: a
+static member or a case of a type that a modifier of the client takes, or that such a value needs, and what is chained on
+one, such as `.red.opacity(0.5)`. SwiftUIForms.txt has all of them, each with a style that writes it. The list names
+those that no style of the client takes, and CoverageTests fails until each new value is taken or named there. This part
+takes some minutes, because the types of UIKit and others come from a tool of the compiler.
 """
 
+import json
 import pathlib
 import re
 import subprocess
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = ROOT / "Tests/FyreSwiftUITests/SwiftUICoverage.txt"
@@ -59,14 +67,118 @@ NOT_ACTIONS = {
     "SignInWithAppleButton(onRequest:)", "sensoryFeedback(condition:)", "transaction(_:)",
     "transformAnchorPreference(transform:)", "transformEnvironment(transform:)", "transformPreference(_:)",
 }
+# These have no modifiers, but values for those of SwiftUI.
+VALUE_FRAMEWORKS = ["Symbols", "PhotosUI", "RealityFoundation", "CoreText", "_Concurrency"]
+# The same, for types that are written in Objective-C.
+OBJECTIVE_C = {
+    "UIKit": ["UIKeyboardType", "UITextAutocapitalizationType", "UITextContentType"], "AppKit": ["NSTextContentType"],
+    "WatchKit": ["WKTextContentType"], "CoreGraphics": ["CGLineCap", "CGLineJoin"],
+    "Accessibility": ["AXCustomContent.Importance"], "Photos": ["PHAsset.PlaybackStyle"],
+    "PhotosUI": ["PHPickerAspectRatio", "PHPickerCapabilities", "PHPickerMetadataOptions", "PHPickerPrimaryButtonType",
+                 "PHPickerSecondaryButtonType"],
+    "UniformTypeIdentifiers": ["UTType"],
+}
+# A page gives them something else, such as a template, a text or an attribute of `<ToolbarItem>`. Of the last ones, a
+# style only takes the sets.
+NO_VALUES = {
+    "AnyView", "Entity", "Image", "Never", "QueryPredicate", "ReferenceFileDocument", "Text",
+    "ToolbarCustomizationBehavior", "ToolbarCustomizationOptions", "Transform", "View",
+    "Edge3D", "FrameResizeDirection", "HorizontalDirection", "Manipulable.Operation", "SquareAzimuth",
+    "VerticalDirection",
+}
+# Members that are for code, those of every set among them.
+NOT_WRITTEN = {
+    "allCases", "allowsSelection", "applying", "body", "concatenating", "corners", "formIntersection",
+    "formSymmetricDifference", "formUnion", "index", "intersection", "makeBody", "properties", "remove", "resolve",
+    "resolveHDR", "role", "subtracting", "symmetricDifference", "transaction", "transferRepresentation", "union",
+    "update",
+}
+# How a style writes a value that has no name of its own. Any other type gets its first member. An action is the name of
+# an event, and a view is the name of a template.
+EXAMPLES = {
+    "action": "x", "template": ":x", "Anchor": ".bounds", "Angle": ".degrees(1)", "AnyGradient": "Color.red.gradient",
+    "AnyHashable": "'x'", "BinaryFloatingPoint": "0.5", "Binding": "attr(x)", "Bool": "true", "CGFloat": "0.5",
+    "CGPoint": "CGPoint(x: 1, y: 1)", "CGRect": "CGRect(x: 0, y: 0, width: 1, height: 1)",
+    "CGSize": "CGSize(width: 1, height: 1)", "Color": ".red", "ContentTransitionSymbolEffect": ".replace",
+    "Double": "0.5", "Equatable": "attr(x)", "Float": "0.5", "Gradient": "Gradient(colors: [.red, .blue])",
+    "Gradient.Stop": "Gradient.Stop(color: .red, location: 0)", "Hashable": "'x'", "Image": "Image('x')", "Int": "1",
+    "Locale.Language": "Locale.Language(identifier: 'th')", "Locale.NumberingSystem": "'arab'",
+    "LocalizedStringKey": "'x'", "Namespace.ID": "x", "PHAsset.PlaybackStyle": ".video",
+    "RectangleCornerRadii": "RectangleCornerRadii(topLeading: 1)", "ShadowStyle": ".drop(radius: 1)",
+    "Shape": ".circle", "Spring": "Spring()", "String": "'x'", "StringProtocol": "'x'", "Text": "'x'",
+    "TimeInterval": "0.5", "TransitionSymbolEffect": ".appear",
+}
 
 
-def interface_files(sdk):
+# A style for each type and value that the forms of the modifiers do not show, with `$` in the place of the value. ` or `
+# stands between two styles for different systems.
+STYLES = {
+    "AccessibilitySystemRotor": "accessibilityRotor($, entries: 'x')",
+    "AccessibilityTechnologies": "accessibilityFocused(attr(x), technologies: $)",
+    "Animation": "animation($, value: x)", "AttributedString.LineHeight": "lineHeight($)",
+    "Axis": "scrollTransition(axis: $)", "BlurReplaceTransition.Configuration": "transition(.blurReplace($))",
+    "CGLineCap": "stroke(.red, style: StrokeStyle(lineCap: $))",
+    "CGLineJoin": "stroke(.red, style: StrokeStyle(lineJoin: $))", "Color": "foregroundStyle(Color$)",
+    "Color.RGBColorSpace": "foregroundStyle(Color($, red: 1, green: 0, blue: 0))", "ControlSize": "controlSize($)",
+    "DefaultFocusEvaluationPriority": "defaultFocus(attr(x), 'x', priority: $)",
+    "DepthAlignment": "alignmentGuide(DepthAlignment$, computeValue: 1)",
+    "DigitalCrownRotationalSensitivity": "digitalCrownRotation(attr(x), from: 0, through: 1, sensitivity: $)",
+    "DynamicTypeSize": "dynamicTypeSize($)", "Edge": "transition(.move(edge: $))",
+    "Edge.Corner.Style": "clipShape(.rect(corners: $))", "Font.Leading": "font(.body.leading($))",
+    "Font.TextStyle": "font(.system($))",
+    "FrameResizeDirection.Set": "pointerStyle(.frameResize(position: .top, directions: $))",
+    "FrameResizePosition": "pointerStyle(.frameResize(position: $))",
+    "GestureMask": "gesture(TapGesture().onEnded(x), including: $)",
+    "Gradient.ColorSpace": "backgroundStyle(Color.red.gradient.colorSpace($))",
+    "HierarchicalShapeStyle": "foregroundStyle($)",
+    "HorizontalDirection.Set": "pointerStyle(.columnResize(directions: $))",
+    "LayoutDirection": "layoutDirectionBehavior(.mirrors(in: $))", "Material": "background(Material$)",
+    "PageIndexViewStyle.BackgroundDisplayMode": "indexViewStyle(.page(backgroundDisplayMode: $))",
+    "PageTabViewStyle.IndexDisplayMode": "tabViewStyle(.page(indexDisplayMode: $))",
+    "PHAsset.PlaybackStyle": "photosPicker(isPresented: attr(x), selection: attr(x), matching: .playbackStyle($))",
+    "ReplaceSymbolEffect": "contentTransition(.symbolEffect(.replace.magic(fallback: $)))",
+    "RoundedCornerStyle": "clipShape(.capsule(style: $))",
+    "ScrollInputBehavior": "scrollInputBehavior($, for: .handGestureShortcut) or scrollInputBehavior($, for: .look)",
+    "ScrollTransitionConfiguration": "scrollTransition($)",
+    "ScrollTransitionConfiguration.Threshold": "scrollTransition(.animated.threshold($))",
+    "SearchFieldPlacement.NavigationBarDrawerDisplayMode":
+        "searchable(text: attr(x), placement: .navigationBarDrawer(displayMode: $))",
+    "SearchScopeActivation": "searchScopes(attr(x), activation: $, scopes: :x)",
+    "SensoryFeedback": "sensoryFeedback($, trigger: x)",
+    "SensoryFeedback.Flexibility": "sensoryFeedback(.impact(flexibility: $), trigger: x)",
+    "SensoryFeedback.PressFeedback": "sensoryFeedback(.press($), trigger: x)",
+    "SensoryFeedback.ReleaseFeedback": "sensoryFeedback(.release($), trigger: x)",
+    "SensoryFeedback.SelectionFeedback": "sensoryFeedback(.selection($), trigger: x)",
+    "SensoryFeedback.Weight": "sensoryFeedback(.impact(weight: $), trigger: x)",
+    "Shader.Argument": "colorEffect(ShaderLibrary.x($))", "ShaderLibrary": "colorEffect(ShaderLibrary$.x())",
+    "SubmitTriggers": "onSubmit(of: $, action: x)", "SymbolEffect.automatic": "contentTransition(.symbolEffect($))",
+    "SymbolEffect.replace": "contentTransition(.symbolEffect($))",
+    "SymbolEffectOptions.RepeatBehavior": "symbolEffect(.bounce, options: .repeat($))",
+    "TaskPriority": "task(priority: $, action: x)",
+    "TextInputDictationActivation": "searchDictationBehavior(.inline(activation: $))",
+    "UITextAutocapitalizationType": "autocapitalization($)",
+    "UnitCurve": "animation(.timingCurve($, duration: 1), value: x)",
+    "VerticalAlignment": "alignmentGuide($, computeValue: 1)",
+    "VerticalDirection.Set": "pointerStyle(.rowResize(directions: $))",
+    "VerticalPageTabViewStyle.TransitionStyle": "tabViewStyle(.verticalPage(transitionStyle: $))",
+    "ViewAlignedScrollTargetBehavior.LimitBehavior": "scrollTargetBehavior(.viewAligned(limitBehavior: $))",
+    "VolumeViewpointUpdateStrategy": "onVolumeViewpointChange(updateStrategy: $, action: x)",
+}
+
+
+def sdk_path(sdk):
     path = subprocess.run(["xcrun", "--sdk", sdk, "--show-sdk-path"], capture_output=True, text=True, check=True)
-    for framework in FRAMEWORKS:
-        for folder in ("System/Library/Frameworks", "System/Cryptexes/OS/System/Library/Frameworks"):
-            modules = pathlib.Path(path.stdout.strip(), folder, f"{framework}.framework/Modules/{framework}.swiftmodule")
-            files = sorted(modules.glob("arm64*.swiftinterface"))
+    return path.stdout.strip()
+
+
+def interface_files(sdk, frameworks=FRAMEWORKS):
+    path = sdk_path(sdk)
+    for framework in frameworks:
+        for folder in (
+            f"System/Library/Frameworks/{framework}.framework/Modules",
+            f"System/Cryptexes/OS/System/Library/Frameworks/{framework}.framework/Modules", "usr/lib/swift",
+        ):
+            files = sorted(pathlib.Path(path, folder, f"{framework}.swiftmodule").glob("arm64*.swiftinterface"))
             if files:
                 yield files[0]
                 break
@@ -130,9 +242,8 @@ def inherited(text):
     return {part.split("<")[0].strip().rsplit(".", 1)[-1].lstrip("~") for part in parts}
 
 
-def labels(declaration):
-    """The argument labels of a method or `init`, such as `("_", "edges")`, and those of its actions. A view comes as code,
-    which a page gives as a template, so its label counts. Other code, such as a computed value, is left out."""
+def parameters(declaration):
+    """What stands between the brackets of a method or `init`: (label, words, type) of each argument."""
     level, started, part, parts = 0, False, "", []
     rest = declaration[re.search(r'\b(func |init\??(?=[<(]))', declaration).end():]
     for index, char in enumerate(rest):
@@ -150,30 +261,39 @@ def labels(declaration):
             part = ""
         elif started:
             part += char
-    arguments, actions = [], []
     for part in parts + [part]:
-        label, _, kind = part.partition(":")
+        written, _, kind = part.partition(":")
         # An attribute can have types of its own, such as `@TableColumnBuilder<Value, Never>`.
-        words = re.sub(r'@[\w.]+(<(?:[^<>]|<[^<>]*>)*>)?', '', label).split()
-        if not words:
-            continue
-        # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
-        if "->" not in kind or "@autoclosure" in kind or "Builder" in label:
-            arguments.append(words[0])
+        words = re.sub(r'@[\w.]+(<(?:[^<>]|<[^<>]*>)*>)?', '', written).split()
+        if words:
+            yield words[0], written, kind
+
+
+def is_code(written, kind):
+    """Whether an argument is a closure that a page cannot give as a template."""
+    # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
+    return "->" in kind and "@autoclosure" not in kind and "Builder" not in written
+
+
+def labels(declaration):
+    """The argument labels of a method or `init`, such as `("_", "edges")`, and those of its actions. A view comes as code,
+    which a page gives as a template, so its label counts. Other code, such as a computed value, is left out."""
+    arguments, actions = [], []
+    for label, written, kind in parameters(declaration):
+        if not is_code(written, kind):
+            arguments.append(label)
         else:
             returned = re.match(r'\s*(\(\)|[\w.]+)', kind.split(" = ")[0].rsplit("->", 1)[1])
             # `cuttable` hands out what the user has cut, so its closure tells of the cut.
-            if words[0] in ("action", "perform") or returned and returned[1] in TOLD:
-                actions.append(words[0])
+            if label in ("action", "perform") or returned and returned[1] in TOLD:
+                actions.append(label)
     return tuple(arguments), tuple(actions)
 
 
-def declarations(source, conforms):
-    """Yields (type, member or None, attributes, line) for the public structs, the methods of types and the initializers,
-    whose member is `init`.
-
-    Adds to `conforms` what each type and protocol at the top level conforms to."""
-    attributes, stack, depth = [], [], 0
+def statements(source):
+    """Yields (attributes, line, opens, closes) for each line with code: what its `@available` attributes say, the line
+    without attributes, and how many brackets it opens and closes."""
+    attributes = []
     for line in source.splitlines():
         line = line.strip().replace("::", ".")
         if line.startswith(("#", "//")):
@@ -204,11 +324,19 @@ def declarations(source, conforms):
                     attributes.append(line[end + 1:index])
                 end = index + 1
             line = line[end:].lstrip()
-        if not line:
-            continue
+        if line:
+            yield attributes, line, code.count("{"), code.count("}")
+            attributes = []
 
+
+def declarations(source, conforms):
+    """Yields (type, member or None, attributes, line) for the public structs, the methods of types and the initializers,
+    whose member is `init`.
+
+    Adds to `conforms` what each type and protocol at the top level conforms to."""
+    stack, depth = [], 0
+    for attributes, line, opens, closes in statements(source):
         opened = re.match(r'(?:[\w()]+ )*?(extension|struct|protocol|class|enum) ([\w.]+)', line)
-        opens, closes = code.count("{"), code.count("}")
         if opened:
             kind, path_of_type = opened.groups()
             name = path_of_type.rsplit(".", 1)[-1]
@@ -233,7 +361,6 @@ def declarations(source, conforms):
         depth += opens - closes
         while stack and depth <= stack[-1][0]:
             stack.pop()
-        attributes = []
 
 
 def add(table, name, platform, introduced, deprecated):
@@ -290,6 +417,276 @@ def read_sdks():
     return rows | modifiers, structs, views, forms, actions, contents, initializers
 
 
+class ValueType:
+    """A type that a modifier can take: its static members and cases, and what is chained on one of its values. Each is
+    {form: (returned type, arguments, {platform: (version, deprecated)})}."""
+
+    def __init__(self):
+        self.members, self.chained = {}, {}
+        # The names of the types that these and the initializers take on each platform.
+        self.takes = {platform: set() for platform in PLATFORMS}
+
+    def add(self, table, name, arguments, returned, platform, introduced, deprecated):
+        form = name + (f"({''.join(label + ':' for label, *_ in arguments)})" if arguments is not None else "")
+        _, _, found = table.setdefault(form, (returned, arguments, {}))
+        add({form: found}, form, platform, introduced, deprecated)
+
+
+def without_modules(source):
+    """The interface without the names of modules, which stand in front of each type."""
+    modules = set(re.findall(r'^(?:@\S+ )*(?:public )?import (?:\w+ )?([A-Za-z_]\w*)', source, re.M))
+    modules |= {*OBJECTIVE_C, *VALUE_FRAMEWORKS, "CoreFoundation", "Swift", "SwiftUI", "SwiftUICore"}
+    return re.sub(rf'\b(?:{"|".join(sorted(modules))})(?:\.|::)(?=`?[A-Za-z_])', "", source)
+
+
+def type_names(kind, stands_for):
+    """The types in the type of an argument. A generic name such as `S` stands for what its constraint names."""
+    found = set()
+    for name in re.findall(r'\b[A-Z]\w*(?:\.[A-Z]\w*)*', kind.split(" = ")[0]):
+        found |= stands_for.get(name, {name})
+    return found
+
+
+def value_arguments(line):
+    """The arguments of a declaration, each as (label, type, whether it can be left out), and the types in them. The type
+    of code is `template` or `action`."""
+    constraints = re.findall(r'\b([A-Z]\w*) : ([\w.]+(?: & [\w.]+)*)', line)
+    stands_for = {}
+    for name, protocols in constraints:
+        stands_for.setdefault(name, set()).update(protocols.split(" & "))
+    arguments, names = [], set()
+    for label, written, kind in parameters(line):
+        kind, default, _ = kind.partition(" = ")
+        if "->" in kind and "@autoclosure" not in kind:
+            arguments.append((label, "action" if is_code(written, kind) else "template", bool(default)))
+            continue
+        arguments.append((label, " & ".join(sorted(stands_for.get(kind.strip(), {kind.strip()}))), bool(default)))
+        names |= type_names(kind, stands_for)
+    return arguments, names
+
+
+def cases(text):
+    """The names of a line such as `case none, some(Int, at: Int)`, each with what it carries as a declaration."""
+    level, part, parts = 0, "", []
+    for char in text:
+        level += (char in "(<[") - (char in ")>]")
+        if char == "," and level == 0:
+            parts.append(part)
+            part = ""
+        else:
+            part += char
+    for part in parts + [part]:
+        name, bracket, carried = part.strip().partition("(")
+        labeled = [piece if ":" in piece else f"_: {piece}" for piece in carried.removesuffix(")").split(", ")]
+        yield name.strip("`"), f"init({', '.join(labeled)})" if bracket else None
+
+
+def value_types():
+    """Every type of the SDKs as {name: ValueType}, and what the modifiers take: {platform: {form: [(arguments, types)]}}.
+    """
+    types, taken = {}, {platform: {} for platform in PLATFORMS}
+    for platform, sdk in PLATFORMS.items():
+        print(f"Reading the values of {AVAILABILITY_NAMES[platform]}")
+        for file in interface_files(sdk, FRAMEWORKS + VALUE_FRAMEWORKS):
+            stack, depth = [], 0
+            for attributes, line, opens, closes in statements(without_modules(file.read_text())):
+                opened = re.match(r'(?:[\w()]+ )*?(extension|struct|protocol|class|enum|actor) ([\w.]+)', line)
+                if opened:
+                    name = opened[2] if opened[1] == "extension" or not stack else f"{stack[-1][1]}.{opened[2]}"
+                    if opens > closes:
+                        stack.append((depth, name, (stack[-1][2] if stack else []) + attributes))
+                elif stack and depth == stack[-1][0] + 1:
+                    owner, attributes = stack[-1][1], stack[-1][2] + attributes
+                    introduced, deprecated, unavailable = availability(attributes, platform)
+                    if not unavailable:
+                        read_member(types.setdefault(owner, ValueType()), owner, line, platform, introduced, deprecated)
+                        method = re.match(r'((?:[\w()]+ )*?)func ([a-z]\w*)', line)
+                        modifies = owner in MODIFIED or owner in CONTENT
+                        if method and modifies and not deprecated and "static" not in method[1]:
+                            form = f"{method[2]}({''.join(label + ':' for label in labels(line)[0])})"
+                            taken[platform].setdefault(form, []).append(value_arguments(line))
+                depth += opens - closes
+                while stack and depth <= stack[-1][0]:
+                    stack.pop()
+        # The compiler reads each module only once for all of these.
+        with tempfile.TemporaryDirectory() as cache:
+            for module, names in OBJECTIVE_C.items():
+                read_objective_c(types, module, names, platform, sdk, cache)
+    return types, taken
+
+
+def read_member(owner, owner_name, line, platform, introduced, deprecated):
+    """Adds a line inside of a type to its members if it is a value, or something that is chained on one."""
+    available = (platform, introduced, deprecated)
+    if match := re.match(r'(?:indirect )?case (.+)$', line):
+        for name, carried in cases(match[1]):
+            arguments, names = value_arguments(carried) if carried else (None, set())
+            owner.takes[platform] |= names
+            owner.add(owner.members, name, arguments, owner_name, *available)
+        return
+    # Without what stands in the method, such as `.init()`.
+    line = line.split(" {")[0]
+    if "public" not in line.split("(")[0].split():
+        return
+    if re.search(r'\binit\??[<(]', line):
+        owner.takes[platform] |= value_arguments(line)[1]
+        return
+    match = re.match(r'(?:[\w()]+ )*?(static )?(?:(?:var|let) `?(\w+)`? *: *([^{=]+)|func `?([a-z]\w*)`?)', line)
+    if not match:
+        return
+    is_static, variable, returned, method = match.groups()
+    name, arguments = variable or method, None
+    if method:
+        arguments, names = value_arguments(line)
+        returned = line.rsplit("->", 1)[1].split(" where ")[0].split("{")[0] if "->" in line else "()"
+        if any(kind in ("action", "template") for _, kind, _ in arguments):
+            return
+    returned = re.sub(r'^(some|any) |<.*', '', returned.strip())
+    if name.startswith("_") or name in NOT_WRITTEN:
+        return
+    if is_static:
+        owner.add(owner.members, name, arguments, returned, *available)
+    # `.red.gradient` and `.replace.magic(…)` are other types that a style writes in the same place.
+    elif returned in (owner_name, "Self", "AnyGradient", "ReplaceSymbolEffect.MagicReplace"):
+        owner.add(owner.chained, name, arguments, returned, *available)
+    else:
+        return
+    if method:
+        owner.takes[platform] |= names
+
+
+def read_objective_c(types, module, names, platform, sdk, cache):
+    """Adds the members of types that are written in Objective-C, with the names that they have in Swift."""
+    path = pathlib.Path(sdk_path(sdk))
+    if not (path / f"System/Library/Frameworks/{module}.framework").exists():
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        target = {"ios": "ios", "macos": "macosx", "tvos": "tvos", "watchos": "watchos", "visionos": "xros"}[platform]
+        subprocess.run([
+            "xcrun", "swift-symbolgraph-extract", "-module-name", module, "-sdk", path, "-output-dir", folder,
+            "-target", f"arm64-apple-{target}{OLDEST[0]}.0", "-module-cache-path", cache,
+            "-skip-synthesized-members",
+        ], capture_output=True, check=True)
+        symbols = json.loads(pathlib.Path(folder, f"{module}.symbols.json").read_text())["symbols"]
+    for symbol in symbols:
+        *owner, name = symbol["pathComponents"]
+        owner = ".".join(owner)
+        kind = symbol["kind"]["identifier"]
+        if owner not in names or kind not in ("swift.enum.case", "swift.type.property") or name in NOT_WRITTEN:
+            continue
+        said = symbol.get("availability", [])
+        said = [entry for entry in said if entry.get("domain") == AVAILABILITY_NAMES[platform]]
+        if any(entry.get("isUnconditionallyUnavailable") for entry in said):
+            continue
+        first = next((entry["introduced"] for entry in said if "introduced" in entry), {})
+        deprecated = any("deprecated" in entry or entry.get("isUnconditionallyDeprecated") for entry in said)
+        value = types.setdefault(owner, ValueType())
+        value.add(value.members, name, None, owner, platform, (first.get("major", 0), first.get("minor", 0)), deprecated)
+
+
+def is_old(found):
+    """Whether something is deprecated on each platform that has it."""
+    return all(deprecated for _, deprecated in found.values())
+
+
+def example(kind, types, platforms):
+    """How a style writes a value of this type, on all of these platforms if there is one."""
+    kind = re.sub(r'@\w+ |\b(?:some|any|inout|borrowing|consuming) |[?!]$|\.\.\.$', '', kind.strip()).strip("()")
+    if many := re.fullmatch(r'\[([^:]+)\]|Set<(.+)>', kind):
+        return f"[{example(many[1] or many[2], types, platforms)}]"
+    names = kind.split("<")[0].split(" & ")
+    if known := [EXAMPLES[name] for name in names if name in EXAMPLES]:
+        return known[0]
+    for name in names:
+        members = types[name].members.items() if name in types else []
+        named = {form: found for form, (_, arguments, found) in members if arguments is None and not is_old(found)}
+        if named:
+            return "." + min(named, key=lambda form: len(platforms - named[form].keys()))
+    return None
+
+
+def written(form, arguments, types, platforms, value=None):
+    """How a style writes a form with these arguments, or `None` if one has a type that no style writes. `value` is a
+    type, whose place is `$`, and then what can be left out is left out."""
+    if arguments is None:
+        return form
+    texts = []
+    for label, kind, is_optional in arguments:
+        if value and value in type_names(kind, {}):
+            text, value = "[$]" if kind.startswith(("[", "Set<")) else "$", "in its place"
+        elif value and is_optional:
+            continue
+        else:
+            text = example(kind, types, platforms)
+            label = "perform" if kind == "action" and label == "_" else label
+        if text is None:
+            return None
+        texts.append(text if label == "_" else f"{label}: {text}")
+    return f"{form.split('(')[0]}({', '.join(texts)})"
+
+
+def style_with(name, platforms, types, taken):
+    """A style that takes a value of this type, with `$` in its place, on most of the platforms."""
+    forms = {}
+    for platform in platforms:
+        for form, overloads in taken[platform].items():
+            for arguments, names in overloads:
+                if name in names:
+                    forms.setdefault((form, tuple(arguments)), set()).add(platform)
+    for (form, arguments), _ in sorted(forms.items(), key=lambda each: (-len(each[1]), len(each[0][1]), each[0])):
+        if style := written(form, arguments, types, platforms, value=name):
+            return style
+    return None
+
+
+def read_values(old):
+    """Every value as {name: {platform: (version, deprecated)}}, and a style that writes each. A name has the type in
+    front, such as `Font.system(_:design:weight:)`, or a value and what is chained on it, such as
+    `Color.red.opacity(_:)`."""
+    types, taken = value_types()
+    values, styles = {}, {}
+
+    def left_out(section, name, platform):
+        note = old[section].get(name, ("", ""))[1]
+        head = note.partition(":")[0].split()
+        return bool(note) and not note.startswith("own name") and (not set(head) <= PLATFORMS.keys() or platform in head)
+
+    reached = {}
+    for platform, forms in taken.items():
+        forms = {
+            form: found for form, found in forms.items()
+            if not left_out("modifiers", form.split("(")[0], platform) and not left_out("forms", form, platform)
+        }
+        taken[platform] = forms
+        waiting = {name for overloads in forms.values() for _, names in overloads for name in names}
+        while waiting:
+            name = waiting.pop()
+            if name in NO_VALUES or name not in types or platform in reached.setdefault(name, set()):
+                continue
+            reached[name].add(platform)
+            waiting |= types[name].takes[platform]
+            waiting |= {returned for returned, _, found in types[name].members.values() if platform in found}
+    for name, platforms in reached.items():
+        style = STYLES.get(name) or style_with(name, platforms, types, taken)
+        chains, changed = [(f"{name}.", types[name].members)], set()
+        for form, (returned, arguments, found) in types[name].members.items():
+            # What is chained comes after the first member that has no arguments.
+            if arguments is None and not is_old(found) and returned in types and returned not in changed:
+                changed.add(returned)
+                chains.append((f"{name}.{form}.", types[returned].chained))
+        for start, members in chains:
+            for form, (_, arguments, found) in members.items():
+                found = {platform: value for platform, value in found.items() if platform in platforms}
+                if found:
+                    values[start + form] = found
+                    text = written(form, arguments, types, set(found))
+                    # `SymbolEffect.replace` for `SymbolEffect.replace.downUp`
+                    first = re.match(rf'{re.escape(name)}\.\w+', start + form)[0]
+                    shown = STYLES.get(first, style)
+                    styles[start + form] = shown.replace("$", start.removeprefix(name) + text) if shown and text else ""
+    return values, styles
+
+
 def platform_words(found):
     words = []
     for platform in PLATFORMS:
@@ -303,7 +700,7 @@ def platform_words(found):
 
 def read_list():
     """The sections of the list, each as {name: (platforms, note)}."""
-    names = ["modifiers", "elements", *CONTENT, "forms", "actions", "initializers"]
+    names = ["modifiers", "elements", *CONTENT, "forms", "actions", "initializers", "values"]
     sections, section = {name: {} for name in names}, None
     if LIST.exists():
         for line in LIST.read_text().splitlines():
@@ -372,19 +769,27 @@ def main():
     for name in sorted(initializers, key=str.lower):
         note = old["initializers"].get(name, ("", ""))[1] or old["elements"].get(name.split("(")[0], ("", ""))[1]
         lines.append(row(name, initializers[name], note))
+    values, styles = read_values(old)
+    values = current(values)
+    lines += ["", "[values]"]
+    for name in sorted(old["values"].keys() & values.keys(), key=str.lower):
+        lines.append(row(name, values[name], old["values"][name][1]))
     LIST.write_text("\n".join(lines).strip() + "\n")
     lines = [
-        "# Every form of SwiftUI's modifiers, each action of its modifiers and views, and each initializer of its views,",
-        "# written by scripts/swiftui-coverage.py. Do not edit. A form is its argument labels, without those that take",
-        "# code. A view comes as a template, which a page gives.", "", "[forms]",
+        "# Every form of SwiftUI's modifiers, each action of its modifiers and views, each initializer of its views, and",
+        "# each value that its modifiers take, with a style that writes it. scripts/swiftui-coverage.py wrote this. Do not",
+        "# edit. A form is its argument labels, without those that take code. A view comes as a template, which a page",
+        "# gives.", "", "[forms]",
     ]
     lines += [row(form, forms[form]) for form in sorted(forms, key=str.lower)]
     lines += ["", "[actions]"] + [row(name, actions[name]) for name in sorted(actions, key=str.lower)]
     lines += ["", "[initializers]"] + [row(name, initializers[name]) for name in sorted(initializers, key=str.lower)]
+    lines += ["", "[values]"] + [row(name, values[name], styles[name]) for name in sorted(values, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
     of_content = sum(len(names) for names in contents.values())
     print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {of_content} modifiers of elements without "
-          f"a view, {len(forms)} forms, {len(actions)} actions and {len(initializers)} initializers to {LIST.parent}")
+          f"a view, {len(forms)} forms, {len(actions)} actions, {len(initializers)} initializers and {len(values)} values to "
+          f"{LIST.parent}")
 
 
 if __name__ == "__main__":

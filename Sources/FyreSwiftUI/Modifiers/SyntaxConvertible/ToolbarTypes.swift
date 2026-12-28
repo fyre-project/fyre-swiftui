@@ -4,6 +4,13 @@ import SwiftUI
 
 extension ToolbarPlacement: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
+        #if os(macOS)
+        if let call = syntax.callValue, call.callee.memberName(allowingBase: "ToolbarPlacement") == "accessoryBar", call.arguments.count == 1,
+           let id: String = call.argument(named: "id") {
+            self = .accessoryBar(id: id)
+            return
+        }
+        #endif
         // Parse member access like .automatic, .navigationBar, .bottomBar, ToolbarPlacement.tabBar, etc.
         guard let name = syntax.memberName(allowingBase: "ToolbarPlacement") else {
             return nil
@@ -23,6 +30,19 @@ extension ToolbarPlacement: SyntaxConvertible {
         #if !os(macOS) && !os(watchOS)
         case "tabBar":
             self = .tabBar
+        #endif
+        #if os(iOS)
+        case "statusBar":
+            guard #available(iOS 27.0, *) else { return nil }
+            self = .statusBar
+        #endif
+        #if os(macOS)
+        case "windowToolbar":
+            self = .windowToolbar
+        #endif
+        #if os(visionOS)
+        case "bottomOrnament":
+            self = .bottomOrnament
         #endif
         default:
             return nil

@@ -34,6 +34,17 @@ extension Animation: SyntaxConvertible {
         return value
     }
 
+    /// The numbers of a spring that is written as `response` and `dampingFraction`, or `nil` for one that is written otherwise.
+    private static func physicalSpring(_ call: ModifierCall) -> (response: Double?, damping: Double?, blend: Double?)? {
+        let labels = call.arguments.map(\.label)
+        guard labels.contains("response") || labels.contains("dampingFraction"), Set(labels).count == labels.count,
+              Set(labels).isSubset(of: ["response", "dampingFraction", "blendDuration"]) else { return nil }
+        let numbers = call.arguments.map { parseNonNegativeFinite($0.expression) }
+        guard !numbers.contains(nil) else { return nil }
+        func number(_ label: String) -> Double? { labels.firstIndex(of: label).flatMap { numbers[$0] } }
+        return (number("response"), number("dampingFraction"), number("blendDuration"))
+    }
+
     init?(syntax: ModifierExpr) {
         // Iteratively peel chained animation modifiers like:
         // `.spring(duration: 0.5, bounce: 0.3).delay(0.1).speed(1.5)`
@@ -136,6 +147,11 @@ extension Animation: SyntaxConvertible {
             case "snappy": return .snappy
             case "interactiveSpring": return .interactiveSpring
             case "interpolatingSpring": return .interpolatingSpring
+            #if os(visionOS)
+            case "systemOverlayAppearance": return .systemOverlayAppearance
+            case "systemOverlayDisappearance": return .systemOverlayDisappearance
+            case "systemOverlayDelayedDisappearance": return .systemOverlayDelayedDisappearance
+            #endif
             default: return nil
             }
         }
@@ -174,6 +190,9 @@ extension Animation: SyntaxConvertible {
                 }
 
             case "spring":
+                if let (response, damping, blend) = Self.physicalSpring(functionCall) {
+                    return .spring(response: response ?? 0.5, dampingFraction: damping ?? 0.825, blendDuration: blend ?? 0)
+                }
                 var duration: Double?
                 var bounce: Double?
                 var blendDuration: Double?
@@ -234,6 +253,11 @@ extension Animation: SyntaxConvertible {
                 }
 
             case "interactiveSpring":
+                if let (response, damping, blend) = Self.physicalSpring(functionCall) {
+                    return .interactiveSpring(
+                        response: response ?? 0.15, dampingFraction: damping ?? 0.86, blendDuration: blend ?? 0.25
+                    )
+                }
                 var duration: Double?
                 var extraBounce: Double?
                 var blendDuration: Double?
@@ -311,6 +335,12 @@ extension Animation: SyntaxConvertible {
                 return .interpolatingSpring
 
             case "timingCurve":
+                // .timingCurve(.easeIn, duration: d)
+                if functionCall.arguments.count == 2,
+                   let curve = functionCall.unlabeledArgument(at: 0).flatMap({ UnitCurve(syntax: $0.expression) }) {
+                    return functionCall.argument(named: "duration").flatMap { Self.parseNonNegativeFinite($0.expression) }
+                        .map { .timingCurve(curve, duration: $0) }
+                }
                 // .timingCurve(c0x, c0y, c1x, c1y, duration: d)
                 guard functionCall.arguments.count == 4 || functionCall.arguments.count == 5,
                       let c0x = functionCall.unlabeledArgument(at: 0).flatMap({ Self.parseFinite($0.expression) }),

@@ -9,6 +9,7 @@ extension VolumeViewpointUpdateStrategy: SyntaxConvertible {
 
         switch name {
         case "supported": self = .supported
+        case "all": self = .all
         default: return nil
         }
     }

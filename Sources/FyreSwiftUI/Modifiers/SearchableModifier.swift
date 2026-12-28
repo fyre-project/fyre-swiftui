@@ -280,13 +280,17 @@ extension SearchFieldPlacement: SyntaxConvertible {
             switch name {
             case "automatic":
                 self = .automatic
-            #if os(iOS) || os(macOS)
+            #if !os(tvOS)
             case "toolbar":
                 self = .toolbar
+            #endif
+            #if os(iOS) || os(macOS) || os(visionOS)
+            case "toolbarPrincipal":
+                self = .toolbarPrincipal
             case "sidebar":
                 self = .sidebar
             #endif
-            #if os(iOS)
+            #if os(iOS) || os(watchOS) || os(visionOS)
             case "navigationBarDrawer":
                 self = .navigationBarDrawer
             #endif
@@ -296,7 +300,7 @@ extension SearchFieldPlacement: SyntaxConvertible {
             return
         }
 
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         if case .call(let functionCall) = syntax,
            functionCall.callee.memberName(allowingBase: "SearchFieldPlacement") == "navigationBarDrawer" {
             if let displayModeArg = functionCall.argument(named: "displayMode") {
@@ -318,7 +322,7 @@ extension SearchFieldPlacement: SyntaxConvertible {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 extension SearchFieldPlacement.NavigationBarDrawerDisplayMode: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBases: [

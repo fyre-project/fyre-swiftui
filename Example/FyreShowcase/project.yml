@@ -148,6 +148,8 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/DocCommentTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/StyleValueTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources
         destinationFilters: [iOS, tvOS, visionOS]
@@ -208,6 +210,7 @@ targets:
       - path: ../../Tests/FyreRenderingTests/RefreshTests.swift
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/DocCommentTests.swift
+      - path: ../../Tests/FyreSwiftUITests/StyleValueTests.swift
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources
       - path: ../../Tests/FyreSwiftUITests/SwiftUIForms.txt

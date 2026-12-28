@@ -1,36 +1,25 @@
 import SwiftUI
 
 #if os(visionOS)
+/// A point of the whole window, `.scene(.bottom)`, or of the element, `.parent(.trailing)`.
 extension OrnamentAttachmentAnchor: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        // Handle function call syntax like .scene(.bottom) or OrnamentAttachmentAnchor.scene(.leading)
-        guard case .call(let call) = syntax,
-              call.callee.memberName(allowingBase: "OrnamentAttachmentAnchor") == "scene",
-              call.arguments.count == 1,
-              let firstArg = call.unlabeledArgument(at: 0),
-              let anchorName = firstArg.expression.memberName(allowingBase: "UnitPoint") else {
+        guard let call = syntax.callValue, call.arguments.count == 1, let point = call.unlabeledArgument(at: 0)?.expression else {
             return nil
         }
-
-        switch anchorName {
-        case "bottom":
-            self = .scene(.bottom)
-        case "top":
-            self = .scene(.top)
-        case "leading":
-            self = .scene(.leading)
-        case "trailing":
-            self = .scene(.trailing)
-        case "topLeading":
-            self = .scene(.topLeading)
-        case "topTrailing":
-            self = .scene(.topTrailing)
-        case "bottomLeading":
-            self = .scene(.bottomLeading)
-        case "bottomTrailing":
-            self = .scene(.bottomTrailing)
-        default:
-            return nil
+        switch call.callee.memberName(allowingBase: "OrnamentAttachmentAnchor") {
+        case "scene":
+            if let point = UnitPoint(syntax: point) {
+                self = .scene(point)
+            } else if let point = UnitPoint3D(syntax: point) {
+                self = .scene(point)
+            } else {
+                return nil
+            }
+        case "parent":
+            guard let point = UnitPoint3D(syntax: point) else { return nil }
+            self = .parent(point)
+        default: return nil
         }
     }
 }

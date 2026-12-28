@@ -8,6 +8,10 @@ extension DropOperation: SyntaxConvertible {
         case "forbidden": self = .forbidden
         case "copy": self = .copy
         case "move": self = .move
+        #if os(macOS)
+        case "alias": self = .alias
+        case "delete": self = .delete
+        #endif
         default: return nil
         }
     }

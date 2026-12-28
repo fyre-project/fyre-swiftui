@@ -1,41 +1,18 @@
 import SwiftUI
 
+/// `.default`, `.escape` and the like, or the same as a text.
 extension SwiftUI.AccessibilityActionKind: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
-        // Try parsing as a member access (e.g., .default, .escape)
-        if let name = syntax.memberName(allowingBase: "AccessibilityActionKind") {
-            switch name {
-            case "default":
-                self = .default
-            case "escape":
-                self = .escape
-            #if !os(macOS)
-            case "magicTap":
-                self = .magicTap
-            #endif
-            default:
-                return nil
-            }
-            return
+        switch syntax.memberName(allowingBase: "AccessibilityActionKind") ?? String(syntax: syntax) {
+        case "default": self = .default
+        case "escape": self = .escape
+        #if os(macOS)
+        case "delete": self = .delete
+        case "showMenu": self = .showMenu
+        #else
+        case "magicTap": self = .magicTap
+        #endif
+        default: return nil
         }
-
-        // Try parsing as a string literal (e.g., "label", "content")
-        if let string = String(syntax: syntax) {
-            switch string {
-            case "default":
-                self = .default
-            case "escape":
-                self = .escape
-            #if !os(macOS)
-            case "magicTap":
-                self = .magicTap
-            #endif
-            default:
-                return nil
-            }
-            return
-        }
-
-        return nil
     }
 }

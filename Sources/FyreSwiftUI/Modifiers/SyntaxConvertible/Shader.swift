@@ -51,6 +51,8 @@ extension Shader.Argument: SyntaxConvertible {
     /// - `.float2(0.5, 0.5)`
     /// - `.color(.red)`
     /// - `.colorArray([.red, .blue])`
+    /// - `.floatArray([0, 0.5, 1])`
+    /// - `.image(Image("noise"))`
     /// - `.boundingRect`
     init?(syntax: ModifierExpr) {
         // Handle simple member access for properties like .boundingRect / Shader.Argument.boundingRect
@@ -82,6 +84,19 @@ extension Shader.Argument: SyntaxConvertible {
                 return nil
             }
             self = .float(value)
+
+        case "floatArray":
+            guard args.count == 1, let numbers = [Float](syntax: args[0].expression) else { return nil }
+            self = .floatArray(numbers)
+
+        case "float2" where args.count == 1:
+            if let point = CGPoint(syntax: args[0].expression) {
+                self = .float2(point)
+            } else if let size = CGSize(syntax: args[0].expression) {
+                self = .float2(size)
+            } else {
+                return nil
+            }
 
         case "float2":
             guard args.count == 2,
@@ -137,8 +152,8 @@ extension Shader.Argument: SyntaxConvertible {
             return nil
 
         case "image":
-            // Image arguments require a SwiftUI.Image which can't easily be parsed from syntax
-            return nil
+            guard args.count == 1, let image = Image(syntax: args[0].expression) else { return nil }
+            self = .image(image)
 
         default:
             return nil

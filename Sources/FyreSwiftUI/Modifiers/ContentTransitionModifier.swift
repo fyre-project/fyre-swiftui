@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Says how a text or a symbol changes in an animation: `.numericText()`, `.interpolate`, `.opacity`, `.symbolEffect` or `.identity`.
+/// `.symbolEffect(.replace.downUp)` says how one symbol takes the place of another.
 ///
 /// ```vml
 /// <Text style="contentTransition(.numericText(countsDown: true))">9</Text>

@@ -496,7 +496,7 @@ struct StyleEffect: StyleSlot, GeometryEffect {
             case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
                 scale = _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
             #if os(visionOS)
-            case .inDepth:
+            case .inDepth, .uniform:
                 return false
             #endif
             }

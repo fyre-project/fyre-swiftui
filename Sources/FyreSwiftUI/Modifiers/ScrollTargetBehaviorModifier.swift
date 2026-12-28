@@ -1,6 +1,16 @@
 import SwiftUI
-/// Modifier for controlling scroll target/snapping behavior.
-/// Usage: .scrollTargetBehavior(.paging) or .scrollTargetBehavior(.viewAligned)
+
+/// Says where scrolling stops: after a page with `.paging`, or at one of the elements inside of a `scrollTargetLayout()` with `.viewAligned`.
+/// `limitBehavior: .alwaysByOne` goes on by one element at a time, however hard the user swipes.
+///
+/// ```vml
+/// <ScrollView axes="horizontal" style="scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))">
+///     <HStack style="scrollTargetLayout()">
+///         <Text>Monday</Text>
+///         <Text>Tuesday</Text>
+///     </HStack>
+/// </ScrollView>
+/// ```
 enum ScrollTargetBehaviorModifier: @unchecked Sendable {
     case scrollTargetBehavior(AnyScrollTargetBehavior)
 }
@@ -30,7 +40,9 @@ extension ScrollTargetBehaviorModifier: RuntimeViewModifier {
     @ViewBuilder
     func body(content _content: Content) -> some View {
         switch self {
-        case .scrollTargetBehavior(let behavior):
+        case .scrollTargetBehavior(.paging):
+            _content.scrollTargetBehavior(.paging)
+        case .scrollTargetBehavior(.viewAligned(let behavior)):
             _content.scrollTargetBehavior(behavior)
         }
     }

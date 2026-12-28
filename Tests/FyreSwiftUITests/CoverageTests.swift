@@ -209,6 +209,46 @@ struct CoverageTests {
         #expect(stale.isEmpty, "Heard on \(Self.platform), so the note is out of date: \(stale)")
     }
 
+    /// Whether the client reads a style without a message. ` or ` stands between two for different systems.
+    private static func reads(_ styles: String) -> Bool {
+        styles.components(separatedBy: " or ").contains { ModifierParser.parseStatic($0).issues.isEmpty }
+    }
+
+    /// The style of a value with a name in its place that SwiftUI does not have.
+    private static func withoutValue(_ value: Entry) -> String {
+        let name = value.name.prefix { $0 != "(" }.split(separator: ".").last ?? ""
+        let end = value.name.hasSuffix(")") ? "(" : ""
+        return value.note.replacingOccurrences(
+            of: "\\.\(name)\(end.isEmpty ? "(?![A-Za-z(])" : "\\(")", with: ".notInSwiftUI\(end)", options: .regularExpression
+        )
+    }
+
+    @Test("A style can write each value that its modifiers take, or the list says why not")
+    func values() throws {
+        let all = try Self.list("values", of: "SwiftUIForms")
+        let listed = try Self.list("values")
+        #expect(all.count > 1000)
+
+        let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
+        #expect(unknown.isEmpty, "Listed, but no modifier takes such a value: \(unknown.sorted())")
+
+        let leftOut = Set(listed.filter { $0.isLeftOut(on: Self.platform) }.map(\.name))
+        let here = all.filter { $0.isInRunningSystem() }
+        let silent = here.filter { !leftOut.contains($0.name) && $0.note.isEmpty }.map(\.name)
+        #expect(silent.isEmpty, "scripts/swiftui-coverage.py has no style for these: \(silent)")
+
+        let taken = Set(here.filter { !$0.note.isEmpty && Self.reads($0.note) }.map(\.name))
+        let missing = here.filter { !leftOut.contains($0.name) && !$0.note.isEmpty && !taken.contains($0.name) }
+        #expect(missing.isEmpty, "Not taken on \(Self.platform), and the list does not say why: \(missing.map { "\n\($0.name): \($0.note)" })")
+
+        let stale = here.map(\.name).filter { leftOut.contains($0) && taken.contains($0) }
+        #expect(stale.isEmpty, "Taken on \(Self.platform), so the note is out of date: \(stale)")
+
+        // A modifier that takes any name would pass all of the above.
+        let deaf = here.filter { taken.contains($0.name) && Self.reads(Self.withoutValue($0)) }
+        #expect(deaf.isEmpty, "These give no message for a name that SwiftUI does not have: \(deaf.map { Self.withoutValue($0) })")
+    }
+
     /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
     /// `name(x)`.
     private static let elementStyles = [
@@ -245,12 +285,12 @@ struct CoverageTests {
     }
 
     /// Why the client does not take something.
-    private static let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
+    private static let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|no use in a page: .+|the same as .+|not done yet \(#[0-9]+\))/
 
     @Test("Each note gives a reason")
     func reasons() throws {
         let parts = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
-        let sections = ["modifiers", "elements", "forms", "actions"] + parts
+        let sections = ["modifiers", "elements", "forms", "actions", "values"] + parts
         let unclear = try sections.flatMap { try Self.list($0) }
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: Self.reason) == nil }
             .map { "\($0.name): \($0.note)" }

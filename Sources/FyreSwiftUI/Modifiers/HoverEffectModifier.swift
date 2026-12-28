@@ -58,7 +58,7 @@ extension HoverEffectModifier: RuntimeViewModifier {
         if expression.isNil { return nil }
         guard let group = try HoverEffectGroupReference(syntax: expression, modifier: "HoverEffectModifier") else {
             throw ModifierParseError.invalidArgumentValue(
-                modifier: "HoverEffectModifier", argument: "in", reason: "expected HoverEffectGroup(…)"
+                modifier: "HoverEffectModifier", argument: "in", reason: "expected HoverEffectGroup(…) or .systemOverlays"
             )
         }
         return group

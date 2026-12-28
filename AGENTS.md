@@ -38,7 +38,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/build-devices.sh ios                   # Release build for real devices: ios, tvos, watchos, visionos
 ./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
 ./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
-./scripts/swiftui-coverage.py                    # Write the list of SwiftUICoverage.txt again, after a new Xcode
+./scripts/swiftui-coverage.py                    # Write the lists of what SwiftUI has again, after a new Xcode (takes 10 minutes)
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
 ./scripts/sync-crane-mock.sh --update            # Move to the newest commit of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
@@ -298,7 +298,7 @@ The mark of a chart or the pin on a map is no view. A library registers those wi
 
 1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable). Its comment says what the modifier does, and shows a short page in a block marked `vml`. `DocumentationTests` loads each page, and `DocCommentTests` checks the ones for other systems than macOS there.
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
-3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`.
+3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`. If the modifiers of an app could want the type, too, make it a `FyreStyleValue`. `CoverageTests` fails for each value that SwiftUI has and no style can write, unless `[values]` in `SwiftUICoverage.txt` says why.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
 5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms. If all that it does is change the environment, or the look of controls, use `registerInheritedModifier`. A view that opens in a stack then gets it from around the stack, as in SwiftUI (`InheritedModifierTests`).
 6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
