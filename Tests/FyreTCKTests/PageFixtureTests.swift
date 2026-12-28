@@ -195,6 +195,25 @@ extension FyreTCKTests {
         }
     }
 
+    @Test("An address in a style is the one that the kit expects, whichever stylesheet it stands in")
+    @MainActor
+    func addresses() async throws {
+        let fixture = try Fixture(contentsOf: Self.fixtures("vss/addresses.json"))
+        let cases = try fixture.objects("cases")
+        #expect(cases.count == 26)
+        for testCase in cases {
+            let host = LocalVMLMockHost()
+            try await host.start()
+            for (address, vss) in try testCase.get("stylesheets", as: [String: String].self) { host.registerStylesheet(address, vss: vss) }
+            let tabID = try await host.createTab(initialURL: nil, profile: nil, geometry: GeometrySnapshot())
+            host.loadVML(try testCase.string("vml"), into: tabID, url: try fixture.url("url"))
+            var nodes = [try #require(host.currentRoot(for: tabID))]
+            while let node = nodes.last, node.attributes["id"] != "text" { nodes = nodes.dropLast() + node.children }
+            #expect(nodes.last?.resolvedStyleStatements == [try testCase.object("expected").string("statement")], "\(try testCase.string("id"))")
+            await host.shutdown()
+        }
+    }
+
     @MainActor
     private func checkStyles(_ testCase: Fixture, id: String) async throws {
         var capabilities: FyreDialectCapabilities?
