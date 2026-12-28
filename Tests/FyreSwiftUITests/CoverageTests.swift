@@ -449,10 +449,13 @@ struct CoverageTests {
         "visibilityPriority": "visibilityPriority(.automatic)",
     ]
 
-    @Test("Each modifier of a tab, a toolbar item, and a table row or column is taken, or the list says why", arguments: [
+    /// The parts of the list with the modifiers of elements that have no view of their own
+    nonisolated private static let contents = [
         ("TabContent", "Tab"), ("ToolbarContent", "ToolbarItem"), ("CustomizableToolbarContent", "ToolbarItem"),
         ("TableRowContent", "TableRow"), ("TableColumnContent", "TableColumn"),
-    ])
+    ]
+
+    @Test("Each modifier of a tab, a toolbar item, and a table row or column is taken, or the list says why", arguments: contents)
     func content(part: String, tag: String) throws {
         let entries = try Self.list(part)
         try #require(!entries.isEmpty)
@@ -496,8 +499,58 @@ struct CoverageTests {
             return element.templateSlots.contains(String(words[0]))
                 && (words.count == 1 || has(words[1], in: tag, registry))
         }
-        let selection = [element.control?.selectionStartAttribute, element.control?.selectionEndAttribute].compactMap(\.self)
-        return (element.observedAttributes + selection + unobserved[tag, default: []]).contains(String(part))
+        return element.reads(String(part)) || unobserved[tag, default: []].contains(String(part))
+    }
+
+    /// SwiftUI has these only on some systems, but the client does the same on the others.
+    private static let onEverySystem: Set = [
+        // Only visionOS still has these two initializers. Everywhere, there are `scrollIndicators` and `defaultCustomization`.
+        "ScrollView showsIndicators", "ToolbarItem defaultVisibility",
+        // The client leaves out each element with this attribute itself.
+        "Tab hidden", "ToolbarItem hidden",
+    ]
+
+    /// Each attribute of an element for which SwiftUI has an initializer or a modifier, as `Tab badge`, with the systems that have it.
+    /// Those of the element itself have no attribute in their name.
+    private static func attributes() throws -> [String: Entry] {
+        var systems: [String: Entry] = [:]
+        func add(_ name: String, _ entry: Entry) {
+            systems[name, default: Entry(name: name)].platforms.merge(entry.platforms) {
+                $0.compare($1, options: .numeric) == .orderedAscending ? $0 : $1
+            }
+        }
+        for initializer in try list("initializers") {
+            add(initializer.modifier, initializer)
+            guard initializer.note.wholeMatch(of: reason) == nil, !initializer.note.hasPrefix("missing: ") else { continue }
+            for part in initializer.note.prefix(while: { $0 != ";" }).components(separatedBy: ", ")
+            where part != "children" && part.wholeMatch(of: /[A-Za-z][A-Za-z:]*/) != nil {
+                add("\(initializer.modifier) \(part)", initializer)
+            }
+        }
+        for (part, tag) in contents {
+            for modifier in try list(part) where modifier.note == "an attribute" { add("\(tag) \(modifier.name)", modifier) }
+        }
+        return systems
+    }
+
+    @Test("The client knows each attribute that only some systems have, and an element registers those that this one has")
+    func attributesOfSomeSystems() throws {
+        let systems = try Self.attributes(), registry = FyreElementRegistry.standard()
+        #expect(systems.count > 200)
+        let some = systems.values.filter { attribute in
+            guard let element = systems[attribute.modifier.components(separatedBy: " ")[0]] else { return false }
+            return attribute.platforms != element.platforms && !Self.onEverySystem.contains(attribute.name)
+        }
+        let known = FyreElementRegistry.attributesOfSomeSystems.flatMap { tag, names in names.map { "\(tag) \($0)" } }
+        #expect(known.sorted() == some.map(\.name).sorted(), "On the left is what the client knows, and on the right what SwiftUI says")
+
+        for attribute in some {
+            let words = attribute.name.components(separatedBy: " ")
+            // The page has another message for an element that this system does not have.
+            guard let element = registry.elementDescriptor(for: words[0]) else { continue }
+            #expect(element.reads(words[1]) == attribute.isInRunningSystem(), "\(attribute.name) on \(Self.platform)")
+            #expect(registry.missingAttributes[words[0], default: []].contains(words[1]) != attribute.isInRunningSystem(), "\(attribute.name)")
+        }
     }
 
     @Test("Each initializer of an element says how a page writes it, or why it cannot")

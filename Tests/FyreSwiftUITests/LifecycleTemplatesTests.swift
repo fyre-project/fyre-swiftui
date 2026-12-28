@@ -267,6 +267,26 @@ struct LifecycleTemplatesTests {
         #expect(events.map(\.code) == ["FYRE-LIFECYCLE-001"])
     }
 
+    @Test("The author also reads on an offline screen that this system does not have an attribute")
+    @MainActor
+    func missingAttribute() async throws {
+        let host = LocalVMLMockHost(), registry = FyreElementRegistry.standard()
+        host.setSimulatedOffline(true)
+        registry.missingAttributes = ["Tab": ["badge"]]
+        let screens = try Self.screens(in: """
+        <TabView template="disconnected"><Tab title="Orders" badge="3"><Text>Offline</Text></Tab></TabView>
+        """)
+        let engine = FyreEngine(
+            host: host, registry: registry, lifecycleTemplateStore: FyreLifecycleTemplateStore(bundledTemplates: screens, cacheDirectory: nil)
+        )
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        let isTold = await waitUntil { session.debugDiagnostics.contains { $0.message.contains("<Tab> has no such attribute on") } }
+        #expect(isTold, "\(session.debugDiagnostics.map(\.message))")
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("An app can forget the screens of all sites, but keeps its own")
     @MainActor
     func forgottenScreens() async throws {

@@ -169,9 +169,10 @@ extension PhotosPickerArguments {
             Int(text).flatMap { $0 >= 1 ? $0 : nil }
         }
         func end(_ name: String, from lowest: Int) -> Int? {
-            let expected = "a number of at least \(lowest), without maxSelectionCount, on iOS, macOS or visionOS 27.3"
+            guard PhotosPickerSelectionRange.isAvailable else { return nil }
+            let expected = "a number of at least \(lowest), without maxSelectionCount"
             return node.attributeValue(for: "selectionRange:\(name)", expected: expected, session: session) { text in
-                guard count == nil, PhotosPickerSelectionRange.isAvailable else { return nil }
+                guard count == nil else { return nil }
                 return Int(text).flatMap { $0 >= lowest ? $0 : nil }
             }
         }

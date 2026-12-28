@@ -91,6 +91,12 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.dispatchedEvents = dispatchedEvents
     }
 
+    /// Whether the element has this attribute, on this system.
+    func reads(_ attribute: String) -> Bool {
+        observedAttributes.contains(attribute)
+            || [control?.selectionStartAttribute, control?.selectionEndAttribute].contains(attribute)
+    }
+
     /// The descriptor of an element as the manifest has it.
     init(definition: FyreElementDefinitionSpec) {
         self.init(
@@ -255,6 +261,13 @@ public final class FyreElementRegistry {
         didSet { knownSecrets = nil }
     }
     private var knownSecrets: FyreSecrets?
+    /// The attributes of SwiftUI's elements that not every system has, or only its newer versions. An element registers those that this system
+    /// has, and the author of a page reads that it does not have the others.
+    static let attributesOfSomeSystems = [
+        "PhotosPicker": ["selectionRange:min", "selectionRange:max"], "Tab": ["badge", "disabled"], "TextField": ["selectionStart", "selectionEnd"],
+    ]
+    /// Those that this system does not have, for each element that it has.
+    var missingAttributes: [String: [String]] = [:]
     private var viewModifiers: [String: [RegisteredFactory<ViewModifierFactory>]] = [:]
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
@@ -370,6 +383,8 @@ public final class FyreElementRegistry {
     ) {
         guard canRegister(element: tagName) else { return }
         viewBuilders[tagName] = make
+        // The element of an app can have any attribute.
+        missingAttributes[tagName] = nil
         if isPlain { plainViewTags.insert(tagName) } else { plainViewTags.remove(tagName) }
         oneViewTags.remove(tagName)
         rowStyleTags.remove(tagName)
@@ -1080,6 +1095,10 @@ public final class FyreElementRegistry {
         let registry = FyreElementRegistry()
         registry.registerBuiltInControlTextImageViews()
         registry.registerBuiltInContainerNavShapeViews()
+        for (tagName, names) in attributesOfSomeSystems {
+            guard let element = registry.elementDescriptor(for: tagName) else { continue }
+            registry.missingAttributes[tagName] = names.filter { !element.reads($0) }
+        }
         registry.registerBuiltInModifiers()
         registry.registerBuiltInCapabilities()
         return registry

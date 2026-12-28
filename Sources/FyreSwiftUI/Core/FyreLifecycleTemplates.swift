@@ -756,13 +756,16 @@ struct FyreLifecycleTemplateView: View {
                 context: context
             )
             let screen = FyreTabSession(lifecycleScreenOf: engine, shownIn: tab)
-            screen.store.apply(
-                RenderCommit(
-                    tabID: screen.id,
-                    sequence: 1,
-                    ops: [.resetDocument(root: contextualSubtree)]
+            // What is wrong with an element of the screen goes to the tab that shows it.
+            FyreDiagnostics.whileReading(screen) {
+                _ = screen.store.apply(
+                    RenderCommit(
+                        tabID: screen.id,
+                        sequence: 1,
+                        ops: [.resetDocument(root: contextualSubtree)]
+                    )
                 )
-            )
+            }
             cachedScreen = screen
             cachedTemplate = template
             cachedContext = context

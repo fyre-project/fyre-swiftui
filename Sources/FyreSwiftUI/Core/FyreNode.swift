@@ -217,6 +217,7 @@ public final class FyreNode: Identifiable {
             }
             updateIsOff()
             warnAboutBooleans()
+            warnAboutMissingAttributes()
         }
     }
 
@@ -566,6 +567,7 @@ public final class FyreNode: Identifiable {
             isHidden = presenceBool(for: "hidden")
         }
         warnAboutBooleans()
+        warnAboutMissingAttributes()
     }
 
     /// Tells the author about a value that is neither true nor false, of an attribute that no view of one element reads. Accessibility
@@ -576,6 +578,24 @@ public final class FyreNode: Identifiable {
             _ = explicitBool(for: name)
         }
         _ = presenceBool(for: "readonly")
+    }
+
+    /// Tells the author about each attribute that this element only has on other systems, or in newer versions. The view does not read it, and
+    /// some elements, such as `<Tab>`, have no view.
+    private func warnAboutMissingAttributes() {
+        guard !attributes.isEmpty, let missing = FyreDiagnostics.pageBeingRead?.engine.registry.missingAttributes[tagName] else { return }
+        for name in missing {
+            // Nothing is missing if the attribute asks for nothing.
+            guard let raw = attributes[name], name == "disabled" ? presenceBool(for: name) : !raw.isEmpty else { continue }
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Ignored \(name)=\"\(raw)\", because <\(tagName)> has no such attribute on \(FyreTargetPlatform.runningSystem).",
+                hint: "Write it only for the systems that have it.",
+                node: self,
+                dedupeKey: "attr-missing:\(id):\(name)",
+                deferSessionRecord: true
+            )
+        }
     }
 
     /// Puts this element under another one, which does not hear about it.
