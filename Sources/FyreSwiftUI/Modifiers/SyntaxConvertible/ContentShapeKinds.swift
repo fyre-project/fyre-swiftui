@@ -41,6 +41,15 @@ extension ContentShapeKinds: SyntaxConvertible {
         #endif
         case "accessibility":
             return .accessibility
+        #if !os(macOS) && !os(watchOS)
+        case "contextMenuPreview":
+            return .contextMenuPreview
+        case "hoverEffect":
+            return .hoverEffect
+        #else
+        case "focusEffect":
+            return .focusEffect
+        #endif
         default:
             return nil
         }

@@ -155,4 +155,16 @@ struct StyleValueTests {
         for name in elsewhere {
             #expect(!ModifierParser.parseStatic("listStyle(.\(name))").issues.isEmpty, "\(name)")
         }
+    }
+
+    #if os(macOS)
+    @Test func valuesOfMacs() throws {
+        #expect(try value(".delete", AccessibilityActionKind.self) == .delete)
+        #expect(try value("'showMenu'", AccessibilityActionKind.self) == .showMenu)
+        #expect(try value(".alias", DropOperation.self) == .alias)
+        #expect(parts(of: try value(".accessoryBar(id: 'filters')", ToolbarPlacement.self)) == parts(of: ToolbarPlacement.accessoryBar(id: "filters")))
+        #expect(try value(".window", ContainerBackgroundPlacement.self) == .window)
+        #expect(try value("[.focusEffect, .interaction]", ContentShapeKinds.self) == [.focusEffect, .interaction])
+    }
+    #endif
 }

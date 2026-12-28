@@ -98,4 +98,12 @@ struct ValueTests {
         }
     }
     #endif
+
+    #if os(macOS)
+    @Test func backgroundOfTheWindow() async throws {
+        try await expectMatch("<VStack style=\"containerBackground(.green, for: .window)\"><Text>Hills</Text></VStack>") {
+            VStack { Text("Hills") }.containerBackground(.green, for: .window)
+        }
+    }
+    #endif
 }

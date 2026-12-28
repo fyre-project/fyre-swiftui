@@ -9,6 +9,10 @@ extension ContainerBackgroundPlacement: SyntaxConvertible {
         switch name {
         #if os(iOS) || os(watchOS)
         case "navigation": self = .navigation
+        case "navigationSplitView": self = .navigationSplitView
+        #endif
+        #if os(macOS)
+        case "window": self = .window
         #endif
         #if os(watchOS)
         case "tabView": self = .tabView

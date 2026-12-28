@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Fills what is around an element, such as the whole page of a stack. `for` is `.navigation` on an iPhone, iPad and Apple Watch, and `.tabView` only
-/// on an Apple Watch. The other systems have neither.
+/// Fills what is around an element, such as the whole page of a stack. `for` is `.navigation` or `.navigationSplitView` on an iPhone, iPad and Apple
+/// Watch, `.tabView` only on an Apple Watch, and `.window` on a Mac. The other systems have none of them.
 ///
 /// ```vml
 /// <NavigationStack>

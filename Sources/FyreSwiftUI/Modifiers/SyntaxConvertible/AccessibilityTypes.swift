@@ -221,6 +221,18 @@ extension AccessibilityActionCategory: SyntaxConvertible {
 
 extension AccessibilitySystemRotor: SyntaxConvertible {
     init?(syntax: ModifierExpr) {
+        if let call = syntax.callValue, let argument = call.arguments.first, call.arguments.count == 1 {
+            switch (call.callee.memberName(allowingBase: "AccessibilitySystemRotor"), argument.label) {
+            case ("links", "visited"):
+                guard let visited = Bool(syntax: argument.expression) else { return nil }
+                self = .links(visited: visited)
+            case ("headings", "level"):
+                guard let level = AccessibilityHeadingLevel(syntax: argument.expression) else { return nil }
+                self = .headings(level: level)
+            default: return nil
+            }
+            return
+        }
         guard let name = syntax.memberName(allowingBase: "AccessibilitySystemRotor") else {
             return nil
         }
