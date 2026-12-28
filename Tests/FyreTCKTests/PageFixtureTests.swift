@@ -209,7 +209,8 @@ extension FyreTCKTests {
             host.loadVML(try testCase.string("vml"), into: tabID, url: try fixture.url("url"))
             var nodes = [try #require(host.currentRoot(for: tabID))]
             while let node = nodes.last, node.attributes["id"] != "text" { nodes = nodes.dropLast() + node.children }
-            #expect(nodes.last?.resolvedStyleStatements == [try testCase.object("expected").string("statement")], "\(try testCase.string("id"))")
+            let (id, statement) = (try testCase.string("id"), try testCase.object("expected").string("statement"))
+            #expect(nodes.last?.resolvedStyleStatements == [statement], "\(id)")
             await host.shutdown()
         }
     }
