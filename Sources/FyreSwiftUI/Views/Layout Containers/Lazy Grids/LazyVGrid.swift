@@ -40,6 +40,7 @@ struct LazyVGrid: View {
 
 struct HorizontalAlignmentParseStrategy: PlainWords {
     static let expected = "leading, center or trailing"
+    static let wordsOfSomeSystems = ["listRowSeparatorLeading", "listRowSeparatorTrailing"]
 
     func parse(_ value: String) throws -> HorizontalAlignment {
         switch value.word {

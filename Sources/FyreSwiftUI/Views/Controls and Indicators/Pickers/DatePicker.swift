@@ -36,26 +36,30 @@ struct DatePicker: View {
         FyreDates(in: timeZone)
     }
 
-    /// `nil` if it says something else.
+    /// `nil` if it says something else, or what this system does not have.
     static func parts(_ displayedComponents: String) -> FyreDates.Parts? {
         func says(_ word: String) -> Bool { displayedComponents.caseInsensitiveCompare(word) == .orderedSame }
         if says(day) { return .day }
         if says(time) { return .time }
         #if os(watchOS)
         if says(timeWithSeconds) { return .timeWithSeconds }
-        #else
-        // SwiftUI has no such picker here.
-        if says(timeWithSeconds) { return .dayAndTime }
         #endif
         return Set(displayedComponents.words) == [day, time] ? .dayAndTime : nil
     }
 
-    private var parts: FyreDates.Parts {
-        node.attributeValue(
-            for: "displayedComponents", expected: "date, hourAndMinute, both with a comma, or hourMinuteAndSecond on an Apple Watch", session: session,
-            parse: Self.parts
-        ) ?? .dayAndTime
+    /// What `node` says, or `nil` without the attribute.
+    static func parts(of node: FyreNode, session: FyreTabSession?) -> FyreDates.Parts? {
+        #if os(watchOS)
+        let expected = "date, hourAndMinute, both with a comma, or hourMinuteAndSecond"
+        #else
+        let expected = "date, hourAndMinute, or both with a comma"
+        #endif
+        return node.attributeValue(
+            for: "displayedComponents", expected: expected, wordsOfSomeSystems: [timeWithSeconds], session: session, parse: parts
+        )
     }
+
+    private var parts: FyreDates.Parts { Self.parts(of: node, session: session) ?? .dayAndTime }
 
     var components: DatePickerComponents {
         #if os(watchOS)
