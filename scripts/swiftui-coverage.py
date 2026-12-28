@@ -130,9 +130,8 @@ def inherited(text):
     return {part.split("<")[0].strip().rsplit(".", 1)[-1].lstrip("~") for part in parts}
 
 
-def labels(declaration):
-    """The argument labels of a method or `init`, such as `("_", "edges")`, and those of its actions. A view comes as code,
-    which a page gives as a template, so its label counts. Other code, such as a computed value, is left out."""
+def parameters(declaration):
+    """What stands between the brackets of a method or `init`: (label, words, type) of each argument."""
     level, started, part, parts = 0, False, "", []
     rest = declaration[re.search(r'\b(func |init\??(?=[<(]))', declaration).end():]
     for index, char in enumerate(rest):
@@ -150,30 +149,39 @@ def labels(declaration):
             part = ""
         elif started:
             part += char
-    arguments, actions = [], []
     for part in parts + [part]:
-        label, _, kind = part.partition(":")
+        written, _, kind = part.partition(":")
         # An attribute can have types of its own, such as `@TableColumnBuilder<Value, Never>`.
-        words = re.sub(r'@[\w.]+(<(?:[^<>]|<[^<>]*>)*>)?', '', label).split()
-        if not words:
-            continue
-        # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
-        if "->" not in kind or "@autoclosure" in kind or "Builder" in label:
-            arguments.append(words[0])
+        words = re.sub(r'@[\w.]+(<(?:[^<>]|<[^<>]*>)*>)?', '', written).split()
+        if words:
+            yield words[0], written, kind
+
+
+def is_code(written, kind):
+    """Whether an argument is a closure that a page cannot give as a template."""
+    # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
+    return "->" in kind and "@autoclosure" not in kind and "Builder" not in written
+
+
+def labels(declaration):
+    """The argument labels of a method or `init`, such as `("_", "edges")`, and those of its actions. A view comes as code,
+    which a page gives as a template, so its label counts. Other code, such as a computed value, is left out."""
+    arguments, actions = [], []
+    for label, written, kind in parameters(declaration):
+        if not is_code(written, kind):
+            arguments.append(label)
         else:
             returned = re.match(r'\s*(\(\)|[\w.]+)', kind.split(" = ")[0].rsplit("->", 1)[1])
             # `cuttable` hands out what the user has cut, so its closure tells of the cut.
-            if words[0] in ("action", "perform") or returned and returned[1] in TOLD:
-                actions.append(words[0])
+            if label in ("action", "perform") or returned and returned[1] in TOLD:
+                actions.append(label)
     return tuple(arguments), tuple(actions)
 
 
-def declarations(source, conforms):
-    """Yields (type, member or None, attributes, line) for the public structs, the methods of types and the initializers,
-    whose member is `init`.
-
-    Adds to `conforms` what each type and protocol at the top level conforms to."""
-    attributes, stack, depth = [], [], 0
+def statements(source):
+    """Yields (attributes, line, opens, closes) for each line with code: what its `@available` attributes say, the line
+    without attributes, and how many brackets it opens and closes."""
+    attributes = []
     for line in source.splitlines():
         line = line.strip().replace("::", ".")
         if line.startswith(("#", "//")):
@@ -204,11 +212,19 @@ def declarations(source, conforms):
                     attributes.append(line[end + 1:index])
                 end = index + 1
             line = line[end:].lstrip()
-        if not line:
-            continue
+        if line:
+            yield attributes, line, code.count("{"), code.count("}")
+            attributes = []
 
+
+def declarations(source, conforms):
+    """Yields (type, member or None, attributes, line) for the public structs, the methods of types and the initializers,
+    whose member is `init`.
+
+    Adds to `conforms` what each type and protocol at the top level conforms to."""
+    stack, depth = [], 0
+    for attributes, line, opens, closes in statements(source):
         opened = re.match(r'(?:[\w()]+ )*?(extension|struct|protocol|class|enum) ([\w.]+)', line)
-        opens, closes = code.count("{"), code.count("}")
         if opened:
             kind, path_of_type = opened.groups()
             name = path_of_type.rsplit(".", 1)[-1]
@@ -233,7 +249,6 @@ def declarations(source, conforms):
         depth += opens - closes
         while stack and depth <= stack[-1][0]:
             stack.pop()
-        attributes = []
 
 
 def add(table, name, platform, introduced, deprecated):
