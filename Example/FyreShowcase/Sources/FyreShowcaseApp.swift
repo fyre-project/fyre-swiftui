@@ -81,6 +81,8 @@ struct FyreShowcaseApp: App {
                     FileTestView()
                 } else if ProcessInfo.processInfo.arguments.contains(PhotoTestView.launchArgument) {
                     PhotoTestView()
+                } else if ProcessInfo.processInfo.arguments.contains(PasteTestView.launchArgument) {
+                    PasteTestView()
                 } else if ProcessInfo.processInfo.arguments.contains(LeavingTestView.launchArgument) {
                     LeavingTestView()
                 } else {
