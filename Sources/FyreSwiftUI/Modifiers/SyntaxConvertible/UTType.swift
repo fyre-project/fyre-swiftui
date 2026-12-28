@@ -96,6 +96,83 @@ extension UTType: SyntaxConvertible {
         case "vCard": self = .vCard
         case "calendarEvent": self = .calendarEvent
 
+        // Texts and data
+        case "epub": self = .epub
+        case "flatRTFD": self = .flatRTFD
+        case "rtfd": self = .rtfd
+        case "delimitedText": self = .delimitedText
+        case "css": self = .css
+        case "log": self = .log
+        case "xmlPropertyList": self = .xmlPropertyList
+        case "binaryPropertyList": self = .binaryPropertyList
+        case "geoJSON": self = .geoJSON
+        case "database": self = .database
+        case "font": self = .font
+        case "webArchive": self = .webArchive
+        case "internetShortcut": self = .internetShortcut
+        case "internetLocation": self = .internetLocation
+
+        // Source code
+        case "swiftSource": self = .swiftSource
+        case "cSource": self = .cSource
+        case "cHeader": self = .cHeader
+        case "cPlusPlusSource": self = .cPlusPlusSource
+        case "cPlusPlusHeader": self = .cPlusPlusHeader
+        case "objectiveCSource": self = .objectiveCSource
+        case "objectiveCPlusPlusSource": self = .objectiveCPlusPlusSource
+        case "assemblyLanguageSource": self = .assemblyLanguageSource
+        case "script": self = .script
+        case "shellScript": self = .shellScript
+        case "pythonScript": self = .pythonScript
+        case "rubyScript": self = .rubyScript
+        case "perlScript": self = .perlScript
+        case "phpScript": self = .phpScript
+        case "osaScript": self = .osaScript
+        case "makefile": self = .makefile
+
+        // Images
+        case "icns": self = .icns
+        case "dng": self = .dng
+        case "exr": self = .exr
+        case "heics": self = .heics
+        case "jpegxl": self = .jpegxl
+        case "livePhoto": self = .livePhoto
+
+        // Sound and film
+        case "ahap": self = .ahap
+        case "appleProtectedMPEG4Audio": self = .appleProtectedMPEG4Audio
+        case "appleProtectedMPEG4Video": self = .appleProtectedMPEG4Video
+        case "audiovisualContent": self = .audiovisualContent
+        case "mpeg2TransportStream": self = .mpeg2TransportStream
+        case "playlist": self = .playlist
+        case "m3uPlaylist": self = .m3uPlaylist
+
+        // Archives
+        case "appleArchive": self = .appleArchive
+        case "tarArchive": self = .tarArchive
+        case "diskImage": self = .diskImage
+
+        // Things in space
+        case "threeDContent": self = .threeDContent
+        case "usd": self = .usd
+        case "usdz": self = .usdz
+        case "realityFile": self = .realityFile
+        case "sceneKitScene": self = .sceneKitScene
+        case "arReferenceObject": self = .arReferenceObject
+
+        // People, certificates and programs
+        case "contact": self = .contact
+        case "message": self = .message
+        case "toDoItem": self = .toDoItem
+        case "pkcs12": self = .pkcs12
+        case "x509Certificate": self = .x509Certificate
+        case "exe": self = .exe
+        case "unixExecutable": self = .unixExecutable
+
+        case "markdown":
+            guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else { return nil }
+            self = .markdown
+
         default:
             return nil
         }

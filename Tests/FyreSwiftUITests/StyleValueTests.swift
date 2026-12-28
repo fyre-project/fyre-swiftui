@@ -138,6 +138,14 @@ struct StyleValueTests {
         #expect(isRefused(".red.gradient.colorSpace(.loud)", AnyGradient.self))
     }
 
+    @Test func files() throws {
+        #expect(try value("[.epub, .usdz, .css]") == [UTType.epub, .usdz, .css])
+        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            #expect(try value(".markdown") == UTType.markdown)
+        }
+        #expect(isRefused(".xpcService", UTType.self))
+    }
+
     /// As everywhere else, a style of another system gives a message. Before, a list took the automatic one without a word.
     @Test func listStyles() {
         #if os(iOS) || os(visionOS)
