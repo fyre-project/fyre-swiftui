@@ -247,14 +247,16 @@ run_simulator_tests() {
 
   local label="$os_name ($name $os_ver)"
   local destination="platform=${os_name} Simulator,id=${udid}"
-  local status=0 was_on=false
+  local status=0 was_on=false minutes=75 size=100
+  # GitHub's Macs draw slowly in a Vision Pro. All tests need almost three hours there.
+  if [[ "$platform_key" == "visionos" ]]; then minutes=210 size=50; fi
   if [[ "$(xcrun simctl list devices booted)" == *"$udid"* ]]; then was_on=true; fi
 
   # The engine has simulator libraries for Apple silicon only (issue #66).
   if build_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" ARCHS=arm64; then
     # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
     start_simulator "$udid"
-    run_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" "$udid" 75 100 \
+    run_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" "$udid" "$minutes" "$size" \
       -default-test-execution-time-allowance 120 ARCHS=arm64 || status=1
   else
     status=1
@@ -344,10 +346,15 @@ for line in open(sys.argv[1], encoding="utf-8"):
     listed[suite] = int(count)
 
 results = {}
+def messages(node):
+    """Also those of each case, in a test with arguments."""
+    own = {node["name"]} if node.get("nodeType") == "Failure Message" else set()
+    return own.union(*map(messages, node.get("children", [])))
+
 def read(node):
     if node.get("nodeType") == "Test Case":
         # When xcodebuild is stopped, it says this of the test that was running.
-        if [child.get("name") for child in node.get("children", [])] == ["Testing was canceled"]:
+        if messages(node) == {"Testing was canceled"}:
             return
         test = node["nodeIdentifierURL"].split("/", 4)[4]
         results[test] = node["result"]
