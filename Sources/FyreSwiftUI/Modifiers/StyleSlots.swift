@@ -854,9 +854,10 @@ private func + (place: CGPoint, distance: CGSize) -> CGPoint { CGPoint(x: place.
 /// What the elements inside have to know. It stays the same, so that the environment does not change with every place.
 private struct EffectAround: Equatable {
     let place: EffectPlace
+    let grid: PixelGrid
     @Binding var moves: Int
 
-    static func == (first: Self, second: Self) -> Bool { first.place === second.place }
+    static func == (first: Self, second: Self) -> Bool { first.place === second.place && first.grid == second.grid }
 }
 
 /// Goes through the slots of an element, from the outside to the inside, and calculates what each effect has to give back.
@@ -877,12 +878,14 @@ private struct EffectPlaces {
 
     init(outer: EffectAround?, grid: PixelGrid, moves: Binding<Int>) {
         _moves = moves
+        // A view on another pixel grid (for example another display scale or writing direction) cannot predict its offset from an outer one.
+        let outer = outer?.grid == grid ? outer : nil
         outerMoves = outer?.$moves ?? .constant(0)
         self.grid = grid
         place = outer?.place
     }
 
-    var inside: EffectAround? { place.map { EffectAround(place: $0, moves: $moves) } }
+    var inside: EffectAround? { place.map { EffectAround(place: $0, grid: grid, moves: $moves) } }
 
     mutating func move(by insets: EdgeInsets) {
         self.insets.top += insets.top
@@ -913,6 +916,14 @@ extension EnvironmentValues {
     fileprivate var pixelGrid: PixelGrid { PixelGrid(pixelLength: pixelLength, isMirrored: layoutDirection == .rightToLeft) }
     /// The innermost ``EffectSlot`` around an element.
     @Entry fileprivate var effectAround: EffectAround?
+}
+
+extension View {
+    /// Clears ``EnvironmentValues/effectAround`` where a view opens in another place, such as a sheet, popover, or pushed screen.
+    @MainActor
+    func withoutEffectAround() -> some View {
+        environment(\.effectAround, nil)
+    }
 }
 
 /// Says where it stands. What is inside gets another size with every place, and hears of that after the layout.

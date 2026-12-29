@@ -20,17 +20,34 @@ struct SeveralElementsTests {
 
     @Test("They stand one below the other, wherever they open", arguments: Place.allCases)
     func order(place: Place) async throws {
-        func elements(_ attributes: String) -> String {
-            """
-            <TextField \(attributes) id="field" prompt="Name"/><Button \(attributes) id="button"><Text>Send</Text></Button>
-            <List \(attributes) id="list"><Text>Row</Text></List>
-            """
-        }
-        let expected = try await frames(at: place) { "<VStack \($0)>\(elements(""))</VStack>" }
-        #expect(try await frames(at: place, of: elements) == expected)
+        let expected = try await frames(at: place) { "<VStack \($0)>\(Self.elements(""))</VStack>" }
+        #expect(try await frames(at: place, of: Self.elements) == expected)
         for group in ["Group", "WebForm"] {
-            let inGroup = try await frames(at: place) { "<\(group) \($0)>\(elements(""))</\(group)>" }
+            let inGroup = try await frames(at: place) { "<\(group) \($0)>\(Self.elements(""))</\(group)>" }
             #expect(inGroup == expected, "\(group)")
+        }
+    }
+
+    @Test("A sheet of a style stands at its own place when its window has another display scale")
+    func sheetOfStyleAtOtherScale() async throws {
+        func measure(_ page: (_ attributes: String) -> String) async throws -> [FyreRect] {
+            let opener = """
+            <VStack open="true" style="sheet(isPresented: attr(open), content: :next)">
+                <Text style="frame(width: 200.5)">First</Text>\(page("template='next'"))
+            </VStack>
+            """
+            // The window behind has 4 pixels per point (so `x = (320 - 200.5) / 2 = 59.75` is a whole pixel there),
+            // while AppKit gives the sheet the real display scale (1 or 2).
+            let tab = try await TestTab(.plain(opener)) { AnyView($0.environment(\.displayScale, 4)) }
+            return try await rawFrames(in: tab)
+        }
+        let expected = try await measure { "<VStack \($0)>\(Self.elements(""))</VStack>" }
+        #expect(expected.first?.x == 0)
+        let rounded = Self.roundedX(expected)
+        #expect(Self.roundedX(try await measure(Self.elements)) == rounded)
+        for group in ["Group", "WebForm"] {
+            let inGroup = try await measure { "<\(group) \($0)>\(Self.elements(""))</\(group)>" }
+            #expect(Self.roundedX(inGroup) == rounded, "\(group)")
         }
     }
 
@@ -76,9 +93,25 @@ struct SeveralElementsTests {
         await tab.close()
     }
 
+    private nonisolated static func elements(_ attributes: String) -> String {
+        """
+        <TextField \(attributes) id="field" prompt="Name"/><Button \(attributes) id="button"><Text>Send</Text></Button>
+        <List \(attributes) id="list"><Text>Row</Text></List>
+        """
+    }
+
+    private nonisolated static func roundedX(_ frames: [FyreRect]) -> [FyreRect] {
+        // On some Macs, such as GitHub's, SwiftUI moves a view in a group to a whole point, and one in a stack to half of one.
+        frames.map { FyreRect(x: $0.x.rounded(), y: $0.y, width: $0.width, height: $0.height) }
+    }
+
     /// Where the three elements of a page are. `page` gets the attributes of the elements at its top.
     private func frames(at place: Place, of page: (_ attributes: String) -> String) async throws -> [FyreRect] {
         let tab = try await open(at: place, page)
+        return Self.roundedX(try await rawFrames(in: tab))
+    }
+
+    private func rawFrames(in tab: TestTab) async throws -> [FyreRect] {
         tab.host.emitMeasurement(tabID: tab.session.id, mode: .untilStopped)
         let frames = await waitUntilStill { () -> [FyreRect]? in
             tab.window.layout()
@@ -87,8 +120,7 @@ struct SeveralElementsTests {
             return frames.count == 3 ? frames : nil
         }
         await tab.close()
-        // On some Macs, such as GitHub's, SwiftUI moves a view in a group to a whole point, and one in a stack to half of one.
-        return try #require(frames).map { FyreRect(x: $0.x.rounded(), y: $0.y, width: $0.width, height: $0.height) }
+        return try #require(frames)
     }
 
     private func open(at place: Place, _ page: (_ attributes: String) -> String) async throws -> TestTab {

@@ -268,6 +268,7 @@ private struct OpenedByElement: ViewModifier {
             .disabled(opener.ancestors.contains(where: \.isDisabled))
             .modifier(PageLanguage(page: opener.ancestors.first { $0.tagName == "body" }))
             .environment(\.fyreOpener, opener)
+            .withoutEffectAround()
     }
 }
 
