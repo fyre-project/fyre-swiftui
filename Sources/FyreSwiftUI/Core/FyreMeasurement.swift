@@ -231,6 +231,15 @@ final class TrackedView {
     }
 }
 
+/// Fills its space with nothing. VoiceOver would take a clear color for a part of the element.
+struct Nothing: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
+}
+
 /// Sits behind a view, and says where that is when the client asks.
 struct ViewTracker: View {
     /// `nil` for an element without a tab. Nobody asks there.
@@ -257,15 +266,6 @@ struct ViewTracker: View {
 
         /// No answer is like another one, see ``SwiftUI/View/onEveryGeometryChange(for:of:action:)``.
         static func == (first: Answer, second: Answer) -> Bool { false }
-    }
-
-    /// Fills its space with nothing. VoiceOver would take a clear color for a part of the element.
-    private struct Nothing: Layout {
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            proposal.replacingUnspecifiedDimensions()
-        }
-
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
     }
 
     var body: some View {

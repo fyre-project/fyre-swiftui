@@ -685,7 +685,7 @@ final class ModifierParser {
 /// The values of ``FyreFastStyleLayer``.
 struct FyreFastStyle {
     fileprivate(set) var opacity: Double = 1.0
-    fileprivate var effect = StyleEffect()
+    fileprivate(set) var effect = StyleEffect()
     fileprivate(set) var offset = CGSize.zero
     fileprivate(set) var blurRadius: CGFloat = 0.0
     fileprivate(set) var blurOpaque: Bool = false
@@ -707,11 +707,11 @@ struct FyreFastStyle {
 /// `zIndex`) preserves SwiftUI structural view identity (`@State`, `@FocusState`, scroll position,
 /// and animations) without flipping `_ConditionalContent`.
 ///
-/// SwiftUI moves a view with a scale or a rotation to a whole pixel. So only an element that needs it has a
+/// A scale or a rotation takes time, also one that changes nothing. So only an element that needs it has a
 /// ``StyleEffect`` here, and all others an `EmptyModifier`. An `if` would take time for each of them.
 ///
 /// The offset is outside of the blur, because SwiftUI then needs less time for each step of a scroll.
-private struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
+struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
     let style: FyreFastStyle
     let effect: Effect
 
@@ -806,9 +806,7 @@ struct ModifierCollection: ViewModifier, Sendable {
         if !viewState.isEmpty {
             // A style that has a scale already mostly stays as it is. Room for more would take an eighth more time.
             let isScaled = viewState == .motion && modifiers.contains { StyleEffect.takes($0.modifier) }
-            content
-                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: isScaled ? .none : .all))
-                .modifier(FyreFastStyleLayer(style: fast, effect: fast.effect))
+            content.modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: isScaled ? .none : .all, last: fast))
         } else if !dynamic.isEmpty {
             Self.applyDynamic(dynamic, to: content)
                 .modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))

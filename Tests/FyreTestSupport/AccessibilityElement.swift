@@ -67,7 +67,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
         left.words == right.words && left.children == right.children
     }
 
-    /// Whether both are at the same place. A page puts its elements on whole pixels at every level, so they can be a bit
+    /// Whether both are at the same place. SwiftUI rounds the size of an element that has room for a scale, so they can be a bit
     /// off (#87).
     public func isAtPlace(of other: Self) -> Bool {
         let differences = [

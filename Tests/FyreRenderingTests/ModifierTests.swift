@@ -1,3 +1,4 @@
+import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
 import Testing
@@ -8,8 +9,7 @@ import FyreTestSupport
 /// Modifiers around a text field. Such an element always has room for the common modifiers, so that the field keeps
 /// the keyboard when one of them comes or goes.
 ///
-/// One of them is a scale, and SwiftUI moves a view with one to a whole pixel. So the elements here are a whole number of
-/// pixels high. With SwiftUI's own spacing, they would not be on an Apple TV.
+/// One of them is a scale, and SwiftUI moves a view with one to a whole pixel, also if it changes nothing (#453).
 @MainActor
 @Suite("Modifiers around a text field", .oneAtATime)
 struct ModifierTests {
@@ -97,6 +97,140 @@ struct ModifierTests {
             let sharp = try await drawing(of: square.styled(offset))
             #expect(isOpaque || !sharp.looksLike(inside))
         }
+    }
+
+    /// Everything around a text field or an element of the app has room for a scale that comes later. A rule can say, too, that one can come.
+    @Test("Everything is where SwiftUI puts it, also between two pixels", arguments: [
+        ("<TextField>Name</TextField>", ""), ("<Badge />", ""), ("<Text>Here</Text>", "VStack:hover { scaleEffect(1.1); }"),
+        ("<TextField>Name</TextField>", "VStack:hover { rotationEffect(.degrees(1)); }"),
+    ], ["", "padding(1.25)", "scaleEffect(1.2)", "padding(0.7).rotationEffect(.degrees(2)).padding(1.3)"])
+    func positions(last: (element: String, rule: String), style: String) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Badge") { _ in Text("Badge").padding(2.3).background(.yellow) }
+        let styles = (1...5).map { $0 == 3 ? style : style == "padding(1.25)" ? "padding(2)" : "" }
+        // With these lengths, only the padding ends in the middle between two pixels. See `centered` for others.
+        let levels = styles.enumerated().map { "<VStack alignment='leading' spacing='3.31' style='\($1)'><Text>\($0)</Text>" }.joined()
+        let page = """
+        <vml><head><style>\(last.rule)</style></head><body><ScrollView><VStack alignment="leading" spacing="0.73">
+            <Text>Above</Text><Divider />\(levels)\(last.element)\(String(repeating: "</VStack>", count: styles.count))
+            <HStack alignment="top"><Text style="font(.title)">Below</Text><Text style="font(.caption)">small</Text></HStack>
+        </VStack></ScrollView></body></vml>
+        """
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: page)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+
+        @ViewBuilder var inside: some View {
+            switch last.element.prefix(3) {
+            case "<Te": if last.element.contains("Field") { TextField("Name", text: .constant("")) } else { Text("Here") }
+            default: Text("Badge").padding(2.3).background(.yellow)
+            }
+        }
+        func level(_ number: Int) -> AnyView {
+            guard number < styles.count else { return AnyView(inside) }
+            let stack = VStack(alignment: .leading, spacing: 3.31) {
+                Text("\(number)")
+                level(number + 1)
+            }
+            return switch styles[number] {
+            case "": AnyView(stack)
+            case "padding(1.25)": AnyView(stack.padding(1.25))
+            case "padding(2)": AnyView(stack.padding(2))
+            case "scaleEffect(1.2)": AnyView(stack.scaleEffect(1.2))
+            default: AnyView(stack.padding(0.7).rotationEffect(.degrees(2)).padding(1.3))
+            }
+        }
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            await expectMatch(FyreView(session: session).environment(\.layoutDirection, direction)) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0.73) {
+                        Text("Above")
+                        Divider()
+                        level(0)
+                        HStack(alignment: .top) {
+                            Text("Below").font(.title)
+                            Text("small").font(.caption)
+                        }
+                    }
+                }
+                .environment(\.layoutDirection, direction)
+            }
+        }
+        await engine.shutdown()
+    }
+
+    /// The middle of a row often lies between two pixels. On an iPhone with three pixels per point, such a place is no exact number. There the last bit
+    /// decides to which pixel SwiftUI moves a view, and inside of an effect SwiftUI calculates with other numbers. So a view can stand a pixel off.
+    @Test("What is in the middle is where SwiftUI puts it", arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func centered(direction: LayoutDirection) async throws {
+        let words = ["Ada", "Grace", "Katherine", "Joan", "Radia"]
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <vml><head><style>VStack:hover { scaleEffect(1.1); }</style></head><body><VStack spacing="3.31">
+            \(words.map { "<VStack spacing='0.73'><Text>\($0)</Text><Text style='font(.caption)'>\($0) was here</Text></VStack>" }.joined())
+        </VStack></body></vml>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        #if os(macOS)
+        let hasThirds = false
+        #else
+        let hasThirds = sceneOfApp.traitCollection.displayScale == 3
+        #endif
+        await withKnownIssue("A centered view can stand a pixel off (#453)", isIntermittent: true) {
+            await expectMatch(FyreView(session: session).environment(\.layoutDirection, direction), size: CGSize(width: 320, height: 300)) {
+                VStack(spacing: 3.31) {
+                    ForEach(words, id: \.self) { word in
+                        VStack(spacing: 0.73) {
+                            Text(word)
+                            Text("\(word) was here").font(.caption)
+                        }
+                    }
+                }
+                .environment(\.layoutDirection, direction)
+            }
+        } when: {
+            hasThirds
+        }
+        await engine.shutdown()
+    }
+
+    /// The offsets that put everything there come from SwiftUI's own layout. A page must not wait for them, and then move.
+    @Test("The first picture of a page is right already, also between two pixels")
+    func firstPicture() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <VStack alignment="leading" spacing="3.11" style="padding(.top, 1.37)">
+            <Text>Name</Text><HStack alignment="top" spacing="2.35"><Text>First</Text><TextField>Name</TextField></HStack><Text>Below</Text>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240), allowsFocus: false)
+        defer { window.close() }
+        var drawings: [Drawing] = []
+        _ = await settledDrawing {
+            let drawing = window.draw()
+            if let drawing, !drawing.isBlank, drawing != drawings.last { drawings.append(drawing) }
+            return drawing
+        }
+        #expect(drawings.count == 1)
+        await expectMatch(FyreView(session: session)) {
+            VStack(alignment: .leading, spacing: 3.11) {
+                Text("Name")
+                HStack(alignment: .top, spacing: 2.35) {
+                    Text("First")
+                    TextField("Name", text: .constant(""))
+                }
+                Text("Below")
+            }
+            .padding(.top, 1.37)
+        }
+        await engine.shutdown()
     }
 
     @Test func manyModifiers() async throws {
