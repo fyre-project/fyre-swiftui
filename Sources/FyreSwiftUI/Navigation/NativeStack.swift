@@ -18,7 +18,13 @@ final class NativeStack {
     /// Those of them that can slide.
     private var slides = 0
 
-    init(above below: NativeStack? = nil) { self.below = below }
+    /// Whether only one user of this stack may show pages at a time, because all of them share one toolbar on a Mac (#504).
+    let sharesToolbar: Bool
+
+    init(above below: NativeStack? = nil, sharesToolbar: Bool = false) {
+        self.below = below
+        self.sharesToolbar = sharesToolbar
+    }
 
     #if canImport(UIKit) && !os(watchOS)
     /// The controller of the page in front of which the others open.
@@ -69,13 +75,23 @@ final class NativeStack {
 
     private var allUsers: [any StackUser] { users.allObjects.compactMap { $0 as? any StackUser } }
 
+    func add(_ user: some StackUser) { users.add(user) }
+
+    func remove(_ user: some StackUser) { users.remove(user) }
+
+    /// Whether another stack that shares this toolbar shows a page now. On a Mac, a second back button in the same toolbar ends the app (#504).
+    func hasOtherPage(for user: some StackUser) -> Bool {
+        sharesToolbar && allUsers.contains { $0 !== user && $0.hasPages }
+    }
+
     /// Whether `user` can change the stack now. What goes away does so before something new comes.
     ///
     /// If a sheet closes in the same update, nothing moves yet. Then UIKit changes the page below it at once, and nobody sees the old one.
     ///
     /// A path that comes `atOnce`, without a slide, only waits for the slides of the stack itself: neither for an alert that closes, nor for
     /// another path that has come like that.
-    func canChange(for user: some StackUser, atOnce: Bool = false) -> Bool {
+    func canChange(for user: some StackUser, opening: Bool = false, atOnce: Bool = false) -> Bool {
+        if opening, hasOtherPage(for: user) { return false }
         let isResting = atOnce ? slides == 0 && !isSliding : changes == 0 && !isMoving
         return isResting && !isBelowChanging && !allUsers.contains { $0 !== user && $0.closesPage }
     }
@@ -158,6 +174,8 @@ protocol StackUser: AnyObject {
     var wantsChange: Bool { get }
     /// Whether that is to take its page away.
     var closesPage: Bool { get }
+    /// Whether it shows a page now.
+    var hasPages: Bool { get }
 }
 
 /// Lets a ``NativeStack`` find its controller. This belongs on the page in front of which the others open.

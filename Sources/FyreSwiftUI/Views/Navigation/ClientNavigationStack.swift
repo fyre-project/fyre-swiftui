@@ -146,11 +146,17 @@ private struct PageAloneView: View {
     let position: Int
     /// How far a swipe can move it.
     let width: CGFloat
+    #if os(macOS)
+    @State private var toolbarStack = NativeStack(sharesToolbar: true)
+    #endif
 
     var body: some View {
         let entryToLeave = position == 0 ? nil : entry
         ClientPageView(session: session, entry: entry)
             .environment(\.fyreNearestStack, FyreNearestStack(id: .client(from: position + 1), isAround: false))
+            #if os(macOS)
+            .environment(\.fyreToolbarStack, toolbarStack)
+            #endif
             #if os(tvOS)
             // The back button is on the remote. Without this, it closes the app.
             .onExitCommand(perform: session.canGoBack(from: entryToLeave) ? { entryToLeave.map(session.goBack) } : nil)

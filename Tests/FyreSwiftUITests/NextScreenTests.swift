@@ -232,5 +232,55 @@ struct NextScreenTests {
         #expect(hasStacks ? items() == screen : items().isEmpty && tab.session.navigation.path.map(\.entryKey) == ["report"])
         await tab.close()
     }
+
+    @Test("Switching between side-by-side stacks in the same turn never adds a second back button (#504)", arguments: ["left", "right"])
+    func switchStacksInSameTurn(first: String) async throws {
+        func column(_ id: String) -> String {
+            "<NavigationStack id='\(id)'><NavigationLink id='\(id)-link' destination='/report'>Home</NavigationLink></NavigationStack>"
+        }
+        let tab = try await TestTab(.plain("<HStack>\(column("left"))\(column("right"))</HStack>"))
+        let firstStack = try #require(tab.node { $0.explicitID == first })
+        let firstLink = try #require(tab.node { $0.explicitID == "\(first)-link" })
+        let other = first == "left" ? "right" : "left"
+        let otherStack = try #require(tab.node { $0.explicitID == other })
+        let otherLink = try #require(tab.node { $0.explicitID == "\(other)-link" })
+
+        func begin(from link: FyreNode) {
+            tab.session.receiveNavigationStart(
+                FyreNavigationStart(tabID: tab.session.id, url: Self.url, entryKey: nil, presentationHint: .push, sourceNodeID: link.id)
+            )
+        }
+
+        // Push into the first stack, lay out immediately (leaving its ShownPath waiting), then switch to the other stack before the turn ends.
+        begin(from: firstLink)
+        tab.window.layout()
+        tab.session.receiveNavigationAbort(.superseded)
+        begin(from: otherLink)
+        tab.window.layout()
+        #expect(await waitUntil {
+            tab.session.stackItems(in: .element(firstStack.viewID)).isEmpty
+                && tab.session.stackItems(in: .element(otherStack.viewID)).count == 1
+                && screen(in: tab) != nil
+        })
+        await tab.settle()
+
+        // Switch back and forth in rapid succession with layouts in between, then move out to a plain page.
+        tab.session.receiveNavigationAbort(.superseded)
+        begin(from: firstLink)
+        tab.window.layout()
+        tab.session.receiveNavigationAbort(.superseded)
+        begin(from: otherLink)
+        tab.window.layout()
+        #expect(await waitUntil {
+            tab.session.stackItems(in: .element(otherStack.viewID)).count == 1 && screen(in: tab) != nil
+        })
+        await tab.settle()
+
+        try tab.show(.plain("<Text>Report</Text>"), key: "report", index: 1, source: otherLink.id)
+        tab.window.layout()
+        #expect(await waitUntil { tab.shows("report") })
+        #expect(tab.session.navigation.path.map(\.entryKey) == ["report"])
+        await tab.close()
+    }
 }
 #endif
