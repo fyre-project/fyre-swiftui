@@ -258,6 +258,8 @@ final class FyreFontRegistry: Sendable {
     private struct State: Sendable {
         /// In the order in which they have come.
         var files: [File] = []
+        /// Files already taken out of `files` whose Core Text unregistration and disk removal are still running.
+        var unregistering = 0
         var inFlight: [FyreFileWait: InFlightLoad] = [:]
 
         /// Finds a file, and counts one more ``FyreFontFile`` for it.
@@ -572,8 +574,11 @@ final class FyreFontRegistry: Sendable {
             let files = state.withLock { state in
                 let files = state.files.filter(isUnwanted)
                 state.files.removeAll(where: isUnwanted)
+                state.unregistering += files.count
                 return files
             }
+            guard !files.isEmpty else { return }
+            defer { state.withLock { $0.unregistering -= files.count } }
             for file in files {
                 CTFontManagerUnregisterFontsForURL(file.font.fileURL as CFURL, .process, nil)
                 try? FileManager.default.removeItem(at: file.font.fileURL)
@@ -670,7 +675,7 @@ final class FyreFontRegistry: Sendable {
 
     /// Number of font files currently registered through this registry.
     var registeredFontCount: Int {
-        state.withLock { $0.files.count }
+        state.withLock { $0.files.count + $0.unregistering }
     }
 
     // MARK: - In-Flight Coalescing
