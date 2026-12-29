@@ -151,12 +151,17 @@ struct KeyboardTests {
     ], [false, true])
     func focusesAgain(next: FyreNodeID?, isInToolbar: Bool) async throws {
         let page = try await Page(isInToolbar: isInToolbar)
-        for _ in 0..<3 {
+        for round in 1...3 {
             page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: Page.textField)])
-            #expect(await waitUntil { page.focusedControl == Page.textField })
+            let isBack = await waitUntil { page.focusedControl == Page.textField }
+            guard isBack else {
+                // This happened once, on a busy Mac that was locked (#495).
+                Issue.record("Round \(round): \(page.stateOfFocus). The page has heard of \(await page.focusMoves())")
+                break
+            }
             await page.focus(next)
+            #expect(await page.focusMoves() == Array(repeating: next, count: round), "Round \(round)")
         }
-        #expect(await page.focusMoves() == [next, next, next])
         await page.close()
     }
 
@@ -656,6 +661,19 @@ private final class Page {
         // A text field borrows a text view, and is its delegate.
         let index = fields.prefix(3).firstIndex { $0 === editor || $0 === editor?.delegate }
         return index.map { Self.textField + FyreNodeID($0) }
+    }
+
+    /// Who has the keyboard, and what the client knows about it.
+    var stateOfFocus: String {
+        func name(_ nodeID: FyreNodeID?) -> String { nodeID.map { "element \($0)" } ?? "no element" }
+        // All fields share one editor, and are its delegate.
+        let responder: AnyObject? = window.window.firstResponder
+        let owner: AnyObject? = (responder as? NSTextView)?.delegate ?? responder
+        let command = session.store.focusRequest.map { "for \(name($0.nodeID)) \(session.store.awaitsFocus ? "still waits" : "is done")" } ?? "is gone"
+        return """
+        The keyboard is in \(name(focusedControl)), at \(owner.map { "\(type(of: $0))" } ?? "nothing"). \
+        The client takes it to be in \(name(session.pendingFocusNodeID)), and the command of the page \(command)
+        """
     }
 
     var isInSecureField: Bool { (window.window.firstResponder as? NSTextView)?.delegate is NSSecureTextField }

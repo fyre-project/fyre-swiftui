@@ -1096,6 +1096,19 @@ struct FyreShowcaseSimulatorTests {
         await engine.shutdown()
     }
 
+    #if os(visionOS)
+    /// SwiftUI ends the app a moment after a window has lost its content while a sheet still opened in it (#496).
+    @Test("A window of a test can close while its sheet still opens")
+    func closesWhileSheetOpens() async throws {
+        let page = SwiftUI.Text("Page").sheet(isPresented: .constant(true)) { SwiftUI.Text("Sheet") }
+        let window = HostedWindow(page, size: SimulatorTestSupport.defaultHostSize)
+        #expect(window.isMoving)
+        window.close()
+        #expect(await waitUntil { window.window.rootViewController == nil })
+        #expect(await staysTrue { window.window.isHidden })
+    }
+    #endif
+
     // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.
     @Test("A long list shows an element of the app that styles its row")
     func styledRowInALongList() async throws {

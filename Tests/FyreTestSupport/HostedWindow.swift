@@ -464,6 +464,9 @@ public final class HostedWindow<Content: View> {
         // While something moves, UIKit locks the focus, and for good if a stack goes away in the middle of a push. So whatever still
         // moves comes to its end at once, and the content goes after that.
         window.layer.speed = 1_000
+        #endif
+        #if os(tvOS) || os(visionOS)
+        // On a Vision Pro, SwiftUI ends the app if a window loses its content while a sheet still opens in it, also without a page (#496).
         if isMoving {
             Task {
                 _ = await waitUntil { !isMoving }
