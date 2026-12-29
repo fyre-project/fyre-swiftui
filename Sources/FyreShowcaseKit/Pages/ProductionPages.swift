@@ -215,7 +215,7 @@ enum ProductionPages {
         \(scheduleTableVML(selectedID: selectedID, frameStyle: "frame(maxWidth: .infinity, maxHeight: .infinity)"))
             </VStack>
             <Divider class="slate-divider" />
-            <VStack alignment="leading" spacing="12" style="padding(16).frame(minWidth: 320, idealWidth: 344, maxWidth: 360, maxHeight: .infinity, alignment: .topLeading)">
+            <VStack alignment="leading" spacing="12" style="padding(14).frame(minWidth: 260, idealWidth: 276, maxWidth: 300, maxHeight: .infinity, alignment: .topLeading)">
               <HStack alignment="center" spacing="8">
                 <Text class="slate-heading">Storyboard Reel Queue</Text>
                 <Spacer />
@@ -929,25 +929,25 @@ enum ProductionPages {
         let rowsVML = SlateCatalog.schedule.map { row in
             """
                     <TableRow id="\(escape(row.id))">
-                      <HStack alignment="center" spacing="8">
-                        <Text class="slate-timecode">\(escape(row.id))</Text>
-                        <Text style="font(.callout).lineLimit(1)">\(escape(row.scene))</Text>
+                      <HStack alignment="center" spacing="6">
+                        <Text style="font(.caption).monospaced().monospacedDigit().foregroundStyle(.secondary)">\(escape(row.id))</Text>
+                        <Text style="font(.callout).foregroundStyle(.primary).lineLimit(1)">\(escape(row.scene))</Text>
                       </HStack>
-                      <Text style="font(.callout).lineLimit(1)">\(escape(row.location))</Text>
-                      <Text class="slate-caption" style="lineLimit(1)">\(escape(row.setup))</Text>
+                      <Text style="font(.callout).foregroundStyle(.primary).lineLimit(1)">\(escape(row.location))</Text>
+                      <Text style="font(.caption).foregroundStyle(.secondary).lineLimit(1)">\(escape(row.setup))</Text>
                       <Text class="\(statusBadgeClass(for: row.status))">\(escape(row.status))</Text>
-                      <Text class="slate-timecode">\(escape(row.duration))</Text>
+                      <Text style="font(.caption).monospaced().monospacedDigit().foregroundStyle(.secondary)">\(escape(row.duration))</Text>
                     </TableRow>
             """
         }.joined(separator: "\n")
 
         return """
-                <Table id="schedule-table" selection="\(escape(selectedID))" style="\(frameStyle)">
-                  <TableColumn title="Scene" minWidth="164" idealWidth="216" />
-                  <TableColumn title="Location" minWidth="164" idealWidth="214" />
-                  <TableColumn title="Setup" minWidth="128" idealWidth="162" />
-                  <TableColumn title="Status" minWidth="92" idealWidth="110" maxWidth="136" />
-                  <TableColumn title="Duration" minWidth="68" idealWidth="82" maxWidth="98" />
+                <Table id="schedule-table" selection="\(escape(selectedID))" style="foregroundStyle(.primary).\(frameStyle)">
+                  <TableColumn title="Scene" minWidth="116" idealWidth="168" />
+                  <TableColumn title="Location" minWidth="104" idealWidth="156" />
+                  <TableColumn title="Setup" minWidth="84" idealWidth="124" />
+                  <TableColumn title="Status" minWidth="84" idealWidth="96" maxWidth="116" />
+                  <TableColumn title="Duration" minWidth="52" idealWidth="62" maxWidth="78" />
         \(rowsVML)
                 </Table>
         """

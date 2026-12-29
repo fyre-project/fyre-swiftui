@@ -212,10 +212,12 @@ enum SlateStylesheets {
 
         @media (prefers-color-scheme: dark) {
             :root {
-                --surface-hero: .regularMaterial;
-                --surface-card: .regularMaterial;
-                --surface-subtle: .quaternary;
-                --badge-bg: .quaternary;
+                --surface-hero: #1C1C1E;
+                --surface-card: #1C1C1E;
+                --surface-subtle: #2C2C2E;
+                --ink-primary: .primary;
+                --ink-secondary: .secondary;
+                --badge-bg: #2C2C2E;
                 --status-live: #C62828;
                 --status-live-ink: #FFFFFF;
                 --status-error: #FF6B6B;
