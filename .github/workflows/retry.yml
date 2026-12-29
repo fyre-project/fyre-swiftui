@@ -30,17 +30,17 @@ jobs:
           without_mac="" failed=""
           while IFS=$'\t' read -r job name conclusion steps completed_at; do
             got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" \
-              --jq 'any(.[]; .message | contains("not acquired by Runner"))')"
+              --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')"
             # When one job is rerun, GitHub carries the other jobs over under new ids and drops their annotations.
             # Look back to the first attempt with the same name and completion time to see why it was cancelled.
-            if [[ "$got_no_mac" != true && "$conclusion" == cancelled && "$steps" == 0 && -n "$completed_at" ]]; then
+            if [[ "$got_no_mac" != true && "$steps" == 0 && -n "$completed_at" ]]; then
               for (( prev = 1; prev < ATTEMPT; prev++ )); do
                 earlier="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$prev/jobs" \
                   | jq -r --arg name "$name" --arg done "$completed_at" \
                     '[.[].jobs[] | select(.name == $name and .completed_at == $done) | .id][0] // empty')"
                 if [[ -n "$earlier" ]]; then
                   got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$earlier/annotations" \
-                    --jq 'any(.[]; .message | contains("not acquired by Runner"))')"
+                    --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')"
                   break
                 fi
               done
