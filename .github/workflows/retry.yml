@@ -26,14 +26,27 @@ jobs:
       BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
       - run: |
-          jobs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
-            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')"
+          jobs_json="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs")"
           without_mac="" failed=""
-          for job in $jobs; do
+          while IFS=$'\t' read -r job name conclusion steps completed_at; do
             got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" \
               --jq 'any(.[]; .message | contains("not acquired by Runner"))')"
+            # When one job is rerun, GitHub carries the other jobs over under new ids and drops their annotations.
+            # Look back to the first attempt with the same name and completion time to see why it was cancelled.
+            if [[ "$got_no_mac" != true && "$conclusion" == cancelled && "$steps" == 0 && -n "$completed_at" ]]; then
+              for (( prev = 1; prev < ATTEMPT; prev++ )); do
+                earlier="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$prev/jobs" \
+                  | jq -r --arg name "$name" --arg done "$completed_at" \
+                    '[.[].jobs[] | select(.name == $name and .completed_at == $done) | .id][0] // empty')"
+                if [[ -n "$earlier" ]]; then
+                  got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$earlier/annotations" \
+                    --jq 'any(.[]; .message | contains("not acquired by Runner"))')"
+                  break
+                fi
+              done
+            fi
             if [[ "$got_no_mac" == true ]]; then without_mac="$job"; else failed="$job"; fi
-          done
+          done < <(jq -r '.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | [.id, .name, .conclusion, (.steps | length), (.completed_at // "")] | @tsv' <<< "$jobs_json")
           # A newer run tests this commit, too.
           newest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --branch "$BRANCH" \
             --limit 1 --json databaseId --jq '.[].databaseId')"
