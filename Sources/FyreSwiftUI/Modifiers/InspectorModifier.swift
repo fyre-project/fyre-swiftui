@@ -80,7 +80,11 @@ private struct InspectorModifierBody: View {
                                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
                             // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
                             if isSheet {
-                                opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
+                                opened.modifier(FyreDialogPresenter(
+                                    session: activeSession,
+                                    openedBy: activeNode,
+                                    isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }
+                                ))
                             } else {
                                 opened
                             }
@@ -94,36 +98,70 @@ private struct InspectorModifierBody: View {
     }
 }
 
-/// Tells SwiftUI only then that the page has closed an inspector when it is fully open.
+/// Keeps inspector presentation state on an `@Observable` object so `.inspector(isPresented:)`
+/// receives a stable key-path `Binding` comparable by object identity rather than a fresh
+/// closure-backed `Binding(get:set:)` on every parent evaluation (#516).
+///
+/// On macOS, this also holds the inspector open until SwiftUI finishes presenting it (#305).
+@MainActor
+@Observable
+private final class InspectorPresentationGate {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
+    @ObservationIgnored var source: Binding<Bool> = .constant(false)
+    #if os(macOS)
+    var isOpening = false
+    #endif
+
+    var isShown: Bool {
+        #if os(macOS)
+        source.wrappedValue || isOpening
+        #else
+        source.wrappedValue
+        #endif
+    }
+
+    subscript(shown: Bool) -> Bool {
+        get { isShown }
+        set {
+            #if os(macOS)
+            if isOpening {
+                isOpening = false
+                if newValue { return }
+            }
+            #endif
+            source.wrappedValue = newValue
+        }
+    }
+}
+
+/// Stabilizes the `Binding<Bool>` passed to `.inspector(isPresented:)` (#516), and on macOS tells
+/// SwiftUI only then that the page has closed an inspector when it is fully open (#305).
 ///
 /// On a Mac, SwiftUI writes `true` into the binding when an inspector is fully open. If an app has closed it in the meantime, it stays open.
 private struct ClosesWhenOpen<Content: View>: View {
-    @Binding var isPresented: Bool
+    let isPresented: Binding<Bool>
     @ViewBuilder let content: (Binding<Bool>) -> Content
 
-    @State private var isOpening = false
+    @State private var gate = InspectorPresentationGate()
+    #if os(macOS)
     /// Ends the opening if SwiftUI does not say that it is over.
     @State private var end: Task<Void, Never>?
+    #endif
 
     var body: some View {
-        content(Binding(
-            get: { isPresented || isOpening },
-            set: { newValue in
-                if isOpening {
-                    isOpening = false
-                    if newValue { return }
-                }
-                isPresented = newValue
-            }
-        ))
+        let _ = gate.source = isPresented
+        let shown = gate.isShown
+        @Bindable var bindableGate = gate
+        content($bindableGate[shown])
         #if os(macOS)
-        .onEveryChange(of: isPresented, initial: true) { _, isPresented in
+        .onEveryChange(of: isPresented.wrappedValue, initial: true) { _, isPresented in
             guard isPresented else { return }
-            isOpening = true
+            gate.isOpening = true
             end?.cancel()
             end = Task {
                 try? await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled { isOpening = false }
+                if !Task.isCancelled { gate.isOpening = false }
             }
         }
         #endif
