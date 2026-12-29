@@ -187,6 +187,11 @@ struct FyreElementRegistryTests {
 
         registry.registerView("OneText") { _ in SeveralTexts() }
         #expect(!registry.isOneView("OneText"))
+
+        let standard = FyreElementRegistry.standard()
+        for tag in ["Group", "WebForm", "Section", "GridRow", "NamespaceContext"] {
+            #expect(!standard.isOneView(tag), "\(tag)")
+        }
     }
 
     @Test("The type of an element tells whether it can have a style for the list around it")

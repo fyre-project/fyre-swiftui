@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
@@ -91,6 +92,131 @@ struct SeveralElementsTests {
         #expect(await waitUntil { others.allSatisfy { !tab.session.geometry.isRendered($0.id) } })
         await expectNoLoss()
         await tab.close()
+    }
+
+    @Test("A group or form around a text field does not shift a sibling to its sub-pixel offset", arguments: [
+        "WebForm", "Group",
+    ], [(99.48, 99.52), (98.96, 99.04)])
+    func groupSubpixelSiblings(tag: String, widths: (top: Double, bottom: Double)) async throws {
+        let children = """
+        <Rectangle id="top" style="fill(.red).frame(width: \(widths.top), height: 20)" />
+        <TextField id="bottom" style="frame(width: \(widths.bottom))" prompt="Name" />
+        """
+        let expected = try await layoutBoxes(
+            in: "<VStack style='frame(width: 200)'>\(children)</VStack>",
+            ids: ["top", "bottom"]
+        )
+        let actual = try await layoutBoxes(
+            in: "<VStack style='frame(width: 200)'><\(tag)>\(children)</\(tag)></VStack>",
+            ids: ["top", "bottom"]
+        )
+        for (index, id) in ["top", "bottom"].enumerated() {
+            #expect(abs(actual[index].x - expected[index].x) < 0.01, "\(tag) #\(id): \(actual[index].x) vs \(expected[index].x)")
+        }
+    }
+
+    @Test("A grid row around a text field does not shift a sibling to its sub-pixel offset")
+    func gridRowSubpixelSiblings() async throws {
+        let cells = """
+        <Rectangle id="left" style="fill(.red).frame(width: 99.24, height: 20)" />
+        <TextField id="right" style="frame(width: 100.76)" prompt="Name" />
+        """
+        let expected = try await layoutBoxes(
+            in: "<HStack spacing='0'>\(cells)</HStack>",
+            ids: ["left", "right"]
+        )
+        let actual = try await layoutBoxes(
+            in: "<Grid horizontalSpacing='0'><GridRow>\(cells)</GridRow></Grid>",
+            ids: ["left", "right"]
+        )
+        for (index, id) in ["left", "right"].enumerated() {
+            #expect(abs(actual[index].x - expected[index].x) < 0.01, "GridRow #\(id): \(actual[index].x) vs \(expected[index].x)")
+        }
+    }
+
+    @Test("A style change on a group or form keeps a text field's view, focus, text, and cursor", arguments: [
+        "WebForm", "Group",
+    ])
+    func groupStyleKeepsFieldIdentityAndFocus(tag: String) async throws {
+        let tab = try await TestTab(.plain("""
+        <VStack style="frame(width: 200)">
+            <\(tag) id="group">
+                <Rectangle id="top" style="fill(.red).frame(width: 99.48, height: 20)" />
+                <TextField id="bottom" value="Ada" style="frame(width: 99.52)" prompt="Name" />
+            </\(tag)>
+        </VStack>
+        """))
+        let window = tab.window.window
+        let content = try #require(window.contentView)
+        let field = try #require(tab.window.all(NSTextField.self, in: content).first(where: \.isEditable))
+        window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.setSelectedRange(NSRange(location: 1, length: 0))
+        editor.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        let group = try #require(tab.node { $0.explicitID == "group" })
+        for style in ["padding(8)", "foregroundStyle(.red).opacity(0.5)", "bold()", ""] {
+            tab.send([.setAttribute(nodeID: group.id, name: "style", value: style)])
+            #expect(await waitUntil { group.attributes["style"] == style })
+            await tab.settle()
+            #expect(tab.window.all(NSTextField.self, in: content).contains(field), "\(tag) after '\(style)'")
+            #expect(field.stringValue == "Axda", "\(tag) after '\(style)'")
+            #expect(window.firstResponder === editor, "\(tag) after '\(style)'")
+            #expect(editor.selectedRange() == NSRange(location: 2, length: 0), "\(tag) after '\(style)'")
+        }
+        await tab.close()
+    }
+
+    @Test("A scale rule on a group or form does not shift a whole-pixel text field to a sibling's sub-pixel offset", arguments: [
+        "WebForm", "Group",
+    ])
+    func hoverScaleOnGroupDoesNotShiftWholePixelField(tag: String) async throws {
+        let children = """
+        <TextField id="first" style="frame(width: 100)" prompt="Name" />
+        <Rectangle id="second" style="fill(.red).frame(width: 99.52, height: 20)" />
+        """
+        let expected = try await layoutBoxes(
+            in: "<VStack style='frame(width: 200)'>\(children)</VStack>",
+            ids: ["first"]
+        )
+        let actual = try await layoutBoxes(
+            in: "<VStack style='frame(width: 200)'><\(tag)>\(children)</\(tag)></VStack>",
+            css: "\(tag):hover { scaleEffect(1.1); }",
+            ids: ["first"]
+        )
+        #expect(abs(actual[0].x - expected[0].x) < 0.01, "\(tag) #first: \(actual[0].x) vs \(expected[0].x)")
+    }
+
+    private func layoutBoxes(in body: String, css: String = "", ids: [String]) async throws -> [FyreRect] {
+        let host = LocalVMLMockHost()
+        let style = css.isEmpty ? "" : "<style type=\"text/swiftui+vss\">\(css)</style>"
+        host.registerRoute("/page", vml: "<vml><head>\(style)</head><body>\(body)</body></vml>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240), allowsFocus: false)
+        window.ignoreSafeArea()
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        let frames = await waitUntilStill { () -> [FyreRect]? in
+            window.layout()
+            let frames = ids.compactMap { id -> FyreRect? in
+                guard let node = Self.findNode(explicitID: id, in: session.store.root) else { return nil }
+                return session.geometry.layoutBox(for: node.id)
+            }
+            return frames.count == ids.count ? frames : nil
+        }
+        window.close()
+        await engine.shutdown()
+        return try #require(frames)
+    }
+
+    private static func findNode(explicitID: String, in root: FyreNode?) -> FyreNode? {
+        var stack = [root].compactMap(\.self)
+        while let node = stack.popLast() {
+            if node.explicitID == explicitID { return node }
+            stack += node.children.reversed()
+        }
+        return nil
     }
 
     private nonisolated static func elements(_ attributes: String) -> String {

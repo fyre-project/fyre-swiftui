@@ -233,6 +233,51 @@ struct ModifierTests {
         await engine.shutdown()
     }
 
+    @Test("A group or form around a text field puts its siblings at the exact pixel SwiftUI uses", arguments: [
+        "WebForm", "Group",
+    ], [(99.48, 99.52), (98.96, 99.04)])
+    func groupSubpixelSiblings(tag: String, widths: (top: Double, bottom: Double)) async throws {
+        let vml = """
+        <VStack style="frame(width: 200, height: 200, alignment: .top)">
+            <\(tag)>
+                <Rectangle id="top" style="fill(Color(red: 1, green: 0, blue: 0)).frame(width: \(widths.top), height: 20)" />
+                <TextField id="bottom" style="frame(width: \(widths.bottom))" prompt="Name" />
+            </\(tag)>
+        </VStack>
+        """
+        @ViewBuilder func stock() -> some View {
+            VStack {
+                Group {
+                    Rectangle().fill(Color(red: 1, green: 0, blue: 0)).frame(width: widths.top, height: 20)
+                    TextField("", text: .constant(""), prompt: Text("Name")).frame(width: widths.bottom)
+                }
+            }
+            .frame(width: 200, height: 200, alignment: .top)
+        }
+        let size = CGSize(width: 200, height: 200)
+        try await expectMatch(vml, size: size, expected: stock)
+
+        let stockWindow = HostedWindow(stock().frame(maxWidth: .infinity, maxHeight: .infinity), size: size, allowsFocus: false)
+        stockWindow.ignoreSafeArea()
+        let expectedDrawing = try #require(await settledDrawing { stockWindow.hasAppeared ? stockWindow.draw() : nil })
+        stockWindow.close()
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let fyreWindow = HostedWindow(FyreView(session: session), size: size, allowsFocus: false)
+        fyreWindow.ignoreSafeArea()
+        let actualDrawing = try #require(await settledDrawing(expected: expectedDrawing) { fyreWindow.hasAppeared ? fyreWindow.draw() : nil })
+        fyreWindow.close()
+        await engine.shutdown()
+
+        let expectedPart = try #require(expectedDrawing.part(ofRowAt: 10, red: 255, green: 0, blue: 0))
+        let actualPart = try #require(actualDrawing.part(ofRowAt: 10, red: 255, green: 0, blue: 0))
+        #expect(actualPart == expectedPart, "\(tag) (\(widths.top), \(widths.bottom)): \(actualPart) vs \(expectedPart)")
+    }
+
     @Test func manyModifiers() async throws {
         try await expectMatch(page(style: """
         background(.red).padding(6).background(.orange).padding(6).background(.yellow).padding(6).background(.green)
