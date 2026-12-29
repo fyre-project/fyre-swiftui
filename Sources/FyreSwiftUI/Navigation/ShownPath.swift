@@ -41,6 +41,8 @@ final class ShownPath<Path: NativePath>: StackUser {
     private var wanted: Path { tab.wrappedValue }
     var wantsChange: Bool { wanted != shown }
     var closesPage: Bool { shown != .withoutPages && wanted == .withoutPages }
+    var hasPages: Bool { shown != .withoutPages }
+    private var opensPage: Bool { shown == .withoutPages && wanted != .withoutPages }
 
     var path: Path {
         get {
@@ -48,8 +50,10 @@ final class ShownPath<Path: NativePath>: StackUser {
             let wanted = wanted
             noteReason(for: wanted)
             let atOnce = isInPlace && changesAtOnce
+            let opening = shown == .withoutPages && wanted != .withoutPages
             if wanted != shown, atOnce || !isWaiting {
-                if stack.canChange(for: self, atOnce: atOnce) || isTired {
+                let canOpen = !(opening && stack.hasOtherPage(for: self))
+                if stack.canChange(for: self, opening: opening, atOnce: atOnce) || isTired && canOpen {
                     shown = shown != .withoutPages && stack.closesFirst(shown) ? .withoutPages : wanted
                     waitForStack(hasChanged: true, slides: !atOnce)
                 } else {
@@ -89,6 +93,7 @@ final class ShownPath<Path: NativePath>: StackUser {
     /// Lets SwiftUI read the path again when the stack can change again, if the tab wants something else by then.
     private func waitForStack(hasChanged: Bool, slides: Bool = true) {
         if hasChanged {
+            stack.add(self)
             (hasChangedInThisTurn, isTired) = (true, false)
             Task { hasChangedInThisTurn = false }
         }
@@ -99,7 +104,9 @@ final class ShownPath<Path: NativePath>: StackUser {
             if hasChanged {
                 await stack.finishChange(slides: slides) { shown.leads(to: $0) }
             } else {
-                isTired = await !stack.rest { stack.canChange(for: self) }
+                isTired = await !stack.rest {
+                    stack.canChange(for: self, opening: self.opensPage, atOnce: self.isInPlace && self.changesAtOnce)
+                }
             }
             isWaiting = false
             let wanted = wanted
@@ -137,6 +144,8 @@ struct FollowsTab<Path: NativePath, Content: View>: View {
         // with a transaction of its own, a page would lose its views when it keeps the user who wants to go back.
         let path = $shown[shown.refusals]
         content(shown.isInPlace ? path.withoutAnimation : path, shown.stack)
+            .onAppear { if shown.stack.sharesToolbar { shown.stack.add(shown) } }
+            .onDisappear { if shown.stack.sharesToolbar { shown.stack.remove(shown) } }
     }
 }
 

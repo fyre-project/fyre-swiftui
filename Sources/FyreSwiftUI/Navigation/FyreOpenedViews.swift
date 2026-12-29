@@ -67,6 +67,10 @@ extension EnvironmentValues {
     @Entry var fyreStackOfColumns: NativeStack?
     /// In a stack of the app, the one of the page that has opened this one.
     @Entry var fyreStackBelow: NativeStack?
+    #if os(macOS)
+    /// The shared stack coordinator for inner stacks that share one window toolbar on a Mac (#504).
+    @Entry var fyreToolbarStack: NativeStack?
+    #endif
 }
 
 extension FyreTabSession {
@@ -84,7 +88,7 @@ extension FyreTabSession {
         switch stackID {
         case .element(let id):
             guard let stack = navigation.innerStack(id) else { return (page(withInnerStack: id), []) }
-            if let last = stack.path.last, hidesPath(of: stack) { return (page(for: last), []) }
+            if stack.path.last != nil, hidesPath(of: stack) { return (nil, []) }
             return (page(for: stack.first), stack.path.map { ($0, page(for: $0)) })
         case .client(let start):
             // While a stack slides out, SwiftUI still asks what is in it.

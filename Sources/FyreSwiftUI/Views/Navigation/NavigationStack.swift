@@ -18,6 +18,9 @@ struct NavigationStack: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreNearestStack) private var nearestStack
     @Environment(\.fyreClientStack) private var clientStack
+    #if os(macOS)
+    @Environment(\.fyreToolbarStack) private var toolbarStack
+    #endif
 
     var body: some View {
         if node.viewID == clientStack || nearestStack?.isAround == true {
@@ -25,7 +28,8 @@ struct NavigationStack: View {
             SwiftUI.VStack { node.childrenViews() }
         } else if let session = session ?? fyreContext.session {
             CoordinatedNavigationStack(
-                session: session, id: .element(node.viewID), fyreNamespace: fyreNamespace ?? fyreContext.namespace
+                session: session, id: .element(node.viewID), fyreNamespace: fyreNamespace ?? fyreContext.namespace,
+                stack: sharedStack
             ) {
                 InnerPageView(session: session, entry: nil, stackID: node.viewID, node: node)
             } page: { entry in
@@ -43,6 +47,15 @@ struct NavigationStack: View {
             node.childrenViews()
         }
     }
+
+    private var sharedStack: NativeStack? {
+        #if os(macOS)
+        // A stack in a sidebar has no back button in the window toolbar, and one in a sheet or popover has a window of its own.
+        node.isInPlace && !node.isInSidebar ? toolbarStack : nil
+        #else
+        nil
+        #endif
+    }
 }
 
 extension EnvironmentValues {
@@ -55,6 +68,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     let session: FyreTabSession
     let id: FyreStackID
     let fyreNamespace: Namespace.ID?
+    var stack: NativeStack?
     @ViewBuilder let root: Root
     @ViewBuilder let page: (NavigationCoordinator.StackEntry) -> Page
 
@@ -66,7 +80,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     }
 
     var body: some View {
-        FollowsTab(items, of: session, changesAtOnce: true) { items, stack in
+        FollowsTab(items, of: session, in: stack ?? NativeStack(), changesAtOnce: true) { items, stack in
             SwiftUI.NavigationStack(path: items) {
                 inThisStack(root)
                     .modifier(FindsStack(stack: stack))
@@ -246,6 +260,9 @@ struct FyreNavigationModalContentView: View {
     let isTop: Bool
 
     @AccessibilityFocusState private var modalAccessibilityFocus: FyreNodeID?
+    #if os(macOS)
+    @State private var toolbarStack = NativeStack(sharesToolbar: true)
+    #endif
 
     var body: some View {
         let page = session.shownPage(at: entry)
@@ -256,6 +273,9 @@ struct FyreNavigationModalContentView: View {
                 NextScreenView(session: session, entry: entry)
             }
         }
+        #if os(macOS)
+        .environment(\.fyreToolbarStack, toolbarStack)
+        #endif
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks(isOnSheet: true).isEmpty))
         .modifier(ChangesInPlace(session: session))
         .modifier(RemembersOpening())
