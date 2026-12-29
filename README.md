@@ -113,6 +113,7 @@ struct QuickStartApp: App {
     // `makeServer()` of above, without `private`.
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let engine = FyreEngine(host: QuickStartApp.makeServer())
 
