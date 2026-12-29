@@ -132,6 +132,8 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreLibraryTests
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/AlertWaitTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/AutofillTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/FileUser.swift
@@ -210,6 +212,7 @@ targets:
       - path: ../../Tests/FyreTestSupport
       - path: ../../Tests/FyreRenderingTests/InheritedModifierTests.swift
       - path: ../../Tests/FyreRenderingTests/RefreshTests.swift
+      - path: ../../Tests/FyreSwiftUITests/AlertWaitTests.swift
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/DocCommentTests.swift
       - path: ../../Tests/FyreSwiftUITests/StyleValueTests.swift
