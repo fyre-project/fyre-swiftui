@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import FyreBridge
 import FyreCraneMock
 import FyreSwiftUI
 
@@ -43,7 +44,10 @@ struct LeavingTestView: View {
         <NavigationStack><NamespaceContext id="start"><List style="navigationTitle('Start')">
             <NavigationLink destination="/message"><Text>Message</Text></NavigationLink>
             <NavigationLink destination="/tabs"><Text>Message in a Tab</Text></NavigationLink>
-            <NavigationLink destination="/zoom"><Text style='matchedTransitionSource(id: "message", in: start)'>Message That Zooms</Text></NavigationLink>
+            <NavigationLink destination="/zoom">
+                <Text style='matchedTransitionSource(id: "message", in: start)'>Message That Zooms</Text>
+                <ProgressView template="destination" style='navigationTransition(.zoom(sourceID: "message", in: start))' />
+            </NavigationLink>
             <Button><Text>Message on a Sheet</Text></Button>
         </List></NamespaceContext></NavigationStack>
         """)
@@ -70,12 +74,26 @@ struct LeavingTestView: View {
                     // As in the example of VML 7.4, the page only listens once there is something to lose.
                     host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
                 }
-            case .activate:
+            case .activate(let nodeID):
+                // Links send `activate`, too (#316); only the button opens the sheet.
+                guard host.currentRoot(for: tabID)?.node(withID: nodeID)?.tagName == "Button" else { return }
                 host.loadVML(sheet, into: tabID, url: site.appending(path: "sheet"), presentationHint: .sheet)
             default: break
             }
         }
         return FyreEngine(host: host)
+    }
+}
+
+private extension FyreSubtreeNode {
+    /// This node, or the one further down, with `id`.
+    func node(withID id: FyreNodeID) -> FyreSubtreeNode? {
+        var waiting = [self]
+        while let node = waiting.popLast() {
+            if node.id == id { return node }
+            waiting += node.children.reversed()
+        }
+        return nil
     }
 }
 #endif
