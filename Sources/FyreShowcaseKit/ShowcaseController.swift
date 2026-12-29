@@ -1026,16 +1026,16 @@ public final class ShowcaseController {
     ) async {
         switch elementID {
         // MARK: Theme Switcher & Source Inspector
-        case "btn-theme-system":
+        case "btn-theme-system", "btn-theme-system-menu":
             await switchTheme(.system, tabID: tabID)
 
-        case "btn-theme-editorial":
+        case "btn-theme-editorial", "btn-theme-editorial-menu":
             await switchTheme(.editorial, tabID: tabID)
 
-        case "btn-theme-cinema":
+        case "btn-theme-cinema", "btn-theme-cinema-menu":
             await switchTheme(.cinema, tabID: tabID)
 
-        case "btn-toggle-source":
+        case "btn-toggle-source", "btn-toggle-source-compact":
             showVMLInspector.toggle()
 
         // MARK: macOS Sidebar Navigation
@@ -1855,17 +1855,27 @@ public final class ShowcaseController {
         }
     }
 
-    /// Reloads the active tab ONLY when the runtime client profile genuinely changed from
-    /// what was already rendered, so initial tab mount never clobbers user edits.
+    /// Reloads the active tab only when layout-driving profile traits (`target`,
+    /// `horizontalSizeClass`, `spatial`) change or when `/on-set` is displaying live
+    /// `Accept` telemetry. Dynamic Type, Dark Mode, and contrast update natively in place
+    /// via SwiftUI and VSS without resetting active forms or focus.
     private func handleClientProfileUpdated(tabID: FyreTabID) async {
         guard let session = engine.session(for: tabID), session === activeSession else { return }
-        let currentHeader = FyreAcceptHeader(session.clientProfile).rawHeader
+        let currentProfile = session.clientProfile
+        let currentHeader = FyreAcceptHeader(currentProfile).rawHeader
         let renderedHeader = lastRenderedAcceptHeader ?? host.lastRequestAcceptHeader(for: tabID)
         guard let renderedHeader, renderedHeader != currentHeader else {
             lastRenderedAcceptHeader = currentHeader
             return
         }
         lastRenderedAcceptHeader = currentHeader
+        let renderedProfile = FyreAcceptHeader.parse(renderedHeader, fallbackProfile: currentProfile)?.profile
+        let layoutChanged = renderedProfile?.target != currentProfile.target
+            || renderedProfile?.horizontalSizeClass != currentProfile.horizontalSizeClass
+            || renderedProfile?.spatial != currentProfile.spatial
+        guard layoutChanged || selectedRoute == .onSet else {
+            return
+        }
         await reloadSession(tabID: tabID)
     }
 

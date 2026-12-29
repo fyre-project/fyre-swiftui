@@ -344,14 +344,15 @@ enum SlateStylesheets {
         }
 
         .slate-theme-pill {
-            buttonStyle(.borderless);
+            buttonStyle(.plain);
             font(.subheadline);
             fontWeight(.medium);
             foregroundStyle(var(--ink-secondary));
         }
 
         .slate-theme-pill-label {
-            padding(.horizontal, 8);
+            padding(.horizontal, 10);
+            padding(.vertical, 6);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
         }
@@ -646,14 +647,15 @@ enum SlateStylesheets {
         }
 
         .slate-theme-pill {
-            buttonStyle(.borderless);
+            buttonStyle(.plain);
             font(.system(size: var(--caption-size), weight: .semibold));
             tracking(0.5);
             foregroundStyle(var(--ink-secondary));
         }
 
         .slate-theme-pill-label {
-            padding(.horizontal, 8);
+            padding(.horizontal, 10);
+            padding(.vertical, 6);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
         }
@@ -913,7 +915,7 @@ enum SlateStylesheets {
         }
 
         .slate-theme-pill {
-            buttonStyle(.borderless);
+            buttonStyle(.plain);
             font(.custom("SlateCinema", size: var(--subhead-size)).weight(.semibold));
             tracking(0.6);
             textCase(.uppercase);
@@ -921,7 +923,8 @@ enum SlateStylesheets {
         }
 
         .slate-theme-pill-label {
-            padding(.horizontal, 8);
+            padding(.horizontal, 10);
+            padding(.vertical, 6);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
         }

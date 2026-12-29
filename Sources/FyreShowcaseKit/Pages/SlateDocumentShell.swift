@@ -50,6 +50,46 @@ enum SlateDocumentShell {
             """
         }.joined(separator: "\n")
 
+        if compact && showSourceButton {
+            let activeTitle = SlateCatalog.vmlEscape(theme.title)
+            let menuItems = SlateTheme.allCases.map { candidate -> String in
+                let label = SlateCatalog.vmlEscape(candidate.title)
+                return """
+                  <Button id="btn-theme-\(candidate.rawValue)-menu">
+                    <Text>\(label)</Text>
+                  </Button>
+                """
+            }.joined(separator: "\n")
+
+            return """
+            <ViewThatFits axes="horizontal">
+              <HStack class="slate-theme-bar" spacing="4">
+            \(pills)
+                <Spacer />
+                <Button id="btn-toggle-source" class="slate-theme-pill" aria-label="Source">
+                  <Label class="slate-theme-pill-label" systemImage="chevron.left.forwardslash.chevron.right" style="labelStyle(.iconOnly)">
+                    <Text>Source</Text>
+                  </Label>
+                </Button>
+              </HStack>
+              <HStack class="slate-theme-bar" spacing="8">
+                <Menu id="menu-theme-compact">
+                  <Label template="label" class="slate-theme-pill-label" systemImage="paintpalette">
+                    <Text>\(activeTitle)</Text>
+                  </Label>
+            \(menuItems)
+                </Menu>
+                <Spacer />
+                <Button id="btn-toggle-source-compact" class="slate-theme-pill" aria-label="Source">
+                  <Label class="slate-theme-pill-label" systemImage="chevron.left.forwardslash.chevron.right" style="labelStyle(.iconOnly)">
+                    <Text>Source</Text>
+                  </Label>
+                </Button>
+              </HStack>
+            </ViewThatFits>
+            """
+        }
+
         let sourceControl: String
         if showSourceButton {
             let labelStyle = compact ? #" style="labelStyle(.iconOnly)""# : ""
