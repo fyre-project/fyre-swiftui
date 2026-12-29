@@ -24,6 +24,7 @@ extension View {
             .environment(\.fyreIsInColumn, false)
             .environment(\.fyreSelectedRows, nil)
             .environment(\.fyreIsInToolbar, false)
+            .withoutEffectAround()
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)
