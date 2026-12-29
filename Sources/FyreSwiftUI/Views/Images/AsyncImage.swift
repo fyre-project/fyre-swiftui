@@ -183,7 +183,11 @@ struct AsyncImage: View {
             modified
         } else {
             MeasuredImage(
-                image: image, scale: scale, needsAllPixels: modifiers.needAllPixels, loader: activeImageLoader, content: modified
+                size: ImageSize(file: image.file, halvings: image.halvings),
+                pointSize: image.size(scale: scale),
+                needsAllPixels: modifiers.needAllPixels,
+                loader: activeImageLoader,
+                content: modified
             )
         }
     }
@@ -336,30 +340,34 @@ private final class ShownImage {
 
     func show(_ image: FyreDecodedImage, from loader: FyreImageLoader) {
         self.image = image
-        decodeAgain(image, from: loader)
+        decodeAgain(ImageSize(file: image.file, halvings: image.halvings), from: loader)
     }
 
     func showNothing() {
         image = nil
         decoding?.cancel()
+        decoding = nil
     }
 
-    /// A view shows `image`, and needs it in this size.
-    func need(_ size: ImageSize, of image: FyreDecodedImage, from loader: FyreImageLoader) {
+    /// A view shows an image of `current` size, and needs it in `size`.
+    func need(_ size: ImageSize, of current: ImageSize, from loader: FyreImageLoader) {
         // If the view gets smaller, it can get larger again.
         if let neededSize, neededSize.file === size.file, neededSize.halvings <= size.halvings { return }
         neededSize = size
-        decodeAgain(image, from: loader)
+        let shown = image.flatMap { $0.file === size.file ? ImageSize(file: $0.file, halvings: $0.halvings) : nil }
+        decodeAgain(shown ?? current, from: loader)
     }
 
-    /// Decodes `image` in the size that the views need, unless it has that size. It stays until then.
-    private func decodeAgain(_ image: FyreDecodedImage, from loader: FyreImageLoader) {
+    /// Decodes the image in the size that the views need, unless it has that size. It stays until then.
+    private func decodeAgain(_ current: ImageSize, from loader: FyreImageLoader) {
         decoding?.cancel()
-        guard let neededSize, neededSize.file === image.file, neededSize.halvings != image.halvings else { return }
+        decoding = nil
+        guard let neededSize, neededSize.file === current.file, neededSize.halvings != current.halvings else { return }
         decoding = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.decoding = nil } }
             // The view may still be growing. So an image with too many pixels has time.
-            if neededSize.halvings > image.halvings { try? await Task.sleep(for: .milliseconds(500)) }
-            guard !Task.isCancelled, let resized = try? await loader.resize(image, halved: neededSize.halvings) else { return }
+            if neededSize.halvings > current.halvings { try? await Task.sleep(for: .milliseconds(500)) }
+            guard !Task.isCancelled, let resized = try? await loader.resize(current.file, halved: neededSize.halvings) else { return }
             if !Task.isCancelled { self?.image = resized }
         }
     }
@@ -414,8 +422,8 @@ private extension CGSize {
 
 /// An image that says in which size its view needs it.
 private struct MeasuredImage: View {
-    let image: FyreDecodedImage
-    let scale: CGFloat
+    let size: ImageSize
+    let pointSize: CGSize
     let needsAllPixels: Bool
     let loader: FyreImageLoader
     let content: SwiftUI.Image
@@ -425,14 +433,15 @@ private struct MeasuredImage: View {
 
     var body: some View {
         SwiftUI.Group {
-            if needsAllPixels { content } else { ImageLayout(size: image.size(scale: scale)) { content } }
+            if needsAllPixels { content } else { ImageLayout(size: pointSize) { content } }
         }
         // The frame on the screen is also larger when something around the view makes it larger, such as `scaleEffect`.
-        .onGeometryChange(for: ImageSize.self) { [file = image.file, needsAllPixels, displayScale] geometry in
+        // Neither closure captures `self` or `content`, so SwiftUI cannot keep an old large image alive when the size stays the same.
+        .onGeometryChange(for: ImageSize.self) { [file = size.file, needsAllPixels, displayScale] geometry in
             let pixels = geometry.frame(in: .global).size.pixels(displayScale: displayScale)
             return ImageSize(file: file, halvings: file.halvings(for: needsAllPixels ? nil : pixels))
-        } action: { size in
-            shownImage?.need(size, of: image, from: loader)
+        } action: { [shownImage, size, loader] needed in
+            shownImage?.need(needed, of: size, from: loader)
         }
     }
 }

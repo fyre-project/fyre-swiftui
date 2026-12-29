@@ -232,15 +232,15 @@ final class FyreImageLoader: Sendable {
     func loadImage(from url: URL, for user: FyreFileUser?, pixels: CGSize? = nil) async throws -> FyreDecodedImage {
         let image = try await loadAnySize(from: url, for: user, pixels: pixels)
         let halvings = image.file.halvings(for: pixels)
-        return halvings < image.halvings ? try await resize(image, halved: halvings) : image
+        return halvings < image.halvings ? try await resize(image.file, halved: halvings) : image
     }
 
     /// The same image with more pixels, or with fewer. The server has nothing to do with it.
-    func resize(_ image: FyreDecodedImage, halved halvings: Int) async throws -> FyreDecodedImage {
-        let resized = try await image.file.image(halved: halvings)
+    func resize(_ file: FyreImageFile, halved halvings: Int) async throws -> FyreDecodedImage {
+        let resized = try await file.image(halved: halvings)
         let evicted = state.withLock { state -> [CacheEntry] in
             // The next page shows the one with the most pixels first.
-            guard let download = image.file.download, let known = state.known(download), known.image.file === image.file,
+            guard let download = file.download, let known = state.known(download), known.image.file === file,
                   halvings < state.entries[download]?.image.halvings ?? .max else { return [] }
             return insertIntoCacheLocked(download, image: resized, version: known.version, time: known.time, state: &state)
         }
