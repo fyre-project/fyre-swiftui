@@ -25,6 +25,10 @@ public struct ShowcaseRootView: View {
     @State private var controller: ShowcaseController
     @State private var teardownToken: ShowcaseTeardownToken?
 
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
     #if os(visionOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
@@ -74,16 +78,30 @@ public struct ShowcaseRootView: View {
     @ViewBuilder
     private var hostShell: some View {
         #if os(iOS)
-        // Keeps FyreView in one permanent structural slot across .compact <-> .regular transitions.
-        fyreStage
-            .inspector(isPresented: $controller.showVMLInspector) {
+        // Keeps FyreView in one permanent structural slot across .compact <-> .regular transitions
+        // without nesting a second SwiftUI `.inspector` around inner VML `.inspector` / sidebar tabs.
+        HStack(spacing: 0) {
+            fyreStage
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if horizontalSizeClass != .compact && controller.showVMLInspector {
+                Divider()
                 SlateSourceInspectorView(controller: controller) {
                     controller.showVMLInspector = false
                 }
-                .inspectorColumnWidth(min: 320, ideal: 420, max: 600)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+                .frame(width: 380)
+                .background(.regularMaterial)
             }
+        }
+        .sheet(isPresented: Binding(
+            get: { horizontalSizeClass == .compact && controller.showVMLInspector },
+            set: { if !$0 { controller.showVMLInspector = false } }
+        )) {
+            SlateSourceInspectorView(controller: controller) {
+                controller.showVMLInspector = false
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         #elseif os(watchOS)
         fyreStage
         #else

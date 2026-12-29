@@ -868,6 +868,7 @@ struct FyreShowcaseSimulatorTests {
             #expect(ready == true)
             let session = try #require(controller.activeSession)
 
+            @MainActor
             func pageWidth() -> Double? {
                 let target = SimulatorTestSupport.findNode(id: "prod-hsplit", in: session.store.root)
                     ?? SimulatorTestSupport.findNode(id: "production-inspector-host", in: session.store.root)
