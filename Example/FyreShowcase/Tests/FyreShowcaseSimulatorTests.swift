@@ -143,6 +143,38 @@ private struct SizeClassTransitionHarness: View {
 }
 #endif
 
+#if os(macOS)
+@Observable
+@MainActor
+private final class SplitViewSidePanelState {
+    var showSidePanel = false
+}
+
+private struct SplitViewSidePanelHarness: View {
+    let session: FyreTabSession
+    let state: SplitViewSidePanelState
+
+    var body: some View {
+        SwiftUI.HStack(spacing: 0) {
+            SwiftUI.NavigationSplitView {
+                SwiftUI.List {
+                    SwiftUI.Text("Sidebar")
+                }
+            } detail: {
+                FyreView(session: session)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if state.showSidePanel {
+                SwiftUI.Divider()
+                SwiftUI.Text("Side Panel")
+                    .frame(width: 380)
+            }
+        }
+    }
+}
+#endif
+
 // MARK: - Multiplatform Simulator Test Suite
 
 @Suite("Fyre Multiplatform Simulator Verification", .oneAtATime)
@@ -490,12 +522,176 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 5. End-to-End Interactions, Navigation, Dialogs & Shutdown Restart Recovery
 
-    @Test("Interactive VML inputs, navigation/sheet/skipped-index pop, dialogs, and shutdown -> restart recovery work on simulator")
+    @Test("Interactive VML inputs, navigation/sheet/popToRoot stack flow, dialogs, and engine shutdown -> restart recovery work on simulator")
+    func interactiveClientFlowsAndEngineRestartRecovery() async throws {
+        let base = try #require(URL(string: "https://app.example/"))
+        let counterVML = """
+        <VStack>
+            <Text id="counter-value">0</Text>
+            <Button id="btn-increment">Increment</Button>
+        </VStack>
+        """
+        let navRootVML = """
+        <NavigationStack>
+            <VStack>
+                <Button id="btn-detail-1">Detail 1</Button>
+                <Button id="btn-alert">Alert</Button>
+            </VStack>
+        </NavigationStack>
+        """
+        let detail1VML = """
+        <NavigationStack>
+            <VStack>
+                <Button id="btn-sheet">Sheet</Button>
+                <Button id="btn-detail-2">Detail 2</Button>
+            </VStack>
+        </NavigationStack>
+        """
+        let detail2VML = """
+        <NavigationStack>
+            <VStack>
+                <Button id="btn-pop-root">Pop to Root</Button>
+            </VStack>
+        </NavigationStack>
+        """
+        let sheetVML = """
+        <VStack>
+            <Button id="btn-dismiss-sheet">Dismiss</Button>
+        </VStack>
+        """
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/counter", vml: counterVML)
+        host.registerRoute("/nav", vml: navRootVML)
+        host.registerRoute("/nav/detail/1", vml: detail1VML)
+        host.registerRoute("/nav/detail/2", vml: detail2VML)
+        host.registerRoute("/nav/sheet", vml: sheetVML)
+
+        let engine = FyreEngine(host: host)
+        let counter = Mutex(0)
+        let dialogID: UInt64 = 42
+
+        func registerInputHandlers() {
+            host.onInput { [weak engine] host, tabID, event in
+                guard case .activate(let nodeID) = event else { return }
+                Task { @MainActor [weak engine] in
+                    guard let session = engine?.session(for: tabID),
+                          let elementID = session.store.node(for: nodeID)?.explicitID
+                    else { return }
+
+                    switch elementID {
+                    case "btn-increment":
+                        let next = counter.withLock { value in
+                            value += 1
+                            return value
+                        }
+                        if let counterNode = SimulatorTestSupport.findNode(id: "counter-value", in: session.store.root),
+                           let textNode = counterNode.children.first(where: { $0.kind == .text })
+                        {
+                            host.emitOps(tabID: tabID, ops: [.setText(nodeID: textNode.id, text: "\(next)")])
+                        }
+                    case "btn-detail-1":
+                        host.loadVML(detail1VML, into: tabID, url: base.appending(path: "nav/detail/1"), presentationHint: .push)
+                    case "btn-sheet":
+                        host.loadVML(sheetVML, into: tabID, url: base.appending(path: "nav/sheet"), presentationHint: .sheet)
+                    case "btn-dismiss-sheet":
+                        session.goBack()
+                    case "btn-detail-2":
+                        host.loadVML(detail2VML, into: tabID, url: base.appending(path: "nav/detail/2"), presentationHint: .push)
+                    case "btn-pop-root":
+                        host.loadVML(navRootVML, into: tabID, url: base.appending(path: "nav"), presentationHint: .popToRoot)
+                    case "btn-alert":
+                        host.emitDialog(FyreDialogRequest(id: dialogID, tabID: tabID, kind: .alert(message: "Hello from test host")))
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+        registerInputHandlers()
+
+        // 1. Counter tap interaction and incremental text mutation
+        let counterSession = try await engine.openTab(url: base.appending(path: "counter"))
+        #expect(await waitUntil { SimulatorTestSupport.findNode(id: "btn-increment", in: counterSession.store.root) != nil })
+        let incNode = try #require(SimulatorTestSupport.findNode(id: "btn-increment", in: counterSession.store.root))
+        counterSession.activate(incNode.id)
+        let incremented = await waitUntil {
+            SimulatorTestSupport.findNode(id: "counter-value", in: counterSession.store.root)?.textContent == "1"
+        }
+        #expect(incremented == true)
+
+        // 2. Navigation stack push (Root -> Detail #1 -> Sheet -> Dismiss -> Detail #2 -> Pop to Root)
+        let navSession = try await engine.openTab(url: base.appending(path: "nav"))
+        #expect(await waitUntil { SimulatorTestSupport.findNode(id: "btn-detail-1", in: navSession.store.root) != nil })
+        let detail1Btn = try #require(SimulatorTestSupport.findNode(id: "btn-detail-1", in: navSession.store.root))
+        navSession.activate(detail1Btn.id)
+        #expect(await waitUntil {
+            navSession.navigation.path.count == 1
+                && SimulatorTestSupport.findNode(id: "btn-sheet", in: navSession.store.root) != nil
+        } == true)
+
+        let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-sheet", in: navSession.store.root))
+        navSession.activate(sheetBtn.id)
+        #expect(await waitUntil {
+            !navSession.navigation.modals.isEmpty
+                && SimulatorTestSupport.findNode(id: "btn-dismiss-sheet", in: navSession.store.root) != nil
+        } == true)
+
+        let dismissBtn = try #require(SimulatorTestSupport.findNode(id: "btn-dismiss-sheet", in: navSession.store.root))
+        navSession.activate(dismissBtn.id)
+        #expect(await waitUntil {
+            navSession.navigation.modals.isEmpty
+                && SimulatorTestSupport.findNode(id: "btn-detail-2", in: navSession.store.root) != nil
+        } == true)
+
+        let detail2Btn = try #require(SimulatorTestSupport.findNode(id: "btn-detail-2", in: navSession.store.root))
+        navSession.activate(detail2Btn.id)
+        #expect(await waitUntil {
+            navSession.navigation.path.count == 2
+                && SimulatorTestSupport.findNode(id: "btn-pop-root", in: navSession.store.root) != nil
+        } == true)
+
+        let popRootBtn = try #require(SimulatorTestSupport.findNode(id: "btn-pop-root", in: navSession.store.root))
+        navSession.activate(popRootBtn.id)
+        #expect(await waitUntil {
+            navSession.navigation.path.isEmpty
+                && SimulatorTestSupport.findNode(id: "btn-alert", in: navSession.store.root) != nil
+        } == true)
+
+        // 3. Real dialog alert flow
+        let alertBtn = try #require(SimulatorTestSupport.findNode(id: "btn-alert", in: navSession.store.root))
+        navSession.activate(alertBtn.id)
+        #expect(await waitUntil { navSession.activeDialog != nil } == true)
+        let dialog = try #require(navSession.activeDialog)
+        #expect(dialog.id == dialogID)
+        navSession.respondToDialog(requestID: dialog.id, response: .accepted(text: nil))
+        #expect(await waitUntil { navSession.activeDialog == nil } == true)
+        #expect(await waitUntil { host.dialogResponse(for: dialogID) == .accepted(text: nil) } == true)
+
+        // 4. Engine shutdown -> restart recovery cleanly re-opens tabs and delivers inputs
+        await engine.shutdown()
+        #expect(!engine.isStarted)
+
+        let restartedSession = try await engine.openTab(url: base.appending(path: "counter"))
+        registerInputHandlers()
+        #expect(engine.isStarted)
+        #expect(await waitUntil { SimulatorTestSupport.findNode(id: "btn-increment", in: restartedSession.store.root) != nil })
+        let incAfterRestart = try #require(SimulatorTestSupport.findNode(id: "btn-increment", in: restartedSession.store.root))
+        let beforeText = SimulatorTestSupport.findNode(id: "counter-value", in: restartedSession.store.root)?.textContent
+        restartedSession.activate(incAfterRestart.id)
+        let changedAfterRestart = await waitUntil {
+            SimulatorTestSupport.findNode(id: "counter-value", in: restartedSession.store.root)?.textContent != beforeText
+        }
+        #expect(changedAfterRestart == true, "Engine input delivery must remain active after shutdown -> restart")
+
+        await engine.shutdown()
+    }
+
+    @Test("ShowcaseController shutdown -> restart recovery re-registers input handlers cleanly")
     func interactiveFlowsAndShutdownRestartRecovery() async throws {
         let controller = ShowcaseController()
         await controller.ensureStartedAndOpenActive()
 
-        // 1. Counter tap interaction
         await controller.ensureSession(for: .counter)
         let counterSession = try #require(controller.sessionsByRoute[.counter])
         let incNode = try #require(SimulatorTestSupport.findNode(id: "btn-counter-increment", in: counterSession.store.root))
@@ -505,38 +701,7 @@ struct FyreShowcaseSimulatorTests {
         }
         #expect(incremented == true)
 
-        // 2. Navigation stack push (Root -> Detail #1 -> Sheet -> Dismiss -> Detail #2 -> Pop to Root)
-        await controller.ensureSession(for: .navigation)
-        let navSession = try #require(controller.sessionsByRoute[.navigation])
-        let detail1Btn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-detail-1", in: navSession.store.root))
-        navSession.activate(detail1Btn.id)
-        #expect(await waitUntil { navSession.navigation.path.count == 1 } == true)
-
-        let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-sheet", in: navSession.store.root))
-        navSession.activate(sheetBtn.id)
-        #expect(await waitUntil { !navSession.navigation.modals.isEmpty } == true)
-
-        let dismissBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-dismiss-sheet", in: navSession.store.root))
-        navSession.activate(dismissBtn.id)
-        #expect(await waitUntil { navSession.navigation.modals.isEmpty } == true)
-
-        let detail2Btn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-detail-2", in: navSession.store.root))
-        navSession.activate(detail2Btn.id)
-        #expect(await waitUntil { navSession.navigation.path.count == 2 } == true)
-
-        let popRootBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-pop-root", in: navSession.store.root))
-        navSession.activate(popRootBtn.id)
-        #expect(await waitUntil { navSession.navigation.path.isEmpty } == true)
-
-        // 3. Real dialog alert flow
-        let alertBtn = try #require(SimulatorTestSupport.findNode(id: "btn-dialog-alert", in: navSession.store.root))
-        navSession.activate(alertBtn.id)
-        #expect(await waitUntil { navSession.activeDialog != nil } == true)
-        let dialog = try #require(navSession.activeDialog)
-        navSession.respondToDialog(requestID: dialog.id, response: .accepted(text: nil))
-        #expect(await waitUntil { navSession.activeDialog == nil } == true)
-
-        // 4. Shutdown -> restart recovery re-registers input & dialog handlers cleanly
+        // Shutdown -> restart recovery re-registers input & dialog handlers cleanly
         await controller.shutdown()
         #expect(controller.sessionsByRoute.isEmpty)
 
@@ -555,6 +720,41 @@ struct FyreShowcaseSimulatorTests {
     }
 
     // MARK: 6. Platform-Specific Shell & UX Regressions
+
+    #if os(macOS)
+    @Test("macOS ShowcaseRootView toggles VML source inspector cleanly without layout instability")
+    func macOSShowcaseInspectorTogglesCleanly() async throws {
+        let controller = ShowcaseController()
+        controller.selectedRoute = .deviceNative
+        await controller.ensureStartedAndOpen(.deviceNative)
+        let session = try #require(controller.sessionsByRoute[.deviceNative])
+
+        // Regression test: toggling the VML Source viewer while Device Native (HSplitView +
+        // VSplitView + Table) is mounted inside ShowcaseRootView must never trigger AppKit's
+        // SplitViewChildController infinite constraint-update crash.
+        let shell = ShowcaseRootView(controller: controller)
+        // Asks for the content each time: the showcase renders this page again when it gets taller than wide.
+        func pageWidth() -> Double? {
+            let content = session.store.root?.children.first { $0.kind == .element }
+            return content.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
+        }
+        try await SimulatorTestSupport.withMountedView(shell, size: CGSize(width: 1200, height: 800)) {
+            session.receiveMeasurementRequest(.untilStopped)
+            let settledWidth = await waitUntilStill { pageWidth() }
+            let fullWidth = try #require(settledWidth)
+            for isShown in [true, false, true] {
+                controller.showVMLInspector = isShown
+                // The source viewer takes its space from the page.
+                let hasMadeRoom = await waitUntil { pageWidth().map { ($0 < fullWidth) == isShown } ?? false }
+                #expect(hasMadeRoom)
+                _ = await waitUntilStill { pageWidth() }
+            }
+            #expect(session.debugDiagnostics.isEmpty)
+        }
+
+        await controller.shutdown()
+    }
+    #endif
 
     #if os(iOS) || os(visionOS)
     @Test("No test reaches the pasteboard that all apps share, so what the user has copied stays there")
@@ -1132,68 +1332,173 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
-    @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
+    @Test("Dynamic route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
     func deviceNativeNegotiatesAndRendersPlatformViews() async throws {
-        let controller = ShowcaseController()
-        controller.selectedRoute = .deviceNative
-        await controller.ensureStartedAndOpen(.deviceNative)
+        let host = LocalVMLMockHost()
+        let negotiatedHeader = Mutex<String?>(nil)
+        host.registerDynamicRoute("/device-native") { request in
+            negotiatedHeader.withLock { $0 = request.accept.rawHeader }
+            let profile = request.accept.profile
+            switch profile.target {
+            case .visionos:
+                return .vml("""
+                <VStack id="platform-root" spacing="12" style="padding(16).ornament(attachmentAnchor: .scene(.bottom), ornament: :controls)">
+                    <HStack id="platform-ornament" template="controls" spacing="8" style="padding(10).glassBackgroundEffect(in: .capsule)">
+                        <Text>Spatial Controls</Text>
+                    </HStack>
+                    <Text>Target: \(profile.target.rawValue)</Text>
+                    <RealityView id="platform-reality" style="frame(maxWidth: .infinity, minHeight: 200, maxHeight: 240)">
+                        <Box id="platform-cube" width="0.12" height="0.12" depth="0.12" color="#38BDF8" />
+                    </RealityView>
+                </VStack>
+                """)
+            case .macos:
+                return .vml("""
+                <HSplitView id="platform-hsplit">
+                    <ScrollView style="frame(minWidth: 180, idealWidth: 230, maxWidth: 300)">
+                        <VStack alignment="leading" spacing="12" style="padding(16).frame(maxWidth: .infinity, alignment: .leading)">
+                            <Button id="platform-shortcut" style='buttonStyle(.bordered).keyboardShortcut("1", modifiers: .command)'>
+                                <Text>Workspace</Text>
+                            </Button>
+                            <PasteButton id="platform-paste" />
+                        </VStack>
+                    </ScrollView>
+                    <VSplitView id="platform-vsplit">
+                        <ScrollView style="frame(minHeight: 160, idealHeight: 240)">
+                            <VStack alignment="leading" spacing="8" style="padding(16).frame(maxWidth: .infinity, alignment: .leading)">
+                                <Text>Target: \(profile.target.rawValue)</Text>
+                            </VStack>
+                        </ScrollView>
+                        <VStack alignment="leading" spacing="8" style="padding(14).frame(minHeight: 160, maxHeight: .infinity)">
+                            <Table id="platform-table" selection="target" style="frame(maxWidth: .infinity, maxHeight: .infinity)">
+                                <TableColumn title="Parameter" />
+                                <TableColumn title="Value" />
+                                <TableRow id="target">
+                                    <Text>target</Text>
+                                    <Text>\(profile.target.rawValue)</Text>
+                                </TableRow>
+                                <TableRow id="scheme">
+                                    <Text>color-scheme</Text>
+                                    <Text>\(profile.colorScheme.rawValue)</Text>
+                                </TableRow>
+                            </Table>
+                        </VStack>
+                    </VSplitView>
+                </HSplitView>
+                """)
+            case .tvos:
+                return .vml("""
+                <ScrollView id="platform-scroll">
+                    <VStack id="platform-section" alignment="leading" spacing="24" style="padding(40).focusSection()">
+                        <Text>Target: \(profile.target.rawValue)</Text>
+                        <Button id="platform-card" style="buttonStyle(.card)">
+                            <VStack style="padding(24)">
+                                <Text>Featured</Text>
+                            </VStack>
+                        </Button>
+                    </VStack>
+                </ScrollView>
+                """)
+            case .watchos:
+                return .vml("""
+                <TabView id="platform-tabs" style="tabViewStyle(.verticalPage)">
+                    <VStack id="platform-crown" crownValue="64" spacing="8" style="padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).focusable(true).digitalCrownRotation(attr(crownValue))">
+                        <Text>Target: \(profile.target.rawValue)</Text>
+                        <Gauge id="platform-gauge" value="64" min="0" max="100" style="gaugeStyle(.accessoryCircular)">
+                            <Text template="label">Dial</Text>
+                        </Gauge>
+                    </VStack>
+                    <VStack spacing="8" style="padding(8)">
+                        <TextFieldLink id="platform-textlink" prompt="Quick Note">
+                            <Text>Dictate</Text>
+                        </TextFieldLink>
+                    </VStack>
+                </TabView>
+                """)
+            case .ios, .ipados:
+                return .vml("""
+                <ScrollView id="platform-scroll">
+                    <VStack alignment="leading" spacing="12" style="padding(16)">
+                        <HStack>
+                            <Text>Target: \(profile.target.rawValue)</Text>
+                            <Spacer />
+                            <EditButton id="platform-edit" />
+                        </HStack>
+                        <List id="platform-list" style="listStyle(.insetGrouped).frame(height: 160)">
+                            <Section style="onDelete(perform: delete)">
+                                <Text>Capability</Text>
+                            </Section>
+                        </List>
+                        <MultiDatePicker id="platform-multidate" selection="2026-12-10">
+                            <Text>Schedule</Text>
+                        </MultiDatePicker>
+                        <ColorPicker id="platform-color" selection="#007AFF">
+                            <Text>Accent</Text>
+                        </ColorPicker>
+                    </VStack>
+                </ScrollView>
+                """)
+            }
+        }
 
-        let session = try #require(controller.sessionsByRoute[.deviceNative])
-        let view = FyreView(session: session)
-            .environment(controller.engine)
-            .environment(controller.engine.modifierParser)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/device-native"))
 
-        try await SimulatorTestSupport.withMountedView(view, size: SimulatorTestSupport.defaultHostSize) {
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
             await SimulatorTestSupport.settle(session)
 
-            let header = try #require(controller.host.lastRequestAcceptHeader(for: session.id))
+            let header = try #require(host.lastRequestAcceptHeader(for: session.id))
             let parsed = try #require(FyreAcceptHeader.parse(header))
-            let source = controller.vmlSource(for: .deviceNative)
+            let routeHeader = try #require(negotiatedHeader.withLock { $0 })
+            #expect(FyreAcceptHeader.parse(routeHeader)?.profile.target == parsed.profile.target)
+            let root = try #require(session.store.root)
 
             #if os(visionOS)
             #expect(parsed.profile.target == .visionos)
-            #expect(source.contains("<RealityView"))
-            #expect(source.contains("ornament("))
-            #expect(source.contains("glassBackgroundEffect("))
+            #expect(SimulatorTestSupport.findNode(id: "platform-reality", in: root)?.tagName == "RealityView")
+            #expect(SimulatorTestSupport.findNode(id: "platform-root", in: root)?.style?.contains("ornament(") == true)
+            #expect(SimulatorTestSupport.findNode(id: "platform-ornament", in: root)?.style?.contains("glassBackgroundEffect(") == true)
             #elseif os(macOS)
             #expect(parsed.profile.target == .macos)
-            #expect(source.contains("<HSplitView"))
-            #expect(source.contains("<VSplitView"))
-            #expect(source.contains("<PasteButton"))
+            #expect(SimulatorTestSupport.findNode(id: "platform-hsplit", in: root)?.tagName == "HSplitView")
+            #expect(SimulatorTestSupport.findNode(id: "platform-vsplit", in: root)?.tagName == "VSplitView")
+            #expect(SimulatorTestSupport.findNode(id: "platform-paste", in: root)?.tagName == "PasteButton")
+            #expect(SimulatorTestSupport.findNode(id: "platform-table", in: root)?.tagName == "Table")
             #elseif os(tvOS)
             #expect(parsed.profile.target == .tvos)
-            #expect(source.contains("focusSection()"))
-            #expect(source.contains("buttonStyle(.card)"))
+            #expect(SimulatorTestSupport.findNode(id: "platform-section", in: root)?.style?.contains("focusSection()") == true)
+            #expect(SimulatorTestSupport.findNode(id: "platform-card", in: root)?.style?.contains("buttonStyle(.card)") == true)
             #elseif os(watchOS)
             #expect(parsed.profile.target == .watchos)
-            #expect(source.contains("digitalCrownRotation(attr(crownValue))"))
-            #expect(source.contains("tabViewStyle(.verticalPage)"))
+            #expect(SimulatorTestSupport.findNode(id: "platform-crown", in: root)?.style?.contains("digitalCrownRotation(attr(crownValue))") == true)
+            #expect(SimulatorTestSupport.findNode(id: "platform-tabs", in: root)?.style?.contains("tabViewStyle(.verticalPage)") == true)
+            #expect(SimulatorTestSupport.findNode(id: "platform-textlink", in: root)?.tagName == "TextFieldLink")
             #else
             #expect(parsed.profile.target == .ios || parsed.profile.target == .ipados)
-            #expect(source.contains("<EditButton"))
-            #expect(source.contains("<MultiDatePicker"))
+            #expect(SimulatorTestSupport.findNode(id: "platform-edit", in: root)?.tagName == "EditButton")
+            #expect(SimulatorTestSupport.findNode(id: "platform-multidate", in: root)?.tagName == "MultiDatePicker")
+            #expect(SimulatorTestSupport.findNode(id: "platform-color", in: root)?.tagName == "ColorPicker")
             #endif
 
             SimulatorTestSupport.expectNoDiagnostics(session)
         }
 
         #if os(macOS)
-        // Regression test: toggling the VML Source viewer while Device Native (HSplitView +
-        // VSplitView + Table) is mounted inside ShowcaseRootView must never trigger AppKit's
+        // Regression test: resizing nested HSplitView + VSplitView + Table inside a SwiftUI
+        // NavigationSplitView beside a toggleable trailing side panel must never trigger AppKit's
         // SplitViewChildController infinite constraint-update crash.
-        let shell = ShowcaseRootView(controller: controller)
-        // Asks for the content each time: the showcase renders this page again when it gets taller than wide.
+        let panelState = SplitViewSidePanelState()
+        let harness = SplitViewSidePanelHarness(session: session, state: panelState)
         func pageWidth() -> Double? {
-            let content = session.store.root?.children.first { $0.kind == .element }
+            let content = SimulatorTestSupport.findNode(id: "platform-hsplit", in: session.store.root)
             return content.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
         }
-        try await SimulatorTestSupport.withMountedView(shell, size: CGSize(width: 1200, height: 800)) {
+        try await SimulatorTestSupport.withMountedView(harness, size: CGSize(width: 1200, height: 800)) {
             session.receiveMeasurementRequest(.untilStopped)
             let settledWidth = await waitUntilStill { pageWidth() }
             let fullWidth = try #require(settledWidth)
             for isShown in [true, false, true] {
-                controller.showVMLInspector = isShown
-                // The source viewer takes its space from the page.
+                panelState.showSidePanel = isShown
                 let hasMadeRoom = await waitUntil { pageWidth().map { ($0 < fullWidth) == isShown } ?? false }
                 #expect(hasMadeRoom)
                 _ = await waitUntilStill { pageWidth() }
@@ -1202,24 +1507,51 @@ struct FyreShowcaseSimulatorTests {
         }
         #endif
 
-        await controller.shutdown()
+        await engine.shutdown()
     }
 
     @Test("Remote @font-face registration succeeds on target CoreText/libGSFont without duplicate-name failure")
     func remoteFontRegistrationSucceedsOnTargetPlatform() async throws {
-        let controller = ShowcaseController()
-        await controller.ensureStartedAndOpenActive()
-        let session = try #require(controller.activeSession)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <vml>
+            <head>
+                <FontFace family="Editorial" src="https://fonts.example/editorial.ttf" />
+                <FontFace family="Typewriter" src="https://fonts.example/typewriter.ttf" />
+            </head>
+            <body>
+                <VStack>
+                    <Text style='font(.custom("Editorial", size: 20))'>Editorial</Text>
+                    <Text style='font(.custom("Typewriter", size: 20))'>Typewriter</Text>
+                </VStack>
+            </body>
+        </vml>
+        """)
+        let server = FileServer(files: [
+            "https://fonts.example/editorial.ttf": BoxFont.file(named: "Georgia", width: 2000),
+            "https://fonts.example/typewriter.ttf": BoxFont.file(named: "Courier", width: 1000),
+        ])
+        server.serve(host)
+
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil {
+            guard let fonts = session.pageFiles.fonts else { return false }
+            return fonts.resolveCustomFont(family: "Editorial").matchedAlias
+                && fonts.resolveCustomFont(family: "Typewriter").matchedAlias
+        })
+
         let page = FyreFileUser(
-            tabID: session.id, nodeID: 0, page: session.pageURL, pageStart: .now, files: controller.engine.files
+            tabID: session.id, nodeID: 0, page: session.pageURL, pageStart: .now, files: engine.files
         )
         for name in ["editorial", "typewriter"] {
-            let address = URL(string: "https://fonts.fyre.local/\(name).ttf")
+            let address = URL(string: "https://fonts.example/\(name).ttf")
             let font = FyreFontFacePayload(tabID: session.id, descriptor: FyreFontFaceDescriptor(family: name, sourceURL: address))
-            let file = try await controller.engine.fontRegistry.loadFile(for: font, on: page)
+            let file = try await engine.fontRegistry.loadFile(for: font, on: page)
             #expect(!file.font.postScriptNames.isEmpty)
         }
-        await controller.shutdown()
+        #expect(session.debugDiagnostics.isEmpty)
+        await engine.shutdown()
     }
 
     @Test("Two sites can load fonts with the same names, or with the one of a system font, and only get their own")
