@@ -46,14 +46,18 @@ struct PackageTestScriptTests {
             environment["FYRE_TEST_BUILD_DIR"] = root.path(percentEncoded: false)
             for (key, value) in extraEnvironment { environment[key] = value }
             process.environment = environment
+            process.standardInput = FileHandle.nullDevice
             process.standardOutput = output
             process.standardError = output
+            let (terminated, finish) = AsyncStream<Void>.makeStream()
+            process.terminationHandler = { _ in finish.finish() }
             try process.run()
             nonisolated(unsafe) var written = Data()
             await onOwnThread {
-                written = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
+                written = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+                try? output.fileHandleForReading.close()
             }
+            for await _ in terminated {}
             return (process.terminationStatus, String(decoding: written, as: UTF8.self))
         }
 
