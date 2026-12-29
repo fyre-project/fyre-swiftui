@@ -299,6 +299,11 @@ struct NodeContent: View {
 
     private var isStructural: Bool { Self.structuralContainerTags.contains(node.tagName) }
 
+    /// Whether the view of `node` is always one SwiftUI view (`PageBody` wraps `<body>` in a `VStack`).
+    private func isOneView(in registry: FyreElementRegistry) -> Bool {
+        node.tagName == "body" || registry.isOneView(node.tagName)
+    }
+
     /// `isPlain` says that nothing but `disabled` is around the element and its style.
     private func look(registry: FyreElementRegistry, modifiers: ModifierCollection, zOrderBase: Int, isPlain: Bool) -> Look {
         let context = nodeContext
@@ -316,7 +321,8 @@ struct NodeContent: View {
         }
         let result = registry.renderViewResult(for: node, in: surroundings, onError: report)
         guard isPlain, case .rendered(let view) = result, !FyreControlAttributes.areOnControl(node),
-              !registry.isContextSpecificModifierView(node.tagName), let style = modifiers.on(node, groupZIndex: groupZIndex).parts
+              !registry.isContextSpecificModifierView(node.tagName),
+              let style = modifiers.on(node, groupZIndex: groupZIndex, isOneView: isOneView(in: registry)).parts
         else { return .other(.view(result)) }
         let control = withFocus(view, registry: registry), styled = style.isOnlyLayer ? control : style.applied(to: control)
         return takesPartInForm(in: registry) ? .formElement(styled, style.layer) : .element(styled, style.layer)
@@ -420,12 +426,13 @@ struct NodeContent: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(\.fyreHandedOn, ...)` so node-aware modifiers always resolve this node rather than its parent.
             let innerZIndex = childGroupZIndex(modifiers: modifierCollection)
+            let isOneView = isOneView(in: registry)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
                 rendered
                     .modifier(FyreControlAttributes(node: node))
                     .environment(\.fyreGroupZIndex, innerZIndex)
-                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex, isOneView: isOneView))
                     .environment(\.fyreHandedOn, forContent)
             } else if registry.isContextSpecificModifierView(node.tagName) {
                 // An image or a shape applies its style itself. A second, empty layer around each of them would only take time.
@@ -435,7 +442,7 @@ struct NodeContent: View {
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, innerZIndex)
-                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex))
+                    .modifier(modifierCollection.on(node, groupZIndex: groupZIndex, isOneView: isOneView))
                     .environment(\.fyreHandedOn, forContent)
             }
 

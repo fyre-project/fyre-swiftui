@@ -742,12 +742,15 @@ struct ModifierCollection: ViewModifier, Sendable {
     /// What the view would lose if a change of its modifiers made SwiftUI build it again.
     private var viewState: FyreViewState = []
 
+    /// Whether the element always shows one SwiftUI view, rather than distributing its modifiers across several.
+    private var isOneView = true
+
     /// The `zIndex` of the group around the element, for one that has none itself. Without this, the view reads it from the environment,
     /// which takes longer.
     private var groupZIndex: Double?
 
     /// Whether the view has room for a scale and a rotation, also while it has none.
-    var hasEffect: Bool { !viewState.isEmpty }
+    var hasEffect: Bool { !viewState.isEmpty && (isOneView || viewState.contains(.motion)) }
 
     /// The style of an element without a ``FyreViewState``, in two parts: what SwiftUI builds again when it changes, and the values of the layer around that.
     struct Parts {
@@ -764,13 +767,13 @@ struct ModifierCollection: ViewModifier, Sendable {
 
     /// `nil` if the view has room for what comes later, see ``SlottedModifiers``.
     var parts: Parts? {
-        guard !hasEffect else { return nil }
+        guard viewState.isEmpty else { return nil }
         let (dynamic, fast) = Self.decompose(modifiers, hasEffect: false)
         return Parts(modifiers: dynamic, layer: fast)
     }
 
     /// Whether something in it can ask for its element or for the page. When that changes, SwiftUI builds the view again anyway.
-    var needsEnvironment: Bool { hasEffect || !Self.decompose(modifiers, hasEffect: false).dynamic.isEmpty }
+    var needsEnvironment: Bool { !viewState.isEmpty || !Self.decompose(modifiers, hasEffect: false).dynamic.isEmpty }
 
     nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
@@ -791,10 +794,11 @@ struct ModifierCollection: ViewModifier, Sendable {
 
     /// The same modifiers for the view of `node`, which also gets room for a scale and a rotation if it needs that.
     @MainActor
-    func on(_ node: FyreNode, groupZIndex: Double? = nil) -> ModifierCollection {
+    func on(_ node: FyreNode, groupZIndex: Double? = nil, isOneView: Bool = true) -> ModifierCollection {
         let needsEffect = node.canGetEffect || modifiers.contains { StyleEffect.takes($0.modifier) }
         let motion: FyreViewState = needsEffect && node.depth.allowsKeepingState ? .motion : []
         var collection = keeping(node.stateToKeep.union(motion))
+        collection.isOneView = isOneView
         collection.groupZIndex = groupZIndex
         return collection
     }
@@ -806,7 +810,12 @@ struct ModifierCollection: ViewModifier, Sendable {
         if !viewState.isEmpty {
             // A style that has a scale already mostly stays as it is. Room for more would take an eighth more time.
             let isScaled = viewState == .motion && modifiers.contains { StyleEffect.takes($0.modifier) }
-            content.modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: isScaled ? .none : .all, last: fast))
+            let room: SlottedModifiers.Room = isScaled ? .none : .all
+            if isOneView {
+                content.modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: room, last: fast))
+            } else {
+                content.modifier(SlottedGroupModifiers(modifiers: dynamic, viewState: viewState, room: room, last: fast))
+            }
         } else if !dynamic.isEmpty {
             Self.applyDynamic(dynamic, to: content)
                 .modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))

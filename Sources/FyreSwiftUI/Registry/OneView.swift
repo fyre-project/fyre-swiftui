@@ -58,6 +58,7 @@ extension ForEach: CountedViews {}
 extension GroupElementsOfContent: CountedViews {}
 extension Optional: CountedViews {}
 extension SubviewsCollection: CountedViews {}
+extension SwiftUI.GridRow: CountedViews {}
 extension SwiftUI.Section: CountedViews {}
 extension TupleView: CountedViews {}
 

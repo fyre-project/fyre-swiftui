@@ -33,6 +33,35 @@ struct SlottedModifiers: ViewModifier {
     }
 }
 
+/// Applies the modifiers of an element whose modifiers SwiftUI distributes across several views (such as `<Group>`,
+/// `<WebForm>`, `<Section>`, `<GridRow>`, or `<NamespaceContext>`), while keeping descendant views alive.
+///
+/// Without a single view to measure, a shared `PlaceListener` would let whichever child lays out last overwrite the
+/// sub-pixel offset of every sibling and poison `\.effectAround`. When no scale or rotation is active or prepared,
+/// this omits empty `EffectSlot`s and lets the outer `\.effectAround` pass straight through. When an effect is needed,
+/// it keeps `EffectSlot`s without place measurement and clears `\.effectAround`.
+struct SlottedGroupModifiers: ViewModifier {
+    let modifiers: ArraySlice<AnyRuntimeViewModifier>
+    let viewState: FyreViewState
+    let room: SlottedModifiers.Room
+    let last: FyreFastStyle
+
+    @State private var slots = StyleSlots()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if viewState.contains(.motion) {
+            let filled = slots.filled(with: modifiers, viewState: viewState, room: room, hasEffect: true, isOneView: false)
+            StyleSlots.apply(filled, to: content.withoutEffectAround())
+                .modifier(FyreFastStyleLayer(style: last, effect: EffectSlot(effect: last.effect)))
+        } else {
+            let filled = slots.filled(with: modifiers, viewState: viewState, room: room, hasEffect: false, isOneView: false)
+            StyleSlots.apply(filled, to: content)
+                .modifier(FyreFastStyleLayer(style: last, effect: EmptyModifier()))
+        }
+    }
+}
+
 /// Applies modifiers that only change what a view gets from around it, so that it keeps its state.
 struct SlottedEnvironment: ViewModifier {
     let modifiers: [AnyRuntimeViewModifier]
@@ -48,6 +77,7 @@ struct SlottedEnvironment: ViewModifier {
 @MainActor
 private final class StyleSlots {
     private var slots: [any StyleSlot] = []
+    private var hasEffect = false
     /// Where the outermost effect stands.
     private let place = EffectPlace()
 
@@ -58,7 +88,7 @@ private final class StyleSlots {
         with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, room: SlottedModifiers.Room,
         effect: StyleEffect, places: EffectPlaces
     ) -> (slots: [any StyleSlot], last: some ViewModifier, inside: EffectAround?) {
-        var slots = filled(with: modifiers, viewState: viewState, room: room)
+        var slots = filled(with: modifiers, viewState: viewState, room: room, hasEffect: true, isOneView: true)
         var places = places
         let question = places.ask(place)
         var last = EffectSlot(effect: effect)
@@ -70,20 +100,23 @@ private final class StyleSlots {
     /// Returns the slots with `modifiers` in them. If they do not fit, there are new slots, and SwiftUI builds the
     /// view again.
     func filled(
-        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, room: SlottedModifiers.Room
+        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, room: SlottedModifiers.Room,
+        hasEffect: Bool = false, isOneView: Bool = true
     ) -> [any StyleSlot] {
-        if !slots.isEmpty, let filled = Self.fill(slots, with: modifiers) { return filled }
+        if !slots.isEmpty, self.hasEffect == hasEffect, let filled = Self.fill(slots, with: modifiers) { return filled }
+        self.hasEffect = hasEffect
         let spareSlots = Self.spareSlots(for: viewState)
+        let effect: [any StyleSlot] = hasEffect ? [EffectSlot()] : []
         // A rule for another state can put a scale between any two modifiers. What a script adds mostly comes at the end.
-        let between: [any StyleSlot] = viewState.contains(.motion) ? [EffectSlot()] : []
+        let between: [any StyleSlot] = viewState.contains(.motion) ? effect : []
         let atEnd: [any StyleSlot] = switch room {
-        case .none: [EffectSlot()]
+        case .none: effect
         case .environment: spareSlots.filter { $0.kind == .environment }
-        case .all: [EffectSlot()] + spareSlots
+        case .all: effect + spareSlots
         }
         slots = modifiers.flatMap { modifier in
             let slot = Self.emptySlot(for: modifier.modifier, from: spareSlots)
-            return between.isEmpty ? [slot] : between + (slot.mayLoseTrack ? [PlaceSlot(), slot] : [slot])
+            return between.isEmpty ? [slot] : between + (isOneView && slot.mayLoseTrack ? [PlaceSlot(), slot] : [slot])
         } + atEnd
         return Self.fill(slots, with: modifiers) ?? slots
     }

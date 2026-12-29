@@ -142,13 +142,14 @@ struct SeveralElementsTests {
         <VStack style="frame(width: 200)">
             <\(tag) id="group">
                 <Rectangle id="top" style="fill(.red).frame(width: 99.48, height: 20)" />
-                <TextField id="bottom" value="Ada" style="frame(width: 99.52)" prompt="Name" />
+                <TextField id="bottom" text="Ada" style="frame(width: 99.52)" prompt="Name" />
             </\(tag)>
         </VStack>
         """))
         let window = tab.window.window
         let content = try #require(window.contentView)
-        let field = try #require(tab.window.all(NSTextField.self, in: content).first(where: \.isEditable))
+        let editableField = tab.window.all(NSTextField.self, in: content).first(where: \.isEditable)
+        let field = try #require(editableField)
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView)
         editor.setSelectedRange(NSRange(location: 1, length: 0))

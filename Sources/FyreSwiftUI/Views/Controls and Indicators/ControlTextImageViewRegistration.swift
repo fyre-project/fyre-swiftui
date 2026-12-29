@@ -613,7 +613,7 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         }
 
         let styled = content
-            .modifier(modifierCollection.on(node))
+            .modifier(modifierCollection.on(node, isOneView: false))
             .environment(node)
             .environment(\.fyreContext, boundContext)
         if appliesAttributes {
