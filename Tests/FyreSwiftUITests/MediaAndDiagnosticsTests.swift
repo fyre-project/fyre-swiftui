@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 import FyreBridge
 @testable import FyreCraneMock
 @testable import FyreSwiftUI
-@testable import FyreShowcaseKit
 import FyreTestSupport
 
 // MARK: - Synthetic PNG Helpers
@@ -474,14 +473,17 @@ struct Phase2FontRegistryTests {
         withExtendedLifetime(session) {}
     }
 
-    @Test("Host emitFontFace, declarative <FontFace> VML element, and Typography showcase remote font buttons work end-to-end")
+    @Test("Host emitFontFace, declarative <FontFace> VML element, and dynamic <FontFace> insertion work end-to-end")
     @MainActor
     func hostEmitFontFaceAndDeclarativeFontFaceElementWorkEndToEnd() async throws {
         guard let sampleData = Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]) else {
             return
         }
 
-        let server = FileServer(files: ["https://cdn.fyre.local/vml-element.ttf": sampleData])
+        let server = FileServer(files: [
+            "https://cdn.fyre.local/vml-element.ttf": sampleData,
+            "https://cdn.fyre.local/editorial.ttf": sampleData,
+        ])
         let host = LocalVMLMockHost()
         server.serve(host)
         let engine = FyreEngine(host: host)
@@ -489,11 +491,40 @@ struct Phase2FontRegistryTests {
         // 1. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
         let vml = """
         <VStack>
-            <FontFace family="DeclarativeWebFont" src="https://cdn.fyre.local/vml-element.ttf" weight="regular" display="swap" />
+            <VStack id="font-faces">
+                <FontFace family="DeclarativeWebFont" src="https://cdn.fyre.local/vml-element.ttf" weight="regular" display="swap" />
+            </VStack>
             <Text style="font(.custom(&quot;DeclarativeWebFont&quot;, size: 22)).underline()">Hello Remote Font</Text>
+            <Button id="btn-load-editorial">
+                <Text>Load Editorial</Text>
+            </Button>
         </VStack>
         """
         host.registerRoute("/remote-font", vml: vml)
+        host.onInput { host, tabID, event in
+            guard case .activate(let nodeID) = event,
+                  let root = host.currentRoot(for: tabID),
+                  Self.findElement(withElementID: "btn-load-editorial", in: root)?.id == nodeID,
+                  let container = Self.findElement(withElementID: "font-faces", in: root),
+                  let fontNodeID = host.allocateNodeID(in: tabID)
+            else {
+                return
+            }
+            let fontNode = FyreSubtreeNode(
+                id: fontNodeID,
+                kind: .element,
+                tagName: "FontFace",
+                attributes: [
+                    "family": "DynamicEditorial",
+                    "src": "https://cdn.fyre.local/editorial.ttf",
+                ]
+            )
+            host.emitOps(
+                tabID: tabID,
+                ops: [.insertSubtree(parentID: container.id, previousSiblingID: nil, node: fontNode)]
+            )
+        }
+
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/remote-font")!)
         #expect(await waitUntil { session.store.root != nil } == true)
 
@@ -512,6 +543,13 @@ struct Phase2FontRegistryTests {
             #expect(server.requests == ["https://cdn.fyre.local/vml-element.ttf"])
             #expect(session.debugDiagnostics.isEmpty)
         }
+        #else
+        let elementLoaded = await waitUntil {
+            session.pageFiles.fonts?.resolveCustomFont(family: "DeclarativeWebFont").matchedAlias == true
+        }
+        #expect(elementLoaded == true)
+        #expect(server.requests == ["https://cdn.fyre.local/vml-element.ttf"])
+        #expect(session.debugDiagnostics.isEmpty)
         #endif
 
         // 2. The host can also send the file itself (Crane delivery path).
@@ -527,24 +565,31 @@ struct Phase2FontRegistryTests {
         }
         #expect(pushedRegistered == true)
 
-        await engine.shutdown()
-
-        #if !os(tvOS)
-        // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
-        let controller = ShowcaseController()
-        controller.selectedRoute = .typography
-        await controller.ensureStartedAndOpenActive()
-        let typoSession = try #require(controller.sessionsByRoute[.typography])
-        let root = try #require(controller.host.currentRoot(for: typoSession.id))
-        let loadBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-font-load-editorial", in: root))
-        typoSession.activate(loadBtn.id)
+        // 3. Dynamically inserting a <FontFace> on button activation loads and registers with zero diagnostics.
+        let root = try #require(host.currentRoot(for: session.id))
+        let loadBtn = try #require(Self.findElement(withElementID: "btn-load-editorial", in: root))
+        session.activate(loadBtn.id)
 
         #expect(await waitUntil {
-            typoSession.pageFiles.fonts?.resolveCustomFont(family: "FyreEditorial").matchedAlias == true
+            session.pageFiles.fonts?.resolveCustomFont(family: "DynamicEditorial").matchedAlias == true
         })
-        #expect(typoSession.debugDiagnostics.isEmpty)
-        await controller.shutdown()
-        #endif
+        #expect(server.requests.contains("https://cdn.fyre.local/editorial.ttf"))
+        #expect(session.debugDiagnostics.isEmpty)
+
+        await engine.shutdown()
+    }
+
+    private static func findElement(withElementID elementID: String, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
+        var stack: [FyreSubtreeNode] = [root]
+        while let current = stack.popLast() {
+            if current.kind == .element && current.attributes["id"] == elementID {
+                return current
+            }
+            for child in current.children.reversed() {
+                stack.append(child)
+            }
+        }
+        return nil
     }
 
     // MARK: - What an Element Hears About Its Font
@@ -609,7 +654,7 @@ struct Phase2FontRegistryTests {
         // An attribute that has nothing to do with the font changes nothing, and neither does a full copy of the page.
         let root = try #require(session.store.root)
         let body = try #require(host.currentRoot(for: session.id))
-        let missing = try #require(ShowcaseFixtures.findElement(withElementID: "missing", in: body))
+        let missing = try #require(Self.findElement(withElementID: "missing", in: body))
         host.emitOps(tabID: session.id, ops: [
             .setAttribute(nodeID: missing.id, name: "class", value: "brand"),
             .insertSubtree(parentID: root.id, previousSiblingID: nil, node: FyreSubtreeNode(

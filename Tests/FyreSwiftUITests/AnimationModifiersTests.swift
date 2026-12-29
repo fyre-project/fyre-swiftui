@@ -1,10 +1,10 @@
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
 @testable import FyreSwiftUI
-@testable import FyreShowcaseKit
 import FyreTestSupport
 
 @Suite("Advanced SwiftUI Animations & Motion Tests", .oneAtATime)
@@ -558,103 +558,406 @@ struct AnimationModifiersTests {
     }
 
     #if !os(tvOS)
-    @Test("Animations & Motion showcase renders with zero diagnostics and executes every atomic RenderOp interaction")
-    func animationsShowcaseInteractiveFlow() async throws {
-        let controller = ShowcaseController()
-        controller.selectedRoute = .animations
-        await controller.ensureStartedAndOpenActive()
+    private struct AnimationPageState: Sendable {
+        var activeTab = "springs"
+        var heroExpanded = false
+        var raceFinished = false
+        var raceTick = 0
+        var waveLifted = false
+        var waveTick = 0
+        var keyframeTicks: [String: Int] = [:]
+        var odometerValue = 1_024
+        var odometerTick = 0
+        var cardFlipped = false
+        var symbolTick = 0
+    }
 
-        let session = try #require(controller.sessionsByRoute[.animations])
-        #expect(session.store.root != nil)
+    private nonisolated static func findSubtreeElement(_ elementID: String, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
+        var stack: [FyreSubtreeNode] = [root]
+        while let current = stack.popLast() {
+            if current.kind == .element && current.attributes["id"] == elementID {
+                return current
+            }
+            for child in current.children.reversed() {
+                stack.append(child)
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func makeHeroCardSubtree(expanded: Bool, host: LocalVMLMockHost, tabID: FyreTabID) -> FyreSubtreeNode? {
+        func alloc() -> FyreNodeID? { host.allocateNodeID(in: tabID) }
+        guard let cardID = alloc(), let titleID = alloc(), let titleTextID = alloc(),
+              let buttonID = alloc(), let buttonTextWrapperID = alloc(), let buttonTextID = alloc()
+        else {
+            return nil
+        }
+        let titleNode = FyreSubtreeNode(
+            id: titleID,
+            kind: .element,
+            tagName: "Text",
+            attributes: ["style": #"font(.headline).matchedGeometryEffect(id: "heroTitle", in: animHero)"#],
+            children: [FyreSubtreeNode(id: titleTextID, kind: .text, textValue: "Matched Geometry Hero")]
+        )
+        let toggleButton = FyreSubtreeNode(
+            id: buttonID,
+            kind: .element,
+            tagName: "Button",
+            attributes: ["id": "btn-anim-hero-toggle", "style": "buttonStyle(.borderedProminent).controlSize(.small)"],
+            children: [
+                FyreSubtreeNode(
+                    id: buttonTextWrapperID,
+                    kind: .element,
+                    tagName: "Text",
+                    children: [FyreSubtreeNode(id: buttonTextID, kind: .text, textValue: expanded ? "Collapse" : "Expand")]
+                ),
+            ]
+        )
+        return FyreSubtreeNode(
+            id: cardID,
+            kind: .element,
+            tagName: expanded ? "VStack" : "HStack",
+            attributes: [
+                "id": "anim-hero-card",
+                "spacing": expanded ? "14" : "12",
+                "style": #"padding(16).background(.indigo.opacity(0.16), in: .rect(cornerRadius: 18)).matchedGeometryEffect(id: "heroBackdrop", in: animHero).transition(.blurReplace)"#,
+            ],
+            children: [titleNode, toggleButton]
+        )
+    }
+
+    @Test("Animations & Motion VML page renders with zero diagnostics and executes every atomic RenderOp interaction")
+    func animationsInteractiveFlow() async throws {
+        let pageVML = """
+        <ScrollView id="animations-scroll">
+          <VStack alignment="leading" spacing="18" style="padding(16)">
+            <NamespaceContext id="animHero">
+              <HStack id="anim-tab-bar" activeTab="springs" spacing="6" style="padding(4).animation(.spring(duration: 0.45, bounce: 0.28), value: activeTab)">
+                <ZStack id="anim-tab-slot-springs">
+                  <RoundedRectangle id="anim-tab-pill" cornerRadius="10" cornerStyle="continuous" style='fill(.blue.opacity(0.22)).matchedGeometryEffect(id: "activePill", in: animHero)' />
+                  <Button id="btn-anim-tab-springs" style="buttonStyle(.plain)">
+                    <Text>Springs</Text>
+                  </Button>
+                </ZStack>
+                <ZStack id="anim-tab-slot-keyframes">
+                  <Button id="btn-anim-tab-keyframes" style="buttonStyle(.plain)">
+                    <Text>Keyframes</Text>
+                  </Button>
+                </ZStack>
+              </HStack>
+
+              <VStack id="anim-hero-stage" spacing="0">
+                <HStack id="anim-hero-card" spacing="12" style='padding(14).background(.indigo.opacity(0.12), in: .rect(cornerRadius: 16)).matchedGeometryEffect(id: "heroBackdrop", in: animHero).transition(.blurReplace)'>
+                  <Text style='font(.headline).matchedGeometryEffect(id: "heroTitle", in: animHero)'>Matched Geometry Hero</Text>
+                  <Button id="btn-anim-hero-toggle" style="buttonStyle(.borderedProminent).controlSize(.small)">
+                    <Text>Expand</Text>
+                  </Button>
+                </HStack>
+              </VStack>
+            </NamespaceContext>
+
+            <HStack spacing="12">
+              <Circle id="anim-race-orb-bouncy" raceTick="0" style="fill(.orange).frame(width: 24, height: 24).scaleEffect(1.0).offset(x: 0, y: 0).animation(.bouncy(duration: 0.85, extraBounce: 0.34), value: raceTick)" />
+              <Button id="btn-anim-race" style="buttonStyle(.borderedProminent).controlSize(.small)">
+                <Text>Run Race</Text>
+              </Button>
+              <Circle id="anim-wave-dot-4" waveTick="0" style="fill(.pink).frame(width: 18, height: 18).scaleEffect(0.92).offset(x: 0, y: 0).animation(.spring(duration: 0.55, bounce: 0.45).delay(0.28), value: waveTick)" />
+              <Button id="btn-anim-wave" style="buttonStyle(.bordered).controlSize(.small)">
+                <Text>Ripple</Text>
+              </Button>
+            </HStack>
+
+            <HStack spacing="12">
+              <ZStack id="anim-kf-jelly" tick="0" style="frame(width: 52, height: 52).keyframeAnimator(.jellyBounce, trigger: tick)">
+                <Image systemName="drop.fill" />
+              </ZStack>
+              <ZStack id="anim-kf-rocket" tick="0" style="frame(width: 52, height: 52).keyframeAnimator(.rocketLaunch, trigger: tick)">
+                <Image systemName="flame.fill" />
+              </ZStack>
+              <Button id="btn-anim-kf-all" style="buttonStyle(.borderedProminent).controlSize(.small)">
+                <Text>Fire All</Text>
+              </Button>
+            </HStack>
+
+            <HStack spacing="12">
+              <Image systemName="paperplane.fill" style="phaseAnimator(.float)" />
+              <Text id="anim-odometer" odometerTick="0" style="font(Font.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(.snappy(duration: 0.38), value: odometerTick)">1,024</Text>
+              <Button id="btn-anim-odo-add" style="buttonStyle(.borderedProminent).controlSize(.small)">
+                <Text>+137</Text>
+              </Button>
+            </HStack>
+
+            <HStack spacing="12">
+              <ZStack>
+                <VStack id="anim-flip-front" flipped="false" style="padding(12).rotation3DEffect(.degrees(0), axis: (x: 0, y: 1, z: 0), perspective: 0.45).opacity(1.0).animation(.spring(duration: 0.65, bounce: 0.24), value: flipped)">
+                  <Text>FRONT</Text>
+                </VStack>
+                <VStack id="anim-flip-back" flipped="false" style="padding(12).rotation3DEffect(.degrees(-180), axis: (x: 0, y: 1, z: 0), perspective: 0.45).opacity(0.0).animation(.spring(duration: 0.65, bounce: 0.24), value: flipped)">
+                  <Text>BACK</Text>
+                </VStack>
+              </ZStack>
+              <Button id="btn-anim-flip-card" style="buttonStyle(.borderedProminent).controlSize(.small)">
+                <Text>Flip Card</Text>
+              </Button>
+              <Image id="anim-sym-wiggle" symTick="0" systemName="bell.badge.fill" style="symbolEffect(.wiggle.clockwise, value: symTick)" />
+              <Button id="btn-anim-sym-pulse" style="buttonStyle(.bordered).controlSize(.small)">
+                <Text>Pulse</Text>
+              </Button>
+            </HStack>
+
+            <ScrollView axes="horizontal" showsIndicators="false">
+              <HStack spacing="12">
+                <VStack style="padding(12).frame(width: 180, height: 90).scrollTransition(.interactive, axis: .horizontal)">
+                  <Text>Scroll Card</Text>
+                </VStack>
+              </HStack>
+            </ScrollView>
+          </VStack>
+        </ScrollView>
+        """
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/animations", vml: pageVML)
+        let stateBox = Mutex(AnimationPageState())
+
+        host.onInput { host, tabID, event in
+            guard case .activate(let nodeID) = event,
+                  let root = host.currentRoot(for: tabID)
+            else {
+                return
+            }
+
+            func findByID(_ id: String) -> FyreSubtreeNode? {
+                Self.findSubtreeElement(id, in: root)
+            }
+
+            func elementID(for targetID: FyreNodeID) -> String? {
+                var stack: [FyreSubtreeNode] = [root]
+                while let current = stack.popLast() {
+                    if current.id == targetID { return current.attributes["id"] }
+                    stack.append(contentsOf: current.children)
+                }
+                return nil
+            }
+
+            guard let tappedID = elementID(for: nodeID) else { return }
+
+            switch tappedID {
+            case "btn-anim-tab-keyframes":
+                guard let slot = findByID("anim-tab-slot-keyframes"),
+                      let tabBar = findByID("anim-tab-bar"),
+                      let pillID = host.allocateNodeID(in: tabID)
+                else {
+                    return
+                }
+                stateBox.withLock { $0.activeTab = "keyframes" }
+                var ops: [RenderOp] = []
+                if let existingPill = findByID("anim-tab-pill") {
+                    ops.append(.removeNode(nodeID: existingPill.id))
+                }
+                let newPill = FyreSubtreeNode(
+                    id: pillID,
+                    kind: .element,
+                    tagName: "RoundedRectangle",
+                    attributes: [
+                        "id": "anim-tab-pill",
+                        "cornerRadius": "10",
+                        "cornerStyle": "continuous",
+                        "style": #"fill(.purple.opacity(0.22)).matchedGeometryEffect(id: "activePill", in: animHero)"#,
+                    ]
+                )
+                ops.append(.insertSubtree(parentID: slot.id, previousSiblingID: nil, node: newPill))
+                ops.append(.setAttribute(nodeID: tabBar.id, name: "activeTab", value: "keyframes"))
+                host.emitOps(tabID: tabID, ops: ops)
+
+            case "btn-anim-hero-toggle":
+                guard let stage = findByID("anim-hero-stage") else { return }
+                let expanded = stateBox.withLock { state -> Bool in
+                    state.heroExpanded.toggle()
+                    return state.heroExpanded
+                }
+                guard let nextCard = Self.makeHeroCardSubtree(expanded: expanded, host: host, tabID: tabID) else {
+                    return
+                }
+                var ops: [RenderOp] = []
+                if let existingCard = findByID("anim-hero-card") {
+                    ops.append(.removeNode(nodeID: existingCard.id))
+                }
+                ops.append(.insertSubtree(parentID: stage.id, previousSiblingID: nil, node: nextCard))
+                host.emitOps(tabID: tabID, ops: ops, animation: ".spring(duration: 0.52, bounce: 0.22)")
+
+            case "btn-anim-race":
+                guard let orb = findByID("anim-race-orb-bouncy") else { return }
+                let (finished, tick) = stateBox.withLock { state -> (Bool, Int) in
+                    state.raceFinished.toggle()
+                    state.raceTick += 1
+                    return (state.raceFinished, state.raceTick)
+                }
+                let offset = finished ? 180 : 0
+                let scale = finished ? "1.18" : "1.0"
+                let style = "fill(.orange).frame(width: 24, height: 24).scaleEffect(\(scale)).offset(x: \(offset), y: 0).animation(.bouncy(duration: 0.85, extraBounce: 0.34), value: raceTick)"
+                host.emitOps(tabID: tabID, ops: [
+                    .setAttribute(nodeID: orb.id, name: "style", value: style),
+                    .setAttribute(nodeID: orb.id, name: "raceTick", value: "\(tick)"),
+                ])
+
+            case "btn-anim-wave":
+                guard let dot = findByID("anim-wave-dot-4") else { return }
+                let (lifted, tick) = stateBox.withLock { state -> (Bool, Int) in
+                    state.waveLifted.toggle()
+                    state.waveTick += 1
+                    return (state.waveLifted, state.waveTick)
+                }
+                let yOffset = lifted ? -18 : 0
+                let scale = lifted ? "1.24" : "0.92"
+                let style = "fill(.pink).frame(width: 18, height: 18).scaleEffect(\(scale)).offset(x: 0, y: \(yOffset)).animation(.spring(duration: 0.55, bounce: 0.45).delay(0.28), value: waveTick)"
+                host.emitOps(tabID: tabID, ops: [
+                    .setAttribute(nodeID: dot.id, name: "style", value: style),
+                    .setAttribute(nodeID: dot.id, name: "waveTick", value: "\(tick)"),
+                ])
+
+            case "btn-anim-kf-all":
+                let ticks = stateBox.withLock { state -> [(String, Int)] in
+                    ["anim-kf-jelly", "anim-kf-rocket"].map { id in
+                        let next = (state.keyframeTicks[id] ?? 0) + 1
+                        state.keyframeTicks[id] = next
+                        return (id, next)
+                    }
+                }
+                let ops: [RenderOp] = ticks.compactMap { id, tick in
+                    findByID(id).map { .setAttribute(nodeID: $0.id, name: "tick", value: "\(tick)") }
+                }
+                host.emitOps(tabID: tabID, ops: ops)
+
+            case "btn-anim-odo-add":
+                guard let odo = findByID("anim-odometer"),
+                      let textChild = odo.children.first(where: { $0.kind == .text })
+                else {
+                    return
+                }
+                let (value, tick) = stateBox.withLock { state -> (Int, Int) in
+                    state.odometerValue += 137
+                    state.odometerTick += 1
+                    return (state.odometerValue, state.odometerTick)
+                }
+                host.emitOps(tabID: tabID, ops: [
+                    .setText(nodeID: textChild.id, text: value.formatted(.number)),
+                    .setAttribute(nodeID: odo.id, name: "odometerTick", value: "\(tick)"),
+                ])
+
+            case "btn-anim-flip-card":
+                guard let front = findByID("anim-flip-front"), let back = findByID("anim-flip-back") else { return }
+                let flipped = stateBox.withLock { state -> Bool in
+                    state.cardFlipped.toggle()
+                    return state.cardFlipped
+                }
+                let flag = flipped ? "true" : "false"
+                let frontAngle = flipped ? 180 : 0
+                let backAngle = flipped ? 0 : -180
+                let frontStyle = "padding(12).rotation3DEffect(.degrees(\(frontAngle)), axis: (x: 0, y: 1, z: 0), perspective: 0.45).opacity(\(flipped ? "0.0" : "1.0")).animation(.spring(duration: 0.65, bounce: 0.24), value: flipped)"
+                let backStyle = "padding(12).rotation3DEffect(.degrees(\(backAngle)), axis: (x: 0, y: 1, z: 0), perspective: 0.45).opacity(\(flipped ? "1.0" : "0.0")).animation(.spring(duration: 0.65, bounce: 0.24), value: flipped)"
+                host.emitOps(tabID: tabID, ops: [
+                    .setAttribute(nodeID: front.id, name: "style", value: frontStyle),
+                    .setAttribute(nodeID: front.id, name: "flipped", value: flag),
+                    .setAttribute(nodeID: back.id, name: "style", value: backStyle),
+                    .setAttribute(nodeID: back.id, name: "flipped", value: flag),
+                ])
+
+            case "btn-anim-sym-pulse":
+                guard let sym = findByID("anim-sym-wiggle") else { return }
+                let tick = stateBox.withLock { state -> Int in
+                    state.symbolTick += 1
+                    return state.symbolTick
+                }
+                host.emitOps(tabID: tabID, ops: [.setAttribute(nodeID: sym.id, name: "symTick", value: "\(tick)")])
+
+            default:
+                break
+            }
+        }
+
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/animations"))
+        #expect(await waitUntil { session.store.root != nil })
+
+        #if os(macOS)
+        let window = HostedWindow(
+            FyreView(session: session).frame(width: 640, height: 640),
+            size: CGSize(width: 640, height: 640)
+        )
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared })
+        #endif
+
         #expect(
             session.debugDiagnostics.isEmpty,
-            "Animations showcase emitted initial diagnostics: \(session.debugDiagnostics.map(\.message))"
+            "Animations page emitted initial diagnostics: \(session.debugDiagnostics.map(\.message))"
         )
 
         func findNode(_ elementID: String) -> FyreNode? {
-            guard let root = session.store.root else { return nil }
-            var stack: [FyreNode] = [root]
-            while let current = stack.popLast() {
-                if current.explicitID == elementID || current.attributes["id"] == elementID {
-                    return current
-                }
-                stack.append(contentsOf: current.children)
-            }
-            return nil
+            session.store.root?.descendant(withID: elementID)
         }
 
-        func activateAndWait(_ elementID: String) async throws {
+        func activate(_ elementID: String, until condition: @MainActor () -> Bool) async throws {
             let node = try #require(findNode(elementID), "Missing element '\(elementID)'")
-            let seqBefore = session.store.lastSequence
             session.activate(node.id)
-            let committed = await waitUntil { session.store.lastSequence > seqBefore }
-            #expect(committed == true, "No commit received after activating '\(elementID)'")
+            let updated = await waitUntil(condition: condition)
+            #expect(updated == true, "Condition not met after activating '\(elementID)'")
         }
 
         // 1. Matched geometry tab switch preserves NamespaceContext and moves pill
-        try await activateAndWait("btn-anim-tab-keyframes")
-        #expect(findNode("anim-tab-bar")?.attributes["activeTab"] == "keyframes")
-        #expect(findNode("anim-tab-pill") != nil)
+        try await activate("btn-anim-tab-keyframes") {
+            findNode("anim-tab-bar")?.attributes["activeTab"] == "keyframes" && findNode("anim-tab-pill") != nil
+        }
 
         // 2. Hero card expand & collapse morphs via atomic removeNode + insertSubtree
-        try await activateAndWait("btn-anim-hero-toggle")
-        #expect(findNode("anim-hero-card")?.tagName == "VStack")
-        try await activateAndWait("btn-anim-hero-toggle")
-        #expect(findNode("anim-hero-card")?.tagName == "HStack")
+        try await activate("btn-anim-hero-toggle") {
+            findNode("anim-hero-card")?.tagName == "VStack"
+        }
+        try await activate("btn-anim-hero-toggle") {
+            findNode("anim-hero-card")?.tagName == "HStack"
+        }
 
         // 3. Spring race + staggered wave
-        try await activateAndWait("btn-anim-race")
-        #expect(findNode("anim-race-orb-bouncy")?.attributes["raceTick"] == "1")
-        try await activateAndWait("btn-anim-wave")
-        #expect(findNode("anim-wave-dot-4")?.attributes["waveTick"] == "1")
+        try await activate("btn-anim-race") {
+            findNode("anim-race-orb-bouncy")?.attributes["raceTick"] == "1"
+        }
+        try await activate("btn-anim-wave") {
+            findNode("anim-wave-dot-4")?.attributes["waveTick"] == "1"
+        }
 
         // 4. Multi-track KeyframeAnimator triggers
-        try await activateAndWait("btn-anim-kf-all")
-        #expect(findNode("anim-kf-jelly")?.attributes["tick"] == "1")
-        #expect(findNode("anim-kf-rocket")?.attributes["tick"] == "1")
+        try await activate("btn-anim-kf-all") {
+            findNode("anim-kf-jelly")?.attributes["tick"] == "1"
+                && findNode("anim-kf-rocket")?.attributes["tick"] == "1"
+        }
 
         // 5. Rolling numericText odometer
-        try await activateAndWait("btn-anim-odo-add")
-        #expect(findNode("anim-odometer")?.attributes["odometerTick"] == "1")
+        try await activate("btn-anim-odo-add") {
+            findNode("anim-odometer")?.attributes["odometerTick"] == "1"
+        }
         let odoText = findNode("anim-odometer")?.children.filter { $0.kind == .text }.map(\.textValue).joined()
         #expect(odoText == 1161.formatted())
 
         // 6. 3D card flip + symbol effects pulse
-        try await activateAndWait("btn-anim-flip-card")
-        #expect(findNode("anim-flip-front")?.attributes["flipped"] == "true")
-        try await activateAndWait("btn-anim-sym-pulse")
-        #expect(findNode("anim-sym-wiggle")?.attributes["symTick"] == "1")
+        try await activate("btn-anim-flip-card") {
+            findNode("anim-flip-front")?.attributes["flipped"] == "true"
+        }
+        try await activate("btn-anim-sym-pulse") {
+            findNode("anim-sym-wiggle")?.attributes["symTick"] == "1"
+        }
+
+        #if os(macOS)
+        window.layout()
+        await Task.yield()
+        #endif
 
         #expect(
             session.debugDiagnostics.isEmpty,
             "Animations interactions emitted diagnostics: \(session.debugDiagnostics.map(\.message))"
         )
 
-        await controller.shutdown()
+        await engine.shutdown()
     }
     #endif
-
-    @Test("VMLSyntaxHighlighter preserves exact characters and produces multi-color runs for VML and embedded SwiftUI styles")
-    func vmlSyntaxHighlighterPreservesTextAndTokenizesMarkupAndStyles() {
-        let sample = """
-        <!-- Spatial hero card -->
-        <VStack id="hero" spacing="12" style='padding(16).background(.blue.opacity(0.2)).matchedGeometryEffect(id: "pill", in: animHero).keyframeAnimator(.jellyBounce, trigger: tick)'>
-          <Text>Fyre &amp; SwiftUI &lt;3</Text>
-          <Button id="go" disabled="false" style="animation(.spring(duration: 0.45, bounce: 0.3).delay(0.1), value: $step)" />
-        </VStack>
-        """
-
-        for scheme in [ColorScheme.light, ColorScheme.dark] {
-            let attributed = VMLSyntaxHighlighter.highlight(sample, colorScheme: scheme)
-            #expect(String(attributed.characters) == sample)
-            #expect(attributed.runs.count > 25)
-            let distinctColors = Set(attributed.runs.compactMap { $0.foregroundColor?.description })
-            #expect(distinctColors.count >= 6)
-        }
-
-        // Malformed / unclosed input never crashes and preserves exact text.
-        let malformed = "<VStack id=\"unclosed style='padding(16) <!-- unterminated"
-        let highlightedMalformed = VMLSyntaxHighlighter.highlight(malformed, colorScheme: .dark)
-        #expect(String(highlightedMalformed.characters) == malformed)
-    }
 }

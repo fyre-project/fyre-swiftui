@@ -43,6 +43,7 @@ FyreSwiftUITests/ClientCatalogTests.swift
 FyreSwiftUITests/ControlsTextMediaViewsTests.swift
 FyreSwiftUITests/CoreAndBridgeTests.swift
 FyreSwiftUITests/DateTests.swift
+FyreSwiftUITests/DeviceNativeNegotiationTests.swift
 FyreSwiftUITests/DeviceNativeShowcaseTests.swift
 FyreSwiftUITests/DiagnosticCodeTests.swift
 FyreSwiftUITests/DialectManifestBridgeIntegrationTests.swift
@@ -53,6 +54,7 @@ FyreSwiftUITests/FyreElementRegistryTests.swift
 FyreSwiftUITests/FyreEngineAndSessionTests.swift
 FyreSwiftUITests/FyreNodeStoreTests.swift
 FyreSwiftUITests/GradientWarningTests.swift
+FyreSwiftUITests/InteractiveFlowTests.swift
 FyreSwiftUITests/LayoutNavToolbarsViewsTests.swift
 FyreSwiftUITests/LifecycleTemplatesTests.swift
 FyreSwiftUITests/MediaAndDiagnosticsTests.swift
