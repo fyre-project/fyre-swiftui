@@ -1,0 +1,182 @@
+#if os(macOS)
+import Foundation
+import Testing
+
+/// `scripts/test-package.sh` writes one log file per suite or test into `package-test-logs`, which GitHub uploads as an artifact.
+@Suite("Package test runner script")
+struct PackageTestScriptTests {
+    private static let script = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appending(path: "scripts/test-package.sh").path
+
+    /// Characters that GitHub's `actions/upload-artifact` forbids in uploaded file paths (plus path separators).
+    private static let forbiddenCharacters = CharacterSet(charactersIn: "\":<>|*?\\/\r\n")
+
+    /// A temporary `FYRE_TEST_BUILD_DIR` with a fake unpacked `swiftpm-testing-helper` so `scripts/test-package.sh` runs without Xcode builds.
+    private struct FakeBuild {
+        let root: URL
+        let unpacked: URL
+        let logs: URL
+        let helper: URL
+
+        init(helperScript: String) throws {
+            root = FileManager.default.temporaryDirectory.appending(path: "fyre-test-package-\(UUID().uuidString)")
+            unpacked = root.appending(path: "package-tests")
+            logs = root.appending(path: "package-test-logs")
+            helper = unpacked.appending(path: "swiftpm-testing-helper")
+            let bundle = unpacked.appending(path: "FyreTCKTests.xctest/Contents/MacOS")
+            try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+            try Data().write(to: bundle.appending(path: "FyreTCKTests"))
+            try Data(helperScript.utf8).write(to: helper)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path(percentEncoded: false))
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        func run(_ arguments: String..., extraEnvironment: [String: String] = [:]) async throws -> (code: Int32, output: String) {
+            let output = Pipe(), process = Process()
+            process.executableURL = URL(filePath: PackageTestScriptTests.script)
+            process.arguments = arguments
+            let stripped: Set<String> = [
+                "FYRE_STOPS_AT", "FYRE_TEST_BUILD_DIR", "TESTS", "HELPER", "FRAMEWORKS", "LIBRARIES",
+                "DYLD_FRAMEWORK_PATH", "DYLD_LIBRARY_PATH",
+            ]
+            var environment = ProcessInfo.processInfo.environment.filter { !stripped.contains($0.key) }
+            environment["FYRE_TEST_BUILD_DIR"] = root.path(percentEncoded: false)
+            for (key, value) in extraEnvironment { environment[key] = value }
+            process.environment = environment
+            process.standardOutput = output
+            process.standardError = output
+            try process.run()
+            nonisolated(unsafe) var written = Data()
+            await onOwnThread {
+                written = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+            }
+            return (process.terminationStatus, String(decoding: written, as: UTF8.self))
+        }
+
+        func logNames() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: logs.path(percentEncoded: false)).sorted()
+        }
+    }
+
+    @Test("run-tests sanitizes colons in overloaded and parameterized test names without collisions")
+    func runTestsSanitizesColons() async throws {
+        let helper = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        if [[ "$*" == *"--list-tests"* ]]; then
+          printf '%s\\n' \
+            'FyreTCKTests.FyreTCKTests/addresses()/PageFixtureTests.swift:12:6' \
+            'FyreTCKTests.FyreTCKTests/addresses()/PageFixtureTests.swift:198:6' \
+            'FyreTCKTests.FyreTCKTests/eventNames()' \
+            'FyreTCKTests.FyreTCKTests/savesOnMac(name:type:isAttachment:)'
+          exit 0
+        fi
+        filter=""
+        while (($# > 0)); do
+          if [[ "$1" == "--filter" ]]; then filter="$2"; shift 2; else shift; fi
+        done
+        case "$filter" in
+          '^FyreTCKTests\\.FyreTCKTests/addresses\\(\\)/PageFixtureTests\\.swift:12:6')
+            echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+            ;;
+          '^FyreTCKTests\\.FyreTCKTests/addresses\\(\\)/PageFixtureTests\\.swift:198:6')
+            echo '✘ Test "addresses()" failed after 0.01 seconds.'
+            echo '✘ Test run with 1 test in 1 suite failed after 0.01 seconds.'
+            exit 1
+            ;;
+          '^FyreTCKTests\\.FyreTCKTests/eventNames\\(\\)')
+            echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+            ;;
+          '^FyreTCKTests\\.FyreTCKTests/savesOnMac\\(name:type:isAttachment:\\)')
+            echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+            ;;
+          *)
+            echo "error: unexpected filter: $filter"
+            exit 1
+            ;;
+        esac
+        """
+        let build = try FakeBuild(helperScript: helper)
+        defer { build.remove() }
+
+        let result = try await build.run("run-tests", "FyreTCKTests.FyreTCKTests")
+        let files = try build.logNames()
+        let failingLog = build.logs.appending(path: "FyreTCKTests.FyreTCKTests.addresses().PageFixtureTests.swift_198_6.log")
+            .path(percentEncoded: false)
+
+        #expect(result.code == 1)
+        #expect(files == [
+            "FyreTCKTests.FyreTCKTests.addresses().PageFixtureTests.swift_12_6.log",
+            "FyreTCKTests.FyreTCKTests.addresses().PageFixtureTests.swift_198_6.log",
+            "FyreTCKTests.FyreTCKTests.eventNames().log",
+            "FyreTCKTests.FyreTCKTests.savesOnMac(name_type_isAttachment_).log",
+            "results.txt",
+        ])
+        for file in files {
+            #expect(file.rangeOfCharacter(from: Self.forbiddenCharacters) == nil, "Invalid artifact filename: \(file)")
+        }
+        #expect(result.output.contains("PASS [FyreTCKTests.FyreTCKTests/addresses()/PageFixtureTests.swift:12:6]"))
+        #expect(result.output.contains("PASS [FyreTCKTests.FyreTCKTests/eventNames()]"))
+        #expect(result.output.contains("PASS [FyreTCKTests.FyreTCKTests/savesOnMac(name:type:isAttachment:)]"))
+        #expect(result.output.contains("FAIL [FyreTCKTests.FyreTCKTests/addresses()/PageFixtureTests.swift:198:6], see \(failingLog)"))
+        #expect(result.output.contains(#"✘ Test "addresses()" failed after 0.01 seconds."#))
+    }
+
+    @Test("one replaces every GitHub-forbidden filename character and uses that path for pass, fail, and timeout")
+    func oneSanitizesAllForbiddenCharacters() async throws {
+        let helper = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        case "${FAKE_OUTCOME:-pass}" in
+          pass)
+            echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+            ;;
+          fail)
+            echo 'error: simulated failure'
+            exit 1
+            ;;
+          timeout)
+            exit 124
+            ;;
+        esac
+        """
+        let build = try FakeBuild(helperScript: helper)
+        defer { build.remove() }
+        try FileManager.default.createDirectory(at: build.logs, withIntermediateDirectories: true)
+
+        let baseEnvironment = [
+            "TESTS": build.unpacked.path(percentEncoded: false),
+            "HELPER": build.helper.path(percentEncoded: false),
+            "FRAMEWORKS": build.unpacked.path(percentEncoded: false),
+            "LIBRARIES": build.unpacked.path(percentEncoded: false),
+        ]
+        let weirdName = "FyreTCKTests.Suite/a\"b:c<d>e|f*g?h\\i\r\nj"
+        let expectedFile = "FyreTCKTests.Suite.a_b_c_d_e_f_g_h_i__j.log"
+        let expectedPath = build.logs.appending(path: expectedFile).path(percentEncoded: false)
+
+        let pass = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "pass"]) { $1 })
+        #expect(pass.code == 0)
+        #expect(pass.output.contains("PASS [\(weirdName)]"))
+
+        let fail = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "fail"]) { $1 })
+        #expect(fail.code == 1)
+        #expect(fail.output.contains("FAIL [\(weirdName)], see \(expectedPath)"))
+        #expect(fail.output.contains("error: simulated failure"))
+
+        let timeout = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "timeout"]) { $1 })
+        #expect(timeout.code == 1)
+        #expect(timeout.output.contains("NOT RUN [\(weirdName)]: the time was over after "))
+        #expect(timeout.output.contains(", see \(expectedPath)"))
+
+        let files = try build.logNames()
+        #expect(files == [expectedFile])
+        for file in files {
+            #expect(file.rangeOfCharacter(from: Self.forbiddenCharacters) == nil, "Invalid artifact filename: \(file)")
+        }
+    }
+}
+#endif
