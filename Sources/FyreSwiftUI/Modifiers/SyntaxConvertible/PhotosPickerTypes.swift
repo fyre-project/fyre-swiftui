@@ -194,11 +194,16 @@ extension PHPickerMetadataOptions: SyntaxConvertible {
             switch name {
             case "removeLocation": return .removeLocation
             case "removeCaptions": return .removeCaptions
+            case "removeKeywords":
+                #if compiler(>=6.4.4)
+                return .removeKeywords
+                #else
+                // It is there since OS 27.0 (1 << 3 in PHPicker.h), while the SDK of Xcode 27.0 does not name it yet.
+                return PHPickerMetadataOptions(rawValue: 1 << 3)
+                #endif
             default: break
             }
             #if compiler(>=6.4.4)
-            // It is there since OS 27.0, but the SDK of Xcode 27.0 does not know it.
-            if name == "removeKeywords" { return .removeKeywords }
             if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *), name == "removeAppleReferenceImage" {
                 return .removeAppleReferenceImage
             }

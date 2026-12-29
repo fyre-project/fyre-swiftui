@@ -46,12 +46,27 @@ struct CoverageTests {
         /// The modifier that a form is one of, or the modifier or view that has an action.
         var modifier: String { String(name.prefix { $0 != "(" }) }
 
+        #if !compiler(>=6.4.4)
+        // An older Xcode cannot build what came in a later SDK.
+        #if compiler(>=6.4.2)
+        private static let newestSDK = (27, 2)
+        #elseif canImport(SwiftUI, _version: 8.1)
+        private static let newestSDK = (27, 1)
+        #else
+        private static let newestSDK = (27, 0)
+        #endif
+        #endif
+
         func isInRunningSystem() -> Bool {
             guard let first = platforms[CoverageTests.platform] else { return false }
             let parts = first.split(separator: ".").compactMap { Int($0) }
             guard let major = parts.first else { return true }
+            let minor = parts.dropFirst().first ?? 0
+            #if !compiler(>=6.4.4)
+            if (major, minor) > Self.newestSDK { return false }
+            #endif
             return ProcessInfo.processInfo.isOperatingSystemAtLeast(
-                OperatingSystemVersion(majorVersion: major, minorVersion: parts.dropFirst().first ?? 0, patchVersion: 0)
+                OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
             )
         }
     }
