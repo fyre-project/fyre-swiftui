@@ -238,13 +238,12 @@ struct OfferTests {
         let size = CGSize(width: 320, height: 240)
         let stock = HostedWindow(preview.list(list), size: size)
         #expect(await waitUntil { stock.hasAppeared && stock.offerOfFirstRow != nil })
-        let offer = stock.offerOfFirstRow
-        let (expected, note) = stock.window.outlineView?.dragPicture(row: 0) ?? (nil, "no outline view")
+        let (offer, expected) = (stock.offerOfFirstRow, stock.window.outlineView?.pictureOfDrag(row: 0))
         stock.close()
-        // Without this, the test would prove nothing.
-        if preview == .card, list != .reorderable {
-            let rendered = expected == nil ? ImageRenderer(content: SwiftUI.Color.red.frame(width: 77, height: 33)).nsImage?.size : nil
-            #expect(expected != nil, "\(note) renderer=\(rendered.map { "\($0)" } ?? "nil")")
+        // Without this, the test would prove nothing. Before macOS 27.3, SwiftUI's list does not ask the dragging session for
+        // its items (measured on 26.7.3 and 27.0.1), so SwiftUI itself shows the row instead of the preview.
+        if #available(macOS 27.3, *), preview == .card, list != .reorderable {
+            #expect(expected != nil)
         }
 
         // On macOS 27.0, a `reorderable()` `ForEach` with a branch only offers list reorder, and a `<Group>` can hold any number of rows.

@@ -36,50 +36,21 @@ extension NSTableView {
     /// The picture under the pointer while the user drags a row. `nil` if the row cannot be dragged, or if AppKit shows the row itself, which it draws
     /// before it asks SwiftUI for something else. No drag starts.
     func pictureOfDrag(row: Int) -> Drawing? {
-        dragPicture(row: row).drawing
-    }
-
-    /// As ``pictureOfDrag(row:)``, with what AppKit and SwiftUI did if there was no preview.
-    func dragPicture(row: Int) -> (drawing: Drawing?, note: String) {
         guard let outline = self as? NSOutlineView, let item = outline.item(atRow: row), let source = outline.dataSource,
-              let writer = source.outlineView?(outline, pasteboardWriterForItem: item), let session = PictureSession.shared else {
-            return (nil, "no writer or session")
-        }
+              let writer = source.outlineView?(outline, pasteboardWriterForItem: item), let session = PictureSession.shared else { return nil }
         let itself = NSImage(size: rect(ofRow: row).size), pasteboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
         pasteboard.writeObjects([writer])
         let dragged = NSDraggingItem(pasteboardWriter: writer)
         dragged.setDraggingFrame(rect(ofRow: row), contents: itself)
-        (session.item, session.pasteboard, session.enumerated) = (dragged, pasteboard, false)
+        (session.item, session.pasteboard) = (dragged, pasteboard)
         defer { (session.item, session.pasteboard) = (nil, nil) }
         let point = window?.convertPoint(toScreen: middle(ofRow: row)) ?? middle(ofRow: row)
         source.outlineView?(outline, draggingSession: session, willBeginAt: point, forItems: [item])
         defer { source.outlineView?(outline, draggingSession: session, endedAt: .zero, operation: []) }
-        let scale = window?.backingScaleFactor ?? 2
-        let components = dragged.imageComponents ?? []
-        for component in components {
-            if let image = component.contents as? NSImage, image !== itself,
-               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-               let drawing = Drawing(cgImage, scale: scale)
-            {
-                return (drawing, "")
-            }
-            if let contents = component.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID,
-               let drawing = Drawing(unsafeBitCast(contents as AnyObject, to: CGImage.self), scale: scale)
-            {
-                return (drawing, "")
-            }
-        }
-        let kinds = components.map { component -> String in
-            if let image = component.contents as? NSImage {
-                let hasCG = image.cgImage(forProposedRect: nil, context: nil, hints: nil) != nil
-                return image === itself ? "itself" : "NSImage(\(image.size), cg:\(hasCG))"
-            }
-            return component.contents.map { "\(type(of: $0))" } ?? "nil"
-        }
-        let hasMetadataTrait = _typeByName("7SwiftUI32ListCellDraggingMetadataTraitKeyV") != nil
-        return (nil, "enumerated=\(session.enumerated) components=[\(kinds.joined(separator: ", "))] hasMetadataTrait=\(hasMetadataTrait)")
+        guard let picture = dragged.imageComponents?.first?.contents as? NSImage, picture !== itself else { return nil }
+        return picture.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { Drawing($0, scale: window?.backingScaleFactor ?? 2) }
     }
 
     /// Drops something on a row, and says whether the view takes it. The caller releases the pasteboard of the drag
@@ -138,7 +109,6 @@ private final class PictureSession: NSDraggingSession {
 
     var item: NSDraggingItem?
     var pasteboard: NSPasteboard?
-    var enumerated = false
 
     override var draggingPasteboard: NSPasteboard { pasteboard ?? NSPasteboard(name: .init("fyre-test")) }
     override var draggingFormation: NSDraggingFormation { get { .default } set {} }
@@ -147,7 +117,6 @@ private final class PictureSession: NSDraggingSession {
         options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
         searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
     ) {
-        enumerated = true
         var stop = ObjCBool(false)
         if let item { block(item, 0, &stop) }
     }
