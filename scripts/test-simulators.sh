@@ -330,7 +330,7 @@ for plan in json.load(open(sys.argv[1], encoding="utf-8"))["values"]:
     for test in plan["enabledTests"]:
         suite = test["identifier"].rsplit("/", 1)[0]
         suites[suite] = suites.get(suite, 0) + 1
-for suite in sorted(suites, key=lambda suite: suite.split("/")[1] not in only_here):
+for suite in sorted(suites, key=lambda suite: suite.rsplit("/", 1)[-1] not in only_here):
     print(suite, suites[suite])
 PY
 }

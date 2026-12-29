@@ -95,9 +95,18 @@ run() {
   return "$status"
 }
 
+# Turns a suite or test name into a `.log` path that GitHub's artifact upload accepts.
+# `actions/upload-artifact` forbids `" : < > | * ? \r \n`, and `/` or `\` would split the path.
+log_file() {
+  local name
+  name="$(printf '%s' "$1" | LC_ALL=C tr '/":<>|*?\\\r\n' '._')"
+  printf '%s/%s.log\n' "$LOG_DIR" "$name"
+}
+
 # Runs one suite or one test, and says how that went and how long it took.
 run_one() {
-  local log="$LOG_DIR/${1//\//.}.log" pattern code=0
+  local log pattern code=0
+  log="$(log_file "$1")"
   # The dots and brackets of the name are no pattern.
   pattern="^$(printf '%s' "$1" | sed 's/[.()]/\\&/g')"
   if [[ "$1" != */* ]]; then pattern+="/"; fi
