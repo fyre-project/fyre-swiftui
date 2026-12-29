@@ -24,8 +24,12 @@ struct ViewReference: View, SyntaxConvertible {
 
     var body: some View {
         if let reference, let node {
-            let _ = Self.reportMissingTemplate(reference, of: node, in: session)
-            node.childrenViews(in: reference, default: false)
+            if node.isEvicted {
+                EmptyView()
+            } else {
+                let _ = Self.reportMissingTemplate(reference, of: node, in: session)
+                node.childrenViews(in: reference, default: false)
+            }
         } else {
             if let reference {
                 let _ = FyreDiagnostics.emit(
@@ -43,7 +47,7 @@ struct ViewReference: View, SyntaxConvertible {
 
     /// Says it if `node` has no element in this template.
     static func reportMissingTemplate(_ name: String, of node: FyreNode, in session: FyreTabSession?) {
-        guard !node.children.contains(where: { $0.templateName == name }) else { return }
+        guard !node.isEvicted, !node.children.contains(where: { $0.templateName == name }) else { return }
         FyreDiagnostics.emit(
             code: .tag003,
             message: "Modifier referenced template slot '\(name)', but no direct child with template=\"\(name)\" was found.",

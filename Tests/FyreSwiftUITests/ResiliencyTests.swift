@@ -1273,6 +1273,67 @@ struct FyreDiagnosticsTests {
         #expect(events.contains { $0.code == "FYRE-ENV-001" && $0.message.contains("navigate(to:") })
     }
 
+    @Test("Evicted nodes whose raw children were drained do not falsely emit FYRE-TAG-003 during deferred ornament or toolbar teardown (#515)")
+    func evictedNodeTemplateSlotDoesNotEmitMissingSlotDiagnostic() async {
+        var events: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { event in
+            if event.code == "FYRE-TAG-003"
+                && (event.message.contains("evictedOrnament515") || event.message.contains("evictedToolbar515"))
+            {
+                events.append(event)
+            }
+        }
+        defer {
+            FyreDiagnostics.removeObserver(token)
+        }
+
+        let ornamentChild = FyreNode(
+            id: 5152,
+            kind: .element,
+            tagName: "HStack",
+            attributes: ["template": "evictedOrnament515"]
+        )
+        let toolbarChild = FyreNode(
+            id: 5153,
+            kind: .element,
+            tagName: "ToolbarItem",
+            attributes: ["template": "evictedToolbar515"]
+        )
+        let node = FyreNode(
+            id: 5151,
+            kind: .element,
+            tagName: "VStack",
+            attributes: ["id": "stage-vision-root"],
+            children: [ornamentChild, toolbarChild]
+        )
+
+        // Simulate FyreNodeStore.applyOp(.resetDocument) / removeSubtree eviction
+        // draining rawChildren while SwiftUI still evaluates an ornament/toolbar teardown closure.
+        _ = node.drainRawChildrenForEviction()
+
+        let ornamentView = SwiftUI.VStack {
+            ViewReference(reference: "evictedOrnament515")
+            SwiftUI.Text("Tearing down")
+        }
+        .environment(node)
+        await expectMatch(ornamentView, size: CGSize(width: 200, height: 80)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Tearing down")
+            }
+        }
+
+        let toolbarItems = FyreToolbarContent.resolveToolbarItems(
+            reference: "evictedToolbar515",
+            node: node,
+            session: nil
+        )
+        #expect(toolbarItems.isEmpty)
+
+        await Task.yield()
+        await Task.yield()
+        #expect(events.isEmpty, "Evicted nodes must not emit false-positive FYRE-TAG-003 diagnostics: \(events)")
+    }
+
     @Test("Presentation & pop watchdogs flag stalled SwiftUI sheets (FYRE-NAV-001) and stuck destinations (FYRE-NAV-002)")
     func navigationWatchdogsFlagStalledSheetAndPopTransitions() async throws {
         var events: [FyreDiagnosticEvent] = []

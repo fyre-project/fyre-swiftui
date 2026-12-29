@@ -68,6 +68,7 @@ struct FyreToolbarContent: ToolbarContent {
             )
             return []
         }
+        guard !node.isEvicted else { return [] }
 
         let direct = node.childNodes(in: reference, default: false)
         if !node.children.contains(where: { $0.templateName == reference }) {
