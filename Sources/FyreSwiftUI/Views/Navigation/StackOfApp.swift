@@ -37,20 +37,20 @@ struct StackOfApp<Content: View>: View {
             content(.outside)
         case .stack:
             FollowsTab(nextItem, of: session, in: NativeStack(above: stackBelow)) { next, stack in
-                content(.stack).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
+                content(.stack).correctsBar().modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
                     .navigationDestination(item: next) { destination($0).environment(\.fyreStackBelow, stack) }
             }
         case .column where item == nil:
             // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
             FollowsTab(items, of: session, changesAtOnce: true) { items, stack in
                 SwiftUI.NavigationStack(path: items) {
-                    content(.column).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
+                    content(.column).correctsBar().modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
                         .navigationDestination(for: FyreStackItem.self, destination: destination)
                 }
             }
             .modifier(ChangesInPlace(session: session))
         case .column:
-            content(.column)
+            content(.column).correctsBar()
         case nil where canOpenPages:
             #if os(watchOS)
             SwiftUI.Color.clear.onAppear { self.place = .stack }
