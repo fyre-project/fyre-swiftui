@@ -67,13 +67,21 @@ struct SheetOnSheetTests {
         let expected = try await run(StockApp(), first: first, second: second)
         let pictures = try await run(try await PagesOfEngine(), first: first, second: second)
         for (step, (picture, expected)) in zip(pictures, expected).enumerated() {
+            #if os(macOS)
             guard let expected else { continue }
+            #else
+            let expected = try #require(expected)
+            #endif
+            #expect(!expected.isBlank, "Step \(step + 1) drew nothing")
             let picture = try #require(picture)
             guard !picture.looksLike(expected) else { continue }
             Issue.record("Step \(step + 1) differs by \(picture.difference(from: expected))")
             for (drawing, name) in [(picture, "client"), (expected, "swiftui")] {
                 if let png = drawing.png { Attachment.record(png, named: "\(first)-\(second)-\(step + 1)-\(name).png") }
             }
+        }
+        if expected.count >= 2, let before = expected[0], let both = expected[1] {
+            #expect(!before.looksLike(both), "Both steps drew the same picture")
         }
     }
 

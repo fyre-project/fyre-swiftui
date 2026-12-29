@@ -413,12 +413,21 @@ public final class HostedWindow<Content: View> {
         hosting.view.layoutIfNeeded()
     }
 
-    /// What the window shows now.
+    /// What the window shows now. On visionOS, a sheet or a cover has a window of its own, so this draws the one in front.
     public func draw() -> Drawing? {
         layout()
+        #if os(visionOS)
+        let target = sequence(first: hosting as UIViewController, next: \.presentedViewController)
+            .compactMap { $0.viewIfLoaded?.window }
+            .last ?? window
+        if target !== window { target.layoutIfNeeded() }
+        #else
+        let target = window
+        #endif
+        guard !target.bounds.isEmpty else { return nil }
         var isDrawn = false
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            isDrawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        let image = UIGraphicsImageRenderer(bounds: target.bounds).image { _ in
+            isDrawn = target.drawHierarchy(in: target.bounds, afterScreenUpdates: true)
         }
         return isDrawn ? image.cgImage.flatMap { Drawing($0, scale: image.scale) } : nil
     }
