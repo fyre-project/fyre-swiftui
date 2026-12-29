@@ -15,9 +15,7 @@ struct PublicAPITests {
     func declarations(module: String) async throws {
         let output = FileManager.default.temporaryDirectory.appending(path: "\(module)-\(UUID()).swift")
         defer { try? FileManager.default.removeItem(at: output) }
-        await onOwnThread {
-            do { try Self.printInterface(of: module, to: output) } catch { Issue.record(error) }
-        }
+        try await Self.printInterface(of: module, to: output)
         let exported = Self.declarations(in: try String(contentsOf: output, encoding: .utf8))
         #expect(!exported.isEmpty)
 
@@ -42,9 +40,11 @@ struct PublicAPITests {
         let output = Pipe(), process = Process()
         process.executableURL = URL(filePath: "/usr/bin/xcode-select")
         process.arguments = ["--print-path"]
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil, let path = try? output.fileHandleForReading.readToEnd() else { return nil }
+        try? output.fileHandleForReading.close()
         let xcode = URL(filePath: String(decoding: path, as: UTF8.self).trimmingCharacters(in: .newlines))
         let needed = [xcode.appending(path: tool), products.appending(path: "FyreBridge.swiftmodule")]
         return needed.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? xcode : nil
@@ -52,7 +52,7 @@ struct PublicAPITests {
 
     private static let tool = "Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-synthesize-interface"
 
-    private static func printInterface(of module: String, to output: URL) throws {
+    private static func printInterface(of module: String, to output: URL) async throws {
         let xcode = try #require(compiler)
         #if arch(arm64)
         let target = "arm64-apple-macos26.0"
@@ -68,8 +68,11 @@ struct PublicAPITests {
             // The first run fills this folder, which takes a minute.
             "-module-cache-path", products.deletingLastPathComponent().appending(path: "PublicAPI-ModuleCache").path,
         ]
+        process.standardInput = FileHandle.nullDevice
+        let (terminated, finish) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in finish.finish() }
         try process.run()
-        process.waitUntilExit()
+        for await _ in terminated {}
         try #require(process.terminationStatus == 0)
     }
 
