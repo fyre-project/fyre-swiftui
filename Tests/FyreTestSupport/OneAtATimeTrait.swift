@@ -1,5 +1,8 @@
+import Foundation
 #if os(macOS)
 import AppKit
+#elseif os(iOS) && !targetEnvironment(simulator)
+import UIKit
 #endif
 import FyreCraneMock
 #if SWIFT_PACKAGE
@@ -72,6 +75,10 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
                     await closeWindows(leftBy: test)
                     emptyQueue()
                 }
+                #elseif os(iOS) && !targetEnvironment(simulator)
+                // Keep the screen on before any thermal pause or non-window suite, so the device does not lock.
+                UIApplication.shared.isIdleTimerDisabled = true
+                await ThermalPause.shared.waitIfWarm()
                 #endif
                 try await function()
             }
@@ -134,6 +141,119 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
 extension Trait where Self == OneAtATimeTrait {
     /// Runs the tests of this suite one by one, and never at the same time as another suite with this trait.
     public static var oneAtATime: Self { Self() }
+}
+
+/// Waits before a test while a physical iOS device is warm (`.fair`), so sustained work does not push it
+/// into `.serious`. On iPadOS 26.7, `thermalmonitord` transitions the thermal state on a 5-second cadence,
+/// and crossing `.fair` to `.serious` ends an XCTest host app with `SIGKILL` (#269).
+///
+/// Standalone apps are not terminated on that transition; this guard keeps test runs on a warm iPad from
+/// triggering it. If the device is already cool (`.nominal`) or already past the transition (`.serious` or
+/// `.critical`), waiting returns at once. If waiting reaches `limit` while still `.fair` (for example in a
+/// warm room), later calls skip pausing until the state leaves `.fair` or `retryAfter` has passed.
+@MainActor
+public final class ThermalPause {
+    public static let shared = ThermalPause()
+
+    private let thermalState: @MainActor () -> ProcessInfo.ThermalState
+    private let notifications: NotificationCenter
+    private let limit: Duration
+    private let retryAfter: Duration
+    private var gaveUpAt: ContinuousClock.Instant?
+
+    public init(
+        thermalState: @escaping @MainActor () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
+        notifications: NotificationCenter = .default,
+        limit: Duration = .seconds(120),
+        retryAfter: Duration = .seconds(300)
+    ) {
+        self.thermalState = thermalState
+        self.notifications = notifications
+        self.limit = limit
+        self.retryAfter = retryAfter
+    }
+
+    /// Waits while the device is in `.fair`, until its thermal state changes or `limit` expires.
+    /// Returns whether the device is cool (`.nominal`) when waiting ends.
+    @discardableResult
+    public func waitIfWarm() async -> Bool {
+        let current = thermalState()
+        guard current == .fair else {
+            gaveUpAt = nil
+            return current == .nominal
+        }
+        if let gaveUpAt, gaveUpAt.duration(to: .now) < retryAfter {
+            return false
+        }
+        let didLeaveFair = await waitUntilNotFair()
+        gaveUpAt = didLeaveFair ? nil : .now
+        return thermalState() == .nominal
+    }
+
+    private func waitUntilNotFair() async -> Bool {
+        let wait = ThermalWait(notifications: notifications)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                wait.start(continuation: continuation, thermalState: thermalState, limit: limit)
+            }
+        } onCancel: {
+            Task { @MainActor in
+                wait.finish(false)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class ThermalWait {
+    private let notifications: NotificationCenter
+    private var continuation: CheckedContinuation<Bool, Never>?
+    private var observer: (any NSObjectProtocol)?
+    private var timer: Task<Void, Never>?
+
+    init(notifications: NotificationCenter) {
+        self.notifications = notifications
+    }
+
+    func start(
+        continuation: CheckedContinuation<Bool, Never>,
+        thermalState: @escaping @MainActor () -> ProcessInfo.ThermalState,
+        limit: Duration
+    ) {
+        self.continuation = continuation
+        if Task.isCancelled {
+            finish(false)
+            return
+        }
+        observer = notifications.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if thermalState() != .fair { self?.finish(true) }
+            }
+        }
+        // Re-check after registering the observer so a notification posted just before is not missed.
+        if thermalState() != .fair {
+            finish(true)
+            return
+        }
+        timer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: limit)
+            self?.finish(thermalState() != .fair)
+        }
+    }
+
+    func finish(_ didLeaveFair: Bool) {
+        guard let continuation else { return }
+        self.continuation = nil
+        if let observer { notifications.removeObserver(observer) }
+        observer = nil
+        timer?.cancel()
+        timer = nil
+        continuation.resume(returning: didLeaveFair)
+    }
 }
 
 /// The suites wait here for their turn, first come, first served.
