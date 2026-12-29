@@ -61,6 +61,79 @@ struct TestSupportTests {
         #expect(events.map(\.code) == ["FYRE-MOD-001"])
     }
 
+    @Test("ThermalPause returns at once when the device is cool or already past fair")
+    func thermalPauseSkipsCoolAndSerious() async {
+        let center = NotificationCenter()
+        let cool = ThermalPause(thermalState: { .nominal }, notifications: center, limit: .seconds(10))
+        let startCool = ContinuousClock.now
+        #expect(await cool.waitIfWarm())
+        #expect(startCool.duration(to: .now) < .seconds(2))
+
+        let serious = ThermalPause(thermalState: { .serious }, notifications: center, limit: .seconds(10))
+        let startSerious = ContinuousClock.now
+        #expect(await !serious.waitIfWarm())
+        #expect(startSerious.duration(to: .now) < .seconds(2))
+    }
+
+    @Test("ThermalPause waits while the device is fair, and resumes as soon as it cools")
+    func thermalPauseWaitsUntilNominal() async {
+        let center = NotificationCenter()
+        let state = ThermalStateBox(.fair)
+        let pause = ThermalPause(thermalState: { state.value }, notifications: center, limit: .seconds(10))
+        var hasResumed = false
+        let waiter = Task { @MainActor in
+            let cooled = await pause.waitIfWarm()
+            hasResumed = true
+            return cooled
+        }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(!hasResumed)
+
+        // A notification while still warm does not end the pause.
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        for _ in 0..<10 { await Task.yield() }
+        #expect(!hasResumed)
+
+        state.value = .nominal
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        #expect(await waiter.value)
+        #expect(hasResumed)
+    }
+
+    @Test("ThermalPause backs off after hitting its limit, and waits again once the device cools")
+    func thermalPauseBacksOffAfterLimit() async {
+        let center = NotificationCenter()
+        let state = ThermalStateBox(.fair)
+        let pause = ThermalPause(
+            thermalState: { state.value },
+            notifications: center,
+            limit: .milliseconds(400),
+            retryAfter: .seconds(60)
+        )
+        #expect(await !pause.waitIfWarm())
+
+        // Still warm right after timing out: do not stall the next test.
+        let skipped = ContinuousClock.now
+        #expect(await !pause.waitIfWarm())
+        #expect(skipped.duration(to: .now) < .milliseconds(200))
+
+        // Once the device leaves fair, returning to fair waits again.
+        state.value = .nominal
+        #expect(await pause.waitIfWarm())
+        state.value = .fair
+        var hasResumed = false
+        let waiter = Task { @MainActor in
+            let cooled = await pause.waitIfWarm()
+            hasResumed = true
+            return cooled
+        }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(!hasResumed)
+        state.value = .nominal
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        #expect(await waiter.value)
+    }
+
     #if os(macOS)
     @Test("What an engine saves in a test goes into a folder of this test run, and not into those of the user")
     func filesOfTheUserStayAsTheyAre() throws {
@@ -173,6 +246,13 @@ struct SecondTurnTests {
     func isAlone(_: Int) async {
         #expect(await Room.stayAlone())
     }
+}
+
+@MainActor
+private final class ThermalStateBox {
+    var value: ProcessInfo.ThermalState
+
+    init(_ value: ProcessInfo.ThermalState) { self.value = value }
 }
 
 /// A place where tests that run at the same time meet.
