@@ -4,7 +4,9 @@ import Testing
 import FyreBridge
 import FyreCraneMock
 @testable import FyreSwiftUI
+#if SWIFT_PACKAGE
 import FyreTestSupport
+#endif
 
 /// On a watch, the system does not say when an alert or a sheet has finished opening.
 /// A slow watch or busy simulator can need more than one second, and a stall on the main thread must not use up the wait.
