@@ -67,8 +67,8 @@ enum SlateStylesheets {
         --card-radius: 14;
         --hero-radius: 16;
         --inset-radius: 10;
-        --bar-pad-x: 12;
-        --bar-pad-y: 6;
+        --bar-pad-x: 8;
+        --bar-pad-y: 3;
         --badge-pad-x: 10;
         --badge-pad-y: 4;
         --divider-height: 1;
@@ -302,7 +302,7 @@ enum SlateStylesheets {
         }
 
         .slate-badge {
-            font(.caption2);
+            font(.footnote);
             fontWeight(.semibold);
             foregroundStyle(var(--ink-primary));
             padding(.horizontal, var(--badge-pad-x));
@@ -311,7 +311,7 @@ enum SlateStylesheets {
         }
 
         .slate-badge-live {
-            font(.caption2);
+            font(.footnote);
             bold();
             foregroundStyle(var(--status-live-ink));
             padding(.horizontal, var(--badge-pad-x));
@@ -346,8 +346,14 @@ enum SlateStylesheets {
             font(.subheadline);
             fontWeight(.medium);
             foregroundStyle(var(--ink-secondary));
-            padding(.horizontal, 10);
-            padding(.vertical, 5);
+        }
+
+        .slate-theme-pill-label {
+            padding(.horizontal, 8);
+            frame(minWidth: 44, minHeight: 44);
+            contentShape(.rect);
+            lineLimit(1);
+            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -387,6 +393,13 @@ enum SlateStylesheets {
                 padding(.vertical, var(--bar-pad-y));
                 background(var(--surface-subtle), in: .rect(cornerRadius: 12, style: .continuous));
             }
+
+            .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 6);
+                padding(.vertical, 4);
+                lineLimit(1);
+            }
         }
     }
 
@@ -422,6 +435,14 @@ enum SlateStylesheets {
                 buttonBorderShape(.capsule);
                 font(.subheadline);
                 fontWeight(.semibold);
+
+                & .slate-theme-pill-label {
+                    reset;
+                    padding(.horizontal, 6);
+                    frame(minWidth: 44, minHeight: 30);
+                    lineLimit(1);
+                    minimumScaleFactor(0.8);
+                }
             }
         }
     }
@@ -618,8 +639,14 @@ enum SlateStylesheets {
             font(.system(size: var(--caption-size), weight: .semibold));
             tracking(0.5);
             foregroundStyle(var(--ink-secondary));
-            padding(.horizontal, 12);
-            padding(.vertical, 6);
+        }
+
+        .slate-theme-pill-label {
+            padding(.horizontal, 8);
+            frame(minWidth: 44, minHeight: 44);
+            contentShape(.rect);
+            lineLimit(1);
+            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -635,6 +662,15 @@ enum SlateStylesheets {
         .slate-alert-success {
             font(.system(size: var(--caption-size), weight: .semibold));
             foregroundStyle(var(--status-success));
+        }
+
+        @media (target: watchos) {
+            .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 6);
+                padding(.vertical, 4);
+                lineLimit(1);
+            }
         }
     }
 
@@ -677,6 +713,20 @@ enum SlateStylesheets {
                 foregroundStyle(var(--accent-ink));
                 font(.system(size: var(--caption-size), weight: .bold));
                 tracking(0.5);
+
+                & .slate-theme-pill-label {
+                    reset;
+                    padding(.horizontal, 6);
+                    frame(minWidth: 44, minHeight: 30);
+                    lineLimit(1);
+                    minimumScaleFactor(0.8);
+                }
+            }
+        }
+
+        @supports (scrollContentBackground(.hidden)) {
+            .slate-form {
+                scrollContentBackground(.hidden);
             }
         }
     }
@@ -850,8 +900,14 @@ enum SlateStylesheets {
             tracking(0.6);
             textCase(.uppercase);
             foregroundStyle(var(--ink-secondary));
-            padding(.horizontal, 12);
-            padding(.vertical, 6);
+        }
+
+        .slate-theme-pill-label {
+            padding(.horizontal, 8);
+            frame(minWidth: 44, minHeight: 44);
+            contentShape(.rect);
+            lineLimit(1);
+            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -867,6 +923,15 @@ enum SlateStylesheets {
         .slate-alert-success {
             font(.system(size: var(--caption-size), weight: .semibold));
             foregroundStyle(var(--status-success));
+        }
+
+        @media (target: watchos) {
+            .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 6);
+                padding(.vertical, 4);
+                lineLimit(1);
+            }
         }
     }
 
@@ -948,6 +1013,20 @@ enum SlateStylesheets {
                 font(.custom("SlateCinema", size: var(--subhead-size)).bold());
                 tracking(0.6);
                 textCase(.uppercase);
+
+                & .slate-theme-pill-label {
+                    reset;
+                    padding(.horizontal, 6);
+                    frame(minWidth: 44, minHeight: 30);
+                    lineLimit(1);
+                    minimumScaleFactor(0.8);
+                }
+            }
+        }
+
+        @supports (scrollContentBackground(.hidden)) {
+            .slate-form {
+                scrollContentBackground(.hidden);
             }
         }
     }

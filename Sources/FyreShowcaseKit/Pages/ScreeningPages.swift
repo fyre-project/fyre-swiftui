@@ -129,6 +129,8 @@ enum ScreeningPages {
         )
         let castList = SlateCatalog.vmlEscape(film.cast.joined(separator: " · "))
 
+        let formatA11y = SlateCatalog.vmlEscape(formatAccessibilityLabel(film.format))
+        let ratioA11y = SlateCatalog.vmlEscape(aspectRatioAccessibilityLabel(film.aspectRatio))
         let headerLayout: String
         if isCompact {
             headerLayout = """
@@ -137,10 +139,10 @@ enum ScreeningPages {
                 <Text class="slate-title">\(escapedTitle)</Text>
                 <Text class="slate-subhead">\(SlateCatalog.vmlEscape(film.director)) · \(film.year) · \(film.runtimeMinutes) min</Text>
                 <HStack spacing="8">
-                  <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.format))</Text>
-                  <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
-                  <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
+                  <Text class="slate-badge" aria-label="\(formatA11y)">\(SlateCatalog.vmlEscape(film.format))</Text>
+                  <Text class="slate-badge" aria-label="\(ratioA11y)">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
                 </HStack>
+                <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
                 <Text style="font(.body).foregroundStyle(.secondary)">\(SlateCatalog.vmlEscape(film.logline))</Text>
             \(actionControls)
               </VStack>
@@ -153,8 +155,8 @@ enum ScreeningPages {
                   <Text class="slate-title">\(escapedTitle)</Text>
                   <Text class="slate-subhead">\(SlateCatalog.vmlEscape(film.director)) · \(film.year) · \(film.runtimeMinutes) min</Text>
                   <HStack spacing="8">
-                    <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.format))</Text>
-                    <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
+                    <Text class="slate-badge" aria-label="\(formatA11y)">\(SlateCatalog.vmlEscape(film.format))</Text>
+                    <Text class="slate-badge" aria-label="\(ratioA11y)">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
                     <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.status))</Text>
                     <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
                   </HStack>
@@ -282,17 +284,6 @@ enum ScreeningPages {
         let heroPad = isTV ? 30 : (isWatch ? 12 : 22)
         let heroRadius = isTV ? 22 : 16
         let gradeHex = SlateCatalog.sanitizedHex(film.gradeHex)
-
-        let meshOpacity: String
-        switch state.theme {
-        case .cinema:
-            meshOpacity = "0.24"
-        case .editorial:
-            meshOpacity = "0.10"
-        case .system:
-            meshOpacity = "0.06"
-        }
-
         let meshColors = "\(gradeHex),#1b2430,#0f141b,#141a22,\(gradeHex),#0b0e14"
         let zoomSourceModifier = supportsZoom
             ? ".matchedTransitionSource(id: 'poster-\(escapedSlug)', in: screeningZoom)"
@@ -308,7 +299,7 @@ enum ScreeningPages {
 
         let posterView: String
         if isCompact {
-            let posterHeight = isWatch ? 120 : 210
+            let posterHeight = isWatch ? 120 : 184
             let frameModifier = "frame(minWidth: 0, maxWidth: .infinity, minHeight: \(posterHeight), maxHeight: \(posterHeight))"
             posterView = asyncPosterMarkup(
                 url: film.posterURL,
@@ -363,10 +354,8 @@ enum ScreeningPages {
             actionsBlock = """
               <VStack alignment="leading" spacing="8">
                 \(watchDailyLink)
-                <HStack spacing="8">
-                  \(watchlistButton)
-                  \(bookButton)
-                </HStack>
+                \(watchlistButton)
+                \(bookButton)
               </VStack>
             """
         } else {
@@ -379,15 +368,32 @@ enum ScreeningPages {
             """
         }
 
+        let formatA11y = SlateCatalog.vmlEscape(formatAccessibilityLabel(film.format))
+        let ratioA11y = SlateCatalog.vmlEscape(aspectRatioAccessibilityLabel(film.aspectRatio))
+        let badgesBlock: String
+        if isCompact {
+            badgesBlock = """
+              <HStack spacing="8">
+                <Text class="slate-badge" aria-label="\(formatA11y)">\(SlateCatalog.vmlEscape(film.format))</Text>
+                <Text class="slate-badge" aria-label="\(ratioA11y)">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
+              </HStack>
+              <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
+            """
+        } else {
+            badgesBlock = """
+              <HStack spacing="8">
+                <Text class="slate-badge" aria-label="\(formatA11y)">\(SlateCatalog.vmlEscape(film.format))</Text>
+                <Text class="slate-badge" aria-label="\(ratioA11y)">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
+                <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
+              </HStack>
+            """
+        }
+
         let metadataBlock = """
           <VStack alignment="leading" spacing="10">
             <Text class="slate-title">\(escapedTitle)</Text>
             <Text class="slate-subhead">\(SlateCatalog.vmlEscape(film.director)) · \(film.year) · \(film.runtimeMinutes) min</Text>
-            <HStack spacing="8">
-              <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.format))</Text>
-              <Text class="slate-badge">\(SlateCatalog.vmlEscape(film.aspectRatio))</Text>
-              <Text class="slate-timecode">\(SlateCatalog.vmlEscape(film.screeningTime))</Text>
-            </HStack>
+        \(badgesBlock)
             <Text style="font(.body).foregroundStyle(.secondary)">\(SlateCatalog.vmlEscape(film.logline))</Text>
         \(actionsBlock)
           </VStack>
@@ -411,11 +417,21 @@ enum ScreeningPages {
             """
         }
 
+        if state.theme == .cinema {
+            return """
+            <ZStack id="screening-hero" class="slate-hero" data-pad="0" data-radius="\(heroRadius)" alignment="leading">
+              <MeshGradient width="3" height="2" points="[[0, 0], [0.5, 0], [1, 0], [0, 1], [0.5, 1], [1, 1]]" colors="\(meshColors)" colorSpace="perceptual" style="opacity(0.24).clipShape(.rect(cornerRadius: \(heroRadius), style: .continuous))" />
+              <VStack alignment="leading" spacing="0" style="padding(\(heroPad))">
+            \(heroForeground)
+              </VStack>
+            </ZStack>
+            """
+        }
+
         return """
-        <ZStack id="screening-hero" class="slate-hero" data-pad="\(heroPad)" data-radius="\(heroRadius)" alignment="leading">
-          <MeshGradient width="3" height="2" points="[[0, 0], [0.5, 0], [1, 0], [0, 1], [0.5, 1], [1, 1]]" colors="\(meshColors)" colorSpace="perceptual" style="opacity(\(meshOpacity)).clipShape(.rect(cornerRadius: \(heroRadius), style: .continuous))" />
+        <VStack id="screening-hero" class="slate-hero" data-pad="\(heroPad)" data-radius="\(heroRadius)" alignment="leading" spacing="0">
         \(heroForeground)
-        </ZStack>
+        </VStack>
         """
     }
 
@@ -640,10 +656,8 @@ enum ScreeningPages {
             return """
               <VStack alignment="leading" spacing="8">
                 \(bookButton)
-                <HStack spacing="8">
-                  \(watchlistButton)
-                  \(shareControl)
-                </HStack>
+                \(watchlistButton)
+                \(shareControl)
               </VStack>
             """
         }
@@ -701,6 +715,16 @@ enum ScreeningPages {
           </ZStack>
         </AsyncImage>
         """
+    }
+
+    private static func formatAccessibilityLabel(_ format: String) -> String {
+        let spoken = format.replacingOccurrences(of: "mm", with: " millimeter")
+        return "\(spoken) film format"
+    }
+
+    private static func aspectRatioAccessibilityLabel(_ ratio: String) -> String {
+        let spoken = ratio.replacingOccurrences(of: ":", with: " to ")
+        return "Aspect ratio \(spoken)"
     }
 
     private static func singleQuotedModifierLiteral(_ raw: String) -> String {

@@ -38,14 +38,14 @@ enum SlateDocumentShell {
         compact: Bool,
         showSourceButton: Bool
     ) -> String {
-        let spacing = compact ? 6 : 8
+        let spacing = compact ? 4 : 8
         let pills = SlateTheme.allCases.map { candidate -> String in
             let isActive = candidate == theme
             let classes = isActive ? "slate-theme-pill active" : "slate-theme-pill"
             let label = SlateCatalog.vmlEscape(candidate.title)
             return """
               <Button id="btn-theme-\(candidate.rawValue)" class="\(classes)">
-                <Text>\(label)</Text>
+                <Text class="slate-theme-pill-label">\(label)</Text>
               </Button>
             """
         }.joined(separator: "\n")
@@ -55,8 +55,8 @@ enum SlateDocumentShell {
             let labelStyle = compact ? #" style="labelStyle(.iconOnly)""# : ""
             sourceControl = """
               <Spacer />
-              <Button id="btn-toggle-source" class="slate-theme-pill">
-                <Label systemImage="chevron.left.forwardslash.chevron.right"\(labelStyle)>
+              <Button id="btn-toggle-source" class="slate-theme-pill" aria-label="Source">
+                <Label class="slate-theme-pill-label" systemImage="chevron.left.forwardslash.chevron.right"\(labelStyle)>
                   <Text>Source</Text>
                 </Label>
               </Button>

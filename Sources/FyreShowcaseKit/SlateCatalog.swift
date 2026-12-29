@@ -226,7 +226,7 @@ enum SlateCatalog {
             director: "Nadia Okafor",
             year: 2025,
             runtimeMinutes: 121,
-            format: "35mm · 1.66:1",
+            format: "35mm",
             aspectRatio: "1.66:1",
             status: "Festival Print Ready",
             logline: "Inside a decaying Victorian botanical conservatory, a seed-bank curator fights a municipal auction by cataloging one final winter bloom.",

@@ -116,7 +116,7 @@ enum ComposerAndOnSetPages {
             <VStack alignment="leading" spacing="6" style="padding(.horizontal, 16).padding(.vertical, 10)">
                 \(themeBar)
             </VStack>
-            <Form id="composer-form" style="formStyle(.grouped)">
+            <Form id="composer-form" class="slate-form" style="formStyle(.grouped)">
                 <Section>
                     <VStack alignment="leading" spacing="4">
                         <Text class="slate-title">Scene Breakdown · \(escapedCode)</Text>
