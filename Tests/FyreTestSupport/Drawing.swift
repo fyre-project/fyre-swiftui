@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// The pixels a view draws, all in one format, so that two drawings can be compared.
@@ -138,4 +139,52 @@ public struct Drawing: Equatable, Sendable {
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
+}
+
+/// Draws `view` with an `ImageRenderer`, retrying if the picture comes back blank.
+///
+/// On a busy simulator, Metal can take several seconds to compile its pipeline on the first picture,
+/// so RenderBox's image provider times out and returns a blank image. Retrying gives Metal time to
+/// finish. Set `allowBlank` to `true` when the view itself is meant to draw nothing.
+@MainActor
+public func renderedDrawing(
+    of view: some View,
+    scale: CGFloat = 1,
+    allowBlank: Bool = false,
+    timeout: Duration = .seconds(20),
+    maximumAttempts: Int = 200
+) async -> Drawing? {
+    await renderedDrawing(allowBlank: allowBlank, timeout: timeout, maximumAttempts: maximumAttempts) {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = scale
+        return renderer.cgImage.flatMap { Drawing($0, scale: scale) }
+    }
+}
+
+/// Calls `draw` until it returns a non-blank drawing, or until `timeout` has passed or `maximumAttempts`
+/// have been tried. With `allowBlank`, any drawing counts at once.
+@MainActor
+public func renderedDrawing(
+    allowBlank: Bool = false,
+    timeout: Duration = .seconds(20),
+    maximumAttempts: Int = 200,
+    retryDelay: Duration = .milliseconds(50),
+    draw: @MainActor () -> Drawing?
+) async -> Drawing? {
+    let limit = max(1, maximumAttempts)
+    let deadline = ContinuousClock.now.advanced(by: timeout)
+    for attempt in 1...limit {
+        if let drawing = draw(), allowBlank || !drawing.isBlank {
+            return drawing
+        }
+        if attempt == limit || Task.isCancelled || (attempt >= 2 && ContinuousClock.now >= deadline) {
+            return nil
+        }
+        if attempt == 1 {
+            await Task.yield()
+        } else {
+            try? await Task.sleep(for: retryDelay)
+        }
+    }
+    return nil
 }

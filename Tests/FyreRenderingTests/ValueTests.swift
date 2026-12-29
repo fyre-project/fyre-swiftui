@@ -9,15 +9,14 @@ import FyreTestSupport
 @MainActor
 @Suite("Values of styles in pictures", .oneAtATime)
 struct ValueTests {
-    private func drawing(of view: some View) throws -> Drawing {
-        let renderer = ImageRenderer(content: view.frame(width: 120, height: 80).padding(10).background(.white))
-        return try #require(renderer.cgImage.flatMap { Drawing($0, scale: 1) })
+    private func drawing(of view: some View) async throws -> Drawing {
+        try #require(await renderedDrawing(of: view.frame(width: 120, height: 80).padding(10).background(.white)))
     }
 
     /// The shape around it has round corners, which `.concentric` follows.
-    @Test func corners() throws {
-        func framed(_ view: some View) throws -> Drawing {
-            try drawing(of: view.padding(8).background(.yellow).containerShape(.rect(cornerRadius: 30)))
+    @Test func corners() async throws {
+        func framed(_ view: some View) async throws -> Drawing {
+            try await drawing(of: view.padding(8).background(.yellow).containerShape(.rect(cornerRadius: 30)))
         }
         let shapes: [(String, ConcentricRectangle)] = [
             ("corners: .concentric", .rect(corners: .concentric)), ("corners: .fixed(20)", .rect(corners: .fixed(20))),
@@ -45,15 +44,15 @@ struct ValueTests {
                 .rect(uniformTrailingCorners: .fixed(20), topLeadingCorner: .fixed(0), bottomLeadingCorner: .fixed(9))
             ),
         ]
-        let square = try framed(Color.red.clipShape(.rect))
+        let square = try await framed(Color.red.clipShape(.rect))
         for (text, shape) in shapes {
-            let expected = try framed(Color.red.clipShape(shape))
+            let expected = try await framed(Color.red.clipShape(shape))
             #expect(!expected.looksLike(square), "\(text)")
-            #expect(try framed(Color.red.styled("clipShape(.rect(\(text)))")).looksLike(expected), "\(text)")
+            #expect(try await framed(Color.red.styled("clipShape(.rect(\(text)))")).looksLike(expected), "\(text)")
         }
     }
 
-    @Test func shapeStyles() throws {
+    @Test func shapeStyles() async throws {
         let star = Image(systemName: "star.fill"), rect = CGRect(x: 0, y: 0, width: 0.5, height: 1)
         let styles: [(String, AnyShapeStyle)] = [
             (".image(Image(systemName: 'star.fill'), scale: 2)", AnyShapeStyle(.image(star, scale: 2))),
@@ -67,10 +66,10 @@ struct ValueTests {
             (".opacity(0.4)", AnyShapeStyle(.opacity(0.4))), (".shadow(.drop(radius: 4))", AnyShapeStyle(.shadow(.drop(radius: 4)))),
             (".red.headroom(0.5)", AnyShapeStyle(Color.red.headroom(0.5))),
         ] {
-            let expected = try drawing(of: Rectangle().foregroundStyle(style))
-            #expect(try drawing(of: Rectangle().styled("foregroundStyle(\(text))")).looksLike(expected), "\(text)")
+            let expected = try await drawing(of: Rectangle().foregroundStyle(style))
+            #expect(try await drawing(of: Rectangle().styled("foregroundStyle(\(text))")).looksLike(expected), "\(text)")
         }
-        #expect(try !drawing(of: Rectangle().foregroundStyle(styles[0].1)).looksLike(drawing(of: Rectangle().foregroundStyle(styles[1].1))))
+        #expect(try await !drawing(of: Rectangle().foregroundStyle(styles[0].1)).looksLike(drawing(of: Rectangle().foregroundStyle(styles[1].1))))
     }
 
     @Test("A symbol that comes or goes", arguments: ["disappear", "drawOff.byLayer", "appear", "drawOn"])
