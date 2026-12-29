@@ -74,7 +74,11 @@ struct FyreRows: View {
 
     var body: some View {
         if reorderable != nil, let container, !container.isForm, items.allSatisfy({ isOneView($0.node) }) {
-            editable(ForEach(items) { typedRow($0.node, in: container) })
+            if container.isList {
+                editable(ForEach(items) { typedRow($0.node, in: container, ListDragPicture.self) })
+            } else {
+                editable(ForEach(items) { typedRow($0.node, in: container, NoDragPicture.self) })
+            }
         } else if isSplit, let container {
             // SwiftUI goes through all rows of a `ForEach` that is inside another one. So the first run of rows, which is
             // nearly always the longest, is not inside one.
@@ -85,21 +89,29 @@ struct FyreRows: View {
             ForEach(runs(from: end)) { run in
                 if case .rows = run.id { typedRows(at: run.range, in: container) } else { openRows(at: run.range) }
             }
+        } else if container?.isList == true {
+            mixedRows(ListDragPicture.self)
         } else {
-            editable(ForEach(items) { child in
-                if let container, !container.isForm, isOneView(child.node), !hasStyleInSwift(child.node, in: container) {
-                    row(child, in: container)
-                } else {
-                    openRows(child)
-                }
-            })
+            mixedRows(NoDragPicture.self)
         }
+    }
+
+    private func mixedRows(_ picture: (some FyreDragPicture).Type) -> some View {
+        editable(ForEach(items) { child in
+            if let container, !container.isForm, isOneView(child.node), !hasStyleInSwift(child.node, in: container) {
+                row(child, in: container, picture)
+            } else {
+                openRows(child)
+            }
+        })
     }
 
     /// A child that is one row.
     @ViewBuilder
-    private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
-        let style = FyreRowStyle(row: child.node, container: container)
+    private func row<Picture: FyreDragPicture>(
+        _ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer, _: Picture.Type
+    ) -> some View {
+        let style = FyreRowStyle<Picture>(row: child.node, container: container)
         let row = tagged(child.node, FyreRow(node: child.node, container: container).modifier(style))
         // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
         if case .element(_, let explicitID, _) = child.id {
@@ -114,16 +126,17 @@ struct FyreRows: View {
     /// Here is no `if` and no `id`. With one of them, SwiftUI goes through all rows of a long list at each change, and on
     /// macOS 27.0 a drag does not offer a `reorderable` row as an item. So every row has a tag, also where nothing asks
     /// for it.
-    private func typedRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
+    private func typedRow<Picture: FyreDragPicture>(_ child: FyreNode, in container: FyreRowContainer, _: Picture.Type) -> some View {
         FyreTypedRow(
             row: FyreRow(node: child, container: container),
-            style: FyreRowStyle(row: child, container: container),
+            style: FyreRowStyle<Picture>(row: child, container: container),
             hasStyleInSwift: hasStyleInSwift(child, in: container)
         )
     }
 
+    /// Only for a list, see ``isSplit``.
     private func typedRows(at range: Range<Int>, in container: FyreRowContainer) -> some View {
-        editable(ForEach(Array(items[range])) { typedRow($0.node, in: container) }, firstIndex: range.lowerBound)
+        editable(ForEach(Array(items[range])) { typedRow($0.node, in: container, ListDragPicture.self) }, firstIndex: range.lowerBound)
     }
 
     private func openRows(at range: Range<Int>) -> some View {
@@ -336,9 +349,9 @@ private struct FyreRow: View {
 
 /// A row that also passes on what the Swift code of an element of the app says to the list, such as `listRowBackground`.
 /// Its type says that it is one view.
-private struct FyreTypedRow: View {
+private struct FyreTypedRow<Picture: FyreDragPicture>: View {
     let row: FyreRow
-    let style: FyreRowStyle
+    let style: FyreRowStyle<Picture>
     /// Then SwiftUI has to build the row to know its style.
     let hasStyleInSwift: Bool
 
@@ -353,7 +366,7 @@ private struct FyreTypedRow: View {
 
     private struct Root: _VariadicView.ViewRoot {
         let row: FyreRow
-        let style: FyreRowStyle
+        let style: FyreRowStyle<Picture>
 
         func body(children: _VariadicView.Children) -> some View {
             SwiftUI.VStack {
