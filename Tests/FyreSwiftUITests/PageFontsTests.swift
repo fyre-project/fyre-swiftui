@@ -53,7 +53,8 @@ struct PageFontsTests {
         #expect(Set(names).count == 100)
         #expect(await waitUntil { app.registry.registeredFontCount == 2 })
         #expect(await waitUntil { names.filter(FontApp.isInCoreText) == [names[99]] })
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        #expect(remaining.count == 2, "\(remaining)")
         withExtendedLifetime(other) {}
         await app.close()
     }
