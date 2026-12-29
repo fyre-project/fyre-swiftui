@@ -472,6 +472,138 @@ struct PageInPlaceTests {
     }
     #endif
 
+    #if os(visionOS)
+    /// What the bar has on the first page, and how it goes, or comes.
+    enum ChangeOfBar: CaseIterable {
+        case titleGoes, titleGoesWithList, titleGoesByScript, buttonGoes, titleComes, buttonComes
+
+        /// The second page is also what a script leaves of the first one.
+        var pages: (first: String, second: String) {
+            func stack(_ content: String) -> String { "<NavigationStack>\(content)</NavigationStack>" }
+            let empty = stack("<VStack><Text>Text</Text></VStack>")
+            let title = "<ZStack style='navigationTitle(\"Title\")'><Text>Text</Text></ZStack>"
+            let list = "<List style='navigationTitle(\"Title\")'>\((0..<30).map { "<Text>\($0)</Text>" }.joined())</List>"
+            let button = """
+            <ZStack style='toolbar(content: :tools)'>
+                <Text>Text</Text><ToolbarItem template='tools' placement='primaryAction'><Button>Add</Button></ToolbarItem>
+            </ZStack>
+            """
+            return switch self {
+            case .titleGoes: (stack(title), empty)
+            // Without a stack of its own
+            case .titleGoesWithList: (stack(list), "<VStack><Text>Text</Text></VStack>")
+            case .titleGoesByScript: (stack("<VStack><Text>Text</Text>\(title)</VStack>"), empty)
+            case .buttonGoes: (stack(button), empty)
+            case .titleComes: (empty, stack(title))
+            case .buttonComes: (empty, stack(button))
+            }
+        }
+    }
+
+    /// The stack with the page.
+    enum StackOfBar: CaseIterable { case firstPage, pushedPage, tab, app }
+
+    private struct PageInStackOfApp: View {
+        let session: FyreTabSession
+        @State private var path = [1]
+
+        var body: some View {
+            NavigationStack(path: $path) {
+                Text("App").navigationDestination(for: Int.self) { _ in FyreView(session: session) }
+            }
+        }
+    }
+
+    /// This only looks at the views. The system can crash while a test takes pictures of a page that opens (#397).
+    @Test("On a Vision Pro, the bar gets and loses its blur at the same time as a title or a button", arguments: ChangeOfBar.allCases, StackOfBar.allCases)
+    func blurOfBar(change: ChangeOfBar, stack: StackOfBar) async throws {
+        let host = LocalVMLMockHost()
+        let start = "<NavigationStack><Text>Start</Text></NavigationStack>"
+        host.registerRoute("/start", vml: stack == .tab ? "<TabView><Tab title='Tab' systemImage='house' value='a'>\(start)</Tab></TabView>" : start)
+        host.registerRoute("/one", vml: change.pages.first)
+        host.registerRoute("/two", vml: change.pages.second)
+        func open(_ name: String) async throws -> (HostedWindow<AnyView>, FyreTabSession, BlurOfBar) {
+            let isPushed = [.pushedPage, .tab].contains(stack)
+            let session = try await FyreEngine(host: host).openTab(url: Self.url(isPushed ? "start" : name))
+            let view = stack == .app ? AnyView(PageInStackOfApp(session: session)) : AnyView(FyreView(session: session))
+            let window = HostedWindow(view, size: CGSize(width: 400, height: 600))
+            #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+            if isPushed {
+                #expect(await waitUntil { !window.isMoving })
+                session.navigate(to: Self.url(name), presentationHint: .push)
+            }
+            let bar = BlurOfBar(in: window.window)
+            #expect(await waitUntil { session.url == Self.url(name) && !window.isMoving })
+            _ = await waitUntilStill { "\(bar.content) \(bar.strength)" }
+            return (window, session, bar)
+        }
+        // How it is on the second page alone
+        let (other, otherSession, otherBar) = try await open("two")
+        let (expected, content) = (otherBar.strength, otherBar.content)
+        other.close()
+        await otherSession.engine.shutdown()
+
+        let (window, session, bar) = try await open("one")
+        // Otherwise, this could not show the difference.
+        #expect(bar.strength != expected && bar.content != content)
+        bar.start(expecting: expected, with: content)
+        if change == .titleGoesByScript {
+            let old = try #require(session.store.root?.first("ZStack"))
+            host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: old.id)])
+        } else {
+            session.navigate(to: Self.url("two"))
+        }
+        #expect(await waitUntil { bar.content == content })
+        _ = await waitUntilStill { bar.strength }
+        bar.stop()
+        #expect(bar.strength == expected)
+        #expect(bar.wrongTurns == 0)
+        window.close()
+        await session.engine.shutdown()
+    }
+
+    /// How much of its blur the bar of a window has, at the end of each turn of the run loop. That is what the user sees.
+    @MainActor
+    private final class BlurOfBar {
+        /// How many turns had what is in the bar of the second page, but not its blur.
+        private(set) var wrongTurns = 0
+        private let window: UIWindow
+        private var observer: CFRunLoopObserver?
+
+        init(in window: UIWindow) { self.window = window }
+
+        private var views: [UIView] {
+            var all: [UIView] = [window], index = 0
+            while index < all.count {
+                all += all[index].subviews
+                index += 1
+            }
+            return all
+        }
+
+        /// Its title, and how many groups of buttons it has.
+        var content: String {
+            let item = views.lazy.compactMap { ($0 as? UINavigationBar)?.topItem }.first
+            return "\(item?.title ?? "") \(item?.trailingItemGroups.count ?? 0)"
+        }
+
+        /// From 0 to 1. Only UIKit has a name for the view with the blur, and there is none without a bar.
+        var strength: CGFloat { views.first { String(describing: type(of: $0)).contains("NavigationBarBackground") }?.alpha ?? 0 }
+
+        func start(expecting expected: CGFloat, with content: String) {
+            observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.content == content, self.strength != expected else { return }
+                    self.wrongTurns += 1
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+
+        func stop() { observer.map(CFRunLoopObserverInvalidate) }
+    }
+    #endif
+
     @Test("A page that starts at its end stands exactly there when it is opened alone", arguments: [
         Content.scrollViewAtEnd, .stackAtEnd,
     ], Place.allCases)

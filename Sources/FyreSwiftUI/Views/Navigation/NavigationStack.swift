@@ -88,6 +88,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
 
     private func inThisStack(_ content: some View) -> some View {
         content
+            .correctsBar()
             .environment(\.fyreNearestStack, FyreNearestStack(id: id))
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
     }
