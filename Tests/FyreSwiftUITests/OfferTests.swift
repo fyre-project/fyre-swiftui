@@ -188,21 +188,23 @@ struct OfferTests {
             }
         }
 
+        // On macOS 27.0, a `switch` inside a `reorderable()` `ForEach` stops SwiftUI from offering the row as an item.
+        // So the `switch` stands outside the list.
         @MainActor @ViewBuilder
-        var view: some View {
+        func list(_ kind: ListOfRow) -> some View {
             let text = SwiftUI.Text("Ada"), card = SwiftUI.Color.red.frame(width: 77, height: 33)
             let other = SwiftUI.Color.blue.frame(width: 55, height: 22)
             switch self {
-            case .none: text.draggable("ada")
-            case .card: text.draggable("ada") { card }
-            case .onStack: SwiftUI.HStack { text }.draggable("ada") { card }
-            case .onGroup: SwiftUI.Group { text }.draggable("ada") { card }
-            case .outsideOfProvider: text.itemProvider { NSItemProvider(object: "bob" as NSString) }.draggable("ada") { card }
-            case .outsideOfNothing: text.itemProvider(nil).draggable("ada") { card }
-            case .inside: text.draggable("ada") { card }.draggable("bob")
-            case .outside: text.draggable("ada").draggable("bob") { card }
-            case .both: text.draggable("ada") { card }.draggable("bob") { other }
-            case .forNothing: text
+            case .none: kind.view(text.draggable("ada"))
+            case .card: kind.view(text.draggable("ada") { card })
+            case .onStack: kind.view(SwiftUI.HStack { text }.draggable("ada") { card })
+            case .onGroup: kind.view(SwiftUI.Group { text }.draggable("ada") { card })
+            case .outsideOfProvider: kind.view(text.itemProvider { NSItemProvider(object: "bob" as NSString) }.draggable("ada") { card })
+            case .outsideOfNothing: kind.view(text.itemProvider(nil).draggable("ada") { card })
+            case .inside: kind.view(text.draggable("ada") { card }.draggable("bob"))
+            case .outside: kind.view(text.draggable("ada").draggable("bob") { card })
+            case .both: kind.view(text.draggable("ada") { card }.draggable("bob") { other })
+            case .forNothing: kind.view(text)
             }
         }
     }
@@ -234,15 +236,30 @@ struct OfferTests {
     @Test("While people drag a row of a list, they see the same as in SwiftUI", arguments: Preview.allCases, ListOfRow.allCases)
     func picturesOfRow(preview: Preview, list: ListOfRow) async throws {
         let size = CGSize(width: 320, height: 240)
-        let stock = HostedWindow(list.view(preview.view), size: size)
-        #expect(await waitUntil { stock.offerOfFirstRow != nil })
-        let (offer, expected) = (stock.offerOfFirstRow, stock.window.outlineView?.pictureOfDrag(row: 0))
+        let stock = HostedWindow(preview.list(list), size: size)
+        #expect(await waitUntil { stock.hasAppeared && stock.offerOfFirstRow != nil })
+        let offer = stock.offerOfFirstRow
+        let (expected, note) = stock.window.outlineView?.dragPicture(row: 0) ?? (nil, "no outline view")
         stock.close()
         // Without this, the test would prove nothing.
-        if preview == .card, list != .reorderable { #expect(expected != nil) }
+        if preview == .card, list != .reorderable {
+            let rendered = expected == nil ? ImageRenderer(content: SwiftUI.Color.red.frame(width: 77, height: 33)).nsImage?.size : nil
+            #expect(expected != nil, "\(note) renderer=\(rendered.map { "\($0)" } ?? "nil")")
+        }
 
+        // On macOS 27.0, a `reorderable()` `ForEach` with a branch only offers list reorder, and a `<Group>` can hold any number of rows.
+        let expectedOffer = if #available(macOS 27.3, *) {
+            offer
+        } else if list == .reorderable, preview == .onGroup {
+            ["com.apple.SwiftUI.listReorder"]
+        } else {
+            offer
+        }
         let page = try await FilePage(list.vml(preview.vml))
-        #expect(await waitUntil { page.window.offerOfFirstRow == offer }, "\(page.window.offerOfFirstRow ?? []), not \(offer ?? [])")
+        #expect(
+            await waitUntil { page.window.hasAppeared && page.window.offerOfFirstRow == expectedOffer },
+            "\(page.window.offerOfFirstRow ?? []), not \(expectedOffer ?? [])"
+        )
         let actual = page.window.window.outlineView?.pictureOfDrag(row: 0)
         #expect((actual == nil) == (expected == nil), "\(actual.map { "\($0.width) x \($0.height)" } ?? "the row itself")")
         if let actual, let expected { expectMatch(actual, expected, "\(preview) \(list)") }
