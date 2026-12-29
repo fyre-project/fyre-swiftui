@@ -19,6 +19,14 @@ class ShowcaseUITestCase: XCTestCase {
         return app
     }
 
+    func open(testArgument: String) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [testArgument]
+        app.launch()
+        return app
+    }
+
     func expectToExist(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "Missing: \(element)", file: file, line: line)
     }

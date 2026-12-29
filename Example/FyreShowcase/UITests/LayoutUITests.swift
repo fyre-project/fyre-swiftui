@@ -2,7 +2,7 @@ import XCTest
 
 final class LayoutUITests: ShowcaseUITestCase {
     func testScrollPosition() {
-        let app = open("/layout")
+        let app = open(testArgument: "--controls-test")
         let button = app.buttons["Go to Row 40"]
         let rows = app.scrollViews["layout-rows"]
         scroll(.down, to: rows.staticTexts["Row 3"], in: app)

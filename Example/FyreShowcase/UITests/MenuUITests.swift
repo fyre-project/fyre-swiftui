@@ -3,7 +3,7 @@ import XCTest
 
 final class MenuUITests: ShowcaseUITestCase {
     func testMenuShowsItsButtonsAndSendsTheTap() {
-        let app = open("/buttons")
+        let app = open(testArgument: "--controls-test")
         let menu = app.buttons["Choose Action"]
         scroll(.down, to: menu, in: app)
         menu.tap()
@@ -19,7 +19,7 @@ final class MenuUITests: ShowcaseUITestCase {
 
     func testPasteButtonGivesThePageTheText() {
         UIPasteboard.general.string = "Ada"
-        let app = open("/buttons")
+        let app = open(testArgument: "--controls-test")
         let button = app.buttons["Paste"]
         scroll(.down, to: button, in: app)
         button.tap()
