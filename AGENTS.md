@@ -12,7 +12,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyreCraneMock` | The engine `crane-mock` as a `FyreEngineHost`: `LocalVMLMockHost`, `ProgrammaticMockHost`, the wire codec and the parsers. Only this target uses `CCraneMock`. `FyreSwiftUI` never imports it, because an app can bring another engine. |
 | `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, hand-written SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
-| `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
+| `Sources/FyreShowcaseKit` | **Slate** — the multiplatform indie film production & screening showcase app (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, `SlateTheme`, `SlateStylesheets`, and platform-tailored VML + VSS pages for iPhone, iPad, Mac, Apple TV, Apple Watch, and Vision Pro). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | A package with two small apps, which only see the public API: the starter app, and `QuickStart`, the one in the README. |
@@ -62,10 +62,10 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 
 ./scripts/limit.sh 45m COMMAND...                # End a command when the time is over, with everything that it has started
 
-# Run the 16-screen showcase via SwiftPM (macOS)
+# Run the Slate showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
-swift run FyrePreviewApp --route /navigation
-swift run FyrePreviewApp --route=/benchmark
+swift run FyrePreviewApp --route /production
+swift run FyrePreviewApp --route=/composer --theme=cinema
 
 # Build & launch the multiplatform Xcode app across Apple Simulators & macOS
 ./scripts/run-showcase.sh list                   # List available simulators & min OS compatibility

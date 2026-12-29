@@ -91,6 +91,9 @@ let package = Package(
                 "FyreBridge",
                 "FyreCraneMock",
                 "FyreSwiftUI",
+            ],
+            resources: [
+                .copy("Resources"),
             ]
         ),
         .executableTarget(

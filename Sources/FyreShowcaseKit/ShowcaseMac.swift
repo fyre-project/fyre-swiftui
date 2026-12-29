@@ -20,7 +20,7 @@ open class ShowcaseAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The menu commands of the showcase, for the window in front.
+/// The menu commands of the Slate showcase, for the frontmost window.
 public struct ShowcaseCommands: Commands {
     @FocusedValue(ShowcaseController.self) private var controller
 
@@ -28,28 +28,45 @@ public struct ShowcaseCommands: Commands {
 
     public var body: some Commands {
         let session = controller?.activeSession
+
         CommandGroup(after: .toolbar) {
             Button("Reload") { controller?.reloadActiveRoute() }
                 .keyboardShortcut("r")
                 .disabled(session == nil)
+
             Button(controller?.showVMLInspector == true ? "Hide Source" : "Show Source") {
                 controller?.showVMLInspector.toggle()
             }
             .keyboardShortcut("i")
             .disabled(controller == nil)
         }
+
+        CommandMenu("Theme") {
+            Button("System") { controller?.selectTheme(.system) }
+                .keyboardShortcut("1")
+                .disabled(controller == nil)
+
+            Button("Editorial") { controller?.selectTheme(.editorial) }
+                .keyboardShortcut("2")
+                .disabled(controller == nil)
+
+            Button("Cinema") { controller?.selectTheme(.cinema) }
+                .keyboardShortcut("3")
+                .disabled(controller == nil)
+        }
+
         CommandMenu("History") {
             Button("Back") { session?.goBack() }
                 .keyboardShortcut("[")
                 .disabled(session?.canGoBack != true)
+
             Button("Forward") { session?.goForward() }
                 .keyboardShortcut("]")
                 .disabled(session == nil)
-            Button("Home") {
-                if let route = controller?.selectedRoute { session?.navigate(to: route.url) }
-            }
-            .keyboardShortcut("h", modifiers: [.command, .shift])
-            .disabled(session == nil)
+
+            Button("Home") { controller?.navigateHome() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(session == nil)
         }
     }
 }

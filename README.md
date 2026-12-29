@@ -189,9 +189,9 @@ Xcode shows them, too, with the reference of the API: **Product > Build Document
 # One file with a page, a form, and a view and a modifier of the app
 swift run --package-path Example/FyreStarter FyreStarter
 
-# 16 screens with nearly everything that a page can do
+# Slate — an indie film studio & screening showcase app across all 6 Apple OSes
 swift run FyrePreviewApp
-swift run FyrePreviewApp --route /forms
+swift run FyrePreviewApp --route /composer --theme editorial
 
 # The same on an iPhone, an iPad, an Apple TV, an Apple Watch or an Apple Vision Pro
 ./scripts/run-showcase.sh list

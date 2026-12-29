@@ -11,10 +11,10 @@ class ShowcaseUITestCase: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func open(_ route: String) -> XCUIApplication {
+    func open(_ route: String, theme: String? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--route", route]
+        app.launchArguments = ["--route", route] + (theme.map { ["--theme", $0] } ?? [])
         app.launch()
         return app
     }
