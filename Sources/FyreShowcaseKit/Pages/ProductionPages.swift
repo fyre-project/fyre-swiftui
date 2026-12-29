@@ -29,11 +29,16 @@ enum ProductionPages {
 
     static func productionPage(request: FyreRouteRequest, state: SlateAppState) -> String {
         let profile = request.accept.profile
+        let body = """
+        <NavigationStack id="production-standalone-nav">
+        \(productionTabContent(profile: profile, state: state))
+        </NavigationStack>
+        """
         return SlateDocumentShell.document(
             title: "Production Desk",
             theme: state.theme,
             target: profile.target,
-            body: productionTabContent(profile: profile, state: state)
+            body: body
         )
     }
 
@@ -53,11 +58,16 @@ enum ProductionPages {
 
     static func archivePage(request: FyreRouteRequest, state: SlateAppState) -> String {
         let profile = request.accept.profile
+        let body = """
+        <NavigationStack id="archive-standalone-nav">
+        \(archiveTabContent(profile: profile, state: state))
+        </NavigationStack>
+        """
         return SlateDocumentShell.document(
             title: "10,000-Shot Archive",
             theme: state.theme,
             target: profile.target,
-            body: archiveTabContent(profile: profile, state: state)
+            body: body
         )
     }
 
@@ -174,73 +184,67 @@ enum ProductionPages {
         return """
         <VStack id="production-inspector-host" class="slate-page" spacing="0" showInspector="\(inspectorOpen)" style='navigationTitle("Production Desk").inspector(isPresented: attr(showInspector), content: shotInspector)'>
         \(shotInspectorTemplateVML(row: selectedRow, state: state))
-          <ScrollView id="prod-regular-scroll">
-            <VStack class="slate-canvas" alignment="leading" spacing="20">
+          <VStack alignment="leading" spacing="12" style="padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)">
         \(themeBar)
-              <HStack alignment="center" spacing="12">
-                <VStack alignment="leading" spacing="4">
-                  <Text class="slate-title">Production Desk</Text>
-                  <Text class="slate-subhead">\(escape(activeFilm.title)) · \(SlateCatalog.schedule.count) Setups · \(state.storyboard.count) Storyboard Shots</Text>
-                </VStack>
+            <HStack alignment="center" spacing="12">
+              <VStack alignment="leading" spacing="4">
+                <Text class="slate-title">Production Desk</Text>
+                <Text class="slate-subhead">\(escape(activeFilm.title)) · \(SlateCatalog.schedule.count) Setups · \(state.storyboard.count) Storyboard Shots</Text>
+              </VStack>
+              <Spacer />
+              <NavigationLink id="link-production-archive" destination="/archive" class="slate-action">
+                <Label systemImage="archivebox">
+                  <Text>10,000-Shot Archive</Text>
+                </Label>
+              </NavigationLink>
+              <Button id="btn-toggle-inspector" class="\(inspectorToggleClass)" style='keyboardShortcut("i", modifiers: .command)'>
+                <Label systemImage="sidebar.right">
+                  <Text>\(inspectorToggleLabel)</Text>
+                </Label>
+              </Button>
+            </HStack>
+          </VStack>
+          <Divider class="slate-divider" />
+          <HStack alignment="top" spacing="0" style="frame(maxWidth: .infinity, maxHeight: .infinity)">
+            <VStack alignment="leading" spacing="10" style="padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)">
+              <HStack alignment="center" spacing="8">
+                <Text class="slate-heading">Shooting Schedule</Text>
                 <Spacer />
-                <NavigationLink id="link-production-archive" destination="/archive">
-                  <Label systemImage="archivebox">
-                    <Text>10,000-Shot Archive</Text>
+                <Text id="schedule-selection-readout" class="slate-timecode">Selected: \(escape(selectedID))</Text>
+              </HStack>
+        \(scheduleTableVML(selectedID: selectedID, frameStyle: "frame(maxWidth: .infinity, maxHeight: .infinity)"))
+            </VStack>
+            <Divider class="slate-divider" />
+            <VStack alignment="leading" spacing="12" style="padding(16).frame(minWidth: 320, idealWidth: 344, maxWidth: 360, maxHeight: .infinity, alignment: .topLeading)">
+              <HStack alignment="center" spacing="8">
+                <Text class="slate-heading">Storyboard Reel Queue</Text>
+                <Spacer />
+                <EditButton id="btn-storyboard-edit" />
+              </HStack>
+              <HStack spacing="8">
+                <Button id="btn-storyboard-add" class="slate-action-primary" style="controlSize(.small)">
+                  <Label systemImage="plus">
+                    <Text>Add Shot</Text>
                   </Label>
-                </NavigationLink>
-                <Button id="btn-toggle-inspector" class="\(inspectorToggleClass)" style='keyboardShortcut("i", modifiers: .command)'>
-                  <Label systemImage="sidebar.right">
-                    <Text>\(inspectorToggleLabel)</Text>
+                </Button>
+                <Button id="btn-storyboard-reset" class="slate-action" style="controlSize(.small)">
+                  <Label systemImage="arrow.counterclockwise">
+                    <Text>Reset Sequence</Text>
                   </Label>
                 </Button>
               </HStack>
-
-              <VStack alignment="leading" spacing="10" class="slate-surface">
+        \(storyboardListVML(shots: state.storyboard, listStyle: ".plain", allowDrag: true, fixedHeight: nil))
+              <Divider class="slate-divider" />
+              <VStack id="prod-script-sides" alignment="leading" spacing="8" class="slate-surface-subtle" style="dropDestination(action: scriptDrop)">
                 <HStack alignment="center" spacing="8">
-                  <Text class="slate-heading">Shooting Schedule</Text>
+                  <Text class="slate-heading">Script Sides</Text>
                   <Spacer />
-                  <Text id="schedule-selection-readout" class="slate-timecode">Selected: \(escape(selectedID))</Text>
+                  <PasteButton id="paste-script-btn" />
                 </HStack>
-        \(scheduleTableVML(selectedID: selectedID, frameStyle: "frame(minHeight: 340, idealHeight: 400)"))
+                <Text id="pasted-script-preview" class="slate-caption" style="lineLimit(4)">\(escape(state.pastedScriptSnippet))</Text>
               </VStack>
-
-              <HStack alignment="top" spacing="16">
-                <VStack alignment="leading" spacing="10" class="slate-surface" style="frame(maxWidth: .infinity, alignment: .topLeading)">
-                  <HStack alignment="center" spacing="8">
-                    <Text class="slate-heading">Storyboard Reel Queue</Text>
-                    <Spacer />
-                    <EditButton id="btn-storyboard-edit" />
-                  </HStack>
-                  <HStack spacing="8">
-                    <Button id="btn-storyboard-add" class="slate-action-primary" style="controlSize(.small)">
-                      <Label systemImage="plus">
-                        <Text>Add Shot</Text>
-                      </Label>
-                    </Button>
-                    <Button id="btn-storyboard-reset" class="slate-action" style="controlSize(.small)">
-                      <Label systemImage="arrow.counterclockwise">
-                        <Text>Reset Sequence</Text>
-                      </Label>
-                    </Button>
-                  </HStack>
-        \(storyboardListVML(shots: state.storyboard, listStyle: ".insetGrouped", allowDrag: true, fixedHeight: 260))
-                </VStack>
-
-                <VStack alignment="leading" spacing="12" class="slate-surface" style="frame(maxWidth: .infinity, alignment: .topLeading)">
-        \(inlineSceneBreakdownVML(row: selectedRow, state: state))
-                  <Divider class="slate-divider" />
-                  <VStack id="prod-script-sides" alignment="leading" spacing="8" style="dropDestination(action: scriptDrop)">
-                    <HStack alignment="center" spacing="8">
-                      <Text class="slate-heading">Script Sides</Text>
-                      <Spacer />
-                      <PasteButton id="paste-script-btn" />
-                    </HStack>
-                    <Text id="pasted-script-preview" class="slate-caption" style="lineLimit(5)">\(escape(state.pastedScriptSnippet))</Text>
-                  </VStack>
-                </VStack>
-              </HStack>
             </VStack>
-          </ScrollView>
+          </HStack>
         </VStack>
         """
     }
