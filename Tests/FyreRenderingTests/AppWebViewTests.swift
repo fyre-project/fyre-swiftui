@@ -28,9 +28,10 @@ struct AppWebViewTests {
         var events: [String] { heard.events.withLock(\.self) }
 
         /// `style` is for the web view, `around` for the element around it, and `next` is what stands below it.
-        init(style: String = "", around: String = "", next: String = "") async throws {
+        /// Without `loadsWebsite`, the web view is only placed in the window and loads no page.
+        init(style: String = "", around: String = "", next: String = "", loadsWebsite: Bool = true) async throws {
             let registry = FyreElementRegistry.standard()
-            registry.registerView("SignIn") { _ in WebsiteView() }
+            registry.registerView("SignIn") { _ in WebsiteView(loadsWebsite: loadsWebsite) }
             let host = LocalVMLMockHost(), heard = Heard()
             host.registerRoute("/", vml: "<VStack spacing=\"0\" style=\"\(around)\"><SignIn style=\"\(style)\"/>\(next)</VStack>")
             engine = FyreEngine(host: host, registry: registry)
@@ -45,7 +46,23 @@ struct AppWebViewTests {
             // The window is in the background. Without this, no gesture in it hears of the first click, and the tests would prove nothing.
             window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: 320, height: 240))
             window.ignoreSafeArea()
-            #expect(await waitUntil { title == "Ready" })
+            if loadsWebsite {
+                // Starting WebKit's helper processes for the first time can take nearly 30 seconds in a busy simulator.
+                #expect(await waitUntil(timeout: .seconds(60)) { title == "Ready" })
+            } else {
+                #expect(await waitUntil { isReady })
+            }
+        }
+
+        /// Whether the web view and the client's window recognizer are in the window and laid out.
+        private var isReady: Bool {
+            guard window.hasAppeared, let webView, webView.window != nil, !webView.bounds.isEmpty else { return false }
+            #if os(macOS)
+            return true
+            #else
+            return webView.scrollView.window === webView.window
+                && (window.window.gestureRecognizers ?? []).contains { $0.delegate === $0 }
+            #endif
         }
 
         var webView: WKWebView? {
@@ -182,7 +199,7 @@ struct AppWebViewTests {
 
     @Test("While the user touches the website, the page hears no gesture")
     func touchInside() async throws {
-        let page = try await Page()
+        let page = try await Page(loadsWebsite: false)
         let view = try #require(page.webView), window = try #require(view.window)
         func begin(_ touch: Touch) {
             // UIKit asks for each touch before a gesture can begin. The one of the client is its own delegate.
@@ -211,9 +228,11 @@ struct AppWebViewTests {
     #if os(iOS)
     @Test("The page does not hear where the pointer of an iPad is in the website")
     func pointerInside() async throws {
-        let page = try await Page(style: "onContinuousHover(perform: heard)")
-        page.window.movePointer(to: CGPoint(x: 160, y: 120))
-        #expect(await waitUntil { page.events.contains { $0.hasPrefix("hover(") } })
+        let page = try await Page(style: "onContinuousHover(perform: heard)", loadsWebsite: false)
+        #expect(await waitUntil {
+            page.window.movePointer(to: CGPoint(x: 160, y: 120))
+            return page.events.contains { $0.hasPrefix("hover(") }
+        })
         #expect(!page.events.contains("heard"))
         await page.close()
     }
@@ -223,14 +242,18 @@ struct AppWebViewTests {
 
 @MainActor
 private struct WebsiteView {
+    let loadsWebsite: Bool
+
     private func makeView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: configuration)
-        view.loadHTMLString("""
-        <!doctype html><title>Ready</title><input type="password" style="position: fixed; inset: 0; width: 100%; height: 100%"
-          onclick="document.title = 'Clicked'" onwheel="document.title = 'Turned'" oncontextmenu="return false" oninput="document.title = 'Typed ' + value">
-        """, baseURL: nil)
+        if loadsWebsite {
+            view.loadHTMLString("""
+            <!doctype html><title>Ready</title><input type="password" style="position: fixed; inset: 0; width: 100%; height: 100%"
+              onclick="document.title = 'Clicked'" onwheel="document.title = 'Turned'" oncontextmenu="return false" oninput="document.title = 'Typed ' + value">
+            """, baseURL: nil)
+        }
         return view
     }
 }
