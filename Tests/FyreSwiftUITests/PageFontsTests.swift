@@ -227,8 +227,8 @@ struct PageFontsTests {
         tab.name("Brand", Self.regular, display: .block)
         let view = SwiftUI.Text(text).font(.custom(tab.coreTextName(of: "Brand"), fixedSize: 20))
         for isBold in [false, true] {
-            let image = ImageRenderer(content: SwiftUI.HStack { view }.bold(isBold)).cgImage
-            #expect(image.flatMap { Drawing($0, scale: 1) }?.isBlank == true)
+            let drawing = await renderedDrawing(of: SwiftUI.HStack { view }.bold(isBold), allowBlank: true)
+            #expect(drawing?.isBlank == true)
         }
         await app.close()
     }
@@ -1021,8 +1021,18 @@ private struct FontApp {
         engine = FyreEngine(host: host, fontRegistry: registry)
     }
 
+    private static var hasWarmedTextRenderer = false
+
     func openTab() async throws -> FontTab {
-        FontTab(session: try await engine.openTab())
+        if !Self.hasWarmedTextRenderer {
+            // Warm RenderBox's text pipeline once so `hidesText` never mistakes a cold timeout for hidden text.
+            let sample = SwiftUI.HStack {
+                SwiftUI.Text("A").font(.custom("There is no such font", fixedSize: 20))
+                SwiftUI.Text("A").font(.custom("There is no such font", fixedSize: 20)).bold()
+            }
+            Self.hasWarmedTextRenderer = await renderedDrawing(of: sample) != nil
+        }
+        return FontTab(session: try await engine.openTab())
     }
 
     func close() async {

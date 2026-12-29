@@ -80,22 +80,21 @@ struct ModifierTests {
     /// The larger offset moves the square out of its stack. On a Mac, no window of a test draws a blur, so this one uses an
     /// `ImageRenderer`.
     @Test("A blur inside and outside of an offset", arguments: [4.0, 40], [10.0, 130])
-    func blurAndOffset(radius: Double, distance: Double) throws {
+    func blurAndOffset(radius: Double, distance: Double) async throws {
         let square = Rectangle().fill(.red).frame(width: 40, height: 40)
-        func drawing(of view: some View) throws -> Drawing {
+        func drawing(of view: some View) async throws -> Drawing {
             let stack = HStack { view }.frame(width: 60, height: 60).border(.green)
-            let renderer = ImageRenderer(content: stack.frame(width: 320, height: 100))
-            return try #require(renderer.cgImage.flatMap { Drawing($0, scale: 1) })
+            return try #require(await renderedDrawing(of: stack.frame(width: 320, height: 100)))
         }
         for isOpaque in [false, true] {
             let blur = "blur(radius: \(radius), opaque: \(isOpaque))", offset = "offset(x: \(distance), y: 5)"
-            let inside = try drawing(of: square.blur(radius: radius, opaque: isOpaque).offset(x: distance, y: 5))
-            let outside = try drawing(of: square.offset(x: distance, y: 5).blur(radius: radius, opaque: isOpaque))
+            let inside = try await drawing(of: square.blur(radius: radius, opaque: isOpaque).offset(x: distance, y: 5))
+            let outside = try await drawing(of: square.offset(x: distance, y: 5).blur(radius: radius, opaque: isOpaque))
             #expect(inside.looksLike(outside) == !isOpaque)
-            #expect(try drawing(of: square.styled("\(blur).\(offset)")).looksLike(inside))
-            #expect(try drawing(of: square.styled("\(offset).\(blur)")).looksLike(outside))
+            #expect(try await drawing(of: square.styled("\(blur).\(offset)")).looksLike(inside))
+            #expect(try await drawing(of: square.styled("\(offset).\(blur)")).looksLike(outside))
             // A small opaque blur of a single color changes nothing.
-            let sharp = try drawing(of: square.styled(offset))
+            let sharp = try await drawing(of: square.styled(offset))
             #expect(isOpaque || !sharp.looksLike(inside))
         }
     }

@@ -169,6 +169,68 @@ struct DrawingTests {
             $0.comments.first?.rawValue.hasPrefix("There is nothing to compare") == true
         }
     }
+
+    /// On a busy simulator, RenderBox's image provider can time out and return a blank picture while Metal compiles its pipeline.
+    @Test func retriesBlankRenderedDrawing() async throws {
+        let empty = try drawing(black: .zero)
+        let finished = try drawing(black: CGRect(x: 5, y: 3, width: 4, height: 4))
+        var attempts = 0
+        let result = await renderedDrawing(timeout: .seconds(5), maximumAttempts: 10, retryDelay: .milliseconds(5)) {
+            attempts += 1
+            switch attempts {
+            case 1: return nil
+            case 2, 3: return empty
+            default: return finished
+            }
+        }
+        #expect(result == finished)
+        #expect(attempts == 4)
+    }
+
+    @Test func stopsRetryingBlankRenderedDrawingAtAttemptLimit() async throws {
+        let empty = try drawing(black: .zero)
+        var attempts = 0
+        let result = await renderedDrawing(timeout: .seconds(5), maximumAttempts: 3, retryDelay: .milliseconds(5)) {
+            attempts += 1
+            return empty
+        }
+        #expect(result == nil)
+        #expect(attempts == 3)
+    }
+
+    @Test func stopsRetryingBlankRenderedDrawingAtTimeout() async throws {
+        let empty = try drawing(black: .zero)
+        var attempts = 0
+        let result = await renderedDrawing(timeout: .milliseconds(30), maximumAttempts: 200, retryDelay: .milliseconds(5)) {
+            attempts += 1
+            return empty
+        }
+        #expect(result == nil)
+        #expect(attempts >= 2 && attempts < 200)
+    }
+
+    @Test func allowsIntentionalBlankRenderedDrawing() async throws {
+        let empty = try drawing(black: .zero)
+        var attempts = 0
+        let simulated = await renderedDrawing(allowBlank: true, timeout: .seconds(5), maximumAttempts: 5) {
+            attempts += 1
+            return empty
+        }
+        #expect(simulated == empty)
+        #expect(attempts == 1)
+
+        let rendered = await renderedDrawing(of: Color.clear.frame(width: 20, height: 10), allowBlank: true)
+        #expect(rendered?.isBlank == true)
+        #expect(rendered?.width == 20)
+        #expect(rendered?.height == 10)
+    }
+
+    @Test func rendersNonBlankViewWithImageRenderer() async {
+        let rendered = await renderedDrawing(of: Rectangle().fill(.red).frame(width: 20, height: 10).padding(4).background(.white))
+        #expect(rendered?.isBlank == false)
+        #expect(rendered?.width == 28)
+        #expect(rendered?.height == 18)
+    }
 }
 
 #if os(macOS)

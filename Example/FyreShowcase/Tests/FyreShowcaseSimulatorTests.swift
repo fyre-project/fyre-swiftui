@@ -1324,14 +1324,18 @@ struct FyreShowcaseSimulatorTests {
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
             page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor), for: URL(string: "https://app.example/"))
         }
-        func look(_ name: String? = nil, isBold: Bool) -> String {
-            let name = name ?? page.resolveCustomFont(family: "Brand").coreTextName
+        // Render a visible letter first so a cold Metal pipeline cannot make waiting text pass by accident.
+        let fallback = try #require(await renderedDrawing(of: SwiftUI.HStack {
+            SwiftUI.Text("A").font(.custom("There is no such font", fixedSize: 20))
+        }))
+        func look(isBold: Bool) -> String {
+            let name = page.resolveCustomFont(family: "Brand").coreTextName
             let text = SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
             let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage
             guard let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "no picture" }
             return "\(drawing.width) points of \(drawing.isBlank ? "nothing" : "a letter")"
         }
-        #expect(look(isBold: false) == look("There is no such font", isBold: false).replacing("a letter", with: "nothing"))
+        #expect(look(isBold: false) == "\(fallback.width) points of nothing")
         #expect(look(isBold: true).hasSuffix("points of nothing"))
         server.deliver(BoxFont.file(width: 1000), at: "https://app.example/regular.ttf")
         #expect(await waitUntil { look(isBold: false) == "20 points of a letter" })
