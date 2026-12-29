@@ -35,8 +35,16 @@ class ShowcaseUITestCase: XCTestCase {
         line: UInt = #line
     ) {
         let matches = element.wait(for: keyPath, toEqual: value, timeout: timeout)
-        let actual = element.exists ? "\(element[keyPath: keyPath])" : "no element"
-        XCTAssertTrue(matches, "Expected \(value), got \(actual)", file: file, line: line)
+        guard !matches else { return }
+        let actual: String
+        if !element.exists {
+            actual = "no element"
+        } else if keyPath == \XCUIElement.isHittable {
+            actual = "not hittable (frame: \(element.frame))"
+        } else {
+            actual = "\(element[keyPath: keyPath])"
+        }
+        XCTFail("Expected \(value), got \(actual)", file: file, line: line)
     }
 
     /// The text on the right of a label, in the same row of a form.
