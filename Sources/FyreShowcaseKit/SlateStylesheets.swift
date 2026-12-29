@@ -354,8 +354,6 @@ enum SlateStylesheets {
             padding(.horizontal, 8);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
-            lineLimit(1);
-            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -442,8 +440,6 @@ enum SlateStylesheets {
                     reset;
                     padding(.horizontal, 6);
                     frame(minWidth: 44, minHeight: 30);
-                    lineLimit(1);
-                    minimumScaleFactor(0.8);
                 }
             }
         }
@@ -647,8 +643,6 @@ enum SlateStylesheets {
             padding(.horizontal, 8);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
-            lineLimit(1);
-            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -720,8 +714,6 @@ enum SlateStylesheets {
                     reset;
                     padding(.horizontal, 6);
                     frame(minWidth: 44, minHeight: 30);
-                    lineLimit(1);
-                    minimumScaleFactor(0.8);
                 }
             }
         }
@@ -908,8 +900,6 @@ enum SlateStylesheets {
             padding(.horizontal, 8);
             frame(minWidth: 44, minHeight: 44);
             contentShape(.rect);
-            lineLimit(1);
-            minimumScaleFactor(0.8);
         }
 
         .slate-divider {
@@ -1020,8 +1010,6 @@ enum SlateStylesheets {
                     reset;
                     padding(.horizontal, 6);
                     frame(minWidth: 44, minHeight: 30);
-                    lineLimit(1);
-                    minimumScaleFactor(0.8);
                 }
             }
         }

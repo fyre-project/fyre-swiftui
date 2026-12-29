@@ -931,9 +931,9 @@ enum ProductionPages {
                     <TableRow id="\(escape(row.id))">
                       <HStack alignment="center" spacing="6">
                         <Text style="font(.caption).monospaced().monospacedDigit().foregroundStyle(.secondary)">\(escape(row.id))</Text>
-                        <Text style="font(.callout).foregroundStyle(.primary).lineLimit(1)">\(escape(row.scene))</Text>
+                        <Text style="font(.callout).lineLimit(1)">\(escape(row.scene))</Text>
                       </HStack>
-                      <Text style="font(.callout).foregroundStyle(.primary).lineLimit(1)">\(escape(row.location))</Text>
+                      <Text style="font(.callout).lineLimit(1)">\(escape(row.location))</Text>
                       <Text style="font(.caption).foregroundStyle(.secondary).lineLimit(1)">\(escape(row.setup))</Text>
                       <Text class="\(statusBadgeClass(for: row.status))">\(escape(row.status))</Text>
                       <Text style="font(.caption).monospaced().monospacedDigit().foregroundStyle(.secondary)">\(escape(row.duration))</Text>
@@ -942,12 +942,12 @@ enum ProductionPages {
         }.joined(separator: "\n")
 
         return """
-                <Table id="schedule-table" selection="\(escape(selectedID))" style="foregroundStyle(.primary).\(frameStyle)">
-                  <TableColumn title="Scene" minWidth="116" idealWidth="168" />
-                  <TableColumn title="Location" minWidth="104" idealWidth="156" />
-                  <TableColumn title="Setup" minWidth="84" idealWidth="124" />
-                  <TableColumn title="Status" minWidth="84" idealWidth="96" maxWidth="116" />
-                  <TableColumn title="Duration" minWidth="52" idealWidth="62" maxWidth="78" />
+                <Table id="schedule-table" selection="\(escape(selectedID))" style="\(frameStyle)">
+                  <TableColumn title="Scene" minWidth="100" idealWidth="168" />
+                  <TableColumn title="Location" minWidth="92" idealWidth="156" />
+                  <TableColumn title="Setup" minWidth="74" idealWidth="124" />
+                  <TableColumn title="Status" minWidth="76" idealWidth="96" maxWidth="116" />
+                  <TableColumn title="Duration" minWidth="46" idealWidth="62" maxWidth="78" />
         \(rowsVML)
                 </Table>
         """
