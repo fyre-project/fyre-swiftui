@@ -328,6 +328,9 @@ only_here = set(re.findall(r"^(?:final )?(?:struct|class) (\w+)", code, re.MULTI
 suites = {}
 for plan in json.load(open(sys.argv[1], encoding="utf-8"))["values"]:
     for test in plan["enabledTests"]:
+        # Empty XCTestCase base classes (e.g. Target/BaseCase) have no method component and run zero tests (#464).
+        if test["identifier"].count("/") < 2:
+            continue
         suite = test["identifier"].rsplit("/", 1)[0]
         suites[suite] = suites.get(suite, 0) + 1
 for suite in sorted(suites, key=lambda suite: suite.rsplit("/", 1)[-1] not in only_here):
