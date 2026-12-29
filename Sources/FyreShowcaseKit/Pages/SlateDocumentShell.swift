@@ -50,23 +50,6 @@ enum SlateDocumentShell {
             """
         }.joined(separator: "\n")
 
-        if compact && showSourceButton {
-            return """
-            <HStack class="slate-theme-bar" spacing="4">
-              <ScrollView axes="horizontal" showsIndicators="false">
-                <HStack spacing="4">
-            \(pills)
-                </HStack>
-              </ScrollView>
-              <Button id="btn-toggle-source" class="slate-theme-pill" aria-label="Source">
-                <Label class="slate-theme-pill-label" systemImage="chevron.left.forwardslash.chevron.right" style="labelStyle(.iconOnly)">
-                  <Text>Source</Text>
-                </Label>
-              </Button>
-            </HStack>
-            """
-        }
-
         let sourceControl: String
         if showSourceButton {
             let labelStyle = compact ? #" style="labelStyle(.iconOnly)""# : ""

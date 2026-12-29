@@ -431,16 +431,29 @@ enum SlateStylesheets {
         .slate-theme-pill {
             &.active {
                 reset;
-                buttonStyle(.borderedProminent);
-                buttonBorderShape(.capsule);
+                buttonStyle(.plain);
                 font(.subheadline);
                 fontWeight(.semibold);
+                foregroundStyle(.white);
 
                 & .slate-theme-pill-label {
                     reset;
-                    padding(.horizontal, 6);
-                    frame(minWidth: 44, minHeight: 30);
+                    padding(.horizontal, 12);
+                    padding(.vertical, 6);
+                    frame(minWidth: 44, minHeight: 44);
+                    background(.tint, in: .capsule);
+                    contentShape(.capsule);
                 }
+            }
+        }
+
+        @media (target: watchos) {
+            .slate-theme-pill.active .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 8);
+                padding(.vertical, 4);
+                background(.tint, in: .capsule);
+                contentShape(.capsule);
             }
         }
     }
@@ -703,18 +716,29 @@ enum SlateStylesheets {
         .slate-theme-pill {
             &.active {
                 reset;
-                buttonStyle(.borderedProminent);
-                buttonBorderShape(.roundedRectangle(radius: 6));
-                tint(var(--accent));
+                buttonStyle(.plain);
                 foregroundStyle(var(--accent-ink));
                 font(.system(size: var(--caption-size), weight: .bold));
                 tracking(0.5);
 
                 & .slate-theme-pill-label {
                     reset;
-                    padding(.horizontal, 6);
-                    frame(minWidth: 44, minHeight: 30);
+                    padding(.horizontal, 12);
+                    padding(.vertical, 6);
+                    frame(minWidth: 44, minHeight: 44);
+                    background(var(--accent), in: .rect(cornerRadius: 6, style: .continuous));
+                    contentShape(.rect);
                 }
+            }
+        }
+
+        @media (target: watchos) {
+            .slate-theme-pill.active .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 8);
+                padding(.vertical, 4);
+                background(var(--accent), in: .rect(cornerRadius: 6, style: .continuous));
+                contentShape(.rect);
             }
         }
 
@@ -998,9 +1022,7 @@ enum SlateStylesheets {
         .slate-theme-pill {
             &.active {
                 reset;
-                buttonStyle(.borderedProminent);
-                buttonBorderShape(.capsule);
-                tint(var(--accent));
+                buttonStyle(.plain);
                 foregroundStyle(var(--accent-ink));
                 font(.custom("SlateCinema", size: var(--subhead-size)).bold());
                 tracking(0.6);
@@ -1008,9 +1030,22 @@ enum SlateStylesheets {
 
                 & .slate-theme-pill-label {
                     reset;
-                    padding(.horizontal, 6);
-                    frame(minWidth: 44, minHeight: 30);
+                    padding(.horizontal, 12);
+                    padding(.vertical, 6);
+                    frame(minWidth: 44, minHeight: 44);
+                    background(var(--accent), in: .capsule);
+                    contentShape(.capsule);
                 }
+            }
+        }
+
+        @media (target: watchos) {
+            .slate-theme-pill.active .slate-theme-pill-label {
+                reset;
+                padding(.horizontal, 8);
+                padding(.vertical, 4);
+                background(var(--accent), in: .capsule);
+                contentShape(.capsule);
             }
         }
 
