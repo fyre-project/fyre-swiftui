@@ -2,7 +2,7 @@ import XCTest
 
 final class CounterUITests: ShowcaseUITestCase {
     func testButtonsChangeTheNumberAndTheStatus() {
-        let app = open("/counter")
+        let app = open(testArgument: "--controls-test")
         // The number has no name of its own: it is the text below the title and the subtitle.
         let texts = app.scrollViews.firstMatch.staticTexts
         let number = texts.element(boundBy: 2)

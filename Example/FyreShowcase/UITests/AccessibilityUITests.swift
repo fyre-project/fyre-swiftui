@@ -3,7 +3,7 @@ import XCTest
 
 final class AccessibilityUITests: ShowcaseUITestCase {
     func testCounterButtonsAreButtons() throws {
-        let app = open("/counter")
+        let app = open(testArgument: "--controls-test")
         for label in ["-1", "+1", "-10", "+10", "Reset"] {
             expectToExist(app.buttons[label])
             XCTAssertTrue(try traits(of: app.buttons[label]).contains(.button), label)
@@ -11,7 +11,7 @@ final class AccessibilityUITests: ShowcaseUITestCase {
     }
 
     func testFormHeadingsAreHeadings() throws {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         for title in ["Text Inputs", "Preferences & Controls", "Host State Mirror"] {
             let heading = app.staticTexts[title]
             scroll(.down, to: heading, in: app)
@@ -24,14 +24,14 @@ final class AccessibilityUITests: ShowcaseUITestCase {
     }
 
     func testNavigationTitleIsAHeading() throws {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let title = app.navigationBars.staticTexts["Navigation & Sheets"]
         expectToExist(title)
         XCTAssertTrue(try traits(of: title).contains(.header))
     }
 
     func testFormControlsHaveNamesAndValues() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         // SwiftUI reads the prompt of a text field in a form, not its label.
         expect(app.textFields.firstMatch, \.placeholderValue, "Enter display name")
         expect(app.secureTextFields.firstMatch, \.placeholderValue, "Enter passphrase")

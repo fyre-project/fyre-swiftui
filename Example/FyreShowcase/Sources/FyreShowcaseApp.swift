@@ -85,6 +85,12 @@ struct FyreShowcaseApp: App {
                     PasteTestView()
                 } else if ProcessInfo.processInfo.arguments.contains(LeavingTestView.launchArgument) {
                     LeavingTestView()
+                } else if ProcessInfo.processInfo.arguments.contains(FormsTestView.launchArgument) {
+                    FormsTestView()
+                } else if ProcessInfo.processInfo.arguments.contains(NavigationTestView.launchArgument) {
+                    NavigationTestView()
+                } else if ProcessInfo.processInfo.arguments.contains(ControlsTestView.launchArgument) {
+                    ControlsTestView()
                 } else {
                     ShowcaseRootView()
                 }

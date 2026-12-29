@@ -2,7 +2,7 @@ import XCTest
 
 final class FormsUITests: ShowcaseUITestCase {
     func testTypingInTheTextField() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields.firstMatch
         expect(field, \.text, "Fyre SwiftUI")
 
@@ -29,7 +29,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testTwoBackspacesAtOnce() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields.firstMatch
         focusAtEnd(field)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
@@ -38,7 +38,7 @@ final class FormsUITests: ShowcaseUITestCase {
 
     /// iOS puts the cursor at the start or the end of a word. The next letter shows where that is.
     func testTapIntoAText() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields.firstMatch
         expectToExist(field)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
@@ -55,7 +55,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testKeysOfAHardwareKeyboard() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         expectToExist(app.textFields.firstMatch)
         app.typeKey("a", modifierFlags: [])
         expectLastKey("a", in: app)
@@ -82,7 +82,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testTypingInTheSecureField() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.secureTextFields.firstMatch
         expectToExist(field)
 
@@ -95,7 +95,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testBackspacesAtOnceInTheSecureField() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.secureTextFields.firstMatch
         focusAtEnd(field)
         type("abcdef", into: field)
@@ -104,7 +104,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testToggle() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let toggle = app.switches["Live Sync Enabled"]
         expect(toggle, \.text, "1")
 
@@ -119,7 +119,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testStepper() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let stepper = app.steppers.firstMatch
         expect(stepper, \.label, "Batch Size: 3")
 
@@ -134,7 +134,7 @@ final class FormsUITests: ShowcaseUITestCase {
 
     /// The server counts who signs up. If the Return key sent the form twice, it would jump over a number.
     func testReturnSendsTheFormOnce() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields["Name"]
         scroll(.down, to: field, in: app)
         focusAtEnd(field)
@@ -156,7 +156,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     func testStartAgainBringsBackWhatThePageHasWritten() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields["Name"]
         scroll(.down, to: field, in: app)
         focusAtEnd(field)
@@ -171,7 +171,7 @@ final class FormsUITests: ShowcaseUITestCase {
     /// The message at a wrong field must not stand in the way: the user types at once, and a tap elsewhere works at
     /// the first try.
     func testTheMessageAtAnEmptyField() {
-        let app = open("/forms")
+        let app = open(testArgument: "--forms-test")
         let field = app.textFields["Name"].firstMatch
         let news = app.switches["Newsletter"].firstMatch
         let send = app.buttons["Sign Up"].firstMatch

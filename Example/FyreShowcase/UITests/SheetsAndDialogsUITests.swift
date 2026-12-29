@@ -2,7 +2,7 @@ import XCTest
 
 final class SheetsAndDialogsUITests: ShowcaseUITestCase {
     func testDismissButtonClosesTheSheetAndItOpensAgain() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         for _ in 1...2 {
             openSheet(in: app)
             app.buttons["Dismiss"].tap()
@@ -11,7 +11,7 @@ final class SheetsAndDialogsUITests: ShowcaseUITestCase {
     }
 
     func testSwipingDownClosesTheSheetAndItOpensAgain() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         for _ in 1...2 {
             openSheet(in: app)
             let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99))
@@ -22,7 +22,7 @@ final class SheetsAndDialogsUITests: ShowcaseUITestCase {
     }
 
     func testAlert() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let alert = openDialog("alert()", in: app)
         expectToExist(alert.staticTexts["Hello from LocalVMLMockHost alert()!"])
 
@@ -31,7 +31,7 @@ final class SheetsAndDialogsUITests: ShowcaseUITestCase {
     }
 
     func testConfirm() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         for (number, button, answer) in [(1, "OK", "accepted"), (2, "Cancel", "dismissed")] {
             let alert = openDialog("confirm()", in: app)
             expectToExist(alert.staticTexts["Confirm native dialog action from VML?"])
@@ -41,7 +41,7 @@ final class SheetsAndDialogsUITests: ShowcaseUITestCase {
     }
 
     func testPrompt() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let alert = openDialog("prompt()", in: app)
         expectToExist(alert.staticTexts["Enter a custom tag for this showcase tab:"])
         let field = alert.textFields.firstMatch

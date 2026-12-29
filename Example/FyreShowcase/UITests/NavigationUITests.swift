@@ -2,7 +2,7 @@ import XCTest
 
 final class NavigationUITests: ShowcaseUITestCase {
     func testBackButtonReturnsFromADetailScreen() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         openDetail(in: app)
 
         app.navigationBars["Detail #1"].buttons.firstMatch.tap()
@@ -10,7 +10,7 @@ final class NavigationUITests: ShowcaseUITestCase {
     }
 
     func testSwipeFromTheLeftEdgeReturnsFromADetailScreen() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         openDetail(in: app)
 
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.5))
@@ -19,7 +19,7 @@ final class NavigationUITests: ShowcaseUITestCase {
     }
 
     func testShowcaseGoBackButtonReturnsFromADetailScreen() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         openDetail(in: app)
 
         app.buttons["Go Back"].tap()
@@ -28,7 +28,7 @@ final class NavigationUITests: ShowcaseUITestCase {
     }
 
     func testInlineDestinationOpensAndReturns() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let inline = row("Inline Client Destination", in: app)
         expectToExist(inline)
         inline.tap()
@@ -40,7 +40,7 @@ final class NavigationUITests: ShowcaseUITestCase {
     }
 
     func testRenamingAPageInItsTitleBar() {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let detail = row("Detail Screen #2", in: app)
         expectToExist(detail)
         detail.tap()
@@ -63,7 +63,7 @@ final class NavigationUITests: ShowcaseUITestCase {
     }
 
     private func comeBackToALongList(accuracy: CGFloat, onTheWay: (XCUIApplication) -> Void) {
-        let app = open("/navigation")
+        let app = open(testArgument: "--navigation-test")
         let link = row("Long List With a Note", in: app)
         scroll(.down, to: link, in: app)
         link.tap()
