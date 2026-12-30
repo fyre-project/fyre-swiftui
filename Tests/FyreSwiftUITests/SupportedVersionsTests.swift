@@ -7,8 +7,7 @@ import FyreTestSupport
 /// `Package.swift` says which it is.
 @Suite("Supported versions", .oneAtATime)
 struct SupportedVersionsTests {
-    private static let package = URL(filePath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let package = fyrePackageRoot()
 
     private static func text(of file: String) throws -> String {
         try String(contentsOf: package.appending(path: file), encoding: .utf8)

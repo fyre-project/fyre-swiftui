@@ -9,8 +9,7 @@ import FyreTestSupport
 @MainActor
 @Suite("README and articles", .oneAtATime)
 struct DocumentationTests {
-    private nonisolated static let package = URL(filePath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private nonisolated static let package = fyrePackageRoot()
     private nonisolated static let catalog = "Sources/FyreSwiftUI/FyreSwiftUI.docc"
     private nonisolated static let documents = ["README.md", "Example/FyreStarter/README.md"]
         + ((try? FileManager.default.contentsOfDirectory(atPath: package.appending(path: catalog).path)) ?? [])

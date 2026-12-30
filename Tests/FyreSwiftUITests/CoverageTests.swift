@@ -76,7 +76,7 @@ struct CoverageTests {
     static func list(_ section: String, of resource: String = "SwiftUICoverage") throws -> [Entry] {
         // A real device does not have the source code, so the Xcode project puts a copy into the bundle.
         let file = Bundle(for: InThisBundle.self).url(forResource: resource, withExtension: "txt")
-            ?? URL(filePath: #filePath).deletingLastPathComponent().appending(path: "\(resource).txt")
+            ?? fyrePackageRoot().appending(path: "Tests/FyreSwiftUITests/\(resource).txt")
         var current = ""
         var entries: [Entry] = []
         for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") {

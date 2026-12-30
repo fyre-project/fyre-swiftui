@@ -5,8 +5,7 @@ import Testing
 /// Every part of the daily tests runs in `scripts/limit.sh`. What it leaves behind takes the processors from the parts after it.
 @Suite("Time limits of the scripts")
 struct LimitScriptTests {
-    private static let script = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appending(path: "scripts/limit.sh").path
+    private static let script = bridgePackageRoot().appending(path: "scripts/limit.sh").path
 
     /// Spawns a `sleep 300` child in a process group of its own (as SwiftPM does) and prints its PID once moved.
     private static let separateGroupSleepCommand = [

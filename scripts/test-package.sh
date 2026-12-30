@@ -21,8 +21,8 @@ Usage:
   ./scripts/test-package.sh run-tests SUITE Run each test of a suite in a process of its own
 
   ./scripts/test-package.sh pack            Build the tests, and pack them into .build/package-tests.tgz
-  ./scripts/test-package.sh unpack          Unpack that file on another Mac, in a clone of the same commit. Some tests read
-                                            the sources, so both clones have the same path.
+  ./scripts/test-package.sh unpack          Unpack that file on another Mac, in a clone of the same commit.
+                                            `run` sets FYRE_PACKAGE_ROOT so source-reading tests find the clone.
 
 FYRE_TEST_BUILD_DIR names another folder than .build, for example for another version of Swift.
 EOF
@@ -63,7 +63,7 @@ pack() {
 start() {
   local time="$1" binary="$TESTS/$2.xctest/Contents/MacOS/$2"
   shift 2
-  ./scripts/limit.sh "$time" env DYLD_FRAMEWORK_PATH="$FRAMEWORKS" DYLD_LIBRARY_PATH="$LIBRARIES" \
+  ./scripts/limit.sh "$time" env FYRE_PACKAGE_ROOT="$PWD" DYLD_FRAMEWORK_PATH="$FRAMEWORKS" DYLD_LIBRARY_PATH="$LIBRARIES" \
     "$HELPER" --test-bundle-path "$binary" "$binary" --testing-library swift-testing "$@"
 }
 

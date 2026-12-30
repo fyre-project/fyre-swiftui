@@ -9,7 +9,7 @@ import FyreTestSupport
 struct FrameworkTests {
     @Test("No code imports a framework that needs a library of its own", arguments: ["Charts", "MapKit", "StoreKit", "WebKit"])
     func imports(framework: String) throws {
-        let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let package = fyrePackageRoot()
         var found: [String] = []
         for folder in ["Sources", "Example/FyreShowcase/Sources", "Example/FyreStarter/Sources"] {
             let files = try FileManager.default.subpathsOfDirectory(atPath: package.appending(path: folder).path).filter { $0.hasSuffix(".swift") }

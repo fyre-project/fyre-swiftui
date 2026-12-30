@@ -442,10 +442,7 @@ struct FyreCapabilitiesTests {
 
     @Test("Core FyreBridge and FyreSwiftUI sources import zero privacy-sensitive frameworks")
     func coreTargetsHaveZeroPrivacySensitiveImports() throws {
-        let packageRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        let packageRoot = fyrePackageRoot()
 
         let coreDirectories = [
             packageRoot.appendingPathComponent("Sources/FyreBridge"),

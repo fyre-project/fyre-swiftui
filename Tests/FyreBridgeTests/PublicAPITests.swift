@@ -19,8 +19,7 @@ struct PublicAPITests {
         let exported = Self.declarations(in: try String(contentsOf: output, encoding: .utf8))
         #expect(!exported.isEmpty)
 
-        let list = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "PublicAPI/\(module).txt")
+        let list = bridgePackageRoot().appending(path: "Tests/PublicAPI/\(module).txt")
         if Self.writes { return try (exported.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8) }
         let listed = try String(contentsOf: list, encoding: .utf8).split(separator: "\n").map(String.init)
         let added = Set(exported).subtracting(listed).sorted(), removed = Set(listed).subtracting(exported).sorted()

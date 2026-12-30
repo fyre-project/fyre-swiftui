@@ -445,8 +445,7 @@ struct PerformanceAndFrameworkConformanceTests {
         (["Sources/FyreSwiftUI"], ["C617.1", "3B52.1"]),
     ])
     func privacyManifestsMatchTheCode(folders: [String], reasons: [String]) throws {
-        let package = URL(filePath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let package = fyrePackageRoot()
         let code = try folders.flatMap { folder in
             let files = FileManager.default.enumerator(at: package.appending(path: folder), includingPropertiesForKeys: nil)
             return try #require(files).compactMap { $0 as? URL }.filter { ["swift", "a"].contains($0.pathExtension) }

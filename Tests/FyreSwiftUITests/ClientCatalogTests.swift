@@ -55,7 +55,7 @@ struct ClientCatalogTests {
 
     /// The Swift files of the package.
     private static func sources() throws -> [(name: String, code: String)] {
-        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL
+        let sources = fyrePackageRoot().appending(path: "Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var found: [(name: String, code: String)] = []
         for case let file as URL in files where file.pathExtension == "swift" {
@@ -103,7 +103,7 @@ private struct Catalog: Decodable {
 
     /// The translations of each text, by language.
     static func read() throws -> [String: [String: [String]]] {
-        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/FyreSwiftUI/Localizable.xcstrings")
+        let url = fyrePackageRoot().appending(path: "Sources/FyreSwiftUI/Localizable.xcstrings")
         let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url.standardizedFileURL))
         return catalog.strings.mapValues { $0.localizations?.mapValues(\.values) ?? [:] }
     }

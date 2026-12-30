@@ -44,7 +44,7 @@ struct ValidationTextTests {
 
     /// The translations of each text, by language.
     private static func catalog() throws -> [String: [String: String]] {
-        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/FyreSwiftUI/Localizable.xcstrings")
+        let url = fyrePackageRoot().appending(path: "Sources/FyreSwiftUI/Localizable.xcstrings")
         let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url.standardizedFileURL))
         return catalog.strings.mapValues { string in string.localizations?.mapValues(\.stringUnit.value) ?? [:] }
     }
