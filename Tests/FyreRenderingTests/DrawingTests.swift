@@ -137,6 +137,21 @@ struct DrawingTests {
         #expect(settled == finished)
     }
 
+    @Test("settledDrawing stops near its timeout and returns the last picture when drawing stalls")
+    func stopsAtTimeoutWhenDrawStalls() async throws {
+        let finished = try drawing(black: CGRect(x: 5, y: 3, width: 4, height: 4))
+        var calls = 0
+        let settled = await settledDrawing(expected: finished, timeout: .milliseconds(80)) {
+            calls += 1
+            if calls == 1 { return finished }
+            // swiftlint:disable:next fixed_wait
+            Thread.sleep(forTimeInterval: 0.02)
+            return nil
+        }
+        #expect(settled == finished)
+        #expect(calls < 25)
+    }
+
     @Test func aDifferenceFailsTheTest() async {
         let issues = Mutex<[String]>([])
         await withKnownIssue {

@@ -17,20 +17,32 @@ public func waitUntil(
     condition: @MainActor () -> Bool
 ) async -> Bool {
     let deadline = ContinuousClock.now.advanced(by: timeout)
+    // Cap each check's time so a single stall still lets fast checks finish their turns, while slow checks
+    // (such as drawHierarchy snapshots on visionOS) cannot stretch a 30-second timeout into 1,000 seconds.
+    let perCheckCap = timeout > .zero ? timeout / 5 : .zero
+    var conditionTime = Duration.zero
     var checks = 0
-    while !condition() {
+    while true {
+        let checkStart = ContinuousClock.now
+        if condition() {
+            return true
+        }
+        if timeout > .zero {
+            conditionTime += min(checkStart.duration(to: .now), perCheckCap)
+        }
         checks += 1
-        if Task.isCancelled || (checks >= minimumChecks && ContinuousClock.now >= deadline) {
+        let hasEnoughChecks = checks >= minimumChecks || (timeout > .zero && conditionTime >= timeout)
+        if Task.isCancelled || (hasEnoughChecks && ContinuousClock.now >= deadline) {
             return false
         }
-        // Work that is already queued only needs its turn. Anything slower needs time as well.
-        if checks <= 10 {
+        // Work that is already queued only needs its turn. Anything slower needs time as well, and callers
+        // that pass a calmer pollInterval want breathing room from the first check.
+        if checks <= 10 && pollInterval <= .milliseconds(5) {
             await Task.yield()
         } else {
             try? await Task.sleep(for: pollInterval)
         }
     }
-    return true
 }
 
 /// Whether `condition` holds now and for the next 700 ms.

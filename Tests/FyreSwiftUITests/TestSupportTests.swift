@@ -33,6 +33,52 @@ struct TestSupportTests {
         #expect(await waitUntil(timeout: .milliseconds(1), minimumChecks: 3) { false } == false)
     }
 
+    @Test("waitUntil stops near its timeout when each check itself is slow")
+    func waitStopsAtTimeoutWhenConditionIsSlow() async {
+        var checks = 0
+        let reached = await waitUntil(timeout: .milliseconds(60), minimumChecks: 200) {
+            checks += 1
+            // swiftlint:disable:next fixed_wait
+            Thread.sleep(forTimeInterval: 0.015)
+            return false
+        }
+        #expect(!reached)
+        #expect(checks < 20)
+    }
+
+    @Test("waitUntil honors a slower pollInterval from the first check")
+    func waitHonorsSlowerPollIntervalFromFirstCheck() async {
+        var checks = 0
+        let start = ContinuousClock.now
+        let reached = await waitUntil(timeout: .seconds(5), minimumChecks: 10, pollInterval: .milliseconds(25)) {
+            checks += 1
+            return checks >= 5
+        }
+        #expect(reached)
+        #expect(start.duration(to: .now) >= .milliseconds(75))
+    }
+
+    @Test("waitUntil keeps going after one stalled check when later checks are fast")
+    func waitSurvivesOneStalledCheck() async {
+        var stalled = false
+        var turns = 0
+        Task {
+            while turns < 100 {
+                await Task.yield()
+                turns += 1
+            }
+        }
+        let reached = await waitUntil(timeout: .milliseconds(50), minimumChecks: 200) {
+            if !stalled {
+                stalled = true
+                // swiftlint:disable:next fixed_wait
+                Thread.sleep(forTimeInterval: 0.08)
+            }
+            return turns == 100
+        }
+        #expect(reached)
+    }
+
     @Test("Processor time leaves out the time a thread spends waiting")
     func processorTimeIgnoresWaiting() {
         // swiftlint:disable:next fixed_wait
