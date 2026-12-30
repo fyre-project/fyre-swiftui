@@ -22,7 +22,7 @@ struct TestHostTests {
     @Test("The app opens no window of its own, which could come in the middle of a test")
     func opensNoWindow() async {
         #expect(await waitUntil { NSRunningApplication.current.isFinishedLaunching })
-        #expect(!NSApplication.shared.windows.contains { $0.title == "Fyre Showcase" })
+        #expect(!NSApplication.shared.windows.contains { $0.title == "Slate — Fyre Showcase" })
     }
 }
 #endif
@@ -108,6 +108,19 @@ private enum SimulatorTestSupport {
         #expect(messages.isEmpty, sourceLocation: sourceLocation)
     }
 
+    static func hasNonEmptyRenderedBox(in session: FyreTabSession) -> Bool {
+        guard let root = session.store.root else { return false }
+        var stack: [FyreNode] = [root]
+        while let node = stack.popLast() {
+            if let box = session.geometry.layoutBox(for: node.id),
+               box.width > 0, box.height > 0 {
+                return true
+            }
+            stack.append(contentsOf: node.children)
+        }
+        return false
+    }
+
     static var defaultHostSize: CGSize {
         #if os(tvOS)
         CGSize(width: 1920, height: 1080)
@@ -183,7 +196,7 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 1. Platform VML Fixtures & Context-Specific Modifiers
 
-    @Test("All platform showcase VML fixtures parse cleanly with registered tags and zero FYRE-MOD-003 warnings")
+    @Test("All platform Slate showcase VML pages and themes parse cleanly with registered tags and zero FYRE-MOD-003 warnings")
     func platformShowcaseFixturesParseAndApplyWithoutDiagnostics() async throws {
         let registry = FyreElementRegistry.standard()
         let parser = ModifierParser(registry: registry)
@@ -196,24 +209,49 @@ struct FyreShowcaseSimulatorTests {
         }
         defer { FyreDiagnostics.removeObserver(token) }
 
-        let documents: [(name: String, vml: String)] = {
+        let targets: [FyreTargetPlatform] = {
             #if os(watchOS)
-            return ShowcaseFixtures.allCleanWatchDocuments + [
-                ("watch:collections-shipped", ShowcaseFixtures.watchCollectionsVML(filter: "shipped", selectedRow: nil)),
-                ("watch:collections-next", ShowcaseFixtures.watchCollectionsVML(filter: "next", selectedRow: nil)),
-            ]
+            return [.watchos]
             #elseif os(tvOS)
-            return ShowcaseFixtures.allCleanTVDocuments + [
-                ("tv:collections-shipped", ShowcaseFixtures.tvCollectionsVML(filter: "shipped", selectedRow: "row-table")),
-                ("tv:collections-next", ShowcaseFixtures.tvCollectionsVML(filter: "next", selectedRow: nil)),
-            ]
+            return [.tvos]
+            #elseif os(visionOS)
+            return [.visionos]
+            #elseif os(macOS)
+            return [.macos]
             #else
-            return ShowcaseFixtures.allCleanDocuments + [
-                ("collections-shipped", ShowcaseFixtures.collectionsVML(filter: "shipped", selectedRow: "row-table")),
-                ("collections-next", ShowcaseFixtures.collectionsVML(filter: "next", selectedRow: nil)),
-            ]
+            return [.ios, .ipados]
             #endif
         }()
+
+        var documents: [(name: String, vml: String)] = []
+        for target in targets {
+            let profile = FyreClientProfile.currentSystemDefault(target: target)
+            let accept = FyreAcceptHeader(profile)
+            func makeRequest(_ path: String) -> FyreRouteRequest {
+                FyreRouteRequest(url: SlateCatalog.url(path: path), accept: accept)
+            }
+
+            for theme in SlateTheme.allCases {
+                var state = SlateAppState()
+                state.theme = theme
+                let prefix = "\(target.rawValue):\(theme.rawValue)"
+
+                documents.append(("\(prefix):root", SlateDocumentShell.rootAppDocument(request: makeRequest("/"), state: state)))
+                documents.append(("\(prefix):screening", ScreeningPages.screeningPage(request: makeRequest("/screening"), state: state)))
+                documents.append(("\(prefix):film-detail", ScreeningPages.filmDetailPage(slug: "salt-and-static", request: makeRequest("/films/salt-and-static"), state: state)))
+                documents.append(("\(prefix):production", ProductionPages.productionPage(request: makeRequest("/production"), state: state)))
+                documents.append(("\(prefix):archive", ProductionPages.archivePage(request: makeRequest("/archive"), state: state)))
+                documents.append(("\(prefix):composer", ComposerAndOnSetPages.composerPage(request: makeRequest("/composer"), state: state)))
+                documents.append(("\(prefix):composer-notes", ComposerAndOnSetPages.scriptNotesPage(request: makeRequest("/composer/notes"), state: state)))
+                documents.append(("\(prefix):on-set", ComposerAndOnSetPages.onSetPage(request: makeRequest("/on-set"), state: state)))
+                documents.append(("\(prefix):call-sheet", ComposerAndOnSetPages.cachedCallSheetPage(request: makeRequest("/on-set/call-sheet"), state: state)))
+                documents.append(("\(prefix):stage", ComposerAndOnSetPages.stageBlockingPage(request: makeRequest("/stage"), state: state)))
+                #if os(visionOS)
+                documents.append(("\(prefix):vision-volume", ComposerAndOnSetPages.visionVolumePage(request: makeRequest("/vision/volume"), state: state.stage)))
+                documents.append(("\(prefix):vision-immersive", ComposerAndOnSetPages.visionImmersivePage(request: makeRequest("/vision/immersive"), state: state.stage)))
+                #endif
+            }
+        }
 
         var exercisedText = 0
         var exercisedImage = 0
@@ -231,14 +269,14 @@ struct FyreShowcaseSimulatorTests {
                     if !SimulatorTestSupport.containerChildTags.contains(node.tagName) {
                         #expect(
                             registry.hasView(for: node.tagName),
-                            "Fixture '\(name)' uses unregistered tag <\(node.tagName)>"
+                            "Slate document '\(name)' uses unregistered tag <\(node.tagName)>"
                         )
                     }
                     if let style = node.attributes["style"], !style.isEmpty {
                         let parsed = parser.parse(style)
                         #expect(
                             parsed.issues.isEmpty,
-                            "Fixture '\(name)' <\(node.tagName)> has modifier issues for '\(style)': \(parsed.issues)"
+                            "Slate document '\(name)' <\(node.tagName)> has modifier issues for '\(style)': \(parsed.issues)"
                         )
                         switch node.tagName {
                         case "Text":
@@ -251,7 +289,10 @@ struct FyreShowcaseSimulatorTests {
                             exercisedShape += 1
                             _ = parsed.applyToShape(SwiftUI.Rectangle())
                         default:
-                            #expect(parsed.viewContextDropIssues.isEmpty)
+                            #expect(
+                                parsed.viewContextDropIssues.isEmpty,
+                                "Slate document '\(name)' <\(node.tagName)> dropped context-only modifiers: \(parsed.viewContextDropIssues)"
+                            )
                             _ = parsed.allAsViewModifiers
                         }
                     }
@@ -260,14 +301,111 @@ struct FyreShowcaseSimulatorTests {
                     stack.append(child)
                 }
             }
-            #expect(elementCount > 0, "Fixture '\(name)' produced zero elements")
+            #expect(elementCount > 0, "Slate document '\(name)' produced zero elements")
         }
+
+        // Also validate engine-resolved external VSS stylesheets (tokens.vss + System/Editorial/Cinema)
+        // across Slate's routes on the active platform.
+        let controller = ShowcaseController(
+            initialURL: SlateCatalog.url(path: "/"),
+            initialTheme: .system
+        )
+        await controller.ensureStartedAndOpenActive()
+        let session = try #require(controller.activeSession)
+        let initialLoaded = await waitUntil {
+            session.store.root != nil && session.url?.path == "/"
+        }
+        #expect(initialLoaded == true)
+
+        #if os(visionOS)
+        let resolvedPaths = [
+            "/", "/screening", "/films/salt-and-static", "/production", "/archive",
+            "/composer", "/composer/notes", "/on-set", "/on-set/call-sheet", "/stage",
+        ]
+        #else
+        let resolvedPaths = [
+            "/", "/screening", "/films/salt-and-static", "/production", "/archive",
+            "/composer", "/composer/notes", "/on-set", "/on-set/call-sheet",
+        ]
+        #endif
+
+        var resolvedStyleNodes = 0
+        for theme in SlateTheme.allCases {
+            if controller.selectedTheme != theme {
+                let seqBefore = session.store.lastSequence
+                controller.selectTheme(theme)
+                let themed = await waitUntil {
+                    session.store.lastSequence > seqBefore
+                        && controller.selectedTheme == theme
+                        && controller.displayedVMLSource.contains(theme.stylesheetPath)
+                        && session.store.root != nil
+                }
+                #expect(themed == true, "Failed to switch Slate theme to \(theme.rawValue)")
+            }
+
+            for path in resolvedPaths {
+                if session.url?.path != path {
+                    let seqBefore = session.store.lastSequence
+                    await controller.open(url: SlateCatalog.url(path: path))
+                    let loaded = await waitUntil {
+                        session.store.lastSequence > seqBefore
+                            && session.url?.path == path
+                            && session.store.root != nil
+                    }
+                    #expect(loaded == true, "Failed to load Slate route \(path) under theme \(theme.rawValue)")
+                }
+
+                let root = try #require(session.store.root)
+                var stack: [FyreNode] = [root]
+                while let node = stack.popLast() {
+                    if node.kind == .element {
+                        if !SimulatorTestSupport.containerChildTags.contains(node.tagName) {
+                            #expect(
+                                registry.hasView(for: node.tagName),
+                                "Resolved Slate route '\(path)' (\(theme.rawValue)) uses unregistered tag <\(node.tagName)>"
+                            )
+                        }
+                        if node.hasEffectiveStyle {
+                            resolvedStyleNodes += 1
+                            let parsed = parser.parse(for: node)
+                            #expect(
+                                parsed.issues.isEmpty,
+                                "Resolved Slate route '\(path)' (\(theme.rawValue)) <\(node.tagName)> has modifier issues for '\(node.effectiveStyleDescription)': \(parsed.issues)"
+                            )
+                            switch node.tagName {
+                            case "Text":
+                                _ = parsed.applyToText(SwiftUI.Text(""))
+                            case "Image", "AsyncImage":
+                                _ = parsed.applyToImage(SwiftUI.Image(systemName: "star"))
+                            case let tag where SimulatorTestSupport.shapeTags.contains(tag):
+                                _ = parsed.applyToShape(SwiftUI.Rectangle())
+                            default:
+                                #expect(
+                                    parsed.viewContextDropIssues.isEmpty,
+                                    "Resolved Slate route '\(path)' (\(theme.rawValue)) <\(node.tagName)> dropped context-only modifiers: \(parsed.viewContextDropIssues)"
+                                )
+                                _ = parsed.allAsViewModifiers
+                            }
+                        }
+                    }
+                    for child in node.children.reversed() {
+                        stack.append(child)
+                    }
+                }
+                #expect(
+                    session.debugDiagnostics.isEmpty,
+                    "Resolved Slate route '\(path)' (\(theme.rawValue)) emitted diagnostics: \(session.debugDiagnostics.map(\.message))"
+                )
+            }
+        }
+        await controller.shutdown()
 
         await Task.yield()
         await Task.yield()
         #expect(exercisedText > 0)
         #expect(exercisedImage > 0)
         #expect(exercisedShape > 0)
+        #expect(resolvedStyleNodes > 0)
         #expect(mod003Events.isEmpty, "Unexpected FYRE-MOD-003 warnings: \(mod003Events.map(\.message))")
     }
 
@@ -420,102 +558,73 @@ struct FyreShowcaseSimulatorTests {
 
     // MARK: 4. Live ShowcaseRootView Mounting, Geometry & Route Navigation
 
-    @Test("ShowcaseRootView mounts, renders live frames, and navigates routes with zero unexpected diagnostics")
+    @Test("ShowcaseRootView mounts Slate, renders live frames, switches themes and routes with zero unexpected diagnostics")
     func showcaseRootViewMountsAndSwitchesRoutesCleanly() async throws {
-        let controller = ShowcaseController()
-        #if os(watchOS)
-        // watchOS launches lazily without eagerly opening 500-node /benchmark
-        await controller.ensureStarted()
-        #expect(controller.startupError == nil)
-        #expect(controller.sessionsByRoute[.benchmark] == nil)
+        let controller = ShowcaseController(
+            initialURL: SlateCatalog.url(path: "/"),
+            initialTheme: .system
+        )
 
-        let routesToOpen: [ShowcaseRoute] = [.counter, .deviceNative, .animations, .forms, .navigation, .imagesAndSymbols]
-        for route in routesToOpen {
-            controller.selectedRoute = route
-            await controller.ensureSession(for: route)
-            let opened = try #require(controller.sessionsByRoute[route])
-            #expect(opened.store.root != nil)
-            #expect(
-                opened.debugDiagnostics.isEmpty,
-                "watchOS route \(route.rawValue) emitted diagnostics: \(opened.debugDiagnostics.map(\.message))"
-            )
-            let view = FyreView(session: opened)
-                .environment(controller.engine)
-                .environment(controller.engine.modifierParser)
-            try await SimulatorTestSupport.withMountedView(view, size: SimulatorTestSupport.defaultHostSize) {
-                opened.receiveMeasurementRequest(.untilStopped)
-                let hasRenderedBox = await waitUntil {
-                    guard let root = opened.store.root else { return false }
-                    var stack: [FyreNode] = [root]
-                    while let node = stack.popLast() {
-                        if let box = opened.geometry.layoutBox(for: node.id),
-                           box.width > 0, box.height > 0 {
-                            return true
-                        }
-                        stack.append(contentsOf: node.children)
-                    }
-                    return false
-                }
-                #expect(hasRenderedBox == true, "watchOS FyreView reported no live layout geometry on \(route.rawValue)")
-                SimulatorTestSupport.expectNoDiagnostics(opened)
-            }
-        }
-
-        // Mount ShowcaseRootView catalog shell live inside the watchOS WindowGroup
         try await SimulatorTestSupport.withMountedView(
             ShowcaseRootView(controller: controller),
             size: SimulatorTestSupport.defaultHostSize
         ) {
-            #expect(controller.startupError == nil)
-        }
-        #else
-        await controller.ensureStartedAndOpenActive()
-        let rootView = ShowcaseRootView(controller: controller)
-        try await SimulatorTestSupport.withMountedView(rootView, size: SimulatorTestSupport.defaultHostSize) {
             let initialReady = await waitUntil {
                 controller.activeSession?.store.root != nil
+                    && controller.activeSession?.url?.path == "/"
             }
             #expect(initialReady == true)
             #expect(controller.startupError == nil)
 
-            let activeSession = try #require(controller.activeSession)
-            #expect(
-                activeSession.debugDiagnostics.isEmpty,
-                "Initial route emitted diagnostics: \(activeSession.debugDiagnostics.map(\.message))"
-            )
+            let session = try #require(controller.activeSession)
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
 
-            // Confirm live geometry reporting populated at least one rendered layout box
-            activeSession.receiveMeasurementRequest(.untilStopped)
             let hasRenderedBox = await waitUntil {
-                guard let root = activeSession.store.root else { return false }
-                var stack: [FyreNode] = [root]
-                while let node = stack.popLast() {
-                    if let box = activeSession.geometry.layoutBox(for: node.id),
-                       box.width > 0, box.height > 0 {
-                        return true
-                    }
-                    stack.append(contentsOf: node.children)
-                }
-                return false
+                SimulatorTestSupport.hasNonEmptyRenderedBox(in: session)
             }
             #expect(hasRenderedBox == true)
 
-            let routesToVisit: [ShowcaseRoute] = [.deviceNative, .animations, .typography, .vssStylesheets, .forms, .collections, .navigation, .graphicsAndEffects, .imagesAndSymbols]
-            for route in routesToVisit {
-                controller.selectedRoute = route
-                let opened = await waitUntil {
-                    controller.sessionsByRoute[route]?.store.root != nil
+            // Switch live Slate themes: System -> Editorial -> Cinema
+            for theme in [SlateTheme.editorial, SlateTheme.cinema] {
+                let seqBefore = session.store.lastSequence
+                controller.selectTheme(theme)
+                let switched = await waitUntil {
+                    session.store.lastSequence > seqBefore
+                        && controller.selectedTheme == theme
+                        && controller.displayedVMLSource.contains(theme.stylesheetPath)
+                        && session.store.root != nil
                 }
-                #expect(opened == true, "Failed to open route \(route.rawValue)")
-                let routeSession = try #require(controller.sessionsByRoute[route])
-                await SimulatorTestSupport.settle(routeSession)
-                #expect(
-                    routeSession.debugDiagnostics.isEmpty,
-                    "Route \(route.rawValue) emitted diagnostics: \(routeSession.debugDiagnostics.map(\.message))"
-                )
+                #expect(switched == true, "Failed to switch Slate theme to \(theme.rawValue)")
+                await SimulatorTestSupport.settle(session)
+                #expect(SimulatorTestSupport.hasNonEmptyRenderedBox(in: session) == true)
+                SimulatorTestSupport.expectNoDiagnostics(session)
+            }
+
+            // Navigate across Slate's core routes on this platform
+            #if os(visionOS)
+            let routesToVisit: [String] = ["/production", "/composer", "/on-set", "/stage", "/"]
+            #else
+            let routesToVisit: [String] = ["/production", "/composer", "/on-set", "/"]
+            #endif
+
+            for path in routesToVisit {
+                let seqBefore = session.store.lastSequence
+                await controller.open(url: SlateCatalog.url(path: path))
+                let loaded = await waitUntil {
+                    session.store.lastSequence > seqBefore
+                        && session.url?.path == path
+                        && session.store.root != nil
+                }
+                #expect(loaded == true, "Failed to open Slate route \(path)")
+                await SimulatorTestSupport.settle(session)
+                let routeHasBox = await waitUntil {
+                    SimulatorTestSupport.hasNonEmptyRenderedBox(in: session)
+                }
+                #expect(routeHasBox == true, "FyreView reported no live layout geometry on \(path)")
+                SimulatorTestSupport.expectNoDiagnostics(session)
             }
         }
-        #endif
 
         await controller.shutdown()
     }
@@ -687,34 +796,52 @@ struct FyreShowcaseSimulatorTests {
         await engine.shutdown()
     }
 
-    @Test("ShowcaseController shutdown -> restart recovery re-registers input handlers cleanly")
+    @Test("ShowcaseController shutdown -> restart recovery re-registers Slate input handlers cleanly")
     func interactiveFlowsAndShutdownRestartRecovery() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/on-set"))
         await controller.ensureStartedAndOpenActive()
 
-        await controller.ensureSession(for: .counter)
-        let counterSession = try #require(controller.sessionsByRoute[.counter])
-        let incNode = try #require(SimulatorTestSupport.findNode(id: "btn-counter-increment", in: counterSession.store.root))
-        counterSession.activate(incNode.id)
-        let incremented = await waitUntil {
-            SimulatorTestSupport.findNode(id: "counter-value", in: counterSession.store.root)?.textContent == "1"
+        let initialReady = await waitUntil {
+            guard let root = controller.activeSession?.store.root else { return false }
+            return SimulatorTestSupport.findNode(id: "btn-cue-clap", in: root) != nil
+                && SimulatorTestSupport.findNode(id: "onset-take-readout", in: root) != nil
         }
-        #expect(incremented == true)
+        #expect(initialReady == true)
 
-        // Shutdown -> restart recovery re-registers input & dialog handlers cleanly
+        let session = try #require(controller.activeSession)
+        let beforeText = SimulatorTestSupport.findNode(id: "onset-take-readout", in: session.store.root)?.textContent
+        let clapBtn = try #require(SimulatorTestSupport.findNode(id: "btn-cue-clap", in: session.store.root))
+        session.activate(clapBtn.id)
+        let clappedBeforeShutdown = await waitUntil {
+            let current = SimulatorTestSupport.findNode(id: "onset-take-readout", in: session.store.root)?.textContent
+            return current != nil && current != beforeText && current?.contains("Take 04") == true
+        }
+        #expect(clappedBeforeShutdown == true)
+
+        // Shutdown -> restart recovery re-registers Slate input & dialog handlers cleanly
         await controller.shutdown()
-        #expect(controller.sessionsByRoute.isEmpty)
+        #expect(controller.activeSession == nil)
+        #expect(!controller.engine.isStarted)
 
         await controller.ensureStartedAndOpenActive()
-        await controller.ensureSession(for: .counter)
-        let restartedCounter = try #require(controller.sessionsByRoute[.counter])
-        let incAfterRestart = try #require(SimulatorTestSupport.findNode(id: "btn-counter-increment", in: restartedCounter.store.root))
-        let beforeText = SimulatorTestSupport.findNode(id: "counter-value", in: restartedCounter.store.root)?.textContent
-        restartedCounter.activate(incAfterRestart.id)
-        let changedAfterRestart = await waitUntil {
-            SimulatorTestSupport.findNode(id: "counter-value", in: restartedCounter.store.root)?.textContent != beforeText
+        let restartedReady = await waitUntil {
+            guard let root = controller.activeSession?.store.root else { return false }
+            return SimulatorTestSupport.findNode(id: "btn-cue-clap", in: root) != nil
+                && SimulatorTestSupport.findNode(id: "onset-take-readout", in: root) != nil
         }
-        #expect(changedAfterRestart == true, "Input handlers must remain active after shutdown -> restart")
+        #expect(restartedReady == true)
+
+        let restartedSession = try #require(controller.activeSession)
+        #expect(restartedSession !== session)
+        let textBeforeRestartClap = SimulatorTestSupport.findNode(id: "onset-take-readout", in: restartedSession.store.root)?.textContent
+        let clapAfterRestart = try #require(SimulatorTestSupport.findNode(id: "btn-cue-clap", in: restartedSession.store.root))
+        restartedSession.activate(clapAfterRestart.id)
+        let changedAfterRestart = await waitUntil {
+            let current = SimulatorTestSupport.findNode(id: "onset-take-readout", in: restartedSession.store.root)?.textContent
+            return current != nil && current != textBeforeRestartClap && current?.contains("Take 05") == true
+        }
+        #expect(changedAfterRestart == true, "Slate input handlers must remain active after shutdown -> restart")
+        #expect(restartedSession.debugDiagnostics.isEmpty)
 
         await controller.shutdown()
     }
@@ -722,31 +849,44 @@ struct FyreShowcaseSimulatorTests {
     // MARK: 6. Platform-Specific Shell & UX Regressions
 
     #if os(macOS)
-    @Test("macOS ShowcaseRootView toggles VML source inspector cleanly without layout instability")
+    @Test("macOS ShowcaseRootView toggles Source Inspector cleanly on Slate Production Desk without layout instability")
     func macOSShowcaseInspectorTogglesCleanly() async throws {
-        let controller = ShowcaseController()
-        controller.selectedRoute = .deviceNative
-        await controller.ensureStartedAndOpen(.deviceNative)
-        let session = try #require(controller.sessionsByRoute[.deviceNative])
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/production"))
 
-        // Regression test: toggling the VML Source viewer while Device Native (HSplitView +
-        // VSplitView + Table) is mounted inside ShowcaseRootView must never trigger AppKit's
-        // SplitViewChildController infinite constraint-update crash.
+        // Regression test: toggling the trailing Source Inspector while Slate's Production Desk
+        // (HSplitView + VSplitView + Table) is mounted inside ShowcaseRootView must never trigger
+        // AppKit's SplitViewChildController infinite constraint-update crash.
         let shell = ShowcaseRootView(controller: controller)
-        // Asks for the content each time: the showcase renders this page again when it gets taller than wide.
-        func pageWidth() -> Double? {
-            let content = session.store.root?.children.first { $0.kind == .element }
-            return content.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
-        }
         try await SimulatorTestSupport.withMountedView(shell, size: CGSize(width: 1200, height: 800)) {
+            let ready = await waitUntil {
+                guard let root = controller.activeSession?.store.root else { return false }
+                return controller.activeSession?.url?.path == "/production"
+                    && SimulatorTestSupport.findNode(id: "prod-hsplit", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "prod-vsplit", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "schedule-table", in: root) != nil
+            }
+            #expect(ready == true)
+            let session = try #require(controller.activeSession)
+
+            @MainActor
+            func pageWidth() -> Double? {
+                let target = SimulatorTestSupport.findNode(id: "prod-hsplit", in: session.store.root)
+                    ?? SimulatorTestSupport.findNode(id: "production-inspector-host", in: session.store.root)
+                return target.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
+            }
+
             session.receiveMeasurementRequest(.untilStopped)
             let settledWidth = await waitUntilStill { pageWidth() }
             let fullWidth = try #require(settledWidth)
+            #expect(fullWidth > 0)
+
             for isShown in [true, false, true] {
                 controller.showVMLInspector = isShown
-                // The source viewer takes its space from the page.
-                let hasMadeRoom = await waitUntil { pageWidth().map { ($0 < fullWidth) == isShown } ?? false }
-                #expect(hasMadeRoom)
+                // The trailing Source Inspector takes its space cleanly from the page.
+                let hasMadeRoom = await waitUntil {
+                    pageWidth().map { ($0 < fullWidth - 1.0) == isShown } ?? false
+                }
+                #expect(hasMadeRoom == true)
                 _ = await waitUntilStill { pageWidth() }
             }
             #expect(session.debugDiagnostics.isEmpty)
@@ -767,13 +907,18 @@ struct FyreShowcaseSimulatorTests {
     #if os(iOS)
     @Test("iOS ShowcaseRootView preserves activeSession identity across .compact <-> .regular horizontalSizeClass transitions")
     func iosSizeClassTransitionPreservesSessionIdentity() async throws {
-        let controller = ShowcaseController()
-        await controller.ensureStartedAndOpenActive()
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/"))
         let state = SizeClassHarnessState()
-        let initialSession = try #require(controller.activeSession)
-
         let harness = SizeClassTransitionHarness(controller: controller, state: state)
+
         try await SimulatorTestSupport.withMountedView(harness, size: CGSize(width: 820, height: 1180)) {
+            let ready = await waitUntil {
+                controller.activeSession?.store.root != nil
+                    && controller.activeSession?.url?.path == "/"
+            }
+            #expect(ready == true)
+            let initialSession = try #require(controller.activeSession)
+            await SimulatorTestSupport.settle(initialSession)
             #expect(controller.activeSession === initialSession)
 
             state.sizeClass = .compact
@@ -795,99 +940,237 @@ struct FyreShowcaseSimulatorTests {
     #endif
 
     #if os(tvOS)
-    @Test("tvOS benchmark/media cards are Siri-Remote focusable and Collections card tap updates DOM highlight")
-    func tvOSFocusabilityAndCollectionSelectionHighlight() async throws {
-        // Confirm all 100 benchmark rows & media cards declare focusable(true)
-        var nextID: FyreNodeID = 1
-        let benchRoot = try LocalVMLParser.parse(
-            ShowcaseFixtures.tvBenchmarkVML,
-            startingNodeID: &nextID
-        )
-        var benchFocusableCount = 0
-        var stack: [FyreSubtreeNode] = [benchRoot]
-        while let node = stack.popLast() {
-            if node.tagName == "HStack",
-               let style = node.attributes["style"],
-               style.contains("focusable(true)"),
-               node.children.contains(where: { ($0.attributes["id"] ?? "").hasPrefix("bench-cell-") }) {
-                benchFocusableCount += 1
-            }
-            stack.append(contentsOf: node.children)
-        }
-        #expect(benchFocusableCount == 100)
+    @Test("tvOS Slate pages parse and mount with focusSection containers and zero diagnostics")
+    func tvOSSlatePagesMountWithFocusSectionsAndZeroDiagnostics() async throws {
+        let tvProfile = FyreClientProfile.currentSystemDefault(target: .tvos)
+        let tvAccept = FyreAcceptHeader(tvProfile)
+        let state = SlateAppState()
 
-        let mediaRoot = try LocalVMLParser.parse(
-            ShowcaseFixtures.tvImagesAndSymbolsVML,
-            startingNodeID: &nextID
-        )
-        var mediaFocusableCards = 0
-        stack = [mediaRoot]
-        while let node = stack.popLast() {
-            if let style = node.attributes["style"], style.contains("focusable(true)") {
-                mediaFocusableCards += 1
-            }
-            stack.append(contentsOf: node.children)
-        }
-        #expect(mediaFocusableCards >= 2)
+        let tvPages: [(path: String, vml: String)] = [
+            ("/", SlateDocumentShell.rootAppDocument(request: FyreRouteRequest(url: SlateCatalog.url(path: "/"), accept: tvAccept), state: state)),
+            ("/production", ProductionPages.productionPage(request: FyreRouteRequest(url: SlateCatalog.url(path: "/production"), accept: tvAccept), state: state)),
+            ("/on-set", ComposerAndOnSetPages.onSetPage(request: FyreRouteRequest(url: SlateCatalog.url(path: "/on-set"), accept: tvAccept), state: state)),
+        ]
 
-        // Confirm tapping btn-tv-col-select-row-table updates col-card-row-table visual highlight style
-        let controller = ShowcaseController()
-        await controller.ensureStartedAndOpenActive()
-        await controller.ensureSession(for: .collections)
-        let colSession = try #require(controller.sessionsByRoute[.collections])
-        let cardBefore = try #require(SimulatorTestSupport.findNode(id: "col-card-row-table", in: colSession.store.root))
-        let styleBefore = cardBefore.style
-        let tapNode = try #require(SimulatorTestSupport.findNode(id: "btn-tv-col-select-row-table", in: colSession.store.root))
-        colSession.activate(tapNode.id)
-        let highlighted = await waitUntil {
-            let updatedStyle = SimulatorTestSupport.findNode(id: "col-card-row-table", in: colSession.store.root)?.style
-            return updatedStyle != nil && updatedStyle != styleBefore
+        for (path, vml) in tvPages {
+            var nextID: FyreNodeID = 1
+            let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+            var focusSectionCount = 0
+            var stack: [FyreSubtreeNode] = [root]
+            while let node = stack.popLast() {
+                if let style = node.attributes["style"], style.contains("focusSection()") {
+                    focusSectionCount += 1
+                }
+                stack.append(contentsOf: node.children)
+            }
+            #expect(focusSectionCount > 0, "tvOS Slate page '\(path)' must declare at least one focusSection()")
         }
-        #expect(highlighted == true)
+
+        func countLiveFocusSections(in root: FyreNode?) -> Int {
+            guard let root else { return 0 }
+            var count = 0
+            var stack: [FyreNode] = [root]
+            while let node = stack.popLast() {
+                if node.effectiveStyleDescription.contains("focusSection()") {
+                    count += 1
+                }
+                stack.append(contentsOf: node.children)
+            }
+            return count
+        }
+
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/"))
+        try await SimulatorTestSupport.withMountedView(
+            ShowcaseRootView(controller: controller),
+            size: SimulatorTestSupport.defaultHostSize
+        ) {
+            let rootReady = await waitUntil {
+                controller.activeSession?.store.root != nil
+                    && controller.activeSession?.url?.path == "/"
+            }
+            #expect(rootReady == true)
+            let session = try #require(controller.activeSession)
+            await SimulatorTestSupport.settle(session)
+            #expect(SimulatorTestSupport.findNode(id: "slate-tv-tabs", in: session.store.root) != nil)
+            #expect(countLiveFocusSections(in: session.store.root) > 0)
+            #expect(SimulatorTestSupport.hasNonEmptyRenderedBox(in: session) == true)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Mount /production and verify focusSection + interactive schedule selection
+            let prodSeq = session.store.lastSequence
+            await controller.open(url: SlateCatalog.url(path: "/production"))
+            let prodReady = await waitUntil {
+                session.store.lastSequence > prodSeq
+                    && session.url?.path == "/production"
+                    && SimulatorTestSupport.findNode(id: "btn-schedule-SC-14B", in: session.store.root) != nil
+            }
+            #expect(prodReady == true)
+            await SimulatorTestSupport.settle(session)
+            #expect(countLiveFocusSections(in: session.store.root) > 0)
+            let scheduleBtn = try #require(SimulatorTestSupport.findNode(id: "btn-schedule-SC-14B", in: session.store.root))
+            session.activate(scheduleBtn.id)
+            let selectionUpdated = await waitUntil {
+                SimulatorTestSupport.findNode(id: "schedule-selection-readout", in: session.store.root)?
+                    .textContent.contains("SC-14B") == true
+            }
+            #expect(selectionUpdated == true)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Mount /on-set and verify focusSection + zero diagnostics
+            let onsetSeq = session.store.lastSequence
+            await controller.open(url: SlateCatalog.url(path: "/on-set"))
+            let onsetReady = await waitUntil {
+                session.store.lastSequence > onsetSeq
+                    && session.url?.path == "/on-set"
+                    && SimulatorTestSupport.findNode(id: "btn-cue-clap", in: session.store.root) != nil
+            }
+            #expect(onsetReady == true)
+            await SimulatorTestSupport.settle(session)
+            #expect(countLiveFocusSections(in: session.store.root) > 0)
+            #expect(SimulatorTestSupport.hasNonEmptyRenderedBox(in: session) == true)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+        }
+
         await controller.shutdown()
     }
     #endif
 
     #if os(watchOS)
-    @Test("watchOS ShowcaseRootView mounts navigation modal demo cleanly without lingering sessions")
-    func watchOSNavigationModalDemoMountsCleanly() async throws {
-        let controller = ShowcaseController()
-        controller.selectedRoute = .navigation
-        await controller.ensureStarted()
-        await controller.ensureSession(for: .navigation)
-        let navSession = try #require(controller.sessionsByRoute[.navigation])
-        #expect(navSession.store.root != nil)
+    @Test("watchOS ShowcaseRootView wrist companion mounts cleanly inside FyreWatchTestHostSlot, claps cue, navigates, and tears down cleanly")
+    func watchOSWristCompanionMountsAndClapsCleanly() async throws {
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/"))
 
         try await SimulatorTestSupport.withMountedView(
             ShowcaseRootView(controller: controller),
             size: SimulatorTestSupport.defaultHostSize
         ) {
-            #expect(navSession.debugDiagnostics.isEmpty)
+            let homeReady = await waitUntil {
+                guard let root = controller.activeSession?.store.root else { return false }
+                return controller.activeSession?.url?.path == "/"
+                    && SimulatorTestSupport.findNode(id: "watch-home-list", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "btn-cue-clap", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "watch-take-readout", in: root) != nil
+            }
+            #expect(homeReady == true)
+            let session = try #require(controller.activeSession)
+            await SimulatorTestSupport.settle(session)
+            #expect(SimulatorTestSupport.findNode(id: "watch-focus-dial", in: session.store.root) != nil)
+            #expect(SimulatorTestSupport.findNode(id: "watch-nav-onset", in: session.store.root) != nil)
+            #expect(SimulatorTestSupport.findNode(id: "watch-nav-composer", in: session.store.root) != nil)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Exercise cue clap on the wrist companion
+            let beforeTake = SimulatorTestSupport.findNode(id: "watch-take-readout", in: session.store.root)?.textContent
+            let clapBtn = try #require(SimulatorTestSupport.findNode(id: "btn-cue-clap", in: session.store.root))
+            session.activate(clapBtn.id)
+            let clapped = await waitUntil {
+                let current = SimulatorTestSupport.findNode(id: "watch-take-readout", in: session.store.root)?.textContent
+                return current != nil && current != beforeTake && current?.contains("Take 04") == true
+            }
+            #expect(clapped == true)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Navigate to /on-set and verify cue take persisted cleanly
+            let onsetSeq = session.store.lastSequence
+            await controller.open(url: SlateCatalog.url(path: "/on-set"))
+            let onsetReady = await waitUntil {
+                session.store.lastSequence > onsetSeq
+                    && session.url?.path == "/on-set"
+                    && SimulatorTestSupport.findNode(id: "onset-take-readout", in: session.store.root)?
+                        .textContent.contains("Take 04") == true
+            }
+            #expect(onsetReady == true)
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Navigate to /composer and verify watchOS scene breakdown mounts cleanly
+            let composerSeq = session.store.lastSequence
+            await controller.open(url: SlateCatalog.url(path: "/composer"))
+            let composerReady = await waitUntil {
+                session.store.lastSequence > composerSeq
+                    && session.url?.path == "/composer"
+                    && SimulatorTestSupport.findNode(id: "scene-form", in: session.store.root) != nil
+            }
+            #expect(composerReady == true)
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
         }
+
         await controller.shutdown()
+        #expect(controller.activeSession == nil)
+        #expect(!controller.engine.isStarted)
+        #expect(FyreWatchTestHostSlot.shared.hostedView == nil)
     }
     #endif
 
     #if os(visionOS)
-    @Test("visionOS ShowcaseRootView presents VML sheet without colliding with side-panel inspector")
+    @Test("visionOS ShowcaseRootView mounts /stage and /screening and toggles trailing Source Inspector without colliding with VML presentations")
     func visionOSNonCollidingSheetAndInspector() async throws {
-        let controller = ShowcaseController()
-        controller.selectedRoute = .navigation
-        await controller.ensureStartedAndOpenActive()
-        await controller.ensureSession(for: .navigation)
-        let navSession = try #require(controller.sessionsByRoute[.navigation])
+        let controller = ShowcaseController(initialURL: SlateCatalog.url(path: "/stage"))
 
         try await SimulatorTestSupport.withMountedView(
             ShowcaseRootView(controller: controller),
             size: SimulatorTestSupport.defaultHostSize
         ) {
-            let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-sheet", in: navSession.store.root))
-            navSession.activate(sheetBtn.id)
-            let hasSheet = await waitUntil { !navSession.navigation.modals.isEmpty }
-            #expect(hasSheet)
-            await SimulatorTestSupport.settle(navSession)
-            #expect(navSession.debugDiagnostics.isEmpty)
+            let stageReady = await waitUntil {
+                guard let root = controller.activeSession?.store.root else { return false }
+                return controller.activeSession?.url?.path == "/stage"
+                    && SimulatorTestSupport.findNode(id: "stage-vision-root", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "stage-reality-view", in: root) != nil
+                    && SimulatorTestSupport.findNode(id: "btn-stage-rotate", in: root) != nil
+            }
+            #expect(stageReady == true)
+            let session = try #require(controller.activeSession)
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            // Toggle trailing Source Inspector on /stage while ornament + RealityView are mounted
+            controller.showVMLInspector = true
+            await SimulatorTestSupport.settle(session)
+            let rotateBtn = try #require(SimulatorTestSupport.findNode(id: "btn-stage-rotate", in: session.store.root))
+            session.activate(rotateBtn.id)
+            let rotated = await waitUntil {
+                SimulatorTestSupport.findNode(id: "stage-rig-readout", in: session.store.root)?
+                    .textContent.contains("Orbit 70°") == true
+            }
+            #expect(rotated == true)
+            #expect(controller.showVMLInspector == true)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            controller.showVMLInspector = false
+            await SimulatorTestSupport.settle(session)
+
+            // Navigate to /screening and present a VML sheet while trailing Source Inspector is open
+            let screeningSeq = session.store.lastSequence
+            await controller.open(url: SlateCatalog.url(path: "/screening"))
+            let screeningReady = await waitUntil {
+                session.store.lastSequence > screeningSeq
+                    && session.url?.path == "/screening"
+                    && SimulatorTestSupport.findNode(id: "screening-hero", in: session.store.root) != nil
+            }
+            #expect(screeningReady == true)
+            await SimulatorTestSupport.settle(session)
+
+            controller.showVMLInspector = true
+            await SimulatorTestSupport.settle(session)
+            session.navigate(to: SlateCatalog.url(path: "/films/salt-and-static"), presentationHint: .sheet)
+            let hasSheet = await waitUntil {
+                !session.navigation.modals.isEmpty
+                    && session.url?.path == "/films/salt-and-static"
+            }
+            #expect(hasSheet == true)
+            #expect(controller.showVMLInspector == true)
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
+
+            session.goBack()
+            let sheetDismissed = await waitUntil { session.navigation.modals.isEmpty }
+            #expect(sheetDismissed == true)
+            controller.showVMLInspector = false
+            await SimulatorTestSupport.settle(session)
+            SimulatorTestSupport.expectNoDiagnostics(session)
         }
+
         await controller.shutdown()
     }
     #endif

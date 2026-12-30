@@ -167,6 +167,11 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var isClientStack: Bool?
 
+    /// Set once `drainRawChildrenForEviction()` removes this node from the live tree so deferred SwiftUI
+    /// presentation/ornament/toolbar teardowns do not inspect its emptied `children` and emit false diagnostics.
+    @ObservationIgnored
+    private(set) var isEvicted = false
+
     public let kind: FyreNodeKind
     public let tagName: String
 
@@ -1074,6 +1079,7 @@ public final class FyreNode: Identifiable {
     /// Detaches raw children and clears internal caches without emitting `@Observable`
     /// notifications on already-evicted nodes.
     func drainRawChildrenForEviction() -> [FyreNode] {
+        isEvicted = true
         parent = nil
         cachedNonTemplateDisambiguated.removeAll(keepingCapacity: false)
         hasNonTemplateDisambiguatedCache = false

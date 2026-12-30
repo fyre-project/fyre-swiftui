@@ -30,11 +30,11 @@ final class FyreWatchTestHostSlot {
 }
 #endif
 
-/// Multiplatform Fyre SwiftUI Showcase application (iPhone, iPad, Mac, Vision Pro, Apple TV, Apple Watch).
+/// Multiplatform Slate Fyre SwiftUI Showcase application (iPhone, iPad, Mac, Vision Pro, Apple TV, Apple Watch).
 ///
-/// Renders interactive VML-driven SwiftUI screens — including RFC 9110 `Accept: text/swiftui+vml`
-/// content-negotiated device-native views, visionOS Volumetric windows, and ImmersiveSpace scenes —
-/// through `FyreEngine` and `LocalVMLMockHost` without requiring a live Crane server.
+/// Renders Northlight Pictures' Slate app purely from VML and VSS — including RFC 9110
+/// `Accept: text/swiftui+vml` content negotiation, visionOS volumetric stage windows, and
+/// ImmersiveSpace scenes — through `FyreEngine` and `LocalVMLMockHost` without requiring a live server.
 @main
 struct FyreShowcaseApp: App {
     /// Avoid booting a redundant background `ShowcaseController` when Xcode launches
@@ -58,7 +58,7 @@ struct FyreShowcaseApp: App {
     #endif
 
     var body: some Scene {
-        WindowGroup("Fyre Showcase") {
+        WindowGroup("Slate — Fyre Showcase") {
             if Self.isRunningUnitTests {
                 #if os(watchOS)
                 if let hosted = FyreWatchTestHostSlot.shared.hostedView {
@@ -97,7 +97,7 @@ struct FyreShowcaseApp: App {
                 #else
                 ShowcaseRootView()
                     #if os(macOS)
-                    .frame(minWidth: 920, minHeight: 620)
+                    .frame(minWidth: 960, minHeight: 640)
                     #elseif os(visionOS)
                     .environment(\.fyreSpatialMode, .window)
                     #endif
@@ -105,14 +105,14 @@ struct FyreShowcaseApp: App {
             }
         }
         #if os(macOS)
-        .defaultSize(width: 1200, height: 800)
+        .defaultSize(width: 1280, height: 820)
         // The system can take its time to open the window, and then it comes in the middle of a test.
         .defaultLaunchBehavior(Self.isRunningUnitTests ? .suppressed : .automatic)
         .commands { ShowcaseCommands() }
         #endif
 
         #if os(visionOS)
-        WindowGroup("Fyre 3D Volume", id: "fyre-volume") {
+        WindowGroup("Slate Stage Volume", id: "fyre-volume") {
             VisionVolumeShowcaseView()
         }
         .windowStyle(.volumetric)

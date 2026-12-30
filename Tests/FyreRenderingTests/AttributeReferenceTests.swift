@@ -222,6 +222,83 @@ struct AttributeReferenceTests {
         #expect(page.events.isEmpty)
         await page.close()
     }
+
+    /// Regression test for #516: on iPadOS 26, a closure-backed presentation Binding passed to
+    /// `.inspector(isPresented:)` around a selectable `<Table>` inside a `<NavigationStack>` or
+    /// sidebar-adaptable `<TabView>` causes an infinite 100% CPU `FocusedValue` / `setRootView` loop.
+    @Test("A selectable table inside an inspector settles without looping", arguments: [false, true])
+    func selectableTableInsideInspector(inTabView: Bool) async throws {
+        let host = LocalVMLMockHost()
+        let table = """
+        <Table id="tbl" selection="r1">
+            <TableColumn title="ID" />
+            <TableColumn title="Name" />
+            <TableRow tag="r1"><Text>r1</Text><Text>Alpha</Text></TableRow>
+            <TableRow tag="r2"><Text>r2</Text><Text>Beta</Text></TableRow>
+        </Table>
+        """
+        let body: String = if inTabView {
+            """
+            <TabView selection="desk" style="tabViewStyle(.sidebarAdaptable)">
+                <Tab title="Desk" systemImage="film" value="desk">
+                    <VStack id="it" open="false" style="inspector(isPresented: attr(open), content: :inside)">
+                        <NavigationStack>\(table)</NavigationStack>
+                        <Text id="insp-text" template="inside">Inspector Body</Text>
+                    </VStack>
+                </Tab>
+            </TabView>
+            """
+        } else {
+            """
+            <NavigationStack>
+                <VStack id="it" open="false" style="inspector(isPresented: attr(open), content: :inside)">
+                    \(table)
+                    <Text id="insp-text" template="inside">Inspector Body</Text>
+                </VStack>
+            </NavigationStack>
+            """
+        }
+        host.registerRoute("/", vml: "<!doctype swiftui+vml><vml><body>\(body)</body></vml>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/")!)
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 1024, height: 768))
+        defer { window.close() }
+        let tableNode = try #require(session.store.root?.descendant(withID: "tbl"))
+        #expect(await waitUntil {
+            guard window.hasAppeared, let box = session.geometry.layoutBox(for: tableNode.id) else { return false }
+            return box.width > 0 && box.height > 0
+        })
+        #expect(await waitUntilStill { session.geometry.layoutBox(for: tableNode.id) } != nil)
+
+        // Toggling the attribute must still open and close the inspector cleanly via the stable binding.
+        func findInspectorColumn(in controller: UIViewController?) -> UIViewController? {
+            guard let controller else { return nil }
+            if let split = controller as? UISplitViewController,
+               let inspector = split.viewController(for: .inspector)
+            {
+                return inspector
+            }
+            return controller.children.lazy.compactMap(findInspectorColumn(in:)).first
+                ?? findInspectorColumn(in: controller.presentedViewController)
+        }
+        func inspectorIsOpen() -> Bool {
+            if let inspector = findInspectorColumn(in: window.window.rootViewController) {
+                return inspector.viewIfLoaded?.window != nil
+            }
+            return window.window.rootViewController?.presentedViewController != nil
+        }
+
+        let opener = try #require(session.store.root?.descendant(withID: "it"))
+        #expect(!inspectorIsOpen())
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: opener.id, name: "open", value: "true")])
+        #expect(await waitUntil { inspectorIsOpen() })
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: opener.id, name: "open", value: "false")])
+        #expect(await waitUntil { !inspectorIsOpen() })
+        #expect(session.debugDiagnostics.isEmpty, "\(session.debugDiagnostics.map(\.message))")
+        await engine.shutdown()
+    }
     #endif
 }
 

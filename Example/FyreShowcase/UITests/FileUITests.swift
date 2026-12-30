@@ -4,9 +4,10 @@ import XCTest
 /// Gets files from a server, as a user does. These tests never run on a device, because the preview of the system would open
 /// in front of its user there.
 final class FileUITests: ShowcaseUITestCase {
-    func testTheInvoiceOfTheShowcaseOpensAboveItsPage() {
-        let app = open("/navigation")
-        let link = row("Invoice (PDF)", in: app)
+    func testTheCallSheetOfTheShowcaseOpensAboveItsPage() {
+        let app = open("/composer", theme: "system")
+        expectToExist(app.textFields.firstMatch)
+        let link = row("Day 12 Call Sheet (PDF)", in: app)
         scroll(.down, to: link, in: app)
         link.tap()
         closePreview(in: app)

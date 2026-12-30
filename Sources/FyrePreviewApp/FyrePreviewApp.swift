@@ -41,10 +41,10 @@ private struct WindowActivationAnchor: NSViewRepresentable {
 #endif
 
 /// SwiftPM command-line entry point (`swift run FyrePreviewApp`) hosting the
-/// full 16-screen Fyre SwiftUI Showcase.
+/// Slate multiplatform Fyre SwiftUI Showcase.
 ///
-/// Supports `--route /path` and `--route=/path` launch arguments.
-/// For a full `.app` bundle (with zero unbundled AppKit warnings) or iOS/tvOS/watchOS/visionOS
+/// Supports `--route /path`, `--route=/path`, `--theme system|editorial|cinema`, and
+/// `--theme=...` launch arguments. For a full `.app` bundle or iOS/tvOS/watchOS/visionOS
 /// Simulator launches, use `./scripts/run-showcase.sh`.
 @main
 struct FyrePreviewApp: App {
@@ -53,15 +53,15 @@ struct FyrePreviewApp: App {
     #endif
 
     var body: some Scene {
-        WindowGroup("Fyre SwiftUI Showcase") {
+        WindowGroup("Slate — Fyre Showcase") {
             ShowcaseRootView()
                 #if os(macOS)
-                .frame(minWidth: 920, minHeight: 620)
+                .frame(minWidth: 960, minHeight: 640)
                 .background(WindowActivationAnchor().frame(width: 0, height: 0))
                 #endif
         }
         #if os(macOS)
-        .defaultSize(width: 1200, height: 800)
+        .defaultSize(width: 1280, height: 820)
         .commands { ShowcaseCommands() }
         #endif
     }

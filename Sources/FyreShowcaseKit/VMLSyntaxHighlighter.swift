@@ -56,12 +56,16 @@ enum VMLSyntaxHighlighter {
         }
     }
 
-    /// Highlights a VML snippet into a SwiftUI `AttributedString`, preserving every character
+    /// Highlights a VML or VSS snippet into a SwiftUI `AttributedString`, preserving every character
     /// identically (`String(result.characters) == source`).
     static func highlight(_ source: String, colorScheme: ColorScheme) -> AttributedString {
         guard !source.isEmpty else { return AttributedString() }
 
         let palette = Palette.forScheme(colorScheme)
+        let trimmed = source.drop(while: \.isWhitespace)
+        if trimmed.first != "<", source.contains("{") || trimmed.hasPrefix("@") || trimmed.hasPrefix("/*") {
+            return highlightVSS(source, palette: palette)
+        }
         let chars = Array(source)
         let count = chars.count
         var result = AttributedString()
@@ -395,6 +399,79 @@ enum VMLSyntaxHighlighter {
             i += 1
         }
         return i
+    }
+
+    private static func highlightVSS(_ source: String, palette: Palette) -> AttributedString {
+        let chars = Array(source)
+        let count = chars.count
+        var result = AttributedString()
+        var i = 0
+
+        func append(_ start: Int, _ end: Int, color: Color, bold: Bool = false) {
+            guard start < end else { return }
+            var piece = AttributedString(String(chars[start..<end]))
+            piece.foregroundColor = color
+            if bold { piece.inlinePresentationIntent = .stronglyEmphasized }
+            result.append(piece)
+        }
+
+        while i < count {
+            if chars[i].isWhitespace {
+                let start = i
+                while i < count && chars[i].isWhitespace { i += 1 }
+                append(start, i, color: palette.text)
+            } else if i + 1 < count && chars[i] == "/" && chars[i + 1] == "*" {
+                let start = i
+                i += 2
+                while i + 1 < count && !(chars[i] == "*" && chars[i + 1] == "/") { i += 1 }
+                i = i + 1 < count ? i + 2 : count
+                append(start, i, color: palette.comment)
+            } else if chars[i] == "\"" || chars[i] == "'" {
+                let quote = chars[i]
+                let start = i
+                i += 1
+                while i < count {
+                    if chars[i] == "\\" && i + 1 < count { i += 2; continue }
+                    if chars[i] == quote { i += 1; break }
+                    i += 1
+                }
+                append(start, i, color: palette.modString)
+            } else if chars[i] == "@" {
+                let start = i
+                i += 1
+                while i < count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "-") { i += 1 }
+                append(start, i, color: palette.modKeyword, bold: true)
+            } else if i + 1 < count && chars[i] == "-" && chars[i + 1] == "-" {
+                let start = i
+                i += 2
+                while i < count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "-" || chars[i] == "_") { i += 1 }
+                append(start, i, color: palette.attrName)
+            } else if chars[i] == "#" {
+                let start = i
+                i += 1
+                while i < count && chars[i].isHexDigit { i += 1 }
+                append(start, i, color: palette.entity)
+            } else if chars[i] == "." {
+                let start = i
+                i += 1
+                while i < count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "-" || chars[i] == "_") { i += 1 }
+                append(start, i, color: i > start + 1 ? palette.modMember : palette.punctuation)
+            } else if chars[i].isNumber {
+                let start = i
+                while i < count && (chars[i].isNumber || chars[i] == ".") { i += 1 }
+                append(start, i, color: palette.modNumber)
+            } else if chars[i].isLetter || chars[i] == "_" {
+                let start = i
+                while i < count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "-" || chars[i] == "_") { i += 1 }
+                let next = skipSpaces(chars: chars, from: i, limit: count)
+                let color = (next < count && chars[next] == "(") ? palette.modFunction : palette.tagName
+                append(start, i, color: color)
+            } else {
+                append(i, i + 1, color: palette.punctuation)
+                i += 1
+            }
+        }
+        return result
     }
 
     private static func previousNonSpace(chars: [Character], before index: Int, start: Int) -> Int? {

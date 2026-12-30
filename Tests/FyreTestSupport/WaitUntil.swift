@@ -13,6 +13,7 @@ import CoreFoundation
 public func waitUntil(
     timeout: Duration = .seconds(30),
     minimumChecks: Int = 200,
+    pollInterval: Duration = .milliseconds(5),
     condition: @MainActor () -> Bool
 ) async -> Bool {
     let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -26,7 +27,7 @@ public func waitUntil(
         if checks <= 10 {
             await Task.yield()
         } else {
-            try? await Task.sleep(for: .milliseconds(5))
+            try? await Task.sleep(for: pollInterval)
         }
     }
     return true

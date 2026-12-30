@@ -44,47 +44,69 @@ final class AccessibilityUITests: ShowcaseUITestCase {
         expect(app.segmentedControls.firstMatch.buttons["Light"], \.isSelected, false)
     }
 
-    func testCounterPagePassesTheAudit() throws {
-        let app = open("/counter")
-        expectToExist(app.buttons["+1"])
+    func testScreeningPagePassesTheAudit() throws {
+        let app = open("/screening", theme: "system")
+        expectToExist(app.buttons["Watch Daily"])
         try audit(app, ignoring: [
-            // The status bar of the showcase app is small grey text. It is not part of a page.
-            (.contrast, ["/counter", "nodes", "commit"]),
             // The page draws these in SwiftUI's secondary color.
             (.contrast, [
-                "Each tap sends a trusted activate event to LocalVMLMockHost and applies atomic RenderOp.setText "
-                    + "diffs without re-parsing the view tree.",
-                "Ready - 0 interactions",
-                "No diffs applied yet - tap any button above.",
-                "Only the changed text nodes update per tap; the surrounding SwiftUI view hierarchy stays untouched."
+                "Editorial",
+                "Cinema",
+                "Source",
+                "Hanna Lindholm · 2026 · 114 min",
+                "19:30 · Screening Room A",
+                "A maritime radio archivist on the Faroe coast uncovers a recurring weather-band broadcast "
+                    + "that predicts coastal blackouts down to the minute.",
+                "4 reels · 2 saved"
             ]),
             // The titles of SwiftUI's own tinted button styles.
-            (.contrast, ["-1", "+1", "-10", "+10", "Reset"]),
-            // The page gives the number a fixed size of 64 points.
-            (.dynamicType, ["0"]),
-            // The title in the showcase app's header is limited to one line.
-            (.textClipped, ["Counter & Live Diffs"])
+            (.contrast, ["System", "Watch Daily", "In Watchlist", "Book Screening"]),
+            // The audit makes the text larger, which moves these off the screen or collapses the
+            // horizontal theme bar into its ViewThatFits menu. Then it does not find them any more.
+            (.dynamicType, [
+                "System", "Editorial", "Cinema",
+                "Watch Daily", "In Watchlist", "Book Screening", "Current Slate", "4 reels · 2 saved"
+            ])
+        ], withoutElement: [
+            // A larger iPhone shows more of the page, and the audit finds more.
+            .dynamicType, .dynamicType
         ])
     }
 
-    func testFormPagePassesTheAudit() throws {
-        let app = open("/forms")
+    func testComposerPagePassesTheAudit() throws {
+        let app = open("/composer", theme: "system")
         expectToExist(app.textFields.firstMatch)
         try audit(app, ignoring: [
-            // The status bar of the showcase app is small grey text. It is not part of a page.
-            (.contrast, ["/forms", "nodes", "commit"]),
-            // SwiftUI's own grey. XCTest often leaves out the names of these four, as in `withoutElement`.
-            (.contrast, ["Text Inputs", "Notes", "Preferences & Controls", "Host State Mirror"]),
-            // The title in the showcase app's header is limited to one line.
-            (.textClipped, ["Form Controls"]),
+            // The page draws these in SwiftUI's secondary color.
+            (.contrast, [
+                "Editorial",
+                "Cinema",
+                "Source",
+                "Salt & Static · Northlight Pictures Day 12"
+            ]),
+            // The title of SwiftUI's own tinted button style.
+            (.contrast, ["System"]),
+            // SwiftUI's own grey. XCTest often leaves out the names of these three, as in `withoutElement`.
+            (.contrast, ["Scene Identification", "Camera & Lighting", "Schedule, Color & Stills"]),
             // A plain SwiftUI text field in a form gets the same finding.
-            (.textClipped, ["Enter display name", "Enter passphrase"]),
-            // The audit makes the text larger, which moves these off the screen. Then it does not find them any more.
+            (.textClipped, ["Enter scene title", "4-digit screener PIN"]),
+            // The audit makes the text larger, which moves these off the screen or collapses the
+            // horizontal theme bar into its ViewThatFits menu. Then it does not find them any more.
             (.dynamicType, [
-                "Live Sync Enabled", "0", "100", "Batch Size: 3", "Render Target", "Target Release", "Accent Color"
+                "System", "Editorial", "Cinema",
+                "Circle Print Take",
+                "0",
+                "6",
+                "Takes Logged: 3",
+                "Camera Rig",
+                "Lighting Setup",
+                "Natural",
+                "Tungsten",
+                "HMI Night",
+                "Call Time"
             ])
         ], withoutElement: [
-            .contrast, .contrast, .contrast, .contrast,
+            .contrast, .contrast, .contrast,
             // A larger iPhone shows more of the page, and the audit finds more.
             .dynamicType, .dynamicType
         ])
@@ -116,10 +138,7 @@ final class AccessibilityUITests: ShowcaseUITestCase {
                 return true
             }
             let name = element.label.isEmpty ? element.placeholderValue ?? "" : element.label
-            // The node count and the commit time in the status bar differ from run to run.
-            let isStatusNumber = issue.auditType == .contrast
-                && name.wholeMatch(of: /[0-9]{2,}|[0-9.]+ ms/) != nil
-            if !isStatusNumber, !known.contains(where: { $0.0 == issue.auditType && $0.1.contains(name) }) {
+            if !known.contains(where: { $0.0 == issue.auditType && $0.1.contains(name) }) {
                 unknown.append("\(issue.compactDescription): \(element)")
             }
             return true
