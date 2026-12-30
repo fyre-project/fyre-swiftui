@@ -152,6 +152,25 @@ struct DrawingTests {
         #expect(calls < 25)
     }
 
+    @Test("settledDrawing finishes initial unchanged checks with ample margin below match patience on macOS")
+    func initialUnchangedChecksLeaveMarginBelowMatchPatience() async throws {
+        let first = try drawing(black: CGRect(x: 5, y: 3, width: 4, height: 4))
+        let finished = try drawing(black: CGRect(x: 5.4, y: 3.3, width: 4, height: 4))
+        var count = 0
+        var sixthCheckAt: ContinuousClock.Instant?
+        let start = ContinuousClock.now
+        let settled = await settledDrawing(expected: finished) {
+            count += 1
+            if count == 6 { sixthCheckAt = .now }
+            return count <= 6 ? first : finished
+        }
+        #expect(settled == finished)
+        #if os(macOS)
+        let elapsed = start.duration(to: try #require(sixthCheckAt))
+        #expect(elapsed < .milliseconds(50))
+        #endif
+    }
+
     @Test func aDifferenceFailsTheTest() async {
         let issues = Mutex<[String]>([])
         await withKnownIssue {
