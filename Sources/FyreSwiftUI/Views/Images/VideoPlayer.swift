@@ -27,9 +27,19 @@ struct VideoPlayer: View {
         let isOnScreen: Bool
     }
 
+    #if os(macOS)
+    /// Keeps `AVKit.framework` linked in macOS apps that only mount `AVKit.VideoPlayer`
+    /// (which lives in `_AVKit_SwiftUI.framework`). Without `AVKit.framework` linked,
+    /// `_AVKit_SwiftUI.VideoPlayerView` aborts at runtime demangling `AVPlayerView` (#519).
+    private static let linkedAVPlayerViewClassName = NSStringFromClass(AVPlayerView.self)
+    #endif
+
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
     var body: some View {
+        #if os(macOS)
+        let _ = Self.linkedAVPlayerViewClassName
+        #endif
         // Without a `user`, it is an offline, loading or error screen, which loads nothing from the network.
         let user = FyreControlHelpers.fileUser(node, in: activeSession)
         let url = user.flatMap { node.safeURL(for: "url", relativeTo: $0.page, context: .video, session: activeSession) }

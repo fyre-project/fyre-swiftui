@@ -584,5 +584,27 @@ struct LibraryTests {
             #expect(throws: CocoaError.self) { try FyreDateStrategy().parse(text) }
         }
     }
+
+    #if os(macOS)
+    @MainActor
+    private static func mountVideoPlayer() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: "<vml><body><VideoPlayer /></body></vml>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240))
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        _ = window.draw()
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A consumer app that does not link AVKit directly can render <VideoPlayer> without crashing")
+    func videoPlayerWithoutDirectAVKitLink() async {
+        await #expect(processExitsWith: .success) {
+            try await OneAtATimeTrait.inOwnProcess { try await LibraryTests.mountVideoPlayer() }
+        }
+    }
+    #endif
 }
 #endif
