@@ -323,20 +323,20 @@ struct PageFontDrawingTests {
         let field = try #require(session.store.root?.descendant("field"))
         let page = Self.window(FyreView(session: session))
         defer { page.close() }
-        #expect(await waitUntil { page.fontOfControl?.fontName.contains("Apptype") == true })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.fontOfControl?.fontName.contains("Apptype") == true })
 
         // SwiftUI hears of the focus and of the cursor a moment later.
         page.beginTyping()
-        #expect(await waitUntil { page.isTyping && session.focusedTextControlID == field.id })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.isTyping && session.focusedTextControlID == field.id })
         page.moveCursor(to: 1)
         page.type("x")
         #expect(await waitUntil { field.typedText == "Axda" })
         server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
-        #expect(await waitUntil { page.fontOfControl?.isBold == true })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.fontOfControl?.isBold == true })
         #expect(page.isTyping)
         #expect(page.cursor == 2)
         page.type("y")
-        #expect(await waitUntil { page.typedText == "Axyda" })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.typedText == "Axyda" })
         #expect(page.cursor == 3)
         await engine.shutdown()
     }
@@ -359,14 +359,14 @@ struct PageFontDrawingTests {
         defer { page.close() }
 
         page.beginTyping()
-        #expect(await waitUntil { page.isTyping })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.isTyping })
         page.type("x")
         // In some fields, the first letter replaces the old text.
         #expect(await waitUntil { field.typedText.contains("x") })
         host.emitOps(tabID: session.id, ops: [
             .setAttribute(nodeID: stack.id, name: "style", value: "font(.system(size: 40)).foregroundStyle(.red)"),
         ])
-        #expect(await waitUntil { page.fontOfControl?.pointSize == 40 })
+        #expect(await waitUntil(pollInterval: .milliseconds(25)) { page.fontOfControl?.pointSize == 40 })
         let color = try #require(page.colorOfControl?.resolve(in: EnvironmentValues()))
         #expect(color.red > color.blue)
         #expect(page.isTyping)

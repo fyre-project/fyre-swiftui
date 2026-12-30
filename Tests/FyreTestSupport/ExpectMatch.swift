@@ -74,7 +74,10 @@ public func expectMatch(
 /// `patience` says how long a drawing has to stay the same if nothing is expected.
 @MainActor
 public func settledDrawing(
-    expected: Drawing? = nil, patience shortest: Duration = .milliseconds(100), draw: @MainActor () -> Drawing?
+    expected: Drawing? = nil,
+    patience shortest: Duration = .milliseconds(100),
+    timeout: Duration = .seconds(30),
+    draw: @MainActor () -> Drawing?
 ) async -> Drawing? {
     #if os(tvOS)
     // For some seconds after the start of an app, an Apple TV leaves room for colors that are brighter than any it can show.
@@ -85,7 +88,7 @@ public func settledDrawing(
     var unchanged = 0
     var stillSince = ContinuousClock.now
     var patience = Duration.zero
-    _ = await waitUntil {
+    _ = await waitUntil(timeout: timeout, minimumChecks: 10, pollInterval: .milliseconds(20)) {
         guard let drawing = draw() else { return false }
         guard drawing != last else {
             unchanged += 1
