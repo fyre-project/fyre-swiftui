@@ -403,7 +403,7 @@ struct ShowcaseFixturesTests {
     }
 
     @Test("Slate stylesheets adapt cleanly to dark mode, watchOS, and tvOS without warnings", arguments: [
-        (SlateTheme.system, FyreTargetPlatform.macos, FyreColorScheme.dark, "font(.largeTitle)", ".regularMaterial", "padding(20)"),
+        (SlateTheme.system, FyreTargetPlatform.macos, FyreColorScheme.dark, "font(.largeTitle)", "#1C1C1E", "padding(20)"),
         (.editorial, .macos, .dark, #"font(.custom("SlateEditorial", size: 30).bold())"#, "#221F1B", "padding(20)"),
         (.system, .watchos, .dark, "font(.title3)", ".quaternary.opacity(0.65)", "padding(6)"),
         (.editorial, .watchos, .dark, #"font(.custom("SlateEditorial", size: 20).bold())"#, "#221F1B", "padding(6)"),
