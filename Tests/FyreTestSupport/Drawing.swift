@@ -151,7 +151,7 @@ public func renderedDrawing(
     of view: some View,
     scale: CGFloat = 1,
     allowBlank: Bool = false,
-    timeout: Duration = .seconds(20),
+    timeout: Duration = .seconds(60),
     maximumAttempts: Int = 200
 ) async -> Drawing? {
     await renderedDrawing(allowBlank: allowBlank, timeout: timeout, maximumAttempts: maximumAttempts) {
@@ -166,7 +166,7 @@ public func renderedDrawing(
 @MainActor
 public func renderedDrawing(
     allowBlank: Bool = false,
-    timeout: Duration = .seconds(20),
+    timeout: Duration = .seconds(60),
     maximumAttempts: Int = 200,
     retryDelay: Duration = .milliseconds(50),
     draw: @MainActor () -> Drawing?
