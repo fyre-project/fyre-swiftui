@@ -500,11 +500,27 @@ private final class Page {
     var partOfSquare: ClosedRange<CGFloat>? { window.draw()?.part(ofRowAt: 100, red: 255, green: 0, blue: 0) }
     var widthOfSquare: CGFloat? { partOfSquare.map { $0.upperBound - $0.lowerBound } }
 
-    /// The first other width that the square has from now on.
+    /// The first width along the middle row after the square starts moving, or `nil` if it never moves.
+    /// Checking an upper row (`y = 60`) too detects small rotations right away, because `100 / cos(theta)`
+    /// along the middle row stays flat for the first several degrees (#518).
     func nextWidthOfSquare() async -> CGFloat? {
-        let width = widthOfSquare
-        _ = await waitUntil { self.widthOfSquare != width }
-        return widthOfSquare
+        func measure() -> (width: CGFloat?, upper: ClosedRange<CGFloat>?) {
+            guard let drawing = window.draw() else { return (nil, nil) }
+            let middle = drawing.part(ofRowAt: 100, red: 255, green: 0, blue: 0)
+            let upper = drawing.part(ofRowAt: 60, red: 255, green: 0, blue: 0)
+            return (middle.map { $0.upperBound - $0.lowerBound }, upper)
+        }
+        let initial = measure()
+        var found: CGFloat?
+        let changed = await waitUntil(minimumChecks: 10, pollInterval: .milliseconds(50)) {
+            let current = measure()
+            guard let width = current.width, width != initial.width || current.upper != initial.upper else {
+                return false
+            }
+            found = width
+            return true
+        }
+        return changed ? found : nil
     }
 
     func close() async {
