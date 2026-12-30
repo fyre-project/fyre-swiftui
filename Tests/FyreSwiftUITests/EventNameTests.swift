@@ -197,9 +197,7 @@ struct EventNameTests {
     /// A modifier that sends an event under a name from a page has to be in the table above.
     @Test("No modifier is missing from the table, and no default name is a reserved one")
     func sources() throws {
-        let modifiers = URL(filePath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Sources/FyreSwiftUI/Modifiers")
+        let modifiers = fyrePackageRoot().appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
             "AccessibilityDefaultFocusModifier", "AccessibilityFocusedModifier",

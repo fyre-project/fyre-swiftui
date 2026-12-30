@@ -7,7 +7,7 @@ import FyreTestSupport
 /// name never runs in a simulator or on a device, so `NotOnIOS.txt` says why each of the others is not there.
 @Suite("The test files of the Xcode project", .oneAtATime)
 struct XcodeProjectTests {
-    private static let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    private static let tests = fyrePackageRoot().appending(path: "Tests")
 
     /// The files and folders under `Tests` that the test target of the project compiles for iOS.
     private static func named() throws -> [String] {
@@ -46,7 +46,7 @@ struct XcodeProjectTests {
 
     /// The files of `NotOnIOS.txt`. A line with `#` above each group of them says why.
     private static func listed() throws -> [String] {
-        let list = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "NotOnIOS.txt")
+        let list = tests.appending(path: "FyreSwiftUITests/NotOnIOS.txt")
         return try String(contentsOf: list, encoding: .utf8).components(separatedBy: "\n\n").flatMap { group in
             let lines = group.split(separator: "\n")
             let files = lines.filter { !$0.hasPrefix("#") }.map(String.init)

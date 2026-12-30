@@ -2,11 +2,20 @@
 import Foundation
 import Testing
 
+func bridgePackageRoot(filePath: String = #filePath) -> URL {
+    if let root = ProcessInfo.processInfo.environment["FYRE_PACKAGE_ROOT"], !root.isEmpty {
+        return URL(filePath: root, directoryHint: .isDirectory)
+    }
+    return URL(filePath: filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+}
+
 /// `scripts/test-package.sh` writes one log file per suite or test into `package-test-logs`, which GitHub uploads as an artifact.
 @Suite("Package test runner script")
 struct PackageTestScriptTests {
-    private static let script = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appending(path: "scripts/test-package.sh").path
+    private static let script = bridgePackageRoot().appending(path: "scripts/test-package.sh").path
 
     /// Characters that GitHub's `actions/upload-artifact` forbids in uploaded file paths (plus path separators).
     private static let forbiddenCharacters = CharacterSet(charactersIn: "\":<>|*?\\/\r\n")
@@ -181,6 +190,31 @@ struct PackageTestScriptTests {
         for file in files {
             #expect(file.rangeOfCharacter(from: Self.forbiddenCharacters) == nil, "Invalid artifact filename: \(file)")
         }
+    }
+
+    @Test("Runs pass FYRE_PACKAGE_ROOT pointing at the active checkout for unpacked test bundles")
+    func exportsPackageRootForUnpackedRuns() async throws {
+        let marker = FileManager.default.temporaryDirectory.appending(path: "fyre-root-marker-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: marker) }
+        let helper = """
+        #!/usr/bin/env bash
+        printf '%s' "${FYRE_PACKAGE_ROOT:-}" > "\(marker.path(percentEncoded: false))"
+        echo "Test run with 1 test in 1 suite passed after 0.001 seconds."
+        """
+        let build = try FakeBuild(helperScript: helper)
+        defer { build.remove() }
+        try FileManager.default.createDirectory(at: build.logs, withIntermediateDirectories: true)
+
+        let env = [
+            "TESTS": build.unpacked.path(percentEncoded: false),
+            "HELPER": build.helper.path(percentEncoded: false),
+            "FRAMEWORKS": build.unpacked.path(percentEncoded: false),
+            "LIBRARIES": build.unpacked.path(percentEncoded: false),
+        ]
+        let result = try await build.run("one", "FyreTCKTests.Suite", extraEnvironment: env)
+        #expect(result.code == 0)
+        let exportedRoot = try String(contentsOf: marker, encoding: .utf8)
+        #expect(URL(filePath: exportedRoot, directoryHint: .isDirectory).standardizedFileURL == bridgePackageRoot().standardizedFileURL)
     }
 }
 #endif

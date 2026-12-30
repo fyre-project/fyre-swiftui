@@ -22,7 +22,7 @@ struct DocCommentTests {
 
     /// A real device does not have the source code, so there are none.
     nonisolated static let pages: [Page] = {
-        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources")
+        let sources = fyrePackageRoot().appending(path: "Sources")
         let files = (try? FileManager.default.subpathsOfDirectory(atPath: sources.path(percentEncoded: false))) ?? []
         return files.filter { $0.hasSuffix(".swift") }.sorted().flatMap { file in
             blocks(in: (try? String(contentsOf: sources.appending(path: file), encoding: .utf8)) ?? "").map {

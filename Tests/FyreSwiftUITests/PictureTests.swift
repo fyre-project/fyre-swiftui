@@ -10,7 +10,7 @@ import FyreTestSupport
 @MainActor
 @Suite("Pictures of the README", .oneAtATime)
 struct PictureTests {
-    private nonisolated static let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private nonisolated static let package = fyrePackageRoot()
     /// Where the pictures go. `./scripts/screenshots.sh take mac` sets it.
     private nonisolated static let folder = ProcessInfo.processInfo.environment["FYRE_PICTURES"]
 

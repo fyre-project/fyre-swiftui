@@ -32,7 +32,7 @@ jobs:
   macos:
     name: macOS
     needs: quick
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64, xcode-27]
     timeout-minutes: 280
     outputs:
       packed: ${{ steps.pack.outcome }}
@@ -101,7 +101,7 @@ jobs:
   simulators:
     name: ${{ matrix.name }}
     needs: quick
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64, xcode-27]
     timeout-minutes: 320
     strategy:
       fail-fast: false

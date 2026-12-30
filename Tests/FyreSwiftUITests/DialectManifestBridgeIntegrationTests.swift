@@ -107,9 +107,7 @@ struct DialectManifestBridgeIntegrationTests {
     @Test("Every modifier that reads an attribute by itself lists exactly the arguments that it reads")
     @MainActor
     func sourcesListTheirReferences() throws {
-        let modifiers = URL(filePath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Sources/FyreSwiftUI/Modifiers")
+        let modifiers = fyrePackageRoot().appending(path: "Sources/FyreSwiftUI/Modifiers")
         let argument = /syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
         let variable = /let (\w+) = syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
         let read = /(?:NodeAttributeReference<.+?>|FyreAddressArgument)\(syntax: (\$0|\w+)\.expression\)|case \.attr\(.+\) = (\w+)\.expression/
