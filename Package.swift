@@ -93,7 +93,8 @@ let package = Package(
                 "FyreSwiftUI",
             ],
             resources: [
-                .copy("Resources"),
+                .copy("Resources/Fonts"),
+                .copy("Resources/Media"),
             ]
         ),
         .executableTarget(
