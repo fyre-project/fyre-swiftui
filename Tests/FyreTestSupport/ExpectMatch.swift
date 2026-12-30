@@ -88,7 +88,12 @@ public func settledDrawing(
     var unchanged = 0
     var stillSince = ContinuousClock.now
     var patience = Duration.zero
-    _ = await waitUntil(timeout: timeout, minimumChecks: 10, pollInterval: .milliseconds(20)) {
+    #if os(macOS)
+    let pollInterval: Duration = .milliseconds(5)
+    #else
+    let pollInterval: Duration = .milliseconds(15)
+    #endif
+    _ = await waitUntil(timeout: timeout, minimumChecks: 10, pollInterval: pollInterval) {
         guard let drawing = draw() else { return false }
         guard drawing != last else {
             unchanged += 1
