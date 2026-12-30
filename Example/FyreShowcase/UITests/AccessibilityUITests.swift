@@ -61,8 +61,10 @@ final class AccessibilityUITests: ShowcaseUITestCase {
             ]),
             // The titles of SwiftUI's own tinted button styles.
             (.contrast, ["System", "Watch Daily", "In Watchlist", "Book Screening"]),
-            // The audit makes the text larger, which moves these off the screen. Then it does not find them any more.
+            // The audit makes the text larger, which moves these off the screen or collapses the
+            // horizontal theme bar into its ViewThatFits menu. Then it does not find them any more.
             (.dynamicType, [
+                "System", "Editorial", "Cinema",
                 "Watch Daily", "In Watchlist", "Book Screening", "Current Slate", "4 reels · 2 saved"
             ])
         ], withoutElement: [
@@ -88,8 +90,10 @@ final class AccessibilityUITests: ShowcaseUITestCase {
             (.contrast, ["Scene Identification", "Camera & Lighting", "Schedule, Color & Stills"]),
             // A plain SwiftUI text field in a form gets the same finding.
             (.textClipped, ["Enter scene title", "4-digit screener PIN"]),
-            // The audit makes the text larger, which moves these off the screen. Then it does not find them any more.
+            // The audit makes the text larger, which moves these off the screen or collapses the
+            // horizontal theme bar into its ViewThatFits menu. Then it does not find them any more.
             (.dynamicType, [
+                "System", "Editorial", "Cinema",
                 "Circle Print Take",
                 "0",
                 "6",
