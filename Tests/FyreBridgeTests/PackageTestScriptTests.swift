@@ -192,6 +192,60 @@ struct PackageTestScriptTests {
         }
     }
 
+    @Test("A failed suite names its failed tests, whichever sign Swift Testing prints", arguments: ["✘", "\u{100884}"])
+    func namesFailedTests(sign: String) async throws {
+        let build = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        cat <<'LOG'
+        \(sign) Test "Nobody sees a window" recorded an issue at TestSupportTests.swift:236:9: Expectation failed: isHidden
+        \(sign) Test "Nobody sees a window" failed after 30.026 seconds with 1 issue.
+        ━ Test "An open window" recorded a known issue at TestSupportTests.swift:243:6: Issue recorded
+        ━ Test "An open window" passed after 5.029 seconds with 1 known issue.
+        ✔ Test "Events" passed after 0.017 seconds.
+        ✔ Test "Clicks" passed after 0.017 seconds.
+        ✔ Test "Keys" passed after 0.017 seconds.
+        \(sign) Suite "Test support" failed after 36.213 seconds with 2 issues (including 1 known issue).
+        ↳ The helpers of the other tests.
+        \(sign) Test run with 5 tests in 1 suite failed after 36.351 seconds with 2 issues (including 1 known issue).
+        LOG
+        exit 1
+        """)
+        defer { build.remove() }
+        let result = try await build.run("run", "FyreTCKTests.Suite")
+        #expect(result.code == 1)
+        #expect(result.output.contains(#"Test "Nobody sees a window" recorded an issue at TestSupportTests.swift:236:9: Expectation failed: isHidden"#))
+        #expect(!result.output.contains("An open window"))
+    }
+
+    @Test("A suite that crashes shows the end of its log, which says what ran last")
+    func showsEndAfterCrash() async throws {
+        let build = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✔ Test "Keys" passed after 0.017 seconds.'
+        echo '◇ Test "Clicks" started.'
+        echo 'Swift/Array.swift:42: Fatal error: Index out of range'
+        exit 1
+        """)
+        defer { build.remove() }
+        let result = try await build.run("run", "FyreTCKTests.Suite")
+        #expect(result.code == 1)
+        #expect(result.output.contains(#"Test "Clicks" started."#))
+        #expect(result.output.contains("Fatal error: Index out of range"))
+    }
+
+    @Test("The logs of a run stay when the tests of one suite run after it")
+    func keepsLogsOfEarlierRun() async throws {
+        let build = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        if [[ "$*" == *"--list-tests"* ]]; then echo 'FyreTCKTests.Suite/first()'; exit 0; fi
+        echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+        """)
+        defer { build.remove() }
+        #expect(try await build.run("run", "FyreTCKTests.Suite").code == 0)
+        #expect(try await build.run("run-tests", "FyreTCKTests.Suite").code == 0)
+        #expect(try build.logNames().contains("FyreTCKTests.Suite.log"))
+    }
+
     @Test("Runs pass FYRE_PACKAGE_ROOT pointing at the active checkout for unpacked test bundles")
     func exportsPackageRootForUnpackedRuns() async throws {
         let marker = FileManager.default.temporaryDirectory.appending(path: "fyre-root-marker-\(UUID().uuidString)")

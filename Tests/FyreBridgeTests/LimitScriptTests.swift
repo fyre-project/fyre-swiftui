@@ -90,6 +90,28 @@ struct LimitScriptTests {
         #expect(kill(started, 0) == -1 && errno == ESRCH)
     }
 
+    @Test("What goes on without its parent ends with the time, too", arguments: ["", "setpgid(0, 0);"])
+    func withoutParent(ownGroup: String) async throws {
+        // The process in the middle ends at once, so nothing leads from the command to the last one any more.
+        let result = try await Self.limit([
+            "2s", "/usr/bin/perl", "-MPOSIX=setpgid,_exit", "-e", """
+            $| = 1;
+            if (!fork) {
+                my $p = fork;
+                if (!$p) { \(ownGroup) open(STDOUT, ">/dev/null"); open(STDERR, ">/dev/null"); exec("sleep", "300"); }
+                print "$p\n";
+                _exit(0);
+            }
+            wait;
+            exec("sleep", "300");
+            """,
+        ])
+        #expect(result.code == 124)
+        let started = try #require(result.output.split(separator: "\n").first.flatMap { pid_t($0) })
+        #expect(kill(started, 0) == -1 && errno == ESRCH)
+        kill(started, SIGKILL)
+    }
+
     @Test("A limit inside of another one ends earlier than that one, or does not begin")
     func nested() async throws {
         let now = Int(Date.now.timeIntervalSince1970)
