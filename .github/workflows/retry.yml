@@ -1,6 +1,6 @@
-# Starts the jobs again that never got a Mac (https://github.com/actions/runner-images/issues/15291).
-# A job that ran and failed stays failed, so that somebody looks at it. GitHub can then only start one of the others at a time,
-# so the next one follows when that one has ended.
+# Starts the jobs again that got no Mac of GitHub (https://github.com/actions/runner-images/issues/15291), or lost theirs, or our own,
+# before anything had failed. A job in which a step has failed stays failed, so that somebody looks at it. GitHub can then only start
+# one of the others at a time, so the next one follows when that one has ended.
 name: Retry
 
 on:
@@ -26,27 +26,28 @@ jobs:
       BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
       - run: |
-          jobs_json="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs")"
+          jobs_of() { gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$1/jobs"; }
+          got_no_mac() {
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$1/annotations" \
+              --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')" == true ]]
+          }
+          jobs_json="$(jobs_of "$ATTEMPT")"
           without_mac="" failed=""
-          while IFS=$'\t' read -r job name conclusion steps completed_at; do
-            got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" \
-              --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')"
+          while IFS=$'\t' read -r job name failed_steps completed_at; do
+            # What has failed on a Mac stays failed, also if that Mac was lost later. Otherwise nobody would hear of the failure.
+            if [[ "$failed_steps" != 0 ]]; then failed="$job"; continue; fi
+            if got_no_mac "$job"; then without_mac="$job"; continue; fi
             # When one job is rerun, GitHub carries the other jobs over under new ids and drops their annotations.
             # Look back to the first attempt with the same name and completion time to see why it was cancelled.
-            if [[ "$got_no_mac" != true && "$steps" == 0 && -n "$completed_at" ]]; then
-              for (( prev = 1; prev < ATTEMPT; prev++ )); do
-                earlier="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$prev/jobs" \
-                  | jq -r --arg name "$name" --arg done "$completed_at" \
-                    '[.[].jobs[] | select(.name == $name and .completed_at == $done) | .id][0] // empty')"
-                if [[ -n "$earlier" ]]; then
-                  got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$earlier/annotations" \
-                    --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')"
-                  break
-                fi
-              done
-            fi
-            if [[ "$got_no_mac" == true ]]; then without_mac="$job"; else failed="$job"; fi
-          done < <(jq -r '.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | [.id, .name, .conclusion, (.steps | length), (.completed_at // "")] | @tsv' <<< "$jobs_json")
+            earlier=""
+            for (( prev = 1; prev < ATTEMPT; prev++ )); do
+              earlier="$(jobs_of "$prev" | jq -r --arg name "$name" --arg done "$completed_at" \
+                '[.[].jobs[] | select(.name == $name and .completed_at == $done) | .id][0] // empty')"
+              if [[ -n "$earlier" ]]; then break; fi
+            done
+            if [[ -n "$earlier" ]] && got_no_mac "$earlier"; then without_mac="$job"; else failed="$job"; fi
+          done < <(jq -r '.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+            | [.id, .name, ([.steps[]? | select(.conclusion == "failure")] | length), (.completed_at // "")] | @tsv' <<< "$jobs_json")
           # A newer run tests this commit, too.
           newest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --branch "$BRANCH" \
             --limit 1 --json databaseId --jq '.[].databaseId')"
