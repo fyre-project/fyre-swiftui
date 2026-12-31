@@ -33,10 +33,15 @@ jobs:
     name: macOS
     needs: quick
     runs-on: [self-hosted, macOS, ARM64, xcode-27]
-    timeout-minutes: 280
+    timeout-minutes: 200
     outputs:
       packed: ${{ steps.pack.outcome }}
     steps:
+      - &versions
+        name: Versions of macOS and Xcode
+        run: |
+          sw_vers
+          if [[ -d "$DEVELOPER_DIR" ]]; then xcodebuild -version; else echo "There is no $DEVELOPER_DIR."; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The tests in a file that the project does not name would never run in a simulator.
       - run: ./scripts/xcode-project.sh --check
@@ -58,15 +63,6 @@ jobs:
       # Without this, nobody notices that `scripts/benchmark.sh` cannot be built.
       - run: ./scripts/limit.sh 30m swift test -c release --filter PerformanceAndFrameworkConformanceTests
         if: ${{ !cancelled() }}
-      - name: Tests with the oldest Swift
-        run: |
-          ./scripts/limit.sh 20m ./scripts/test-package.sh build
-          ./scripts/limit.sh 60m ./scripts/test-package.sh run
-        if: ${{ !cancelled() }}
-        env:
-          # Swift 6.4, the version that Package.swift asks for.
-          DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
-          FYRE_TEST_BUILD_DIR: .build/oldest-swift
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !success() }}
         with:
@@ -75,7 +71,6 @@ jobs:
             .build/simulator-test-logs
             .build/package-test-logs
             .build/package-test-logs-*
-            .build/oldest-swift/package-test-logs
 
   # GitHub's Macs with the oldest macOS that we support have no Xcode 27. So the job above builds these tests.
   old-macos:
@@ -86,6 +81,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 75
     steps:
+      - *versions
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -97,6 +93,27 @@ jobs:
         if: ${{ !success() }}
         with:
           name: macos-26-logs
+          path: .build/package-test-logs
+
+  # GitHub's Macs with Xcode 27 still have the first macOS 27, and also the first Xcode 27, with the oldest Swift that Package.swift
+  # allows. Our own Mac has newer ones. This job comes after the first one, so nobody waits for it longer than for the simulators.
+  first-27:
+    name: macOS 27.0 and Xcode 27.0
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result != 'skipped' }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - *versions
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./scripts/limit.sh 20m ./scripts/test-package.sh build
+      - run: ./scripts/limit.sh 60m ./scripts/test-package.sh run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !success() }}
+        with:
+          name: macos-27.0-logs
           path: .build/package-test-logs
 
   simulators:
@@ -113,6 +130,7 @@ jobs:
           - { name: visionOS, tests: visionos, devices: visionos }
           - { name: tvOS and watchOS, tests: tvos watchos, devices: tvos watchos }
     steps:
+      - *versions
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./scripts/limit.sh 240m ./scripts/test-simulators.sh ${{ matrix.tests }}
       - run: ./scripts/limit.sh 70m ./scripts/build-devices.sh ${{ matrix.devices }}

@@ -46,7 +46,8 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 
 | System | Tests | When |
 | --- | --- | --- |
-| macOS 27 | Those of the package and of the showcase app | Once a day |
+| macOS 27, with the newest Xcode | Those of the package and of the showcase app | Once a day |
+| macOS 27.0, with Xcode 27.0 | Those of the package | Once a day |
 | macOS 26 | Those of the package | Once a day |
 | iOS, tvOS, watchOS and visionOS 27, in simulators | Those of the showcase app, and on an iPhone also its UI tests | Once a day |
 | iPadOS 26, in a simulator | Those of the showcase app about what is different on an iPad | Once a day |
