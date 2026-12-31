@@ -17,6 +17,16 @@ struct ShapeTests {
         }
     }
 
+    @Test("A shadow without a color has the one that SwiftUI gives it", arguments: [
+        ("inner(radius: 12)", ShadowStyle.inner(radius: 12)), ("drop(radius: 6)", .drop(radius: 6)),
+        ("inner(radius: 8, x: 4, y: 4)", .inner(radius: 8, x: 4, y: 4)),
+    ])
+    func shadowWithoutAColor(text: String, shadow: ShadowStyle) async throws {
+        try await expectMatch("<Circle style=\"fill(.orange.shadow(.\(text))).padding(20)\" />") {
+            Circle().fill(.orange.shadow(shadow)).padding(20)
+        }
+    }
+
     @Test(arguments: [
         (#"cornerRadius="5""#, RoundedRectangle(cornerRadius: 5)),
         (#"cornerRadius="20""#, RoundedRectangle(cornerRadius: 20)),
