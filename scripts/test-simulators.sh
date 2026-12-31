@@ -465,6 +465,9 @@ run_scheme() {
   [[ "$result" == PASS ]]
 }
 
+# `SimulatorScriptTests` only wants the functions.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
+
 cmd="${1:-all}"
 selector="${2:-}"
 

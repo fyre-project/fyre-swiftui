@@ -1,0 +1,101 @@
+#if os(macOS)
+import Foundation
+import Testing
+
+/// What `scripts/test-simulators.sh` decides, with a pretended `xcrun` that knows other simulators than this Mac.
+@Suite("Simulator test script")
+struct SimulatorScriptTests {
+    private static let script = bridgePackageRoot().appending(path: "scripts/test-simulators.sh").path
+
+    /// Runs commands that can use the functions of the script.
+    private static func bash(_ commands: String, xcrun answer: String = "{}", environment: [String: String] = [:]) async throws -> String {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        try folder.write(answer, to: "answer.json")
+        try folder.write(#"""
+        #!/bin/bash
+        case "$*" in
+          "simctl create"*) printf '%s|' "${@:3}" ;;
+          *) cat "$(dirname "$0")/answer.json" ;;
+        esac
+        """#, to: "xcrun", isProgram: true)
+        let result = try await runProcess(
+            "/bin/bash", "-c", "source \"$1\"\n\(commands)", "bash", script, tools: folder.url, environment: environment
+        )
+        #expect(result.code == 0, "\(result.output)")
+        return result.output.trimmingCharacters(in: .newlines)
+    }
+
+    private static func devices(_ systems: [String: [(udid: String, name: String, isOn: Bool)]]) -> String {
+        let lists = systems.map { system, devices in
+            let list = devices.map { #"{"udid":"\#($0.udid)","name":"\#($0.name)","isAvailable":true,"state":"\#($0.isOn ? "Booted" : "Shutdown")"}"# }
+            return "\"com.apple.CoreSimulator.SimRuntime.\(system)\":[\(list.joined(separator: ","))]"
+        }
+        return #"{"devices":{\#(lists.joined(separator: ","))}}"#
+    }
+
+    @Test("The newest system comes first, and a simulator that is on only among equals")
+    func newestSystem() async throws {
+        let old = Self.devices([
+            "iOS-26-5": [("OLD", "iPhone 17 Pro", true)],
+            "iOS-27-3": [("PLAIN", "iPhone 17", true), ("PRO", "iPhone 18 Pro", false)],
+        ])
+        #expect(try await Self.bash("resolve_simulator ios", xcrun: old) == "PRO|iPhone 18 Pro|iOS|27.3")
+        let equal = Self.devices(["iOS-27-3": [("ON", "iPhone 18 Pro", true), ("OFF", "iPhone 18 Pro Max", false)]])
+        #expect(try await Self.bash("resolve_simulator ios", xcrun: equal) == "ON|iPhone 18 Pro|iOS|27.3")
+        // Whoever names a system or a simulator gets that one.
+        #expect(try await Self.bash("resolve_simulator ios 'iPhone@26.5'", xcrun: old) == "OLD|iPhone 17 Pro|iOS|26.5")
+    }
+
+    @Test("An iPad has the system iOS, and only an iPad counts as one")
+    func iPad() async throws {
+        let devices = Self.devices(["iOS-27-3": [("PHONE", "iPhone 18 Pro", true), ("PAD", "iPad Pro 11-inch (M5)", false)]])
+        #expect(try await Self.bash("resolve_simulator ipados", xcrun: devices) == "PAD|iPad Pro 11-inch (M5)|iOS|27.3")
+
+        let runtimes = #"""
+        {"runtimes":[
+          {"platform":"iOS","version":"27.3","identifier":"new","supportedDeviceTypes":[]},
+          {"platform":"iOS","version":"26.5","identifier":"old","supportedDeviceTypes":[
+            {"name":"iPhone 17 Pro","identifier":"phone","productFamily":"iPhone"},
+            {"name":"iPad Pro 11-inch (M5)","identifier":"pad","productFamily":"iPad"}]}
+        ]}
+        """#
+        #expect(try await Self.bash("create_oldest_simulator ipados", xcrun: runtimes) == "iPad Pro 11-inch (M5)|pad|old|")
+        #expect(try await Self.bash("create_oldest_simulator ios", xcrun: runtimes) == "iPhone 17 Pro|phone|old|")
+    }
+
+    @Test("Each suite for the iPad exists, and one that has gone is not run")
+    func suitesForIPad() async throws {
+        let suites = try await Self.bash(#"printf '%s\n' "${IPAD_SUITES[@]}""#).split(separator: "\n").map(String.init)
+        #expect(suites.contains("AttributeReferenceTests"))
+        let project = try String(
+            contentsOf: bridgePackageRoot().appending(path: "Example/FyreShowcase/FyreShowcase.xcodeproj/project.pbxproj"), encoding: .utf8
+        )
+        let showcase = try String(
+            contentsOf: bridgePackageRoot().appending(path: "Example/FyreShowcase/Tests/FyreShowcaseSimulatorTests.swift"), encoding: .utf8
+        )
+        for suite in suites {
+            #expect(project.contains("/* \(suite).swift in Sources */") || showcase.contains("struct \(suite) {"), "\(suite)")
+        }
+
+        let listed = "FyreShowcaseTests/HoldTests 8\nFyreShowcaseTests/ShapeTests 17"
+        let chosen = try await Self.bash("printf '\(listed)\n' | choose_suites FyreShowcaseTests HoldTests GoneTests")
+        #expect(chosen == "FyreShowcaseTests/HoldTests 8\nFyreShowcaseTests/GoneTests 1")
+    }
+
+    @Test("The end of a failed build or test run names the tests that failed", arguments: ["✘", "\u{100884}"])
+    func failedTests(sign: String) async throws {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        let passed = (1...60).map { #"✔ Test "Number \#($0)" passed after 0.1 seconds."# }.joined(separator: "\n")
+        try folder.write("""
+        \(sign) Test "Keys" recorded an issue at TypingTests.swift:12:9: Expectation failed: isReady
+        \(sign) Test "Keys" failed after 0.2 seconds with 1 issue.
+        \(passed)
+        """, to: "test.log")
+        let summary = try await Self.bash("print_failure_summary \"$LOG\"", environment: ["LOG": folder.url.appending(path: "test.log").path(percentEncoded: false)])
+        #expect(summary.contains(#"Test "Keys" recorded an issue at TypingTests.swift:12:9: Expectation failed: isReady"#))
+        #expect(!summary.contains("Number"))
+    }
+}
+#endif
