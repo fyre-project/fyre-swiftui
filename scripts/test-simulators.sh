@@ -9,6 +9,21 @@ LOG_DIR="${FYRE_SHOWCASE_TEST_LOG_DIR:-$ROOT_DIR/.build/simulator-test-logs}"
 OLDEST="$(sed -nE 's/.*\.iOS\(\.v([0-9]+)\).*/\1/p' "$ROOT_DIR/Package.swift")"
 # What Swift Testing writes about a test that has failed. The sign before it depends on the fonts of the Mac.
 FAILED_TEST='recorded an issue|(Test|Suite) .* failed after'
+# The suites of `FyreShowcaseTests` about what is different on an iPad, or was once wrong only there or on iPadOS 26. The others find
+# the same as on an iPhone, and all of them together take half an hour. These take between four and five minutes.
+IPAD_SUITES=(
+  AttributeReferenceTests # A table with an inspector, in which iPadOS 26 hung (#516)
+  NavigationContainerTests # Columns and sidebars, tabs at the top, and the pressed row of a link
+  PagesAtOnceTests # Changes of a stack that still moves, in which iPadOS 26 can hang (#299)
+  HoldTests # The same, while a page can ask before the user leaves it
+  PageInPlaceTests # A page that starts at its end, and stood 52 points past it on iPadOS 26 (#343)
+  SheetFormTests # A sheet in the middle of the screen, which has no detents
+  WrongValueTests # The message next to a control, which is a popover (#217)
+  FormDataTests # Rows that are selected a moment later (#216)
+  AutofillTests # iPadOS 26 says late that the user is in a field (#286)
+  ReturnToTextTests # An alert takes the keyboard away, and iPadOS 26 then puts the cursor behind the text
+  PageFontDrawingTests # A field on iPadOS 26 misses a new font while the user types (#350)
+)
 
 usage() {
   cat <<'EOF'
@@ -23,12 +38,14 @@ Usage:
   ./scripts/test-simulators.sh simulators         Run iOS + tvOS + watchOS + visionOS simulator tests
   ./scripts/test-simulators.sh macos              Run the tests of the package + macOS `FyreShowcaseTests`
   ./scripts/test-simulators.sh ios [device]       Run unit and, on an iPhone, UI tests on an iOS Simulator
+  ./scripts/test-simulators.sh ipados [device]    Run the suites about what is different on an iPad
   ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS Simulator
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS Simulator
   ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS Simulator
   ./scripts/test-simulators.sh tvos watchos ...   Run several of these, one after the other
   ./scripts/test-simulators.sh ios@oldest ...     Run the tests on the oldest iOS that we support, and in the same way
-                                                  `tvos@oldest`, `watchos@oldest` and `visionos@oldest`
+                                                  `ipados@oldest`, `tvos@oldest`, `watchos@oldest` and
+                                                  `visionos@oldest`
 
 Device selectors accept a Simulator UDID, device name substring, or "Name@OS"
 (e.g. "iPhone 18 Pro", "iPad Pro 13-inch", "Apple Watch Ultra 4@27.0").
@@ -57,6 +74,7 @@ oldest = int(sys.argv[3])
 
 platform_map = {
     "ios": ("iOS", "iPhone"),
+    "ipados": ("iOS", "iPad"),
     "tvos": ("tvOS", "Apple TV"),
     "watchos": ("watchOS", "Apple Watch"),
     "visionos": ("visionOS", "Apple Vision"),
@@ -106,11 +124,12 @@ for runtime, devices in data.get("devices", {}).items():
         else:
             if not name.startswith(default_prefix):
                 continue
-        # Prefer already-booted compatible simulator, then highest OS version, then flagship name
+        # The newest system comes first. A run that somebody has stopped can leave an older one on.
         priority = (
-            1 if booted else 0,
             os_ver,
-            1 if ("Pro" in name or "Ultra" in name or "4K" in name) else 0,
+            # The chip in brackets does not count: an iPad mini (A20 Pro) is no iPad Pro.
+            1 if re.search("Pro|Ultra|4K", name.split("(")[0]) else 0,
+            1 if booted else 0,
             name,
         )
         candidates.append((priority, udid, name, os_name, os_ver_str))
@@ -132,7 +151,7 @@ create_oldest_simulator() {
   python3 - "$1" "$OLDEST" <<'PY'
 import json, subprocess, sys
 
-platform = {"ios": "iOS", "tvos": "tvOS", "watchos": "watchOS", "visionos": "xrOS"}[sys.argv[1]]
+platform = {"ios": "iOS", "ipados": "iOS", "tvos": "tvOS", "watchos": "watchOS", "visionos": "xrOS"}[sys.argv[1]]
 version = sys.argv[2]
 
 def simctl(*arguments):
@@ -146,7 +165,9 @@ if not runtimes:
     name = platform.replace("xrOS", "visionOS")
     sys.exit(f"error: Xcode has no simulator with {name} {version}. CONTRIBUTING.md says how to get one.")
 oldest = min(runtimes, key=lambda runtime: [int(part) for part in runtime["version"].split(".")])
-device = oldest["supportedDeviceTypes"][0]
+# iOS is the only system for two families of devices.
+family = {"ios": "iPhone", "ipados": "iPad"}.get(sys.argv[1])
+device = next(device for device in oldest["supportedDeviceTypes"] if family in (None, device["productFamily"]))
 print(simctl("create", device["name"], device["identifier"], oldest["identifier"]))
 PY
 }
@@ -249,7 +270,11 @@ run_simulator_tests() {
 
   local label="$os_name ($name $os_ver)"
   local destination="platform=${os_name} Simulator,id=${udid}"
-  local status=0 was_on=false minutes=75 size=100
+  local status=0 was_on=false minutes=75 size=100 chosen=()
+  if [[ "$platform_key" == "ipados" ]]; then
+    label="iPadOS ($name $os_ver)"
+    chosen=("${IPAD_SUITES[@]/#/FyreShowcaseTests/}")
+  fi
   # GitHub's Macs draw slowly in a Vision Pro. All tests need almost three hours there.
   if [[ "$platform_key" == "visionos" ]]; then minutes=210 size=50; fi
   if [[ "$(xcrun simctl list devices booted)" == *"$udid"* ]]; then was_on=true; fi
@@ -259,7 +284,7 @@ run_simulator_tests() {
     # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
     start_simulator "$udid"
     run_scheme "$label" "$scheme" "$destination" "${log_name}-simulator" "$udid" "$minutes" "$size" \
-      -default-test-execution-time-allowance 120 ARCHS=arm64 || status=1
+      "${chosen[@]+"${chosen[@]}"}" -default-test-execution-time-allowance 120 ARCHS=arm64 || status=1
   else
     status=1
   fi
@@ -280,8 +305,8 @@ run_simulator_tests() {
   if [[ "$was_on" == false ]]; then xcrun simctl shutdown "$udid" 2> /dev/null || true; fi
 
   # macOS runs the tests of the package. Here they only have to build. watchOS has no windows for them, and an older
-  # system would get the same build.
-  if [[ "$platform_key" != "watchos" && "$1" != *@oldest ]]; then
+  # system or an iPad would get the same build.
+  if [[ "$platform_key" != "watchos" && "$platform_key" != "ipados" && "$1" != *@oldest ]]; then
     build_scheme "$os_name package tests" FyrePackageTests "$destination" "${log_name}-package" ARCHS=arm64 || status=1
   fi
 
@@ -340,6 +365,16 @@ for suite in sorted(suites, key=lambda suite: suite.rsplit("/", 1)[-1] not in on
 PY
 }
 
+# choose_suites SUITE...   Reads the list of all suites, and prints only these. One that is not in the list has another name now, or
+# is gone. It gets one test, so that the result is "not run".
+choose_suites() {
+  awk -v names="$*" '
+    BEGIN { count = split(names, order, " "); for (i = 1; i <= count; i++) missing[order[i]] = 1 }
+    $1 in missing { print; delete missing[$1] }
+    END { for (i = 1; i <= count; i++) if (order[i] in missing) print order[i], 1 }
+  '
+}
+
 # count_results LIST RESULT_BUNDLE...   Prints "PASS", "FAIL" or "NOT RUN", and what came out of the tests in the list.
 count_results() {
   python3 - "$@" <<'PY'
@@ -392,12 +427,17 @@ print(text)
 PY
 }
 
-# run_scheme LABEL SCHEME DESTINATION LOG_NAME SIMULATOR MINUTES TESTS [more for xcodebuild...]
-# Runs the tests of a scheme that is built, in a simulator about so many TESTS at a time. If something ends the app or the
-# simulator shows nothing any more, the next part gets a simulator that has just started.
+# run_scheme LABEL SCHEME DESTINATION LOG_NAME SIMULATOR MINUTES TESTS [SUITE...] [more for xcodebuild...]
+# Runs the tests of a scheme that is built, or only suites such as FyreShowcaseTests/HoldTests. In a simulator, about so many TESTS
+# run at a time. If something ends the app or the simulator shows nothing any more, the next part gets a simulator that has just started.
 run_scheme() {
   local label="$1" scheme="$2" destination="$3" log_name="$4" udid="$5" seconds="$(($6 * 60))" size="$7" start="$SECONDS"
   shift 7
+  local chosen=()
+  while [[ "${1:-}" == "${scheme}Tests/"* ]]; do
+    chosen+=("$1")
+    shift
+  done
   echo "=== [$label] Running $scheme ==="
   # With a limit around this script, there has to be some time left to count the results.
   if [[ -n "${FYRE_STOPS_AT:-}" ]] && ((seconds > FYRE_STOPS_AT - $(date +%s) - 60)); then
@@ -407,6 +447,10 @@ run_scheme() {
   local suites="$LOG_DIR/$log_name-suites.txt" bundles=() parts=("")
   : > "$suites"
   if [[ -n "$udid" ]]; then list_suites "$scheme" "$destination" "$log_name" "$@" > "$suites"; fi
+  if ((${#chosen[@]} > 0)); then
+    choose_suites "${chosen[@]}" < "$suites" > "$suites.chosen"
+    mv "$suites.chosen" "$suites"
+  fi
   if [[ -s "$suites" ]]; then
     IFS=$'\n' read -r -d '' -a parts < <(
       awk -v size="$size" '
@@ -495,8 +539,8 @@ case "$cmd" in
   macos)
     run_macos_tests || status=1
     ;;
-  ios|tvos|watchos|visionos|ios@oldest|tvos@oldest|watchos@oldest|visionos@oldest)
-    if [[ "$cmd" == *@oldest || "$selector" =~ ^(ios|tvos|watchos|visionos)(@oldest)?$ ]]; then
+  ios|ipados|tvos|watchos|visionos|ios@oldest|ipados@oldest|tvos@oldest|watchos@oldest|visionos@oldest)
+    if [[ "$cmd" == *@oldest || "$selector" =~ ^(ios|ipados|tvos|watchos|visionos)(@oldest)?$ ]]; then
       for platform in "$@"; do
         run_simulator_tests "$platform" || status=1
         delete_created_simulator

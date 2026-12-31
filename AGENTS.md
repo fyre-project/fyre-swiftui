@@ -51,7 +51,8 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh tvos                # tvOS Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh watchos             # watchOS Simulator (FyreShowcaseWatchTests)
 ./scripts/test-simulators.sh visionos            # visionOS Simulator (FyreShowcaseTests)
-./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
+./scripts/test-simulators.sh ipados              # iPad Simulator, with the suites about what is different there (IPAD_SUITES in the script)
+./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or ipados@oldest, tvos@oldest, watchos@oldest, visionos@oldest)
 
 # Run the tests of the package three suites at a time, each in a process of its own, in less than half the time of `swift test`
 ./scripts/test-package.sh build

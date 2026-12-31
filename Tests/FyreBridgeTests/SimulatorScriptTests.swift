@@ -49,7 +49,7 @@ struct SimulatorScriptTests {
 
     @Test("An iPad has the system iOS, and only an iPad counts as one")
     func iPad() async throws {
-        let devices = Self.devices(["iOS-27-3": [("PHONE", "iPhone 18 Pro", true), ("PAD", "iPad Pro 11-inch (M5)", false)]])
+        let devices = Self.devices(["iOS-27-3": [("PHONE", "iPhone 18 Pro", true), ("PAD", "iPad Pro 11-inch (M5)", false), ("MINI", "iPad mini (A20 Pro)", false)]])
         #expect(try await Self.bash("resolve_simulator ipados", xcrun: devices) == "PAD|iPad Pro 11-inch (M5)|iOS|27.3")
 
         let runtimes = #"""
@@ -79,7 +79,7 @@ struct SimulatorScriptTests {
         }
 
         let listed = "FyreShowcaseTests/HoldTests 8\nFyreShowcaseTests/ShapeTests 17"
-        let chosen = try await Self.bash("printf '\(listed)\n' | choose_suites FyreShowcaseTests HoldTests GoneTests")
+        let chosen = try await Self.bash("printf '\(listed)\n' | choose_suites FyreShowcaseTests/HoldTests FyreShowcaseTests/GoneTests")
         #expect(chosen == "FyreShowcaseTests/HoldTests 8\nFyreShowcaseTests/GoneTests 1")
     }
 

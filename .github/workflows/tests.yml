@@ -108,13 +108,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: iOS, platforms: ios }
-          - { name: visionOS, platforms: visionos }
-          - { name: tvOS and watchOS, platforms: tvos watchos }
+          # iPadOS 26 has hung where an iPhone and iPadOS 27 did not. A build for devices is the same for both.
+          - { name: iOS and iPadOS, tests: ios ipados@oldest, devices: ios }
+          - { name: visionOS, tests: visionos, devices: visionos }
+          - { name: tvOS and watchOS, tests: tvos watchos, devices: tvos watchos }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/limit.sh 240m ./scripts/test-simulators.sh ${{ matrix.platforms }}
-      - run: ./scripts/limit.sh 70m ./scripts/build-devices.sh ${{ matrix.platforms }}
+      - run: ./scripts/limit.sh 240m ./scripts/test-simulators.sh ${{ matrix.tests }}
+      - run: ./scripts/limit.sh 70m ./scripts/build-devices.sh ${{ matrix.devices }}
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !success() }}

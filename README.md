@@ -230,7 +230,7 @@ Version numbers follow [semantic versioning](https://semver.org), without patch 
 - **Until 1.0, every version may break your code or change how a page looks.**
 - **You need Swift 6.4 (Xcode 27) or later.**
 - **It supports the current version of iOS, iPadOS, macOS, tvOS, watchOS and visionOS, and the one before it.** Today, these are 27 and 26. When version 28 comes out, the oldest one becomes 27.
-- **It is tested** every day on macOS 26 and 27 and in simulators with version 27 of the other systems, and before a release also in simulators with version 26. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-tested-where) says which tests run where.
+- **It is tested** every day on macOS 26 and 27 and in simulators with version 27 of the other systems and with iPadOS 26, and before a release also in simulators with version 26. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-tested-where) says which tests run where.
 - **It follows the specs as they are on their `main`:** [VML](https://github.com/fyre-project/vml-spec), the markup, [VSS](https://github.com/fyre-project/vss-spec), the stylesheets, and [the one for clients](https://github.com/fyre-project/client-spec).
 
 ## Links
