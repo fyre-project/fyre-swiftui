@@ -59,7 +59,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-package.sh run                    # All, or only some: run FyreSwiftUITests.TypingTests
 # The same on a Mac with macOS 26 that has no Xcode 27, like those of GitHub
 ./scripts/test-package.sh pack                   # On a Mac with Xcode 27: build them, and pack them into .build/package-tests.tgz
-./scripts/test-package.sh unpack                 # On the Mac with macOS 26 and that file, in a clone at the same path. Then `run`
+./scripts/test-package.sh unpack                 # On the Mac with macOS 26 and that file, in a clone of the same commit. Then `run`
 
 ./scripts/limit.sh 45m COMMAND...                # End a command when the time is over, with everything that it has started
 

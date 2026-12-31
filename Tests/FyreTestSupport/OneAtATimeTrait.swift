@@ -143,14 +143,15 @@ extension Trait where Self == OneAtATimeTrait {
     public static var oneAtATime: Self { Self() }
 }
 
-/// Waits before a test while a physical iOS device is warm (`.fair`), so sustained work does not push it
-/// into `.serious`. On iPadOS 26.7, `thermalmonitord` transitions the thermal state on a 5-second cadence,
-/// and crossing `.fair` to `.serious` ends an XCTest host app with `SIGKILL` (#269).
+/// Waits before a test while a physical iOS device is warm (`.fair`), so that it does not get `.serious` during the tests (#269).
 ///
-/// Standalone apps are not terminated on that transition; this guard keeps test runs on a warm iPad from
-/// triggering it. If the device is already cool (`.nominal`) or already past the transition (`.serious` or
-/// `.critical`), waiting returns at once. If waiting reaches `limit` while still `.fair` (for example in a
-/// warm room), later calls skip pausing until the state leaves `.fair` or `retryAfter` has passed.
+/// On an iPad with iPadOS 26.7, something outside of the test app ended it now and then with `SIGKILL`, always at a multiple of
+/// five seconds on the same clock. In the three runs that also recorded the heat, this was right after the change from `.fair` to
+/// `.serious`. An app without tests went on in both runs that were tried. So the heat is the likely reason, but nobody has proven
+/// that, or that the apps of users are safe.
+///
+/// If the device is cool (`.nominal`) or already hotter (`.serious` or `.critical`), waiting returns at once. If it is still
+/// `.fair` after `limit`, for example in a warm room, later calls do not wait until that changes or `retryAfter` has passed.
 @MainActor
 public final class ThermalPause {
     public static let shared = ThermalPause()

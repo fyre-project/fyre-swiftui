@@ -9,6 +9,8 @@ Start a [discussion](https://github.com/fyre-project/fyre-swiftui/discussions). 
 
 The Fyre team opens the issue and links it to your discussion. We don't accept pull requests. If you have a fix in mind, describe it in the discussion.
 
+**For whoever looks after this repository:** pull requests stay switched off for as long as a Mac of our own runs jobs. A pull request can change what a job does, so anybody's code would run on that Mac.
+
 ## Change the code
 
 Write a failing test first, then the code that makes it pass. [AGENTS.md](AGENTS.md) explains how the code is organised and what a test has to look like.
@@ -36,11 +38,12 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
 - **The conformance tests** use the fixtures in `Tests/FyreTCKTests/fyre-tck`. To try some that you are still writing, point `FYRE_TCK_DIR` at your checkout of the kit.
 - **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `ipados@oldest`, `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first, with the Xcode of its year: `DEVELOPER_DIR=/Applications/Xcode_26.app/Contents/Developer xcodebuild -downloadPlatform iOS -buildVersion 26.5`.
-- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`, and those of the package in `.build/package-test-logs`. GitHub attaches both to the run. Xcode opens the `.xcresult` files in them.
+- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`, and those of the package in `.build/package-test-logs`. The logs of the conformance kit are next to them, in a folder that also has the name of its suite. GitHub attaches both to the run. Xcode opens the `.xcresult` files in them.
 - **"Not run"** is what the time was too short for. It says nothing about the code. The page of a run on GitHub lists each part, with the time that it took. `./scripts/limit.sh` ends a part that hangs, so that the next ones still run.
-- **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A job that failed is not run again by itself.
+- **Most jobs run on a Mac of our own,** one after the other. Macs of GitHub run the tests on macOS 26, and those with the first macOS 27 and Xcode 27. Each job first prints the versions that it has.
+- **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. It does the same when a Mac loses its connection. A job in which a step has failed is not run again by itself.
 - **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
-- **Speed is not checked on GitHub,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
+- **Speed is not checked in these jobs,** because other work can share the processors of their Macs. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
 ## What is tested where
 

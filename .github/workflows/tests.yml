@@ -1,10 +1,13 @@
 # Runs everything once a day on the newest commit of `main`, and before a release. CONTRIBUTING.md lists these checks, so
 # everybody can run them too. `gh workflow run tests.yml` starts it now, with `--ref BRANCH` for another branch.
 #
-# GitHub has too few Macs, and cancels a job that has waited 25 minutes for one. So there are only a few jobs, which do
-# a lot each, one run waits for the other, and retry.yml starts those jobs again that never got a Mac.
+# Most jobs run on a Mac of our own, one after the other. So pull requests have to stay switched off, or the code of a stranger would
+# run there. CONTRIBUTING.md says more.
 #
-# These Macs have three cores. Each command has about twice the time that it needs there, and scripts/limit.sh ends it after
+# Macs of GitHub run the tests of the package with the oldest macOS, and with the oldest macOS 27 and Xcode 27. GitHub has too few of
+# them, and cancels a job that has waited 25 minutes for one. retry.yml starts it again.
+#
+# Each command has about twice the time that it needs on a Mac of GitHub, which has three cores, and scripts/limit.sh ends it after
 # that, with everything that it has started. What was stopped is "not run". `timeout-minutes` is a little more than all of
 # these limits together, so that GitHub never ends a job.
 name: Tests
@@ -39,7 +42,13 @@ jobs:
     steps:
       - &versions
         name: Versions of macOS and Xcode
+        # Everybody can read the logs. So those of our own Mac show *** in place of its home folder and its account. That works from
+        # here on, but not for the files that a job uploads.
         run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            echo "::add-mask::$HOME"
+            echo "::add-mask::$(id -un)"
+          fi
           sw_vers
           if [[ -d "$DEVELOPER_DIR" ]]; then xcodebuild -version; else echo "There is no $DEVELOPER_DIR."; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
