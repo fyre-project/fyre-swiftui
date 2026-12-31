@@ -9,6 +9,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 BUILD_DIR="${FYRE_TEST_BUILD_DIR:-.build}"
 LOG_DIR="$BUILD_DIR/package-test-logs"
+# What Swift Testing writes about a test that has failed. The sign before it depends on the fonts of the Mac.
+FAILED_TEST='recorded an issue|(Test|Suite) .* failed after'
 PACK="$BUILD_DIR/package-tests.tgz"
 # Only there on a Mac that has unpacked the tests.
 UNPACKED="$BUILD_DIR/package-tests"
@@ -24,7 +26,8 @@ Usage:
   ./scripts/test-package.sh unpack          Unpack that file on another Mac, in a clone of the same commit.
                                             `run` sets FYRE_PACKAGE_ROOT so source-reading tests find the clone.
 
-FYRE_TEST_BUILD_DIR names another folder than .build, for example for another version of Swift.
+The logs are in .build/package-test-logs, and those of `run-tests` in .build/package-test-logs-SUITE. Each run replaces only
+its own. FYRE_TEST_BUILD_DIR names another folder than .build, for example for another version of Swift.
 EOF
 }
 
@@ -86,7 +89,7 @@ run() {
   local results="$LOG_DIR/results.txt" status=0
   rm -rf "$LOG_DIR"
   mkdir -p "$LOG_DIR"
-  xargs -n 1 -P 3 ./scripts/test-package.sh one | tee "$results" || status=1
+  xargs -n 1 -P 3 ./scripts/test-package.sh one "$LOG_DIR" | tee "$results" || status=1
   echo "=== $(grep -c '^PASS' "$results") passed, $(grep -c '^FAIL' "$results") failed," \
     "$(grep -c '^NOT RUN' "$results") not run, in $((SECONDS / 60)) min"
   grep -E '^(FAIL|NOT RUN)' "$results" || true
@@ -113,6 +116,7 @@ run_one() {
   start 20m "${1%%.*}" --filter "$pattern" --attachments-path "$LOG_DIR" > "$log" 2>&1 || code=$?
   if ((code == 124)); then
     echo "NOT RUN [$1]: the time was over after $SECONDS s, see $log"
+    grep -E "$FAILED_TEST" "$log" || true
     return 1
   fi
   # A crash can end the tests with the exit code 0.
@@ -120,7 +124,9 @@ run_one() {
     echo "PASS [$1]: $(grep -E "Test run with" "$log")"
   else
     echo "FAIL [$1], see $log"
-    grep -E "✘|error: " "$log" || tail -n 5 "$log"
+    grep -E "$FAILED_TEST|error: " "$log" || true
+    # After a crash, only the last lines say which test was running.
+    grep -qE "$FAILED_TEST" "$log" || tail -n 5 "$log"
     return 1
   fi
 }
@@ -139,10 +145,15 @@ case "${1:-}" in
     { if (($# > 0)); then printf '%s\n' "$@"; else list_suites; fi; } | run
     ;;
   run-tests)
+    # Not the folder of `run`, or the logs of all suites would be gone.
+    LOG_DIR+="-$2"
     find_tests
     list "${2%%.*}" | grep -F "$2/" | run
     ;;
-  one) run_one "$2" ;;
+  one)
+    LOG_DIR="$2"
+    run_one "$3"
+    ;;
   -h | --help | help) usage ;;
   *)
     usage >&2

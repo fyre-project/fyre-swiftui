@@ -4,6 +4,9 @@
 # TIME is like 90s or 45m. A command that was stopped counts as "not run", and the exit code is 124. The time limit of a step
 # on GitHub only ends the script. What that has started goes on, and takes the processors and the build folder from the next step.
 #
+# It also ends a process whose parent has ended before. Only a process that has begun a session of its own (`setsid`), and has also
+# lost its parent, goes on. So does what a service of the system has started, such as a simulator.
+#
 # One limit can stand inside of another. It then ends a little earlier, so that the script around it can still say what is missing.
 set -euo pipefail
 
@@ -41,7 +44,7 @@ IFS='' read -r -d '' supervisor <<'PERL' || true
 use strict;
 use warnings;
 use Fcntl qw(F_GETFL F_SETFL O_NONBLOCK);
-use POSIX qw(:sys_wait_h :signal_h ENOENT EPERM);
+use POSIX qw(:sys_wait_h :signal_h setsid ENOENT EPERM);
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 
 my ($seconds, $started_at, $name, @cmd) = @ARGV;
@@ -52,33 +55,39 @@ sub is_alive {
     return kill(0, $p) || $! == EPERM;
 }
 
-# Lists a process and everything it has started. A process group is not enough, because SwiftPM makes new ones.
 # Uses pgrep rather than setuid /bin/ps so this also works inside sandbox-exec.
-sub list_processes {
-    my ($root) = @_;
-    my @queue = ($root);
-    my (%seen, @result);
+sub pgrep {
     my $pgrep_bin = -x '/usr/bin/pgrep' ? '/usr/bin/pgrep' : 'pgrep';
+    open(my $pg, '-|', $pgrep_bin, @_) or return;
+    my @pids = map { /^\s*(\d+)\s*$/ ? $1 : () } <$pg>;
+    close $pg;
+    return @pids;
+}
+
+# Lists a process and everything it has started. A process group is not enough, because SwiftPM makes new ones.
+sub list_processes {
+    my @queue = @_;
+    my (%seen, @result);
     while (@queue) {
         my $p = shift @queue;
         next if $seen{$p}++;
         push @result, $p;
-        if (open(my $pg, '-|', $pgrep_bin, '-P', $p)) {
-            while (my $line = <$pg>) {
-                if ($line =~ /^\s*(\d+)\s*$/) {
-                    push @queue, $1;
-                }
-            }
-            close $pg;
-        }
+        push @queue, pgrep('-P', $p);
     }
     return @result;
+}
+
+# Lists what is in the session of the command. A process stays in it when its parent ends, and in a new process group, too.
+# Perl has no name for getsid, whose number on macOS is 310.
+sub list_session {
+    my ($root) = @_;
+    return grep { syscall(310, $_ + 0) == $root } pgrep('.');
 }
 
 sub stop_command {
     my ($root) = @_;
     $SIG{CHLD} = 'DEFAULT';
-    my @targets = list_processes($root);
+    my @targets = list_processes($root, list_session($root));
     my %tracked = map { $_ => 1 } @targets;
 
     # xcodebuild still writes its results after this signal, which takes a while.
@@ -88,6 +97,7 @@ sub stop_command {
     while (1) {
         waitpid($root, WNOHANG);
         my $any_alive = 0;
+        $tracked{$_} = 1 for list_session($root);
         for my $p (keys %tracked) {
             if (is_alive($p)) {
                 for my $desc (list_processes($p)) {
@@ -107,6 +117,7 @@ sub stop_command {
     while (1) {
         waitpid($root, WNOHANG);
         my %alive;
+        $tracked{$_} = 1 for list_session($root);
         for my $p (keys %tracked) {
             if (is_alive($p)) {
                 for my $desc (list_processes($p)) {
@@ -138,11 +149,14 @@ $on_chld->safe(1);
 my $on_stop = POSIX::SigAction->new(sub { $stopped = 1; syswrite($wake_w, 's', 1); }, undef, 0);
 $on_stop->safe(1);
 
-my $block = POSIX::SigSet->new(SIGINT, SIGTERM, SIGCHLD);
+my $block = POSIX::SigSet->new(SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGCHLD);
 POSIX::sigprocmask(SIG_BLOCK, $block);
 POSIX::sigaction(SIGCHLD, $on_chld);
 POSIX::sigaction(SIGINT,  $on_stop);
 POSIX::sigaction(SIGTERM, $on_stop);
+# The terminal only tells this script when somebody closes it, because the command has a session of its own.
+POSIX::sigaction(SIGQUIT, $on_stop);
+POSIX::sigaction(SIGHUP,  $on_stop) if ($SIG{HUP} // '') ne 'IGNORE';
 
 my $pid = fork();
 if (!defined $pid) {
@@ -156,6 +170,8 @@ if ($pid == 0) {
     $SIG{QUIT} = 'DEFAULT';
     $SIG{TERM} = 'DEFAULT';
     $SIG{CHLD} = 'DEFAULT';
+    $SIG{HUP}  = 'DEFAULT' if ($SIG{HUP} // '') ne 'IGNORE';
+    setsid();
     POSIX::sigprocmask(SIG_UNBLOCK, $block);
     { exec { $cmd[0] } @cmd; }
     my $err = $!;

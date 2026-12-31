@@ -7,6 +7,8 @@ DERIVED_DATA="${FYRE_SHOWCASE_TEST_DERIVED_DATA:-$ROOT_DIR/.build/simulator-test
 LOG_DIR="${FYRE_SHOWCASE_TEST_LOG_DIR:-$ROOT_DIR/.build/simulator-test-logs}"
 # The oldest version of every system that we support.
 OLDEST="$(sed -nE 's/.*\.iOS\(\.v([0-9]+)\).*/\1/p' "$ROOT_DIR/Package.swift")"
+# What Swift Testing writes about a test that has failed. The sign before it depends on the fonts of the Mac.
+FAILED_TEST='recorded an issue|(Test|Suite) .* failed after'
 
 usage() {
   cat <<'EOF'
@@ -151,12 +153,12 @@ PY
 
 print_failure_summary() {
   local log_file="$1"
-  python3 - "$log_file" <<'PY' >&2
+  python3 - "$log_file" "$FAILED_TEST" <<'PY' >&2
 from collections import deque
 import re, sys
 
 path = sys.argv[1]
-pattern = re.compile(r"(^|: )error: |[Ff]atal error: |✘|encountered an error|exceeded execution time|TEST FAILED|Testing failed")
+pattern = re.compile(r"(^|: )error: |[Ff]atal error: |encountered an error|exceeded execution time|TEST FAILED|Testing failed|" + sys.argv[2])
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -451,7 +453,7 @@ run_scheme() {
     if ((code != 0)); then
       all_ended_well=false
       # A part that was only stopped has no failure to show.
-      if ((code != 124)) || grep -q "✘" "$log_file"; then print_failure_summary "$log_file"; fi
+      if ((code != 124)) || grep -qE "$FAILED_TEST" "$log_file"; then print_failure_summary "$log_file"; fi
     fi
   done
 

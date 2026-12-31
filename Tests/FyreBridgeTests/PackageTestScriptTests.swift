@@ -70,8 +70,13 @@ struct PackageTestScriptTests {
             return (process.terminationStatus, String(decoding: written, as: UTF8.self))
         }
 
-        func logNames() throws -> [String] {
-            try FileManager.default.contentsOfDirectory(atPath: logs.path(percentEncoded: false)).sorted()
+        /// The logs of `run`, or those of `run-tests` for a suite.
+        func logNames(of suite: String? = nil) throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: folder(of: suite).path(percentEncoded: false)).sorted()
+        }
+
+        func folder(of suite: String?) -> URL {
+            suite.map { root.appending(path: "package-test-logs-\($0)") } ?? logs
         }
     }
 
@@ -117,8 +122,8 @@ struct PackageTestScriptTests {
         defer { build.remove() }
 
         let result = try await build.run("run-tests", "FyreTCKTests.FyreTCKTests")
-        let files = try build.logNames()
-        let failingLog = build.logs.appending(path: "FyreTCKTests.FyreTCKTests.addresses().PageFixtureTests.swift_198_6.log")
+        let files = try build.logNames(of: "FyreTCKTests.FyreTCKTests")
+        let failingLog = build.folder(of: "FyreTCKTests.FyreTCKTests").appending(path: "FyreTCKTests.FyreTCKTests.addresses().PageFixtureTests.swift_198_6.log")
             .path(percentEncoded: false)
 
         #expect(result.code == 1)
@@ -171,16 +176,16 @@ struct PackageTestScriptTests {
         let expectedFile = "FyreTCKTests.Suite.a_b_c_d_e_f_g_h_i__j.log"
         let expectedPath = build.logs.appending(path: expectedFile).path(percentEncoded: false)
 
-        let pass = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "pass"]) { $1 })
+        let pass = try await build.run("one", build.logs.path(percentEncoded: false), weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "pass"]) { $1 })
         #expect(pass.code == 0)
         #expect(pass.output.contains("PASS [\(weirdName)]"))
 
-        let fail = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "fail"]) { $1 })
+        let fail = try await build.run("one", build.logs.path(percentEncoded: false), weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "fail"]) { $1 })
         #expect(fail.code == 1)
         #expect(fail.output.contains("FAIL [\(weirdName)], see \(expectedPath)"))
         #expect(fail.output.contains("error: simulated failure"))
 
-        let timeout = try await build.run("one", weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "timeout"]) { $1 })
+        let timeout = try await build.run("one", build.logs.path(percentEncoded: false), weirdName, extraEnvironment: baseEnvironment.merging(["FAKE_OUTCOME": "timeout"]) { $1 })
         #expect(timeout.code == 1)
         #expect(timeout.output.contains("NOT RUN [\(weirdName)]: the time was over after "))
         #expect(timeout.output.contains(", see \(expectedPath)"))
@@ -265,7 +270,7 @@ struct PackageTestScriptTests {
             "FRAMEWORKS": build.unpacked.path(percentEncoded: false),
             "LIBRARIES": build.unpacked.path(percentEncoded: false),
         ]
-        let result = try await build.run("one", "FyreTCKTests.Suite", extraEnvironment: env)
+        let result = try await build.run("one", build.logs.path(percentEncoded: false), "FyreTCKTests.Suite", extraEnvironment: env)
         #expect(result.code == 0)
         let exportedRoot = try String(contentsOf: marker, encoding: .utf8)
         #expect(URL(filePath: exportedRoot, directoryHint: .isDirectory).standardizedFileURL == bridgePackageRoot().standardizedFileURL)

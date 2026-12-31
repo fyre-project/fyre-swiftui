@@ -74,6 +74,7 @@ jobs:
           path: |
             .build/simulator-test-logs
             .build/package-test-logs
+            .build/package-test-logs-*
             .build/oldest-swift/package-test-logs
 
   # GitHub's Macs with the oldest macOS that we support have no Xcode 27. So the job above builds these tests.
