@@ -1057,7 +1057,11 @@ struct FyreDialogPresenter: ViewModifier {
                 }
                 session.dialogHosts.append(host)
             }
-            .onDisappear { session.dialogHosts.removeAll { $0 === host } }
+            .onDisappear {
+                if session.dialogHosts.contains(where: { $0 === host }) {
+                    session.dialogHosts.removeAll { $0 === host }
+                }
+            }
             #if os(macOS)
             .onReceive(NotificationCenter.default.publisher(for: NSPopover.didCloseNotification)) { _ in
                 session.removeClosedDialogHosts()

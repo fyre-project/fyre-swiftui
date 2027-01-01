@@ -1,5 +1,6 @@
 // Only a debug build tells who reads what.
 #if os(macOS) && DEBUG
+import AppKit
 import Darwin
 import SwiftUI
 import Testing
@@ -30,15 +31,43 @@ struct FollowerTests {
     ])
     func followsOnce(element: String) async throws {
         let few = try await Page("<VStack>\(String(repeating: element, count: 2))</VStack>")
+        await few.close()
         let many = try await Page("<VStack>\(String(repeating: element, count: 22))</VStack>")
+        await many.close()
         let bodies = Set(many.reads.ofElements.values.joined())
         #expect(bodies.count == 1, "\(bodies.sorted())")
         // The bodies of the page itself also read the tab, for example, but not more often because of the elements.
         for (body, count) in many.reads.ofOthers where !bodies.contains(body) {
             #expect(count - (few.reads.ofOthers[body] ?? 0) < 20, "\(body)")
         }
-        await few.close()
-        await many.close()
+    }
+
+    @Test("Closing an unrelated popover does not rebuild another page's dialog presenter")
+    func popoverCloseElsewhere() async throws {
+        let page = try await Page("<VStack><Text>Text</Text></VStack>")
+        let reads = BodyReads()
+        reads.start()
+        defer { BodyReads.stop() }
+        var didClose = false
+        let token = NotificationCenter.default.addObserver(
+            forName: NSPopover.didCloseNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { didClose = true }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let popover = UnrelatedPopover()
+        let other = HostedWindow(UnrelatedPopoverHost(popover: popover), size: CGSize(width: 200, height: 150))
+        #expect(await waitUntil { other.hasAppeared })
+        popover.isOpen = true
+        #expect(await waitUntil { other.window.childWindows?.isEmpty == false })
+        popover.isOpen = false
+        #expect(await waitUntil { didClose && other.window.childWindows?.isEmpty != false })
+        other.close()
+        await page.measure()
+        let dialogReads = reads.ofOthers.filter { $0.key.contains("DialogPresenter") }.values.reduce(0, +)
+        await page.close()
+        #expect(dialogReads == 0, "\(reads.ofOthers)")
     }
 
     /// SwiftUI compares it byte by byte for a while. What is between two values can be anything, so then everything in an element would be built again.
@@ -113,6 +142,10 @@ private final class Page {
         #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
         await session.measurement.measure()
         BodyReads.stop()
+    }
+
+    func measure() async {
+        await session.measurement.measure()
     }
 
     func close() async {
@@ -192,6 +225,22 @@ private final class BodyReads {
         }
         functions[address] = function
         return function
+    }
+}
+
+@MainActor
+@Observable
+private final class UnrelatedPopover {
+    var isOpen = false
+}
+
+private struct UnrelatedPopoverHost: View {
+    let popover: UnrelatedPopover
+
+    var body: some View {
+        SwiftUI.Text("Other").popover(isPresented: Bindable(popover).isOpen) {
+            SwiftUI.Text("Popover").padding()
+        }
     }
 }
 #endif
