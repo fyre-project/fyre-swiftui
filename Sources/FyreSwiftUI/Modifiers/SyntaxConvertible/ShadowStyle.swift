@@ -16,7 +16,8 @@ extension ShadowStyle: SyntaxConvertible {
             return nil
         }
 
-        var color: Color = .init(.sRGBLinear, white: 0, opacity: 0.33)
+        // The same as the defaults of `ShadowStyle.drop` and `ShadowStyle.inner`.
+        var color = Color(.sRGBLinear, white: 0, opacity: name == "inner" ? 0.55 : 0.33)
         var radius: CGFloat?
         var x: CGFloat = 0
         var y: CGFloat = 0
