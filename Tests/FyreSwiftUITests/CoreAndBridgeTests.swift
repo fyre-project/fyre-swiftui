@@ -1524,6 +1524,29 @@ struct CoreAndBridgeTests {
         await engine.shutdown()
     }
 
+    /// A server can make another page for each profile, so the same one again could bring a new page and lose what the user has typed.
+    @Test("The engine only hears of the profile of a tab when it is another one")
+    func sameProfileOfTab() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        let count = host.clientProfileHistory.count
+        let first = session.clientProfile
+        var other = first
+        other.colorScheme = first.colorScheme == .dark ? .light : .dark
+        var third = first
+        third.contrast = first.contrast == .increased ? .standard : .increased
+
+        for profile in [first, other, other, first, first, third] { session.setClientProfile(profile) }
+        #expect(await waitUntil { host.clientProfileHistory.dropFirst(count).last?.profile == third })
+        #expect(host.clientProfileHistory.dropFirst(count) == [
+            .init(tabID: session.id, profile: other),
+            .init(tabID: session.id, profile: first),
+            .init(tabID: session.id, profile: third),
+        ])
+        await engine.shutdown()
+    }
+
     // MARK: - Live ScrollView Geometry Reporting
 
     #if os(macOS)
