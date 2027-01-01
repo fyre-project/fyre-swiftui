@@ -234,7 +234,7 @@ struct TestSupportTests {
             #expect(drawing.part(ofRowAt: 20, red: rgb.0, green: rgb.1, blue: rgb.2) == 0...size.width)
         }
 
-        // AppKit cannot switch a test window back to a display profile after creation.
+        // Precaution: keep test windows in sRGB even if colorSpace is changed after creation.
         for isDeferred in [false, true] {
             let other = NSWindow(
                 contentRect: NSRect(x: -4000, y: -4000, width: 40, height: 40),

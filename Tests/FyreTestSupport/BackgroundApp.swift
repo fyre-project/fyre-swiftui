@@ -92,7 +92,7 @@ enum BackgroundApp {
     }
 
     private static func hideWindows() {
-        // AppKit also changes these after it has created a window.
+        // AppKit also changes alpha and level after it has created a window.
         typealias SetAlpha = @convention(c) (NSWindow, Selector, CGFloat) -> Void
         let setAlpha = #selector(setter: NSWindow.alphaValue)
         replace(setAlpha, of: SetAlpha.self) { real in
@@ -104,6 +104,7 @@ enum BackgroundApp {
         replace(setLevel, of: SetLevel.self) { real in
             { window, _ in real(window, setLevel, belowDesktop) } as @convention(block) (NSWindow, Int) -> Void
         }
+        // As a precaution, also clamp setColorSpace: to sRGB in case a window's color space is changed after creation.
         typealias SetColorSpace = @convention(c) (NSWindow, Selector, NSColorSpace?) -> Void
         let setColorSpace = #selector(setter: NSWindow.colorSpace)
         replace(setColorSpace, of: SetColorSpace.self) { real in
