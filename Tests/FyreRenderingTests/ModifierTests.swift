@@ -233,49 +233,58 @@ struct ModifierTests {
         await engine.shutdown()
     }
 
-    @Test("A group or form around a text field puts its siblings at the exact pixel SwiftUI uses", arguments: [
-        "WebForm", "Group",
-    ], [(99.48, 99.52), (98.96, 99.04)])
-    func groupSubpixelSiblings(tag: String, widths: (top: Double, bottom: Double)) async throws {
-        let vml = """
-        <VStack style="frame(width: 200, height: 200, alignment: .top)">
-            <\(tag)>
-                <Rectangle id="top" style="fill(Color(red: 1, green: 0, blue: 0)).frame(width: \(widths.top), height: 20)" />
-                <TextField id="bottom" style="frame(width: \(widths.bottom))" prompt="Name" />
-            </\(tag)>
-        </VStack>
-        """
-        @ViewBuilder func stock() -> some View {
-            VStack {
-                Group {
-                    Rectangle().fill(Color(red: 1, green: 0, blue: 0)).frame(width: widths.top, height: 20)
-                    TextField("", text: .constant(""), prompt: Text("Name")).frame(width: widths.bottom)
-                }
-            }
-            .frame(width: 200, height: 200, alignment: .top)
+    /// The red row stands right behind the middle between two pixels, and the blue one right before it, so SwiftUI rounds them in opposite
+    /// directions. If all elements of the group get the offset of one of them, at least one square is a whole pixel off (#513). Without the
+    /// space in front of the squares, SwiftUI would round the difference away, and nobody would see it.
+    @Test("A group or form around a text field puts its siblings at the exact pixel SwiftUI uses", arguments: ["WebForm", "Group"])
+    func groupSubpixelSiblings(tag: String) async throws {
+        #if os(macOS)
+        let pixel = 0.5
+        #else
+        let pixel = 1 / Double(sceneOfApp.traitCollection.displayScale)
+        #endif
+        let (red, blue) = ((width: 100 - 1.04 * pixel, space: 0.9 * pixel), (width: 100 - 0.96 * pixel, space: 0.1 * pixel))
+        func row(_ color: String, _ row: (width: Double, space: Double)) -> String {
+            """
+            <HStack style="padding(.leading, \(row.space)).frame(width: \(row.width), alignment: .leading)">
+                <Rectangle style="fill(\(color)).frame(width: 40, height: 20)" />
+            </HStack>
+            """
         }
-        let size = CGSize(width: 200, height: 200)
-        try await expectMatch(vml, size: size, expected: stock)
-
-        let stockWindow = HostedWindow(stock().frame(maxWidth: .infinity, maxHeight: .infinity), size: size, allowsFocus: false)
-        stockWindow.ignoreSafeArea()
-        let expectedDrawing = try #require(await settledDrawing { stockWindow.hasAppeared ? stockWindow.draw() : nil })
-        stockWindow.close()
-
         let host = LocalVMLMockHost()
-        host.registerRoute("/page", vml: vml)
+        host.registerRoute("/page", vml: """
+        <VStack spacing="0" style="frame(width: 200, height: 200, alignment: .top)">
+            <\(tag)>\(row("Color(red: 1, green: 0, blue: 0)", red))\(row("Color(red: 0, green: 0, blue: 1)", blue))<TextField prompt="Name" /></\(tag)>
+        </VStack>
+        """)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
         #expect(await waitUntil { session.hasRenderedBody })
-        let fyreWindow = HostedWindow(FyreView(session: session), size: size, allowsFocus: false)
-        fyreWindow.ignoreSafeArea()
-        let actualDrawing = try #require(await settledDrawing(expected: expectedDrawing) { fyreWindow.hasAppeared ? fyreWindow.draw() : nil })
-        fyreWindow.close()
-        await engine.shutdown()
 
-        let expectedPart = try #require(expectedDrawing.part(ofRowAt: 10, red: 255, green: 0, blue: 0))
-        let actualPart = try #require(actualDrawing.part(ofRowAt: 10, red: 255, green: 0, blue: 0))
-        #expect(actualPart == expectedPart, "\(tag) (\(widths.top), \(widths.bottom)): \(actualPart) vs \(expectedPart)")
+        func squares(in view: some View) async throws -> [ClosedRange<CGFloat>] {
+            let window = HostedWindow(
+                view.frame(maxWidth: .infinity, maxHeight: .infinity), size: CGSize(width: 200, height: 200), allowsFocus: false
+            )
+            defer { window.close() }
+            window.ignoreSafeArea()
+            let drawing = try #require(await settledDrawing { window.hasAppeared ? window.draw() : nil })
+            return [
+                try #require(drawing.part(ofRowAt: 10, red: 255, green: 0, blue: 0)),
+                try #require(drawing.part(ofRowAt: 30, red: 0, green: 0, blue: 255)),
+            ]
+        }
+        func square(_ color: Color, _ row: (width: Double, space: Double)) -> some View {
+            HStack { Rectangle().fill(color).frame(width: 40, height: 20) }
+                .padding(.leading, row.space).frame(width: row.width, alignment: .leading)
+        }
+        let expected = try await squares(in: VStack(spacing: 0) {
+            square(Color(red: 1, green: 0, blue: 0), red)
+            square(Color(red: 0, green: 0, blue: 1), blue)
+            TextField("", text: .constant(""), prompt: Text("Name"))
+        }.frame(width: 200, height: 200, alignment: .top))
+        let actual = try await squares(in: FyreView(session: session))
+        #expect(actual == expected)
+        await engine.shutdown()
     }
 
     @Test func manyModifiers() async throws {
