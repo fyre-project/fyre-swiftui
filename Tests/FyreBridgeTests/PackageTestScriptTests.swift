@@ -226,6 +226,7 @@ struct PackageTestScriptTests {
     func showsEndAfterCrash() async throws {
         let build = try FakeBuild(helperScript: """
         #!/usr/bin/env bash
+        echo '✘ Test "Earlier" recorded an issue at TypingTests.swift:10:5: Expectation failed'
         echo '✔ Test "Keys" passed after 0.017 seconds.'
         echo '◇ Test "Clicks" started.'
         echo 'Swift/Array.swift:42: Fatal error: Index out of range'
@@ -234,8 +235,25 @@ struct PackageTestScriptTests {
         defer { build.remove() }
         let result = try await build.run("run", "FyreTCKTests.Suite")
         #expect(result.code == 1)
+        #expect(result.output.contains(#"Test "Earlier" recorded an issue"#))
         #expect(result.output.contains(#"Test "Clicks" started."#))
         #expect(result.output.contains("Fatal error: Index out of range"))
+    }
+
+    @Test("A suite that hangs shows the end of its log, which says what was running")
+    func showsEndAfterHang() async throws {
+        let build = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✔ Test "Keys" passed after 0.017 seconds.'
+        echo '◇ Test "Stuck" started.'
+        echo 'NOT RUN: stopped after 1200 s: fake'
+        exit 124
+        """)
+        defer { build.remove() }
+        let result = try await build.run("run", "FyreTCKTests.Suite")
+        #expect(result.code == 1)
+        #expect(result.output.contains("NOT RUN [FyreTCKTests.Suite]:"))
+        #expect(result.output.contains(#"Test "Stuck" started."#))
     }
 
     @Test("The logs of a run stay when the tests of one suite run after it")

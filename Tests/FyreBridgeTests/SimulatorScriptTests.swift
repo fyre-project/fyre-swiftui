@@ -56,7 +56,9 @@ struct SimulatorScriptTests {
         {"runtimes":[
           {"platform":"iOS","version":"27.3","identifier":"new","supportedDeviceTypes":[]},
           {"platform":"iOS","version":"26.5","identifier":"old","supportedDeviceTypes":[
+            {"name":"iPhone 17","identifier":"plain-phone","productFamily":"iPhone"},
             {"name":"iPhone 17 Pro","identifier":"phone","productFamily":"iPhone"},
+            {"name":"iPad mini (A20 Pro)","identifier":"mini","productFamily":"iPad"},
             {"name":"iPad Pro 11-inch (M5)","identifier":"pad","productFamily":"iPad"}]}
         ]}
         """#
@@ -96,6 +98,38 @@ struct SimulatorScriptTests {
         let summary = try await Self.bash("print_failure_summary \"$LOG\"", environment: ["LOG": folder.url.appending(path: "test.log").path(percentEncoded: false)])
         #expect(summary.contains(#"Test "Keys" recorded an issue at TypingTests.swift:12:9: Expectation failed: isReady"#))
         #expect(!summary.contains("Number"))
+    }
+
+    @Test("A simulator crash, hang, or build error names the test or compiler error")
+    func crashHangAndBuildErrors() async throws {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        let passed = (1...50).map { #"✔ Test "Number \#($0)" passed after 0.1 seconds."# }.joined(separator: "\n")
+
+        try folder.write("""
+        \(passed)
+        ◇ Test "Push" started.
+        Restarting after unexpected exit, crash, or test timeout in FyreShowcaseTests.StackTests/push(); summary will include totals from previous launches.
+        ** TEST FAILED **
+        """, to: "crash.log")
+        let crash = try await Self.bash("print_failure_summary \"$LOG\"", environment: ["LOG": folder.url.appending(path: "crash.log").path(percentEncoded: false)])
+        #expect(crash.contains("FyreShowcaseTests.StackTests/push()"))
+
+        try folder.write("""
+        \(passed)
+        Test "Waits" exceeded execution time allowance of 120.0 seconds.
+        ** TEST FAILED **
+        """, to: "hang.log")
+        let hang = try await Self.bash("print_failure_summary \"$LOG\"", environment: ["LOG": folder.url.appending(path: "hang.log").path(percentEncoded: false)])
+        #expect(hang.contains(#"Test "Waits" exceeded execution time allowance"#))
+
+        try folder.write("""
+        CompileSwift normal arm64
+        Sources/Example.swift:12:5: error: cannot find 'missing' in scope
+        ** BUILD FAILED **
+        """, to: "build.log")
+        let build = try await Self.bash("print_failure_summary \"$LOG\"", environment: ["LOG": folder.url.appending(path: "build.log").path(percentEncoded: false)])
+        #expect(build.contains("Sources/Example.swift:12:5: error: cannot find 'missing' in scope"))
     }
 }
 #endif

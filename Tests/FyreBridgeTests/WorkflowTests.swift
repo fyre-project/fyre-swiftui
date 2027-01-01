@@ -82,6 +82,9 @@ struct WorkflowTests {
         // Another job can still start again, and only that one.
         let waiting = Job(id: 3, name: "macOS 26", conclusion: "cancelled", note: Self.gotNoMac)
         #expect(try await Self.startedAgain([failed, waiting]) == ["run rerun --repo o/r --job 3"])
+        // A job carried over without steps in a later attempt still stays failed if its earlier attempt had a failed step.
+        let carriedOver = Job(id: 12, steps: [], note: nil)
+        #expect(try await Self.startedAgain([failed], [carriedOver]) == [])
     }
 
     @Test("A job that got no Mac, or lost it before anything failed, starts again")

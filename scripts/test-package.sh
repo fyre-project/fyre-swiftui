@@ -117,6 +117,8 @@ run_one() {
   if ((code == 124)); then
     echo "NOT RUN [$1]: the time was over after $SECONDS s, see $log"
     grep -E "$FAILED_TEST" "$log" || true
+    # After a hang, the last lines say which test was running.
+    tail -n 5 "$log"
     return 1
   fi
   # A crash can end the tests with the exit code 0.
@@ -125,8 +127,8 @@ run_one() {
   else
     echo "FAIL [$1], see $log"
     grep -E "$FAILED_TEST|error: " "$log" || true
-    # After a crash, only the last lines say which test was running.
-    grep -qE "$FAILED_TEST" "$log" || tail -n 5 "$log"
+    # After a crash, only the last lines say which test was running, also if an earlier test had failed.
+    grep -qE 'Test run with [0-9]+ tests? .* (passed|failed) after' "$log" || tail -n 5 "$log"
     return 1
   fi
 }

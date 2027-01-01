@@ -29,7 +29,7 @@ jobs:
           jobs_of() { gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$1/jobs"; }
           got_no_mac() {
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$1/annotations" \
-              --jq 'any(.[]; (.message | contains("not acquired by Runner")) or (.message | contains("lost communication with the server")))')" == true ]]
+              --jq 'any(.[]; ((.message // "") | contains("not acquired by Runner")) or ((.message // "") | contains("lost communication with the server")))')" == true ]]
           }
           jobs_json="$(jobs_of "$ATTEMPT")"
           without_mac="" failed=""
@@ -40,11 +40,13 @@ jobs:
             # When one job is rerun, GitHub carries the other jobs over under new ids and drops their annotations.
             # Look back to the first attempt with the same name and completion time to see why it was cancelled.
             earlier=""
-            for (( prev = 1; prev < ATTEMPT; prev++ )); do
-              earlier="$(jobs_of "$prev" | jq -r --arg name "$name" --arg done "$completed_at" \
-                '[.[].jobs[] | select(.name == $name and .completed_at == $done) | .id][0] // empty')"
-              if [[ -n "$earlier" ]]; then break; fi
-            done
+            if [[ -n "$completed_at" ]]; then
+              for (( prev = 1; prev < ATTEMPT; prev++ )); do
+                earlier="$(jobs_of "$prev" | jq -r --arg name "$name" --arg done "$completed_at" \
+                  '[.[].jobs[] | select(.name == $name and .completed_at == $done and ([.steps[]? | select(.conclusion == "failure")] | length) == 0) | .id][0] // empty')"
+                if [[ -n "$earlier" ]]; then break; fi
+              done
+            fi
             if [[ -n "$earlier" ]] && got_no_mac "$earlier"; then without_mac="$job"; else failed="$job"; fi
           done < <(jq -r '.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
             | [.id, .name, ([.steps[]? | select(.conclusion == "failure")] | length), (.completed_at // "")] | @tsv' <<< "$jobs_json")

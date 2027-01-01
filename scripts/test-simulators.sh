@@ -149,7 +149,7 @@ PY
 # Creates a simulator with the oldest system that we support, and prints its UDID.
 create_oldest_simulator() {
   python3 - "$1" "$OLDEST" <<'PY'
-import json, subprocess, sys
+import json, re, subprocess, sys
 
 platform = {"ios": "iOS", "ipados": "iOS", "tvos": "tvOS", "watchos": "watchOS", "visionos": "xrOS"}[sys.argv[1]]
 version = sys.argv[2]
@@ -167,7 +167,12 @@ if not runtimes:
 oldest = min(runtimes, key=lambda runtime: [int(part) for part in runtime["version"].split(".")])
 # iOS is the only system for two families of devices.
 family = {"ios": "iPhone", "ipados": "iPad"}.get(sys.argv[1])
-device = next(device for device in oldest["supportedDeviceTypes"] if family in (None, device["productFamily"]))
+devices = [device for device in oldest["supportedDeviceTypes"] if family in (None, device["productFamily"])]
+if not devices:
+    runtime_name = oldest.get("name", f"{platform} {oldest['version']}")
+    sys.exit(f"error: {runtime_name} has no {family or platform} simulator device type.")
+# Prefer the same Pro/Ultra/4K devices as resolve_simulator, ignoring chips in brackets such as "(A20 Pro)".
+device = next((candidate for candidate in devices if re.search("Pro|Ultra|4K", candidate["name"].split("(")[0])), devices[0])
 print(simctl("create", device["name"], device["identifier"], oldest["identifier"]))
 PY
 }
@@ -179,7 +184,10 @@ from collections import deque
 import re, sys
 
 path = sys.argv[1]
-pattern = re.compile(r"(^|: )error: |[Ff]atal error: |encountered an error|exceeded execution time|TEST FAILED|Testing failed|" + sys.argv[2])
+pattern = re.compile(
+    r"(^|: )error: |[Ff]atal error: |encountered an error|exceeded execution time"
+    r"|Restarting after |crashed with signal|Test Case .* failed|TEST FAILED|Testing failed|" + sys.argv[2]
+)
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -496,8 +504,12 @@ run_scheme() {
     bundles+=("${log_file%.log}.xcresult")
     if ((code != 0)); then
       all_ended_well=false
-      # A part that was only stopped has no failure to show.
-      if ((code != 124)) || grep -qE "$FAILED_TEST" "$log_file"; then print_failure_summary "$log_file"; fi
+      if ((code != 124)) || grep -qE "$FAILED_TEST" "$log_file"; then
+        print_failure_summary "$log_file"
+      else
+        # After a timeout, the last lines say which test was running.
+        tail -n 5 "$log_file" >&2
+      fi
     fi
   done
 

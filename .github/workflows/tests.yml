@@ -45,7 +45,7 @@ jobs:
         # Everybody can read the logs. So those of our own Mac show *** in place of its home folder and its account. That works from
         # here on, but not for the files that a job uploads.
         run: |
-          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+          if [[ "${RUNNER_ENVIRONMENT:-}" == self-hosted ]]; then
             echo "::add-mask::$HOME"
             echo "::add-mask::$(id -un)"
           fi
