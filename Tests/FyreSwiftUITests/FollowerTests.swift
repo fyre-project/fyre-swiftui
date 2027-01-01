@@ -65,9 +65,82 @@ struct FollowerTests {
         #expect(await waitUntil { didClose && other.window.childWindows?.isEmpty != false })
         other.close()
         await page.measure()
-        let dialogReads = reads.ofOthers.filter { $0.key.contains("DialogPresenter") }.values.reduce(0, +)
+        let dialogReads = reads.dialogPresenterReads()
         await page.close()
         #expect(dialogReads == 0, "\(reads.ofOthers)")
+    }
+
+    enum Presentation: CaseIterable {
+        case popover, sheet
+
+        var style: String {
+            switch self {
+            case .popover: "popover(isPresented: attr(open), content: :content)"
+            case .sheet: "sheet(isPresented: attr(open), content: :content, onDismiss: closed)"
+            }
+        }
+    }
+
+    @Test("Closing a page's own popover or sheet does not rebuild its dialog presenter again", arguments: Presentation.allCases)
+    func ownPresentationClose(presentation: Presentation) async throws {
+        let page = try await Page("""
+        <VStack id="host" open="false" style="\(presentation.style)">
+            <Text>Page</Text>
+            <Text template="content" style="padding().onDisappear(perform: gone)">Overlay</Text>
+        </VStack>
+        """)
+        defer { BodyReads.stop() }
+        var didClosePopover = false
+        let token = NotificationCenter.default.addObserver(
+            forName: NSPopover.didCloseNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { didClosePopover = true }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let hasPageHost = await waitUntil { page.dialogHostCount == 1 }
+        await page.measure()
+        let pageHost = page.firstDialogHost
+
+        // Calibrate one rebuild of the page's own FyreDialogPresenter while it is in front.
+        let baseline = BodyReads()
+        baseline.start()
+        await page.touchDialogHosts()
+        BodyReads.stop()
+        let oneRebuild = pageHost.map { baseline.dialogPresenterReads(of: $0) } ?? 0
+
+        await page.change(.setAttribute(nodeID: page.id("host"), name: "open", value: "true"))
+        let didOpen = await waitUntil { page.isShowing(presentation) && page.dialogHostCount == 2 }
+        await page.measure()
+
+        let reads = BodyReads()
+        reads.start()
+        await page.change(.setAttribute(nodeID: page.id("host"), name: "open", value: "false"))
+        let didClose = await waitUntil {
+            switch presentation {
+            case .popover:
+                didClosePopover && !page.isShowing(.popover) && page.dialogHostCount == 1 && page.heard("gone")
+            case .sheet:
+                !page.isShowing(.sheet) && page.dialogHostCount == 1 && page.heard("closed") && page.heard("gone")
+            }
+        }
+        await page.measure()
+        await page.measure()
+        BodyReads.stop()
+
+        let pageHostReads = pageHost.map { reads.dialogPresenterReads(of: $0) } ?? -1
+        let allDialogReads = reads.dialogPresenterReads()
+        await page.close()
+
+        #expect(hasPageHost)
+        #expect(pageHost != nil)
+        #expect(oneRebuild > 0)
+        #expect(didOpen)
+        #expect(didClose)
+        #expect(
+            pageHostReads == oneRebuild,
+            "Expected 1 page DialogPresenter rebuild (\(oneRebuild) reads of pageHost), got \(pageHostReads); all DialogPresenter reads: \(allDialogReads)"
+        )
     }
 
     /// SwiftUI compares it byte by byte for a while. What is between two values can be anything, so then everything in an element would be built again.
@@ -120,6 +193,8 @@ private final class Page {
     let reads = BodyReads()
     /// How often SwiftUI has built each `<Counted>`.
     var builds: [FyreNodeID: Int] { counter.builds }
+    var dialogHostCount: Int { session.dialogHosts.count }
+    var firstDialogHost: FyreDialogHost? { session.dialogHosts.first }
     private let counter = Counter()
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
@@ -146,6 +221,25 @@ private final class Page {
 
     func measure() async {
         await session.measurement.measure()
+    }
+
+    func touchDialogHosts() async {
+        session.dialogHosts = session.dialogHosts
+        await session.measurement.measure()
+    }
+
+    func isShowing(_ presentation: FollowerTests.Presentation) -> Bool {
+        guard let window = window?.window else { return false }
+        return switch presentation {
+        case .popover: window.childWindows?.isEmpty == false
+        case .sheet: window.attachedSheet != nil
+        }
+    }
+
+    func heard(_ eventName: String) -> Bool {
+        host.recordedInputs.contains {
+            if case .customEvent(_, let name, _, _) = $0.event { name == eventName } else { false }
+        }
     }
 
     func close() async {
@@ -178,6 +272,8 @@ private final class BodyReads {
     private(set) var ofElements: [FyreNodeID: Set<String>] = [:]
     /// How often each body has read something else, such as the tab.
     private(set) var ofOthers: [String: Int] = [:]
+    /// How often each body has read a specific non-element object.
+    private(set) var ofObjects: [ObjectIdentifier: [String: Int]] = [:]
     /// The functions that have been on the stack, by their address there. To look one up takes long.
     private var functions: [UInt: Function] = [:]
 
@@ -195,6 +291,17 @@ private final class BodyReads {
         FyreObservationRegistrar.onRead = nil
     }
 
+    func dialogPresenterReads() -> Int {
+        ofOthers.filter { $0.key.contains("DialogPresenter") }.values.reduce(0, +)
+    }
+
+    func dialogPresenterReads(of object: AnyObject) -> Int {
+        ofObjects[ObjectIdentifier(object), default: [:]]
+            .filter { $0.key.contains("DialogPresenter") }
+            .values
+            .reduce(0, +)
+    }
+
     private func note(_ object: AnyObject) {
         let calls = Thread.callStackReturnAddresses.map { function(at: $0.uintValue) }
         for (call, caller) in zip(calls, calls.dropFirst()) {
@@ -206,6 +313,7 @@ private final class BodyReads {
                 if let id { ofElements[id, default: []].insert(name) }
             } else {
                 ofOthers[name, default: 0] += 1
+                ofObjects[ObjectIdentifier(object), default: [:]][name, default: 0] += 1
             }
             return
         }
