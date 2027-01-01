@@ -1,10 +1,27 @@
-#if !os(watchOS)
 import Foundation
 import SwiftUI
 import Testing
 import FyreCraneMock
 import FyreSwiftUI
 
+/// Checks that two drawings look the same. If they differ, both are attached to the test. `name` says which ones of the test they are.
+@MainActor
+public func expectMatch(_ actual: Drawing, _ expected: Drawing, _ name: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    let isMatch = actual.looksLike(expected)
+    #expect(isMatch, "The drawings differ by \(actual.difference(from: expected)) (\(name))", sourceLocation: sourceLocation)
+    guard !isMatch else { return }
+    // The name of a test with arguments has colons, and GitHub saves no file with one.
+    let file = "\(Test.current?.name ?? "")-\(name)".replacing(":", with: "")
+    attach(actual, named: "\(file)-actual.png", sourceLocation: sourceLocation)
+    attach(expected, named: "\(file)-expected.png", sourceLocation: sourceLocation)
+}
+
+private func attach(_ drawing: Drawing, named name: String, sourceLocation: SourceLocation) {
+    guard let png = drawing.png else { return }
+    Attachment.record(png, named: name, sourceLocation: sourceLocation)
+}
+
+#if !os(watchOS)
 /// Checks that `view` looks the same as `expected`, in light and in dark.
 ///
 /// Each of them is one view, and gets a window of `size`. On iOS, several views would each get a part of it. If they differ, both
@@ -30,18 +47,6 @@ public func expectMatch(
         }
         expectMatch(actual, expected, mode, sourceLocation: sourceLocation)
     }
-}
-
-/// Checks that two drawings look the same. If they differ, both are attached to the test. `name` says which ones of the test they are.
-@MainActor
-public func expectMatch(_ actual: Drawing, _ expected: Drawing, _ name: String, sourceLocation: SourceLocation = #_sourceLocation) {
-    let isMatch = actual.looksLike(expected)
-    #expect(isMatch, "The drawings differ by \(actual.difference(from: expected)) (\(name))", sourceLocation: sourceLocation)
-    guard !isMatch else { return }
-    // The name of a test with arguments has colons, and GitHub saves no file with one.
-    let file = "\(Test.current?.name ?? "")-\(name)".replacing(":", with: "")
-    attach(actual, named: "\(file)-actual.png", sourceLocation: sourceLocation)
-    attach(expected, named: "\(file)-expected.png", sourceLocation: sourceLocation)
 }
 
 /// Checks that a page looks the same as a view written in Swift, in light and in dark.
@@ -162,10 +167,5 @@ extension View {
         self
         #endif
     }
-}
-
-private func attach(_ drawing: Drawing, named name: String, sourceLocation: SourceLocation) {
-    guard let png = drawing.png else { return }
-    Attachment.record(png, named: name, sourceLocation: sourceLocation)
 }
 #endif

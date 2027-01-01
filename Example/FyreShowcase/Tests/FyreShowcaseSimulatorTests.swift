@@ -1288,6 +1288,51 @@ struct FyreShowcaseSimulatorTests {
     #endif
 
     #if os(watchOS)
+    /// An `ImageRenderer` draws nothing of this view, so `WindowlessDrawingTests` cannot compare a picture of it.
+    @Test("The texts of a <ContentUnavailableView> are as large and as far apart on a watch as in SwiftUI")
+    func contentUnavailable() async throws {
+        @MainActor final class Frames { var values: [String: CGRect] = [:] }
+        let frames = Frames()
+        func measured(_ text: String) -> some View {
+            SwiftUI.Text(text).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.values[text] = $0 }
+        }
+        let texts = ["Offline", "Try again when the watch is near its phone"]
+        try await SimulatorTestSupport.withMountedView(
+            SwiftUI.ContentUnavailableView { measured(texts[0]) } description: { measured(texts[1]) } actions: { SwiftUI.EmptyView() },
+            size: SimulatorTestSupport.defaultHostSize
+        ) {
+            let settled = await waitUntilStill {
+                frames.values.count == 2 && frames.values.values.allSatisfy { $0.width > 0 && $0.height > 0 } ? frames.values : nil
+            }
+            #expect(settled != nil)
+        }
+        let expected = try texts.map { try #require(frames.values[$0]) }
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <ContentUnavailableView><Text id="label">\(texts[0])</Text><Text id="description" template="description">\(texts[1])</Text></ContentUnavailableView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            let hasBody = await waitUntil { session.hasRenderedBody }
+            #expect(hasBody)
+            await SimulatorTestSupport.settle(session)
+            let boxes = try ["label", "description"].map { id in
+                let node = try #require(session.store.root?.descendant(withID: id))
+                return try #require(session.geometry.layoutBox(for: node.id))
+            }
+            for (box, frame) in zip(boxes, expected) {
+                #expect(abs(box.width - frame.width) < 0.5 && abs(box.height - frame.height) < 0.5, "\(box) and \(frame)")
+            }
+            #expect(abs(boxes[1].y - boxes[0].y - (expected[1].minY - expected[0].minY)) < 0.5, "\(boxes) and \(expected)")
+        }
+        SimulatorTestSupport.expectNoDiagnostics(session)
+        await engine.shutdown()
+    }
+
     @Test("A page can ask SwiftUI for a picker with seconds, and its value and its range have them, too")
     func timeWithSeconds() async throws {
         let host = LocalVMLMockHost()

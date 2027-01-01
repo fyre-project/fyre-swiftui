@@ -212,6 +212,7 @@ targets:
       - path: ../../Tests/FyreTestSupport
       - path: ../../Tests/FyreRenderingTests/InheritedModifierTests.swift
       - path: ../../Tests/FyreRenderingTests/RefreshTests.swift
+      - path: ../../Tests/FyreRenderingTests/WindowlessDrawingTests.swift
       - path: ../../Tests/FyreSwiftUITests/AlertWaitTests.swift
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/DocCommentTests.swift
