@@ -240,6 +240,79 @@ struct PackageTestScriptTests {
         #expect(result.output.contains("Fatal error: Index out of range"))
     }
 
+    @Test("A suite with zero tests prints its log tail instead of hiding why it failed")
+    func showsEndWhenZeroTestsRan() async throws {
+        let build = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.'
+        exit 0
+        """)
+        defer { build.remove() }
+        let result = try await build.run("run", "FyreTCKTests.EmptySuite")
+        #expect(result.code == 1)
+        #expect(result.output.contains("FAIL [FyreTCKTests.EmptySuite], see "))
+        #expect(result.output.contains("Test run with 0 tests in 0 suites passed after 0.001 seconds."))
+    }
+
+    @Test("A teardown crash after passing or failing tests still prints the crash output")
+    func showsEndAfterTeardownCrash() async throws {
+        let afterPass = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✔ Test "Good" passed after 0.01 seconds.'
+        echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+        echo 'malloc: double free for ptr 0x1234'
+        exit 134
+        """)
+        defer { afterPass.remove() }
+        let passResult = try await afterPass.run("run", "FyreTCKTests.TeardownCrash")
+        #expect(passResult.code == 1)
+        #expect(passResult.output.contains("FAIL [FyreTCKTests.TeardownCrash], see "))
+        #expect(passResult.output.contains("malloc: double free for ptr 0x1234"))
+
+        let silentAbort = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✔ Test "Good" passed after 0.01 seconds.'
+        echo '✔ Test run with 1 test in 1 suite passed after 0.01 seconds.'
+        exit 134
+        """)
+        defer { silentAbort.remove() }
+        let silentResult = try await silentAbort.run("run", "FyreTCKTests.SilentCrash")
+        #expect(silentResult.code == 1)
+        #expect(silentResult.output.contains("Test run with 1 test in 1 suite passed after 0.01 seconds."))
+        #expect(silentResult.output.contains("exit code: 134"))
+
+        let afterFailure = try FakeBuild(helperScript: """
+        #!/usr/bin/env bash
+        echo '✘ Test "Bad" recorded an issue at Suite.swift:10:5: Expectation failed'
+        echo '✘ Test "Bad" failed after 0.01 seconds with 1 issue.'
+        echo '✘ Test run with 1 test in 1 suite failed after 0.01 seconds with 1 issue.'
+        echo 'malloc: double free for ptr 0x5678'
+        exit 134
+        """)
+        defer { afterFailure.remove() }
+        let failResult = try await afterFailure.run("run", "FyreTCKTests.FailTeardownCrash")
+        #expect(failResult.code == 1)
+        #expect(failResult.output.contains(#"Test "Bad" recorded an issue"#))
+        #expect(failResult.output.contains("malloc: double free for ptr 0x5678"))
+    }
+
+    @Test("run-tests without a suite argument prints usage instead of an unbound variable error")
+    func runTestsRequiresSuiteArgument() async throws {
+        let build = try FakeBuild(helperScript: "#!/usr/bin/env bash\nexit 0\n")
+        defer { build.remove() }
+
+        let missing = try await build.run("run-tests")
+        #expect(missing.code == 1)
+        #expect(missing.output.contains("Usage:"))
+        #expect(missing.output.contains("run-tests SUITE"))
+        #expect(!missing.output.contains("unbound variable"))
+
+        let empty = try await build.run("run-tests", "")
+        #expect(empty.code == 1)
+        #expect(empty.output.contains("Usage:"))
+        #expect(!empty.output.contains("unbound variable"))
+    }
+
     @Test("A suite that hangs shows the end of its log, which says what was running")
     func showsEndAfterHang() async throws {
         let build = try FakeBuild(helperScript: """

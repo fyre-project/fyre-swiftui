@@ -11,6 +11,8 @@ BUILD_DIR="${FYRE_TEST_BUILD_DIR:-.build}"
 LOG_DIR="$BUILD_DIR/package-test-logs"
 # What Swift Testing writes about a test that has failed. The sign before it depends on the fonts of the Mac.
 FAILED_TEST='recorded an issue|(Test|Suite) .* failed after'
+# Crash headers that can appear on their own or after a test run summary.
+CRASH_LINE='[Ff]atal error(:|$)|malloc:|Segmentation fault|crashed with signal|Signal[: ]+[0-9]|SIG(ABRT|SEGV|BUS|ILL|TRAP|FPE)'
 PACK="$BUILD_DIR/package-tests.tgz"
 # Only there on a Mac that has unpacked the tests.
 UNPACKED="$BUILD_DIR/package-tests"
@@ -108,7 +110,7 @@ log_file() {
 
 # Runs one suite or one test, and says how that went and how long it took.
 run_one() {
-  local log pattern code=0
+  local log pattern code=0 last_line clean_failure='Test run with [1-9][0-9]* tests? .* failed after'
   log="$(log_file "$1")"
   # The dots and brackets of the name are no pattern.
   pattern="^$(printf '%s' "$1" | sed 's/[.()]/\\&/g')"
@@ -116,19 +118,25 @@ run_one() {
   start 20m "${1%%.*}" --filter "$pattern" --attachments-path "$LOG_DIR" > "$log" 2>&1 || code=$?
   if ((code == 124)); then
     echo "NOT RUN [$1]: the time was over after $SECONDS s, see $log"
-    grep -E "$FAILED_TEST" "$log" || true
+    grep -E "$FAILED_TEST|error: |$CRASH_LINE" "$log" || true
     # After a hang, the last lines say which test was running.
     tail -n 5 "$log"
     return 1
   fi
   # A crash can end the tests with the exit code 0.
-  if ((code == 0)) && grep -qE "Test run with [1-9]" "$log"; then
+  if ((code == 0)) && grep -qE 'Test run with [1-9][0-9]* tests? .* passed after' "$log"; then
     echo "PASS [$1]: $(grep -E "Test run with" "$log")"
   else
     echo "FAIL [$1], see $log"
-    grep -E "$FAILED_TEST|error: " "$log" || true
-    # After a crash, only the last lines say which test was running, also if an earlier test had failed.
-    grep -qE 'Test run with [0-9]+ tests? .* (passed|failed) after' "$log" || tail -n 5 "$log"
+    grep -E "$FAILED_TEST|error: |$CRASH_LINE" "$log" || true
+    # After a crash, a 0-test suite, or trailing teardown output, the last lines say what happened.
+    last_line="$(awk 'NF { line = $0 } END { print line }' "$log")"
+    if ((code != 1)) || [[ ! "$last_line" =~ $clean_failure ]]; then
+      tail -n 5 "$log"
+      if [[ ! -s "$log" ]] || ((code > 128)); then
+        echo "exit code: $code"
+      fi
+    fi
     return 1
   fi
 }
@@ -147,12 +155,20 @@ case "${1:-}" in
     { if (($# > 0)); then printf '%s\n' "$@"; else list_suites; fi; } | run
     ;;
   run-tests)
+    if (($# != 2)) || [[ -z "$2" ]]; then
+      usage >&2
+      exit 1
+    fi
     # Not the folder of `run`, or the logs of all suites would be gone.
     LOG_DIR+="-$2"
     find_tests
     list "${2%%.*}" | grep -F "$2/" | run
     ;;
   one)
+    if (($# != 3)) || [[ -z "$2" || -z "$3" ]]; then
+      usage >&2
+      exit 1
+    fi
     LOG_DIR="$2"
     run_one "$3"
     ;;

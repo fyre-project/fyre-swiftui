@@ -109,6 +109,24 @@ struct WorkflowTests {
         #expect(try await Self.startedAgain([failed, lost], [failedLater, lostLater]) == ["run rerun --repo o/r --job 12"])
     }
 
+    /// The non-comment lines of one job under `jobs:` in a workflow file.
+    private static func job(_ name: String, in workflow: String) throws -> [String] {
+        let lines = workflow.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let jobsIndex = try #require(lines.firstIndex(of: "jobs:"))
+        let start = try #require(lines[jobsIndex...].firstIndex(of: "  \(name):"))
+        var body: [String] = []
+        for line in lines[(start + 1)...] {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if !line.isEmpty, !line.hasPrefix("   "), !trimmed.hasPrefix("#") {
+                break
+            }
+            if !trimmed.hasPrefix("#") {
+                body.append(line)
+            }
+        }
+        return body
+    }
+
     // MARK: The Mac of a job
 
     @Test("Each job on a Mac first says which versions it has")
@@ -119,6 +137,36 @@ struct WorkflowTests {
         for job in jobs {
             #expect(job.hasPrefix("      - &versions\n") || job.hasPrefix("      - *versions\n"), "\(job.prefix(80))")
         }
+    }
+
+    @Test("first-27 runs package tests on Xcode 27.0 and prints versions first")
+    func first27Job() throws {
+        let first27 = try Self.job("first-27", in: Self.workflow("tests.yml"))
+        #expect(first27.contains("    runs-on: xcode-27"))
+        #expect(first27.contains("      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer"))
+        let stepsIndex = try #require(first27.firstIndex(of: "    steps:"))
+        #expect(stepsIndex + 1 < first27.count)
+        #expect(first27[stepsIndex + 1] == "      - *versions")
+        #expect(first27.contains { $0.contains("./scripts/test-package.sh build") })
+        #expect(first27.contains { $0.contains("./scripts/test-package.sh run") })
+        #expect(first27.contains("          path: .build/package-test-logs"))
+    }
+
+    @Test("simulators runs ipados@oldest and macos uploads package-test-logs-* artifacts")
+    func simulatorsMatrixAndPackageLogUpload() throws {
+        let tests = try Self.workflow("tests.yml")
+
+        let simulators = try Self.job("simulators", in: tests)
+        let hasIPadOSOldest = simulators.contains { line in
+            let code = line.split(separator: "#", maxSplits: 1).first.map(String.init) ?? line
+            return code.contains("tests:") && code.range(of: #"(?:^|[\s,])ipados@oldest(?:[\s,}]|$)"#, options: .regularExpression) != nil
+        }
+        #expect(hasIPadOSOldest)
+        #expect(simulators.contains { $0.contains("./scripts/test-simulators.sh ${{ matrix.tests }}") })
+
+        let macos = try Self.job("macos", in: tests)
+        #expect(macos.contains { $0.trimmingCharacters(in: .whitespaces) == ".build/package-test-logs" })
+        #expect(macos.contains { $0.trimmingCharacters(in: .whitespaces) == ".build/package-test-logs-*" })
     }
 
     @Test("The log of a Mac of our own names neither its home folder nor its account", arguments: ["self-hosted", "github-hosted"])

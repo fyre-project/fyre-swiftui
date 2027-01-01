@@ -159,5 +159,85 @@ struct SimulatorScriptTests {
         #expect(result.output.contains(#"Test "Stuck" started."#))
         #expect(!result.output.contains(#"Test "Number 1" passed"#))
     }
+
+    @Test("A part that times out after an earlier XCTest failure prints both the failed and hanging tests")
+    func timeoutAfterEarlierXCTestFailure() async throws {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        let passed = (1...6).map { "Test Case '-[FyreShowcaseUITests.ButtonsUITests testPass\($0)]' passed (0.100 seconds)." }
+            .joined(separator: "\n")
+        try folder.write("""
+        #!/bin/bash
+        cat <<'LOG'
+        Test Case '-[FyreShowcaseUITests.ButtonsUITests testTap]' failed (4.123 seconds).
+        \(passed)
+        Test Case '-[FyreShowcaseUITests.ButtonsUITests testHang]' started.
+        NOT RUN: stopped after 1800 s: xcodebuild
+        LOG
+        exit 124
+        """, to: "xcodebuild", isProgram: true)
+        let result = try await runProcess(
+            "/bin/bash", "-c",
+            #"source "$1"; LOG_DIR="$2"; run_scheme "iOS, UI tests" FyreShowcaseUITests "platform=iOS Simulator,id=U" ui "" 1 15"#,
+            "bash", Self.script, folder.url.path(percentEncoded: false),
+            tools: folder.url
+        )
+        #expect(result.code == 1)
+        #expect(result.output.contains("Test Case '-[FyreShowcaseUITests.ButtonsUITests testTap]' failed (4.123 seconds)."))
+        #expect(result.output.contains("Test Case '-[FyreShowcaseUITests.ButtonsUITests testHang]' started."))
+        #expect(!result.output.contains("testPass1"))
+    }
+
+    @Test("A part that times out after an earlier crash prints both the crashing and hanging tests")
+    func timeoutAfterEarlierCrash() async throws {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        let passed = (1...6).map { #"✔ Test "Pass \#($0)" passed after 0.1 seconds."# }.joined(separator: "\n")
+        try folder.write("""
+        #!/bin/bash
+        cat <<'LOG'
+        Restarting after unexpected exit, crash, or test timeout in FyreShowcaseTests.StackTests/push(); summary will include totals from previous launches.
+        \(passed)
+        ◇ Test "Stuck" started.
+        NOT RUN: stopped after 1800 s: xcodebuild
+        LOG
+        exit 124
+        """, to: "xcodebuild", isProgram: true)
+        let result = try await runProcess(
+            "/bin/bash", "-c",
+            #"source "$1"; LOG_DIR="$2"; run_scheme "iOS" FyreShowcase "platform=iOS Simulator,id=U" part "" 1 100"#,
+            "bash", Self.script, folder.url.path(percentEncoded: false),
+            tools: folder.url
+        )
+        #expect(result.code == 1)
+        #expect(result.output.contains("Restarting after unexpected exit, crash, or test timeout in FyreShowcaseTests.StackTests/push()"))
+        #expect(result.output.contains(#"Test "Stuck" started."#))
+        #expect(!result.output.contains(#"Test "Pass 1" passed"#))
+    }
+
+    @Test("A part that times out without earlier failures shows only the log tail")
+    func timeoutWithoutEarlierFailure() async throws {
+        let folder = try ScratchFolder()
+        defer { folder.remove() }
+        let passed = (1...20).map { #"✔ Test "Pass \#($0)" passed after 0.1 seconds."# }.joined(separator: "\n")
+        try folder.write("""
+        #!/bin/bash
+        cat <<'LOG'
+        \(passed)
+        ◇ Test "Stuck" started.
+        NOT RUN: stopped after 1800 s: xcodebuild
+        LOG
+        exit 124
+        """, to: "xcodebuild", isProgram: true)
+        let result = try await runProcess(
+            "/bin/bash", "-c",
+            #"source "$1"; LOG_DIR="$2"; run_scheme "iOS" FyreShowcase "platform=iOS Simulator,id=U" part "" 1 100"#,
+            "bash", Self.script, folder.url.path(percentEncoded: false),
+            tools: folder.url
+        )
+        #expect(result.code == 1)
+        #expect(result.output.contains(#"Test "Stuck" started."#))
+        #expect(!result.output.contains(#"Test "Pass 1" passed"#))
+    }
 }
 #endif

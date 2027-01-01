@@ -9,6 +9,8 @@ LOG_DIR="${FYRE_SHOWCASE_TEST_LOG_DIR:-$ROOT_DIR/.build/simulator-test-logs}"
 OLDEST="$(sed -nE 's/.*\.iOS\(\.v([0-9]+)\).*/\1/p' "$ROOT_DIR/Package.swift")"
 # What Swift Testing writes about a test that has failed. The sign before it depends on the fonts of the Mac.
 FAILED_TEST='recorded an issue|(Test|Suite) .* failed after'
+# What xcodebuild, XCTest, or Swift Testing writes about a failure, error, timeout, or crash.
+FAILURE_LINE="(^|: )error: |[Ff]atal error(:|$)|malloc:|Segmentation fault|encountered an error|exceeded execution time|Restarting after |crashed with signal|Test Case .* failed|TEST FAILED|Testing failed|$FAILED_TEST"
 # The suites of `FyreShowcaseTests` about what is different on an iPad, or was once wrong only there or on iPadOS 26. The others find
 # the same as on an iPhone, and all of them together take half an hour. These take between four and five minutes.
 IPAD_SUITES=(
@@ -178,16 +180,13 @@ PY
 }
 
 print_failure_summary() {
-  local log_file="$1"
-  python3 - "$log_file" "$FAILED_TEST" <<'PY' >&2
+  local log_file="$1" fallback="${2:-tail}"
+  python3 - "$log_file" "$FAILURE_LINE" "$fallback" <<'PY' >&2
 from collections import deque
 import re, sys
 
-path = sys.argv[1]
-pattern = re.compile(
-    r"(^|: )error: |[Ff]atal error: |encountered an error|exceeded execution time"
-    r"|Restarting after |crashed with signal|Test Case .* failed|TEST FAILED|Testing failed|" + sys.argv[2]
-)
+path, regex, fallback = sys.argv[1], sys.argv[2], sys.argv[3]
+pattern = re.compile(regex)
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -197,7 +196,7 @@ with open(path, "r", encoding="utf-8", errors="replace") as f:
         if pattern.search(line):
             matched.append(line)
 
-sys.stdout.writelines(matched if matched else tail)
+sys.stdout.writelines(matched if matched else (tail if fallback == "tail" else ()))
 PY
 }
 
@@ -504,12 +503,12 @@ run_scheme() {
     bundles+=("${log_file%.log}.xcresult")
     if ((code != 0)); then
       all_ended_well=false
-      if ((code != 124)) || grep -qE "$FAILED_TEST" "$log_file"; then
-        print_failure_summary "$log_file"
-      fi
       if ((code == 124)); then
+        print_failure_summary "$log_file" none
         # After a timeout, the last lines say which test was running.
         tail -n 5 "$log_file" >&2
+      else
+        print_failure_summary "$log_file"
       fi
     fi
   done
