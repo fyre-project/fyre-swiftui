@@ -218,6 +218,41 @@ struct TestSupportTests {
         #expect(await waitUntil { model.clicks == 2 && model.drawnClicks == 2 })
     }
 
+    @Test("A hosted window draws in sRGB, whatever display is connected")
+    func hostedWindowDrawsInSRGB() throws {
+        let size = CGSize(width: 40, height: 40)
+        for (color, rgb) in [
+            (SwiftUI.Color(red: 0, green: 1, blue: 0), (UInt8(0), UInt8(255), UInt8(0))),
+            (SwiftUI.Color(red: 0, green: 0, blue: 1), (UInt8(0), UInt8(0), UInt8(255))),
+        ] {
+            let hosted = HostedWindow(color, size: size)
+            defer { hosted.close() }
+            #expect(hosted.window.colorSpace == .sRGB)
+            let drawing = try #require(hosted.draw())
+            #expect(drawing.part(ofRowAt: 20, red: rgb.0, green: rgb.1, blue: rgb.2) == 0...size.width)
+        }
+    }
+
+    @Test("A hosted window ends attached sheets when it closes")
+    func hostedWindowClosesAttachedSheets() async {
+        let hosted = HostedWindow(
+            SwiftUI.Color.white.sheet(isPresented: .constant(true)) {
+                SwiftUI.Text("Sheet").frame(width: 120, height: 80)
+                    .sheet(isPresented: .constant(true)) {
+                        SwiftUI.Text("Nested").frame(width: 80, height: 60)
+                    }
+            },
+            size: CGSize(width: 200, height: 150)
+        )
+        #expect(await waitUntil { hosted.window.attachedSheet?.attachedSheet != nil })
+        let outer = hosted.window.attachedSheet
+        let inner = outer?.attachedSheet
+        hosted.close()
+        #expect(hosted.window.attachedSheet == nil)
+        #expect(outer?.attachedSheet == nil)
+        #expect(inner?.sheetParent == nil)
+    }
+
     @Test("Nobody sees a window of a test, whatever AppKit does with it")
     func windowsAreInvisible() async throws {
         let hosted = HostedWindow(SwiftUI.Color.red, size: CGSize(width: 40, height: 40))
