@@ -174,6 +174,262 @@ struct GradientTests {
         }
     }
 
+    @Test func gradientTypesInFill() async throws {
+        let gradient = Gradient(colors: colors)
+        let stopSyntax = "[.init(color: .red, location: 0.2), Gradient.Stop(color: .blue, location: 0.6)]"
+        let wide = CGSize(width: 320, height: 60)
+
+        try await expectMatch("""
+        <HStack>
+            <Rectangle style="fill(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))" />
+            <Rectangle style="fill(LinearGradient(stops: \(stopSyntax), startPoint: .leading, endPoint: .trailing))" />
+            <Rectangle style="fill(LinearGradient(gradient: Gradient(colors: [.red, .blue]), startPoint: .topLeading, endPoint: .bottomTrailing))" />
+        </HStack>
+        """, size: wide) {
+            HStack {
+                Rectangle().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                Rectangle().fill(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
+                Rectangle().fill(LinearGradient(gradient: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+        }
+
+        try await expectMatch("""
+        <HStack>
+            <Rectangle style="fill(RadialGradient(colors: [.red, .blue], center: .leading, startRadius: 5, endRadius: 55))" />
+            <Rectangle style="fill(RadialGradient(stops: \(stopSyntax), center: .center, startRadius: 0, endRadius: 45))" />
+            <Rectangle style="fill(RadialGradient(gradient: .init(colors: [.red, .blue]), center: .top, startRadius: 4, endRadius: 50))" />
+        </HStack>
+        """, size: wide) {
+            HStack {
+                Rectangle().fill(RadialGradient(colors: colors, center: .leading, startRadius: 5, endRadius: 55))
+                Rectangle().fill(RadialGradient(stops: stops, center: .center, startRadius: 0, endRadius: 45))
+                Rectangle().fill(RadialGradient(gradient: gradient, center: .top, startRadius: 4, endRadius: 50))
+            }
+        }
+
+        try await expectMatch("""
+        <HStack>
+            <Rectangle style="fill(AngularGradient(colors: [.red, .blue], center: .center, startAngle: .degrees(30), endAngle: .degrees(200)))" />
+            <Rectangle style="fill(AngularGradient(stops: \(stopSyntax), center: .center, angle: .degrees(45)))" />
+            <Rectangle style="fill(AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .top, angle: .degrees(90)))" />
+            <Rectangle style="fill(AngularGradient(colors: [.red, .blue], center: .center))" />
+        </HStack>
+        """, size: wide) {
+            HStack {
+                Rectangle().fill(AngularGradient(colors: colors, center: .center, startAngle: .degrees(30), endAngle: .degrees(200)))
+                Rectangle().fill(AngularGradient(stops: stops, center: .center, angle: .degrees(45)))
+                Rectangle().fill(AngularGradient(gradient: gradient, center: .top, angle: .degrees(90)))
+                Rectangle().fill(AngularGradient(colors: colors, center: .center))
+            }
+        }
+
+        try await expectMatch("""
+        <HStack>
+            <Rectangle style="fill(EllipticalGradient(colors: [.red, .blue]))" />
+            <Rectangle style="fill(EllipticalGradient(stops: \(stopSyntax), center: .top, startRadiusFraction: 0.1, endRadiusFraction: 0.9))" />
+            <Rectangle style="fill(EllipticalGradient(gradient: Gradient(colors: [.red, .blue]), center: .leading, startRadiusFraction: 0.05, endRadiusFraction: 0.7))" />
+        </HStack>
+        """, size: wide) {
+            HStack {
+                Rectangle().fill(EllipticalGradient(colors: colors))
+                Rectangle().fill(EllipticalGradient(stops: stops, center: .top, startRadiusFraction: 0.1, endRadiusFraction: 0.9))
+                Rectangle().fill(EllipticalGradient(gradient: gradient, center: .leading, startRadiusFraction: 0.05, endRadiusFraction: 0.7))
+            }
+        }
+
+        let meshColors: [Color] = [.red, .green, .blue, .yellow]
+        func bezierCorner(_ x: Float, _ y: Float) -> MeshGradient.BezierPoint {
+            .init(
+                position: [x, y],
+                leadingControlPoint: [x - 0.25, y + 0.25],
+                topControlPoint: [x, y - 0.25],
+                trailingControlPoint: [x + 0.25, y + 0.25],
+                bottomControlPoint: [x, y + 0.25]
+            )
+        }
+        func bezierSyntax(_ x: Double, _ y: Double) -> String {
+            """
+            .init(position: [\(x), \(y)], leadingControlPoint: [\(x - 0.25), \(y + 0.25)], topControlPoint: [\(x), \(y - 0.25)], trailingControlPoint: [\(x + 0.25), \(y + 0.25)], bottomControlPoint: [\(x), \(y + 0.25)])
+            """
+        }
+        let bezierList = "[\(bezierSyntax(0, 0)), \(bezierSyntax(1, 0)), \(bezierSyntax(0, 1)), \(bezierSyntax(1, 1))]"
+        try await expectMatch("""
+        <HStack>
+            <Rectangle style="fill(MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow]))" />
+            <Rectangle style="fill(MeshGradient(width: 2, height: 2, locations: .points([[0.2, 0], [1, 0], [0, 1], [1, 0.8]]), colors: .colors([.red, .green, .blue, .yellow]), background: .gray, smoothsColors: false, colorSpace: .perceptual))" />
+            <Rectangle style="fill(MeshGradient(width: 2, height: 2, bezierPoints: \(bezierList), colors: [.red, .green, .blue, .yellow]))" />
+            <Rectangle style="fill(Gradient(colors: [.red, .blue]).colorSpace(.perceptual))" />
+        </HStack>
+        """, size: wide) {
+            HStack {
+                Rectangle().fill(MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: meshColors))
+                Rectangle().fill(
+                    MeshGradient(
+                        width: 2,
+                        height: 2,
+                        locations: .points([[0.2, 0], [1, 0], [0, 1], [1, 0.8]]),
+                        colors: .colors(meshColors),
+                        background: .gray,
+                        smoothsColors: false,
+                        colorSpace: .perceptual
+                    )
+                )
+                Rectangle().fill(
+                    MeshGradient(
+                        width: 2,
+                        height: 2,
+                        bezierPoints: [bezierCorner(0, 0), bezierCorner(1, 0), bezierCorner(0, 1), bezierCorner(1, 1)],
+                        colors: meshColors
+                    )
+                )
+                Rectangle().fill(Gradient(colors: colors).colorSpace(.perceptual))
+            }
+        }
+    }
+
+    @Test func gradientTypesInModifiers() async throws {
+        let linear = LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+        let radial = RadialGradient(stops: stops, center: .center, startRadius: 4, endRadius: 45)
+        let angular = AngularGradient(gradient: Gradient(colors: colors), center: .center, startAngle: .zero, endAngle: .degrees(240))
+        let elliptical = EllipticalGradient(colors: colors, center: .center, startRadiusFraction: 0.1, endRadiusFraction: 0.8)
+        let stopSyntax = "[.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]"
+        let wide = CGSize(width: 320, height: 80)
+
+        try await expectMatch("""
+        <HStack spacing="8">
+            <Circle style="stroke(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom), lineWidth: 8).padding(6)" />
+            <Circle style="stroke(RadialGradient(stops: \(stopSyntax), center: .center, startRadius: 4, endRadius: 45), lineWidth: 8).padding(6)" />
+            <Circle style="stroke(AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center, startAngle: .zero, endAngle: .degrees(240)), lineWidth: 8).padding(6)" />
+            <Circle style="stroke(EllipticalGradient(colors: [.red, .blue], center: .center, startRadiusFraction: 0.1, endRadiusFraction: 0.8), lineWidth: 8).padding(6)" />
+        </HStack>
+        """, size: wide) {
+            HStack(spacing: 8) {
+                Circle().stroke(linear, lineWidth: 8).padding(6)
+                Circle().stroke(radial, lineWidth: 8).padding(6)
+                Circle().stroke(angular, lineWidth: 8).padding(6)
+                Circle().stroke(elliptical, lineWidth: 8).padding(6)
+            }
+        }
+
+        try await expectMatch("""
+        <HStack spacing="8">
+            <Text style="padding(10).background(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))">A</Text>
+            <Text style="padding(10).background(RadialGradient(stops: \(stopSyntax), center: .center, startRadius: 4, endRadius: 45), in: .rect(cornerRadius: 10))">B</Text>
+            <Text style="font(.title).bold().foregroundStyle(AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center, startAngle: .zero, endAngle: .degrees(240)))">Fyre</Text>
+            <Text style="padding(10).border(EllipticalGradient(colors: [.red, .blue], center: .center, startRadiusFraction: 0.1, endRadiusFraction: 0.8), width: 4)">C</Text>
+        </HStack>
+        """, size: wide) {
+            HStack(spacing: 8) {
+                Text("A").padding(10).background(linear)
+                Text("B").padding(10).background(radial, in: .rect(cornerRadius: 10))
+                Text("Fyre").font(.title).bold().foregroundStyle(angular)
+                Text("C").padding(10).border(elliptical, width: 4)
+            }
+        }
+
+        // Two of the same gradient view side by side, and gradient borders on stacks and shapes.
+        try await expectMatch("""
+        <HStack spacing="8">
+            <Rectangle style="fill(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)).border(AngularGradient(colors: [.yellow, .green], center: .center, angle: .degrees(45)), width: 4)" />
+            <Rectangle style="fill(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)).border(AngularGradient(colors: [.yellow, .green], center: .center, angle: .degrees(45)), width: 4)" />
+        </HStack>
+        """, size: wide) {
+            let borderStyle = AngularGradient(colors: [.yellow, .green], center: .center, angle: .degrees(45))
+            HStack(spacing: 8) {
+                Rectangle().fill(linear).border(borderStyle, width: 4)
+                Rectangle().fill(linear).border(borderStyle, width: 4)
+            }
+        }
+    }
+
+    @Test func gradientTypesWithShadowAndOpacity() async throws {
+        let linear = LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+        let radial = RadialGradient(stops: stops, center: .center, startRadius: 4, endRadius: 40)
+        let angular = AngularGradient(gradient: Gradient(colors: colors), center: .center, startAngle: .zero, endAngle: .degrees(240))
+        let elliptical = EllipticalGradient(colors: colors)
+        let stopSyntax = "[.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]"
+        let wide = CGSize(width: 320, height: 80)
+
+        try await expectMatch("""
+        <HStack spacing="8">
+            <RoundedRectangle cornerRadius="10" style="fill(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).shadow(.drop(radius: 4)).opacity(0.6)).padding(8)" />
+            <RoundedRectangle cornerRadius="10" style="fill(RadialGradient(stops: \(stopSyntax), center: .center, startRadius: 4, endRadius: 40).opacity(0.7).shadow(.inner(color: .black, radius: 4, x: 1, y: 2))).padding(8)" />
+            <Circle style="stroke(AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center, startAngle: .zero, endAngle: .degrees(240)).shadow(.drop(radius: 3)).opacity(0.8), lineWidth: 6).padding(8)" />
+            <Text style="padding(10).background(EllipticalGradient(colors: [.red, .blue]).shadow(.drop(radius: 4)).opacity(0.7)).border(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).opacity(0.5), width: 3)">D</Text>
+        </HStack>
+        """, size: wide) {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 10).fill(AnyShapeStyle(linear).shadow(.drop(radius: 4)).opacity(0.6)).padding(8)
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(AnyShapeStyle(radial).opacity(0.7).shadow(.inner(color: .black, radius: 4, x: 1, y: 2)))
+                    .padding(8)
+                Circle().stroke(AnyShapeStyle(angular).shadow(.drop(radius: 3)).opacity(0.8), lineWidth: 6).padding(8)
+                Text("D")
+                    .padding(10)
+                    .background(AnyShapeStyle(elliptical).shadow(.drop(radius: 4)).opacity(0.7))
+                    .border(AnyShapeStyle(linear).opacity(0.5), width: 3)
+            }
+        }
+
+        // Foreground gradient with shadow and opacity on Text, plus MeshGradient with opacity.
+        // Use height 120 so tvOS .title text fits inside the test viewport without overflowing HStack height.
+        let mesh = MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow])
+        try await expectMatch("""
+        <HStack spacing="12">
+            <Text style="font(.title).bold().foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing).shadow(.drop(color: .black, radius: 2, x: 1, y: 1)).opacity(0.8))">Fyre</Text>
+            <Rectangle style="fill(MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow]).shadow(.drop(radius: 3)).opacity(0.7)).padding(8)" />
+        </HStack>
+        """, size: CGSize(width: 320, height: 120)) {
+            HStack(spacing: 12) {
+                Text("Fyre")
+                    .font(.title)
+                    .bold()
+                    .foregroundStyle(
+                        AnyShapeStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                            .shadow(.drop(color: .black, radius: 2, x: 1, y: 1))
+                            .opacity(0.8)
+                    )
+                Rectangle().fill(AnyShapeStyle(mesh).shadow(.drop(radius: 3)).opacity(0.7)).padding(8)
+            }
+        }
+    }
+
+    @Test func gradientTypesInContainers() async throws {
+        let linear = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+        let elliptical = EllipticalGradient(colors: colors)
+        try await expectMatch("""
+        <VStack spacing="8" style="padding(8).background(EllipticalGradient(colors: [.red, .blue]).opacity(0.4)).border(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing), width: 2)">
+            <Group style="foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">
+                <Text>Group</Text>
+            </Group>
+            <Section style="foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">
+                <Text>Section</Text>
+            </Section>
+            <WebForm style="foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))">
+                <TextField text="Ada">Name</TextField>
+            </WebForm>
+        </VStack>
+        """, size: CGSize(width: 260, height: 180)) {
+            VStack(spacing: 8) {
+                Group {
+                    Text("Group")
+                }
+                .foregroundStyle(linear)
+                Section {
+                    Text("Section")
+                }
+                .foregroundStyle(linear)
+                Group {
+                    TextField("Name", text: .constant("Ada"))
+                }
+                .foregroundStyle(linear)
+            }
+            .padding(8)
+            .background(AnyShapeStyle(elliptical).opacity(0.4))
+            .border(linear, width: 2)
+        }
+    }
+
     @Test func modifiersAndBackground() async throws {
         try await expectMatch("""
         <Text style="padding(20).background(content: :sky)">
