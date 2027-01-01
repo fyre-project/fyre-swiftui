@@ -218,19 +218,150 @@ struct TestSupportTests {
         #expect(await waitUntil { model.clicks == 2 && model.drawnClicks == 2 })
     }
 
-    @Test("A hosted window draws in sRGB, whatever display is connected")
-    func hostedWindowDrawsInSRGB() throws {
+    @Test("Hosted windows, sheets and popovers draw in sRGB, whatever display is connected")
+    func hostedWindowDrawsInSRGB() async throws {
+        let colors: [(SwiftUI.Color, (UInt8, UInt8, UInt8))] = [
+            (SwiftUI.Color(red: 1, green: 0, blue: 0), (255, 0, 0)),
+            (SwiftUI.Color(red: 0, green: 1, blue: 0), (0, 255, 0)),
+            (SwiftUI.Color(red: 0, green: 0, blue: 1), (0, 0, 255)),
+        ]
         let size = CGSize(width: 40, height: 40)
-        for (color, rgb) in [
-            (SwiftUI.Color(red: 0, green: 1, blue: 0), (UInt8(0), UInt8(255), UInt8(0))),
-            (SwiftUI.Color(red: 0, green: 0, blue: 1), (UInt8(0), UInt8(0), UInt8(255))),
-        ] {
+        for (color, rgb) in colors {
             let hosted = HostedWindow(color, size: size)
             defer { hosted.close() }
             #expect(hosted.window.colorSpace == .sRGB)
             let drawing = try #require(hosted.draw())
             #expect(drawing.part(ofRowAt: 20, red: rgb.0, green: rgb.1, blue: rgb.2) == 0...size.width)
         }
+
+        // AppKit cannot switch a test window back to a display profile after creation.
+        for isDeferred in [false, true] {
+            let other = NSWindow(
+                contentRect: NSRect(x: -4000, y: -4000, width: 40, height: 40),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: isDeferred
+            )
+            other.isReleasedWhenClosed = false
+            #expect(other.colorSpace == .sRGB)
+            other.colorSpace = .displayP3
+            #expect(other.colorSpace == .sRGB)
+            other.colorSpace = nil
+            #expect(other.colorSpace == .sRGB)
+        }
+
+        for (color, rgb) in colors {
+            try await expectSheetsDrawInSRGB(color: color, rgb: rgb)
+            try await expectPopoverDrawsInSRGB(color: color, rgb: rgb)
+        }
+    }
+
+    private func expectSheetsDrawInSRGB(color: SwiftUI.Color, rgb: (UInt8, UInt8, UInt8)) async throws {
+        let model = SheetColorModel()
+        let hosted = HostedWindow(SheetColorProbe(model: model, color: color), size: CGSize(width: 160, height: 160))
+        defer {
+            if let first = hosted.window.attachedSheet {
+                for open in sequence(first: first, next: \.attachedSheet).reversed() {
+                    open.sheetParent?.endSheet(open)
+                    open.contentView = nil
+                    open.orderOut(nil)
+                }
+            }
+            hosted.close()
+        }
+        let appeared = await waitUntil { hosted.layout(); return hosted.hasAppeared }
+        #expect(appeared)
+
+        model.showsSheet = true
+        let hasSheet = await waitUntil { hosted.layout(); return hosted.window.attachedSheet != nil }
+        #expect(hasSheet)
+        let sheet = try #require(hosted.window.attachedSheet)
+        #expect(sheet.colorSpace == .sRGB)
+        let drewSheet = await waitUntil {
+            hosted.layout()
+            return self.drawsColor(in: sheet, rgb: rgb)
+        }
+        #expect(drewSheet, "Attached sheet did not draw sRGB \(rgb)")
+
+        model.showsNestedSheet = true
+        let hasNested = await waitUntil {
+            hosted.layout()
+            sheet.contentView?.layoutSubtreeIfNeeded()
+            sheet.displayIfNeeded()
+            return sheet.attachedSheet != nil
+        }
+        #expect(hasNested)
+        let nested = try #require(sheet.attachedSheet)
+        #expect(nested.colorSpace == .sRGB)
+        let drewNested = await waitUntil {
+            hosted.layout()
+            return self.drawsColor(in: nested, rgb: rgb)
+        }
+        #expect(drewNested, "Nested sheet did not draw sRGB \(rgb)")
+
+        model.showsNestedSheet = false
+        let nestedClosed = await waitUntil {
+            hosted.layout()
+            sheet.contentView?.layoutSubtreeIfNeeded()
+            return !nested.isVisible && sheet.attachedSheet == nil
+        }
+        #expect(nestedClosed)
+        model.showsSheet = false
+        let sheetClosed = await waitUntil { hosted.layout(); return !sheet.isVisible && hosted.window.attachedSheet == nil }
+        #expect(sheetClosed)
+    }
+
+    private func expectPopoverDrawsInSRGB(color: SwiftUI.Color, rgb: (UInt8, UInt8, UInt8)) async throws {
+        let model = PopoverColorModel()
+        let hosted = HostedWindow(PopoverColorProbe(model: model, color: color), size: CGSize(width: 160, height: 160))
+        var openedPopover: NSWindow?
+        defer {
+            openedPopover?.orderOut(nil)
+            for child in hosted.window.childWindows ?? [] {
+                hosted.window.removeChildWindow(child)
+                child.orderOut(nil)
+            }
+            hosted.close()
+        }
+        let appeared = await waitUntil { hosted.layout(); return hosted.hasAppeared }
+        #expect(appeared)
+
+        func popoverWindow() -> NSWindow? {
+            hosted.window.childWindows?.first { $0.isVisible && $0.className.contains("Popover") }
+                ?? hosted.window.childWindows?.first(where: \.isVisible)
+        }
+
+        model.showsPopover = true
+        let hasPopover = await waitUntil { hosted.layout(); return popoverWindow() != nil }
+        #expect(hasPopover)
+        let popover = try #require(popoverWindow())
+        openedPopover = popover
+        #expect(popover.colorSpace == .sRGB)
+        let drewPopover = await waitUntil {
+            hosted.layout()
+            return self.drawsColor(in: popover, rgb: rgb)
+        }
+        #expect(drewPopover, "Popover did not draw sRGB \(rgb)")
+
+        model.showsPopover = false
+        let popoverClosed = await waitUntil { hosted.layout(); return !popover.isVisible && popoverWindow() == nil }
+        #expect(popoverClosed)
+    }
+
+    private func drawsColor(in window: NSWindow, rgb: (UInt8, UInt8, UInt8)) -> Bool {
+        guard let content = window.contentView else { return false }
+        content.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        guard !content.bounds.isEmpty,
+              let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds)
+        else { return false }
+        content.cacheDisplay(in: content.bounds, to: bitmap)
+        guard let image = bitmap.cgImage, image.width > 0 else { return false }
+        let scale = CGFloat(image.width) / content.bounds.width
+        guard let drawing = Drawing(image, scale: scale),
+              let part = drawing.part(ofRowAt: content.bounds.height / 2, red: rgb.0, green: rgb.1, blue: rgb.2)
+        else { return false }
+        return part.upperBound - part.lowerBound >= 60
     }
 
     @Test("Nobody sees a window of a test, whatever AppKit does with it")
@@ -358,6 +489,49 @@ private struct ClickProbe: View {
             SwiftUI.Color.clear.frame(height: 60)
         }
         .onChange(of: model.clicks, initial: true) { model.drawnClicks = model.clicks }
+    }
+}
+
+@Observable
+@MainActor
+private final class SheetColorModel {
+    var showsSheet = false
+    var showsNestedSheet = false
+}
+
+private struct SheetColorProbe: View {
+    let model: SheetColorModel
+    let color: SwiftUI.Color
+
+    var body: some View {
+        SwiftUI.Color.white
+            .frame(width: 100, height: 100)
+            .sheet(isPresented: Bindable(model).showsSheet) {
+                color
+                    .frame(width: 100, height: 100)
+                    .sheet(isPresented: Bindable(model).showsNestedSheet) {
+                        color.frame(width: 100, height: 100)
+                    }
+            }
+    }
+}
+
+@Observable
+@MainActor
+private final class PopoverColorModel {
+    var showsPopover = false
+}
+
+private struct PopoverColorProbe: View {
+    let model: PopoverColorModel
+    let color: SwiftUI.Color
+
+    var body: some View {
+        SwiftUI.Color.white
+            .frame(width: 100, height: 100)
+            .popover(isPresented: Bindable(model).showsPopover) {
+                color.frame(width: 100, height: 100)
+            }
     }
 }
 #endif
