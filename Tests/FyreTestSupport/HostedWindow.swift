@@ -33,6 +33,7 @@ public final class HostedWindow<Content: View> {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
         window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         window.contentView = hosting
         window.orderBack(nil)
