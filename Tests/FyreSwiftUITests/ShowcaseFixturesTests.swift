@@ -803,7 +803,7 @@ struct ShowcaseFixturesTests {
 
         let session = try #require(controller.activeSession)
         try await waitUntil {
-            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("10,000") == true
+            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("of 10,000 indexed") == true
         }
 
         // Scope filter -> VFX Plates (2,000 matches)
@@ -811,7 +811,7 @@ struct ShowcaseFixturesTests {
         let vfxScopeBtn = try #require(SlateCatalog.findElement(withID: "btn-scope-vfx", in: initialHostRoot))
         session.activate(vfxScopeBtn.id)
         try await waitUntil {
-            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("2,000") == true
+            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("of 2,000 matching") == true
         }
 
         // Search query combined with VFX scope -> exact 2 VFX takes in R05-S500 (T02 and T07)
@@ -821,21 +821,21 @@ struct ShowcaseFixturesTests {
             guard let root = session.store.root else { return false }
             return root.descendant(withID: "archive-row-R05-S500-T02") != nil
                 && root.descendant(withID: "archive-row-R05-S500-T07") != nil
-                && root.descendant(withID: "archive-match-count")?.textContent.contains("2") == true
+                && root.descendant(withID: "archive-match-count")?.textContent.hasPrefix("Showing 2 of 2 matching") == true
         }
 
         // Dismiss search and return to All Shots
         let filteredSearchList = try #require(session.store.root?.descendant(withID: "archive-search-list"))
         session.dispatchCustomEvent(filteredSearchList.id, name: "dismiss", detailJSON: "{}")
         try await waitUntil {
-            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("2,000") == true
+            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("of 2,000 matching") == true
         }
 
         let postDismissHostRoot = try #require(controller.host.currentRoot(for: session.id))
         let allScopeBtn = try #require(SlateCatalog.findElement(withID: "btn-scope-all", in: postDismissHostRoot))
         session.activate(allScopeBtn.id)
         try await waitUntil {
-            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("10,000 indexed") == true
+            session.store.root?.descendant(withID: "archive-match-count")?.textContent.contains("of 10,000 indexed") == true
         }
 
         // Live RenderOp diff sync burst preserves the exact document root and updates latency + shot statuses in place.
