@@ -243,20 +243,12 @@ struct DrawingTests {
         #expect(attempts >= 2 && attempts < 200)
     }
 
-    @Test func allowsIntentionalBlankRenderedDrawing() async throws {
-        let empty = try drawing(black: .zero)
-        var attempts = 0
-        let simulated = await renderedDrawing(allowBlank: true, timeout: .seconds(5), maximumAttempts: 5) {
-            attempts += 1
-            return empty
-        }
-        #expect(simulated == empty)
-        #expect(attempts == 1)
-
-        let rendered = await renderedDrawing(of: Color.clear.frame(width: 20, height: 10), allowBlank: true)
-        #expect(rendered?.isBlank == true)
-        #expect(rendered?.width == 20)
-        #expect(rendered?.height == 10)
+    /// The picture of a page has to be right at once. If the first one is blank, no later one stands in for it.
+    @Test func drawsOnlyOnceForAPage() {
+        let blank = drawingAtOnce(of: Color.clear.frame(width: 20, height: 10))
+        #expect(blank?.isBlank == true)
+        #expect(blank?.width == 20)
+        #expect(blank?.height == 10)
     }
 
     @Test func rendersNonBlankViewWithImageRenderer() async {

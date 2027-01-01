@@ -141,31 +141,33 @@ public struct Drawing: Equatable, Sendable {
     }
 }
 
-/// Draws `view` with an `ImageRenderer`, retrying if the picture comes back blank.
+/// Draws `view` with an `ImageRenderer`, and again for as long as the picture is blank. Only for a view of SwiftUI itself.
 ///
 /// On a busy simulator, Metal can take several seconds to compile its pipeline on the first picture,
-/// so RenderBox's image provider times out and returns a blank image. Retrying gives Metal time to
-/// finish. Set `allowBlank` to `true` when the view itself is meant to draw nothing.
+/// so RenderBox's image provider times out and returns a blank image. Once the picture of SwiftUI is there, Metal is ready. So draw
+/// the same view of a page after that, with ``drawingAtOnce(of:scale:)``: its first picture has to be right.
 @MainActor
 public func renderedDrawing(
     of view: some View,
     scale: CGFloat = 1,
-    allowBlank: Bool = false,
     timeout: Duration = .seconds(60),
     maximumAttempts: Int = 200
 ) async -> Drawing? {
-    await renderedDrawing(allowBlank: allowBlank, timeout: timeout, maximumAttempts: maximumAttempts) {
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = scale
-        return renderer.cgImage.flatMap { Drawing($0, scale: scale) }
-    }
+    await renderedDrawing(timeout: timeout, maximumAttempts: maximumAttempts) { drawingAtOnce(of: view, scale: scale) }
+}
+
+/// Draws `view` with an `ImageRenderer`, once. The picture can be blank.
+@MainActor
+public func drawingAtOnce(of view: some View, scale: CGFloat = 1) -> Drawing? {
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = scale
+    return renderer.cgImage.flatMap { Drawing($0, scale: scale) }
 }
 
 /// Calls `draw` until it returns a non-blank drawing, or until `timeout` has passed or `maximumAttempts`
-/// have been tried. With `allowBlank`, any drawing counts at once.
+/// have been tried.
 @MainActor
 public func renderedDrawing(
-    allowBlank: Bool = false,
     timeout: Duration = .seconds(60),
     maximumAttempts: Int = 200,
     retryDelay: Duration = .milliseconds(50),
@@ -174,9 +176,7 @@ public func renderedDrawing(
     let limit = max(1, maximumAttempts)
     let deadline = ContinuousClock.now.advanced(by: timeout)
     for attempt in 1...limit {
-        if let drawing = draw(), allowBlank || !drawing.isBlank {
-            return drawing
-        }
+        if let drawing = draw(), !drawing.isBlank { return drawing }
         if attempt == limit || Task.isCancelled || (attempt >= 2 && ContinuousClock.now >= deadline) {
             return nil
         }

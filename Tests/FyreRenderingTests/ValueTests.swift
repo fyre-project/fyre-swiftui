@@ -9,15 +9,19 @@ import FyreTestSupport
 @MainActor
 @Suite("Values of styles in pictures", .oneAtATime)
 struct ValueTests {
+    /// The picture of a view of SwiftUI. It comes before the one of the client, see ``renderedDrawing(of:scale:timeout:maximumAttempts:)``.
     private func drawing(of view: some View) async throws -> Drawing {
-        try #require(await renderedDrawing(of: view.frame(width: 120, height: 80).padding(10).background(.white)))
+        try #require(await renderedDrawing(of: framed(view)))
     }
+
+    /// The first picture of a view with a style of the client.
+    private func styledDrawing(of view: some View) throws -> Drawing { try #require(drawingAtOnce(of: framed(view))) }
+
+    private func framed(_ view: some View) -> some View { view.frame(width: 120, height: 80).padding(10).background(.white) }
 
     /// The shape around it has round corners, which `.concentric` follows.
     @Test func corners() async throws {
-        func framed(_ view: some View) async throws -> Drawing {
-            try await drawing(of: view.padding(8).background(.yellow).containerShape(.rect(cornerRadius: 30)))
-        }
+        func inCard(_ view: some View) -> some View { view.padding(8).background(.yellow).containerShape(.rect(cornerRadius: 30)) }
         let shapes: [(String, ConcentricRectangle)] = [
             ("corners: .concentric", .rect(corners: .concentric)), ("corners: .fixed(20)", .rect(corners: .fixed(20))),
             ("corners: .concentric(minimum: 25), isUniform: true", .rect(corners: .concentric(minimum: 25), isUniform: true)),
@@ -44,11 +48,11 @@ struct ValueTests {
                 .rect(uniformTrailingCorners: .fixed(20), topLeadingCorner: .fixed(0), bottomLeadingCorner: .fixed(9))
             ),
         ]
-        let square = try await framed(Color.red.clipShape(.rect))
+        let square = try await drawing(of: inCard(Color.red.clipShape(.rect)))
         for (text, shape) in shapes {
-            let expected = try await framed(Color.red.clipShape(shape))
+            let expected = try await drawing(of: inCard(Color.red.clipShape(shape)))
             #expect(!expected.looksLike(square), "\(text)")
-            #expect(try await framed(Color.red.styled("clipShape(.rect(\(text)))")).looksLike(expected), "\(text)")
+            #expect(try styledDrawing(of: inCard(Color.red.styled("clipShape(.rect(\(text)))"))).looksLike(expected), "\(text)")
         }
     }
 
@@ -67,7 +71,7 @@ struct ValueTests {
             (".red.headroom(0.5)", AnyShapeStyle(Color.red.headroom(0.5))),
         ] {
             let expected = try await drawing(of: Rectangle().foregroundStyle(style))
-            #expect(try await drawing(of: Rectangle().styled("foregroundStyle(\(text))")).looksLike(expected), "\(text)")
+            #expect(try styledDrawing(of: Rectangle().styled("foregroundStyle(\(text))")).looksLike(expected), "\(text)")
         }
         #expect(try await !drawing(of: Rectangle().foregroundStyle(styles[0].1)).looksLike(drawing(of: Rectangle().foregroundStyle(styles[1].1))))
     }

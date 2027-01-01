@@ -228,7 +228,7 @@ struct PageFontsTests {
         tab.name("Brand", Self.regular, display: .block)
         let view = SwiftUI.Text(text).font(.custom(tab.coreTextName(of: "Brand"), fixedSize: 20))
         for isBold in [false, true] {
-            let drawing = await renderedDrawing(of: SwiftUI.HStack { view }.bold(isBold), allowBlank: true)
+            let drawing = drawingAtOnce(of: SwiftUI.HStack { view }.bold(isBold))
             #expect(drawing?.isBlank == true)
         }
         await app.close()

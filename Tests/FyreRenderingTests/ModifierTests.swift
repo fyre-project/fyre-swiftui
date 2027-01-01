@@ -82,19 +82,18 @@ struct ModifierTests {
     @Test("A blur inside and outside of an offset", arguments: [4.0, 40], [10.0, 130])
     func blurAndOffset(radius: Double, distance: Double) async throws {
         let square = Rectangle().fill(.red).frame(width: 40, height: 40)
-        func drawing(of view: some View) async throws -> Drawing {
-            let stack = HStack { view }.frame(width: 60, height: 60).border(.green)
-            return try #require(await renderedDrawing(of: stack.frame(width: 320, height: 100)))
+        func framed(_ view: some View) -> some View {
+            HStack { view }.frame(width: 60, height: 60).border(.green).frame(width: 320, height: 100)
         }
         for isOpaque in [false, true] {
             let blur = "blur(radius: \(radius), opaque: \(isOpaque))", offset = "offset(x: \(distance), y: 5)"
-            let inside = try await drawing(of: square.blur(radius: radius, opaque: isOpaque).offset(x: distance, y: 5))
-            let outside = try await drawing(of: square.offset(x: distance, y: 5).blur(radius: radius, opaque: isOpaque))
+            let inside = try #require(await renderedDrawing(of: framed(square.blur(radius: radius, opaque: isOpaque).offset(x: distance, y: 5))))
+            let outside = try #require(await renderedDrawing(of: framed(square.offset(x: distance, y: 5).blur(radius: radius, opaque: isOpaque))))
             #expect(inside.looksLike(outside) == !isOpaque)
-            #expect(try await drawing(of: square.styled("\(blur).\(offset)")).looksLike(inside))
-            #expect(try await drawing(of: square.styled("\(offset).\(blur)")).looksLike(outside))
+            #expect(try #require(drawingAtOnce(of: framed(square.styled("\(blur).\(offset)")))).looksLike(inside))
+            #expect(try #require(drawingAtOnce(of: framed(square.styled("\(offset).\(blur)")))).looksLike(outside))
             // A small opaque blur of a single color changes nothing.
-            let sharp = try await drawing(of: square.styled(offset))
+            let sharp = try #require(drawingAtOnce(of: framed(square.styled(offset))))
             #expect(isOpaque || !sharp.looksLike(inside))
         }
     }
