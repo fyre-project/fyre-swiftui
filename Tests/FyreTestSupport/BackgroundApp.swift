@@ -4,8 +4,8 @@ import AppKit
 /// Keeps the tests out of the way of whoever works on this Mac.
 ///
 /// The test process never becomes the active app, so it cannot take the keyboard focus. All of its windows are
-/// transparent and lie below the picture of the desktop, also the sheets, alerts and lists of suggestions that
-/// SwiftUI opens. So nobody sees them or clicks on them.
+/// transparent, draw in sRGB and lie below the picture of the desktop, also the sheets, alerts, popovers and lists
+/// of suggestions that SwiftUI opens. So nobody sees them or clicks on them.
 @MainActor
 enum BackgroundApp {
     static func start() { _ = isRunning }
@@ -92,7 +92,7 @@ enum BackgroundApp {
     }
 
     private static func hideWindows() {
-        // AppKit also changes these two after it has created a window.
+        // AppKit also changes alpha and level after it has created a window.
         typealias SetAlpha = @convention(c) (NSWindow, Selector, CGFloat) -> Void
         let setAlpha = #selector(setter: NSWindow.alphaValue)
         replace(setAlpha, of: SetAlpha.self) { real in
@@ -103,6 +103,12 @@ enum BackgroundApp {
         let belowDesktop = Int(CGWindowLevelForKey(.minimumWindow))
         replace(setLevel, of: SetLevel.self) { real in
             { window, _ in real(window, setLevel, belowDesktop) } as @convention(block) (NSWindow, Int) -> Void
+        }
+        // As a precaution, also clamp setColorSpace: to sRGB in case a window's color space is changed after creation.
+        typealias SetColorSpace = @convention(c) (NSWindow, Selector, NSColorSpace?) -> Void
+        let setColorSpace = #selector(setter: NSWindow.colorSpace)
+        replace(setColorSpace, of: SetColorSpace.self) { real in
+            { window, _ in real(window, setColorSpace, NSColorSpace.sRGB) } as @convention(block) (NSWindow, NSColorSpace?) -> Void
         }
 
         typealias Create = @convention(c) (UnsafeRawPointer, Selector, NSRect, UInt, UInt, Bool) -> UnsafeRawPointer?
@@ -115,6 +121,7 @@ enum BackgroundApp {
                     window.alphaValue = 0
                     window.level = .normal
                     window.ignoresMouseEvents = true
+                    window.colorSpace = .sRGB
                 }
                 return created
             } as @convention(block) (UnsafeRawPointer, NSRect, UInt, UInt, Bool) -> UnsafeRawPointer?
