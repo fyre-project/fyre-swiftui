@@ -2259,7 +2259,8 @@ public final class FyreTabSession: Identifiable {
     /// Forgets what the page has closed. On macOS, a sheet does not disappear for SwiftUI if another one was open above
     /// it before, so everything that opens content calls this once the content has gone.
     func removeClosedDialogHosts() {
-        dialogHosts.removeAll { !$0.isOpen() }
+        let open = dialogHosts.filter { $0.isOpen() }
+        if open.count != dialogHosts.count { dialogHosts = open }
     }
 
     /// ``activeDialog`` is not on the screen. So it comes once more, on `place`. What the page has opened in front of that is not there, and no

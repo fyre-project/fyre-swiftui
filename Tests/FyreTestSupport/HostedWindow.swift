@@ -206,6 +206,13 @@ public final class HostedWindow<Content: View> {
     }
 
     public func close() {
+        if let first = window.attachedSheet {
+            for sheet in sequence(first: first, next: \.attachedSheet).reversed() {
+                sheet.sheetParent?.endSheet(sheet)
+                sheet.contentView = nil
+                sheet.orderOut(nil)
+            }
+        }
         window.contentView = nil
         window.orderOut(nil)
     }
