@@ -164,7 +164,148 @@ struct StyleValueTests {
         #expect(try value(".red.exposureAdjust(1).opacity(0.5)") == Color.red.exposureAdjust(1).opacity(0.5))
         #expect(try value(".red.gradient.colorSpace(.perceptual)") == Color.red.gradient.colorSpace(.perceptual))
         #expect(try value(".red.gradient.colorSpace(.device)", AnyGradient.self) != Color.red.gradient.colorSpace(.perceptual))
+        #expect(
+            try value("Gradient(colors: [.red, .blue]).colorSpace(.perceptual)")
+                == Gradient(colors: [.red, .blue]).colorSpace(.perceptual)
+        )
         #expect(isRefused(".red.gradient.colorSpace(.loud)", AnyGradient.self))
+    }
+
+    @Test func gradientTypes() {
+        let validStyles = [
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)",
+            "LinearGradient(stops: [.init(color: .red, location: 0.2), Gradient.Stop(color: .blue, location: 0.8)], startPoint: .leading, endPoint: .trailing)",
+            "LinearGradient(gradient: Gradient(colors: [.red, .blue]), startPoint: .topLeading, endPoint: .bottomTrailing)",
+            "LinearGradient(gradient: .init(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)]), startPoint: UnitPoint(x: 0.1, y: 0), endPoint: UnitPoint(x: 0.9, y: 1))",
+            "SwiftUI.LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)",
+            "LinearGradient.init(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)",
+            "RadialGradient(colors: [.red, .blue], center: .center, startRadius: 5, endRadius: 60)",
+            "RadialGradient(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)], center: .leading, startRadius: 0, endRadius: 80)",
+            "RadialGradient(gradient: Gradient(colors: [.red, .blue]), center: .top, startRadius: 10, endRadius: 50)",
+            ".radialGradient(.red.gradient, endRadius: 60)",
+            "AngularGradient(colors: [.red, .blue], center: .center)",
+            "AngularGradient(colors: [.red, .blue], center: .center, angle: .degrees(45))",
+            "AngularGradient(stops: [.init(color: .red, location: 0.2), .init(color: .blue, location: 0.8)], center: .top, angle: 90deg)",
+            "AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center)",
+            "AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center, angle: .degrees(30))",
+            "AngularGradient(colors: [.red, .blue], center: .center, startAngle: .degrees(30), endAngle: .degrees(200))",
+            "AngularGradient(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)], center: .center, startAngle: .zero, endAngle: .degrees(180))",
+            "AngularGradient(gradient: .init(colors: [.red, .blue]), center: .center, startAngle: .degrees(30), endAngle: .degrees(200))",
+            "AngularGradient(gradient: .init(colors: [.red, .blue]), center: .center, startAngle: .degrees(30))",
+            "EllipticalGradient(colors: [.red, .blue])",
+            "EllipticalGradient(stops: [.init(color: .red, location: 0.2), .init(color: .blue, location: 0.8)])",
+            "EllipticalGradient(gradient: Gradient(colors: [.red, .blue]))",
+            "EllipticalGradient(colors: [.red, .blue], center: .top, startRadiusFraction: 0.1, endRadiusFraction: 0.9)",
+            "Gradient(colors: [.red, .blue])",
+            "Gradient(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)])",
+            "Gradient(colors: [.red, .blue]).colorSpace(.perceptual)",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow])",
+            "MeshGradient(width: 2, height: 2, locations: .points([[0, 0], [1, 0], [0, 1], [1, 1]]), colors: .colors([.red, .green, .blue, .yellow]), background: .gray, smoothsColors: false, colorSpace: .perceptual)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).opacity(0.5)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).shadow(.drop(radius: 4))",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).shadow(.inner(radius: 4)).opacity(0.6)",
+            "RadialGradient(colors: [.red, .blue], center: .center, startRadius: 5, endRadius: 60).opacity(0.7).shadow(.drop(color: .black, radius: 3, x: 1, y: 2))",
+            "AngularGradient(colors: [.red, .blue], center: .center, startAngle: .zero, endAngle: .degrees(240)).shadow(.drop(radius: 4)).blendMode(.multiply)",
+            "EllipticalGradient(gradient: Gradient(colors: [.red, .blue])).opacity(0.8).secondary",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow]).shadow(.drop(radius: 3)).opacity(0.7)",
+        ]
+        for text in validStyles {
+            #expect(read(text, AnyShapeStyle.self) != nil, "\(text)")
+        }
+
+        let meshStyles = [
+            """
+            MeshGradient(
+                width: 2, height: 2,
+                points: [.zero, SIMD2(1, 0), SIMD2(x: 0, y: 1), [1, 1]],
+                colors: [.red, .green, .blue, .yellow],
+                background: .gray, smoothsColors: false, colorSpace: .perceptual
+            )
+            """,
+            """
+            MeshGradient(
+                width: 2, height: 2,
+                locations: .points([[0, 0], [1, 0], [0, 1], [1, 1]]),
+                colors: .colors([.red, .green, .blue, .yellow]),
+                background: .gray, smoothsColors: false, colorSpace: .perceptual
+            )
+            """,
+        ]
+        for text in meshStyles {
+            #expect(read(text, AnyShapeStyle.self) != nil, "\(text)")
+        }
+
+        func bezierSyntax(_ x: Double, _ y: Double) -> String {
+            """
+            .init(position: [\(x), \(y)], leadingControlPoint: [\(x - 0.25), \(y + 0.25)], topControlPoint: [\(x), \(y - 0.25)], trailingControlPoint: [\(x + 0.25), \(y + 0.25)], bottomControlPoint: [\(x), \(y + 0.25)])
+            """
+        }
+        let bezierList = "[\(bezierSyntax(0, 0)), \(bezierSyntax(1, 0)), \(bezierSyntax(0, 1)), \(bezierSyntax(1, 1))]"
+        #expect(
+            read(
+                "MeshGradient(width: 2, height: 2, bezierPoints: \(bezierList), colors: [.red, .green, .blue, .yellow])",
+                AnyShapeStyle.self
+            ) != nil
+        )
+        #expect(
+            read(
+                "MeshGradient(width: 2, height: 2, locations: .bezierPoints(\(bezierList)), colors: .colors([.red, .green, .blue, .yellow]))",
+                AnyShapeStyle.self
+            ) != nil
+        )
+
+        let modifierCalls = [
+            "fill(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).opacity(0.8))",
+            "stroke(RadialGradient(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)], center: .center, startRadius: 4, endRadius: 40).shadow(.drop(radius: 3)), lineWidth: 4)",
+            "strokeBorder(AngularGradient(gradient: Gradient(colors: [.red, .blue]), center: .center, angle: .degrees(45)), lineWidth: 3)",
+            "background(EllipticalGradient(colors: [.red, .blue]).shadow(.drop(radius: 4)).opacity(0.7))",
+            "background(LinearGradient(gradient: Gradient(colors: [.red, .blue]), startPoint: .leading, endPoint: .trailing), in: .rect(cornerRadius: 12))",
+            "foregroundStyle(AngularGradient(colors: [.red, .blue], center: .center, startAngle: .zero, endAngle: .degrees(180)).opacity(0.9))",
+            "foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom), RadialGradient(colors: [.yellow, .green], center: .center, startRadius: 0, endRadius: 40))",
+            "border(EllipticalGradient(stops: [.init(color: .red, location: 0), .init(color: .blue, location: 1)]).shadow(.drop(radius: 2)), width: 3)",
+            "overlay(MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow]).opacity(0.5))",
+            "backgroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))",
+            "tint(RadialGradient(colors: [.red, .blue], center: .center, startRadius: 0, endRadius: 40))",
+            "presentationBackground(EllipticalGradient(colors: [.red, .blue]))",
+        ]
+        for style in modifierCalls {
+            let parsed = ModifierParser.parseStatic(style)
+            #expect(parsed.issues.isEmpty, "\(style): \(parsed.issues.map(\.message))")
+            #expect(!parsed.modifiers.isEmpty, "\(style)")
+        }
+
+        let refusedStyles = [
+            "LinearGradient(Gradient(colors: [.red, .blue]), startPoint: .top, endPoint: .bottom)",
+            ".linearGradient(gradient: Gradient(colors: [.red, .blue]), startPoint: .top, endPoint: .bottom)",
+            "LinearGradient(colors: [.red, .blue], stops: [.init(color: .red, location: 0)], startPoint: .top, endPoint: .bottom)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom, extra: 1)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top)",
+            "LinearGradient(gradient: .red.gradient, startPoint: .top, endPoint: .bottom)",
+            "RadialGradient(colors: [.red, .blue], center: .center, startRadius: 0)",
+            "RadialGradient(colors: [.red, .blue], center: .center, startRadius: -1, endRadius: 50)",
+            "RadialGradient(colors: [.red, .blue], center: .center, startRadius: 0, endRadius: .infinity)",
+            "AngularGradient(colors: [.red, .blue])",
+            "AngularGradient(colors: [.red, .blue], center: .center, startAngle: .degrees(30))",
+            "AngularGradient(colors: [.red, .blue], center: .center, angle: .degrees(45), startAngle: .zero)",
+            ".angularGradient(colors: [.red, .blue], center: .center, angle: .degrees(45))",
+            "ConicGradient(colors: [.red, .blue], center: .center, angle: .zero)",
+            "EllipticalGradient(colors: [.red, .blue], startRadiusFraction: -0.1)",
+            "EllipticalGradient(colors: [.red, .blue], endRadiusFraction: .infinity)",
+            ".init(colors: [.red, .blue])",
+            "MeshGradient(width: 0, height: 2, points: [], colors: [])",
+            "MeshGradient(width: 9223372036854775807, height: 2, points: [[0, 0]], colors: [.red])",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0]], colors: [.red, .green, .blue, .yellow])",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .blue])",
+            "MeshGradient(width: 2, height: 2, points: [[0, .infinity], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow])",
+            "MeshGradient(width: 2, height: 2, locations: .points([[0, 0], [1, 0], [0, 1], [1, 1]]), colors: [.red, .green, .blue, .yellow])",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: .colors([.red, .green, .blue, .yellow]))",
+            "MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow], extra: true)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).opacity(.infinity)",
+            "LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).shadow(.drop(radius: -1))",
+        ]
+        for text in refusedStyles {
+            #expect(isRefused(text, AnyShapeStyle.self), "\(text)")
+        }
     }
 
     @Test func spacesAndDirections() throws {

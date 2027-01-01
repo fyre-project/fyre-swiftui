@@ -235,7 +235,19 @@ extension AnyShapeStyle: SyntaxConvertible {
 
         if let style = syntax.callValue.flatMap(changedForeground) { return style }
 
-        // Gradients (.linearGradient(...), .radialGradient(...), etc.)
+        // `Gradient(colors: ...)` / `Gradient(stops: ...)`
+        if let call = syntax.callValue,
+           call.isInitializerCall(for: "Gradient", allowImplicitInit: false),
+           let gradient = Gradient(syntax: syntax) {
+            return AnyShapeStyle(gradient)
+        }
+
+        // `MeshGradient(width:height:points:colors:...)`
+        if let mesh = MeshGradient(syntax: syntax) {
+            return AnyShapeStyle(mesh)
+        }
+
+        // Gradients (.linearGradient(...), LinearGradient(...), etc.)
         if case .call(let functionCall) = syntax {
             return parseGradient(functionCall)
         }
@@ -270,135 +282,207 @@ extension AnyShapeStyle: SyntaxConvertible {
 
     // MARK: - Gradient Parsing
 
-    private static func parseGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
-        guard case .member(let base, let name) = functionCall.callee,
-              base == nil else {
-            return nil
-        }
-
-        switch name {
-        case "linearGradient":
-            return parseLinearGradient(functionCall)
-        case "radialGradient":
-            return parseRadialGradient(functionCall)
-        case "angularGradient":
-            return parseAngularGradient(functionCall)
-        case "conicGradient":
-            return parseConicGradient(functionCall)
-        case "ellipticalGradient":
-            return parseEllipticalGradient(functionCall)
-        default:
-            return nil
-        }
+    private enum GradientSource {
+        case gradient(Gradient, isGradientArgument: Bool)
+        case anyGradient(AnyGradient)
     }
 
-    private static func parseLinearGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
-        let startPoint: UnitPoint
-        if let arg = functionCall.argument(named: "startPoint") {
-            guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
-            startPoint = parsed
-        } else {
-            startPoint = .leading
+    private static func parseGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
+        if let name = functionCall.callee.memberName() {
+            switch name {
+            case "linearGradient":
+                return parseLinearGradient(functionCall, isType: false)
+            case "radialGradient":
+                return parseRadialGradient(functionCall, isType: false)
+            case "angularGradient":
+                return parseAngularGradient(functionCall, isType: false)
+            case "conicGradient":
+                return parseConicGradient(functionCall)
+            case "ellipticalGradient":
+                return parseEllipticalGradient(functionCall, isType: false)
+            default:
+                return nil
+            }
         }
 
-        let endPoint: UnitPoint
-        if let arg = functionCall.argument(named: "endPoint") {
-            guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
-            endPoint = parsed
-        } else {
-            endPoint = .trailing
+        if functionCall.isInitializerCall(for: "LinearGradient", allowImplicitInit: false) {
+            return parseLinearGradient(functionCall, isType: true)
+        }
+        if functionCall.isInitializerCall(for: "RadialGradient", allowImplicitInit: false) {
+            return parseRadialGradient(functionCall, isType: true)
+        }
+        if functionCall.isInitializerCall(for: "AngularGradient", allowImplicitInit: false) {
+            return parseAngularGradient(functionCall, isType: true)
+        }
+        if functionCall.isInitializerCall(for: "EllipticalGradient", allowImplicitInit: false) {
+            return parseEllipticalGradient(functionCall, isType: true)
         }
 
-        if let gradient = parseGradientArgument(functionCall) {
+        return nil
+    }
+
+    private static func validateGradientArguments(
+        _ call: ModifierCall,
+        isType: Bool,
+        extraLabels: Set<String>
+    ) -> Bool {
+        var allowed = extraLabels
+        allowed.insert("colors")
+        allowed.insert("stops")
+        if isType {
+            allowed.insert("gradient")
+        }
+        return (try? call.validateArguments(
+            allowedLabels: allowed,
+            maxUnlabeled: isType ? 0 : 1,
+            modifier: ""
+        )) != nil
+    }
+
+    private static func parseLinearGradient(_ functionCall: ModifierCall, isType: Bool) -> AnyShapeStyle? {
+        guard validateGradientArguments(functionCall, isType: isType, extraLabels: ["startPoint", "endPoint"]),
+              let source = parseGradientSource(functionCall, isType: isType),
+              let startPoint = functionCall.argument(named: "startPoint").flatMap({ UnitPoint(syntax: $0.expression) }),
+              let endPoint = functionCall.argument(named: "endPoint").flatMap({ UnitPoint(syntax: $0.expression) }) else {
+            return nil
+        }
+
+        switch source {
+        case .gradient(let gradient, _):
             return AnyShapeStyle(LinearGradient(gradient: gradient, startPoint: startPoint, endPoint: endPoint))
-        }
-
-        if let gradient = parseAnyGradientArgument(functionCall) {
+        case .anyGradient(let gradient):
             return AnyShapeStyle(.linearGradient(gradient, startPoint: startPoint, endPoint: endPoint))
         }
-
-        return nil
     }
 
-    private static func parseRadialGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
-        let center: UnitPoint
-        if let arg = functionCall.argument(named: "center") {
-            guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
-            center = parsed
-        } else {
-            center = .center
+    private static func parseRadialGradient(_ functionCall: ModifierCall, isType: Bool) -> AnyShapeStyle? {
+        guard validateGradientArguments(
+            functionCall,
+            isType: isType,
+            extraLabels: ["center", "startRadius", "endRadius"]
+        ),
+              let source = parseGradientSource(functionCall, isType: isType),
+              let endRadius = functionCall.argument(named: "endRadius").flatMap({ CGFloat(nonNegativeFiniteSyntax: $0.expression) }) else {
+            return nil
         }
 
-        let startRadius: CGFloat
-        if let arg = functionCall.argument(named: "startRadius") {
-            guard let parsed = CGFloat(syntax: arg.expression), parsed.isFinite, parsed >= 0 else { return nil }
-            startRadius = parsed
-        } else {
-            startRadius = 0
-        }
-
-        let endRadius: CGFloat
-        if let arg = functionCall.argument(named: "endRadius") {
-            guard let parsed = CGFloat(syntax: arg.expression), parsed.isFinite, parsed >= 0 else { return nil }
-            endRadius = parsed
-        } else {
-            endRadius = 100
-        }
-
-        if let gradient = parseGradientArgument(functionCall) {
+        switch source {
+        case .gradient(let gradient, _):
+            guard let center = functionCall.argument(named: "center").flatMap({ UnitPoint(syntax: $0.expression) }),
+                  let startRadius = functionCall.argument(named: "startRadius").flatMap({ CGFloat(nonNegativeFiniteSyntax: $0.expression) }) else {
+                return nil
+            }
             return AnyShapeStyle(RadialGradient(gradient: gradient, center: center, startRadius: startRadius, endRadius: endRadius))
-        }
 
-        if let gradient = parseAnyGradientArgument(functionCall) {
+        case .anyGradient(let gradient):
+            let center: UnitPoint
+            if let arg = functionCall.argument(named: "center") {
+                guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
+                center = parsed
+            } else {
+                center = .center
+            }
+
+            let startRadius: CGFloat
+            if let arg = functionCall.argument(named: "startRadius") {
+                guard let parsed = CGFloat(nonNegativeFiniteSyntax: arg.expression) else { return nil }
+                startRadius = parsed
+            } else {
+                startRadius = 0
+            }
+
             return AnyShapeStyle(.radialGradient(gradient, center: center, startRadius: startRadius, endRadius: endRadius))
         }
-
-        return nil
     }
 
-    private static func parseAngularGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
+    private static func parseAngularGradient(_ functionCall: ModifierCall, isType: Bool) -> AnyShapeStyle? {
+        let extraLabels: Set<String> = isType
+            ? ["center", "angle", "startAngle", "endAngle"]
+            : ["center", "startAngle", "endAngle"]
+        guard validateGradientArguments(functionCall, isType: isType, extraLabels: extraLabels),
+              let source = parseGradientSource(functionCall, isType: isType) else {
+            return nil
+        }
+
         let center: UnitPoint
         if let arg = functionCall.argument(named: "center") {
             guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
             center = parsed
-        } else {
+        } else if case .anyGradient = source {
             center = .center
-        }
-
-        let startAngle: Angle
-        if let arg = functionCall.argument(named: "startAngle") {
-            guard let parsed = Angle(syntax: arg.expression) else { return nil }
-            startAngle = parsed
         } else {
-            startAngle = .zero
+            return nil
         }
 
-        let endAngle: Angle
-        if let arg = functionCall.argument(named: "endAngle") {
-            guard let parsed = Angle(syntax: arg.expression) else { return nil }
-            endAngle = parsed
-        } else {
-            endAngle = .degrees(360)
-        }
+        if isType {
+            guard case .gradient(let gradient, let isGradientArgument) = source else { return nil }
+            let angleArg = functionCall.argument(named: "angle")
+            let startAngleArg = functionCall.argument(named: "startAngle")
+            let endAngleArg = functionCall.argument(named: "endAngle")
 
-        if let gradient = parseGradientArgument(functionCall) {
+            if angleArg != nil && (startAngleArg != nil || endAngleArg != nil) {
+                return nil
+            }
+
+            if let angleArg {
+                guard let angle = Angle(syntax: angleArg.expression) else { return nil }
+                return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, angle: angle))
+            }
+
+            if startAngleArg == nil && endAngleArg == nil {
+                return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, angle: .zero))
+            }
+
+            let startAngle: Angle
+            if let startAngleArg {
+                guard let parsed = Angle(syntax: startAngleArg.expression) else { return nil }
+                startAngle = parsed
+            } else if isGradientArgument {
+                startAngle = .zero
+            } else {
+                return nil
+            }
+
+            let endAngle: Angle
+            if let endAngleArg {
+                guard let parsed = Angle(syntax: endAngleArg.expression) else { return nil }
+                endAngle = parsed
+            } else if isGradientArgument {
+                endAngle = .zero
+            } else {
+                return nil
+            }
+
             return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, startAngle: startAngle, endAngle: endAngle))
         }
 
-        if let gradient = parseAnyGradientArgument(functionCall) {
-            return AnyShapeStyle(.angularGradient(gradient, center: center, startAngle: startAngle, endAngle: endAngle))
+        guard let startAngle = functionCall.argument(named: "startAngle").flatMap({ Angle(syntax: $0.expression) }),
+              let endAngle = functionCall.argument(named: "endAngle").flatMap({ Angle(syntax: $0.expression) }) else {
+            return nil
         }
 
-        return nil
+        switch source {
+        case .gradient(let gradient, _):
+            return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, startAngle: startAngle, endAngle: endAngle))
+        case .anyGradient(let gradient):
+            return AnyShapeStyle(.angularGradient(gradient, center: center, startAngle: startAngle, endAngle: endAngle))
+        }
     }
 
     private static func parseConicGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
+        guard validateGradientArguments(functionCall, isType: false, extraLabels: ["center", "angle"]),
+              let source = parseGradientSource(functionCall, isType: false) else {
+            return nil
+        }
+
         let center: UnitPoint
         if let arg = functionCall.argument(named: "center") {
             guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
             center = parsed
-        } else {
+        } else if case .anyGradient = source {
             center = .center
+        } else {
+            return nil
         }
 
         let angle: Angle
@@ -409,18 +493,24 @@ extension AnyShapeStyle: SyntaxConvertible {
             angle = .zero
         }
 
-        if let gradient = parseGradientArgument(functionCall) {
+        switch source {
+        case .gradient(let gradient, _):
             return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, angle: angle))
-        }
-
-        if let gradient = parseAnyGradientArgument(functionCall) {
+        case .anyGradient(let gradient):
             return AnyShapeStyle(.conicGradient(gradient, center: center, angle: angle))
         }
-
-        return nil
     }
 
-    private static func parseEllipticalGradient(_ functionCall: ModifierCall) -> AnyShapeStyle? {
+    private static func parseEllipticalGradient(_ functionCall: ModifierCall, isType: Bool) -> AnyShapeStyle? {
+        guard validateGradientArguments(
+            functionCall,
+            isType: isType,
+            extraLabels: ["center", "startRadiusFraction", "endRadiusFraction"]
+        ),
+              let source = parseGradientSource(functionCall, isType: isType) else {
+            return nil
+        }
+
         let center: UnitPoint
         if let arg = functionCall.argument(named: "center") {
             guard let parsed = UnitPoint(syntax: arg.expression) else { return nil }
@@ -431,7 +521,7 @@ extension AnyShapeStyle: SyntaxConvertible {
 
         let startRadiusFraction: CGFloat
         if let arg = functionCall.argument(named: "startRadiusFraction") {
-            guard let parsed = CGFloat(syntax: arg.expression), parsed.isFinite, parsed >= 0 else { return nil }
+            guard let parsed = CGFloat(nonNegativeFiniteSyntax: arg.expression) else { return nil }
             startRadiusFraction = parsed
         } else {
             startRadiusFraction = 0
@@ -439,34 +529,80 @@ extension AnyShapeStyle: SyntaxConvertible {
 
         let endRadiusFraction: CGFloat
         if let arg = functionCall.argument(named: "endRadiusFraction") {
-            guard let parsed = CGFloat(syntax: arg.expression), parsed.isFinite, parsed >= 0 else { return nil }
+            guard let parsed = CGFloat(nonNegativeFiniteSyntax: arg.expression) else { return nil }
             endRadiusFraction = parsed
         } else {
             endRadiusFraction = 0.5
         }
 
-        if let gradient = parseGradientArgument(functionCall) {
-            return AnyShapeStyle(EllipticalGradient(gradient: gradient, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
+        switch source {
+        case .gradient(let gradient, _):
+            return AnyShapeStyle(
+                EllipticalGradient(
+                    gradient: gradient,
+                    center: center,
+                    startRadiusFraction: startRadiusFraction,
+                    endRadiusFraction: endRadiusFraction
+                )
+            )
+        case .anyGradient(let gradient):
+            return AnyShapeStyle(
+                .ellipticalGradient(
+                    gradient,
+                    center: center,
+                    startRadiusFraction: startRadiusFraction,
+                    endRadiusFraction: endRadiusFraction
+                )
+            )
         }
-
-        if let gradient = parseAnyGradientArgument(functionCall) {
-            return AnyShapeStyle(.ellipticalGradient(gradient, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
-        }
-
-        return nil
     }
 
     // MARK: - Colors of a Gradient
 
-    /// Reads `Gradient(...)`, `colors: [...]` or `stops: [...]`.
-    private static func parseGradientArgument(_ functionCall: ModifierCall) -> Gradient? {
-        functionCall.unlabeledArgument(at: 0).flatMap { Gradient(syntax: $0.expression) }
-            ?? functionCall.argument(named: "colors").flatMap { [Color](syntax: $0.expression) }.map(Gradient.init(colors:))
-            ?? functionCall.argument(named: "stops").flatMap { [Gradient.Stop](syntax: $0.expression) }.map(Gradient.init(stops:))
-    }
+    /// Reads a gradient source: `gradient:`/`colors:`/`stops:` for type initializers, or unlabeled `Gradient`/`AnyGradient`, `colors:`, or `stops:` for dot forms.
+    private static func parseGradientSource(_ functionCall: ModifierCall, isType: Bool) -> GradientSource? {
+        let unlabeled = functionCall.unlabeledArgument(at: 0)
+        let gradientArg = functionCall.argument(named: "gradient")
+        let colorsArg = functionCall.argument(named: "colors")
+        let stopsArg = functionCall.argument(named: "stops")
 
-    /// Reads a gradient that a color makes, such as `.red.gradient`.
-    private static func parseAnyGradientArgument(_ functionCall: ModifierCall) -> AnyGradient? {
-        functionCall.unlabeledArgument(at: 0).flatMap { AnyGradient(syntax: $0.expression) }
+        if isType {
+            guard unlabeled == nil else { return nil }
+            let count = (gradientArg != nil ? 1 : 0)
+                + (colorsArg != nil ? 1 : 0)
+                + (stopsArg != nil ? 1 : 0)
+            guard count == 1 else { return nil }
+
+            if let gradientArg {
+                guard let gradient = Gradient(syntax: gradientArg.expression) else { return nil }
+                return .gradient(gradient, isGradientArgument: true)
+            }
+        } else {
+            guard gradientArg == nil else { return nil }
+            let count = (unlabeled != nil ? 1 : 0)
+                + (colorsArg != nil ? 1 : 0)
+                + (stopsArg != nil ? 1 : 0)
+            guard count == 1 else { return nil }
+
+            if let unlabeled {
+                if let gradient = Gradient(syntax: unlabeled.expression) {
+                    return .gradient(gradient, isGradientArgument: true)
+                }
+                if let anyGradient = AnyGradient(syntax: unlabeled.expression) {
+                    return .anyGradient(anyGradient)
+                }
+                return nil
+            }
+        }
+
+        if let colorsArg {
+            guard let colors = [Color](syntax: colorsArg.expression) else { return nil }
+            return .gradient(Gradient(colors: colors), isGradientArgument: false)
+        }
+        if let stopsArg {
+            guard let stops = [Gradient.Stop](syntax: stopsArg.expression) else { return nil }
+            return .gradient(Gradient(stops: stops), isGradientArgument: false)
+        }
+        return nil
     }
 }
