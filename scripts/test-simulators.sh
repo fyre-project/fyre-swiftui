@@ -506,7 +506,8 @@ run_scheme() {
       all_ended_well=false
       if ((code != 124)) || grep -qE "$FAILED_TEST" "$log_file"; then
         print_failure_summary "$log_file"
-      else
+      fi
+      if ((code == 124)); then
         # After a timeout, the last lines say which test was running.
         tail -n 5 "$log_file" >&2
       fi

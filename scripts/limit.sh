@@ -78,10 +78,12 @@ sub list_processes {
 }
 
 # Lists what is in the session of the command. A process stays in it when its parent ends, and in a new process group, too.
-# Perl has no name for getsid, whose number on macOS is 310.
+# Perl has no name for getsid, whose number on macOS is 310. Linux pgrep has `-s` for the same thing.
 sub list_session {
     my ($root) = @_;
-    return grep { syscall(310, $_ + 0) == $root } pgrep('.');
+    return pgrep('-s', $root) if $^O eq 'linux';
+    return grep { syscall(310, $_ + 0) == $root } pgrep('.') if $^O eq 'darwin';
+    return ();
 }
 
 sub stop_command {
@@ -89,6 +91,7 @@ sub stop_command {
     $SIG{CHLD} = 'DEFAULT';
     my @targets = list_processes($root, list_session($root));
     my %tracked = map { $_ => 1 } @targets;
+    my %signaled = %tracked;
 
     # xcodebuild still writes its results after this signal, which takes a while.
     kill 'INT', @targets;
@@ -96,18 +99,27 @@ sub stop_command {
     my $grace_end = clock_gettime(CLOCK_MONOTONIC) + 90;
     while (1) {
         waitpid($root, WNOHANG);
-        my $any_alive = 0;
-        $tracked{$_} = 1 for list_session($root);
+        my ($any_alive, @newly_found) = (0);
+        for my $p (list_session($root)) {
+            $tracked{$p} = 1;
+            if (!$signaled{$p}++) {
+                push @newly_found, $p;
+            }
+        }
         for my $p (keys %tracked) {
             if (is_alive($p)) {
                 for my $desc (list_processes($p)) {
                     $tracked{$desc} = 1;
+                    if (!$signaled{$desc}++) {
+                        push @newly_found, $desc;
+                    }
                 }
                 $any_alive = 1;
             } else {
                 delete $tracked{$p};
             }
         }
+        kill 'INT', @newly_found if @newly_found;
         return if !$any_alive;
         last if clock_gettime(CLOCK_MONOTONIC) >= $grace_end;
         select(undef, undef, undef, 0.1);
