@@ -43,7 +43,6 @@ FyreSwiftUITests/ClientCatalogTests.swift
 FyreSwiftUITests/ControlsTextMediaViewsTests.swift
 FyreSwiftUITests/CoreAndBridgeTests.swift
 FyreSwiftUITests/DateTests.swift
-FyreSwiftUITests/DeviceNativeNegotiationTests.swift
 FyreSwiftUITests/DeviceNativeShowcaseTests.swift
 FyreSwiftUITests/DiagnosticCodeTests.swift
 FyreSwiftUITests/DialectManifestBridgeIntegrationTests.swift

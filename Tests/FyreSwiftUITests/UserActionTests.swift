@@ -29,6 +29,18 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("A button hears its shortcut only with the keys that the page names")
+    func shortcutWithModifiers() async throws {
+        let page = try await Page(element("Button", style: #"keyboardShortcut("s", modifiers: [.command, .option])"#, text: "Go"))
+        page.window.pressShortcut("s")
+        page.window.pressShortcut("s", modifiers: .command)
+        page.window.pressShortcut("d", modifiers: [.command, .option])
+        #expect(await page.messages(until: []) == [])
+        page.window.pressShortcut("s", modifiers: [.command, .option])
+        #expect(await page.messages(until: ["activate"]) == ["activate"])
+        await page.close()
+    }
+
     // MARK: Text
 
     @Test("Leaving a field whose text has changed ends the edit", arguments: ["TextField", "SecureField", "TextEditor"])
@@ -405,12 +417,14 @@ struct UserActionTests {
         await page.close()
     }
 
-    @Test("Picking a row of a list ends the edit")
-    func picksRow() async throws {
+    @Test("Picking a row of a list or a table ends the edit", arguments: ["List", "Table"])
+    func picksRow(container: String) async throws {
         let rows = ["one", "two"].enumerated().map { index, tag in
-            element("Text", id: FyreNodeID(20 + 2 * index), attributes: ["tag": tag], text: tag)
+            let text = element("Text", id: FyreNodeID(20 + 4 * index), attributes: ["tag": tag], text: tag)
+            return container == "List" ? text : element("TableRow", id: FyreNodeID(22 + 4 * index), attributes: ["tag": tag], children: [text])
         }
-        let page = try await Page(element("List", attributes: ["selection": ""], children: rows))
+        let column = container == "List" ? [] : [element("TableColumn", id: 40, attributes: ["title": "Name"])]
+        let page = try await Page(element(container, attributes: ["selection": ""], children: column + rows))
         let table = try #require(page.view(NSTableView.self))
         table.selectRowIndexes([1], byExtendingSelection: false)
         #expect(await page.messages(until: ["two final"]) == ["two final"])

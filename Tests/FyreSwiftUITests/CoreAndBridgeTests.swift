@@ -1462,6 +1462,68 @@ struct CoreAndBridgeTests {
         await engine.shutdown()
     }
 
+    @Test("Live engine.setClientProfile renegotiates color-scheme, orientation, contrast, locale, and timezone")
+    func renegotiatesOnRuntimeProfileChanges() async throws {
+        let host = LocalVMLMockHost()
+        let url = try #require(URL(string: "https://fyre.local/device"))
+        let lastRenderedHeader = Mutex<String?>(nil)
+        let page: @Sendable (FyreAcceptHeader) -> String = { accept in
+            let escaped = accept.rawHeader
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+            return #"<Text id="accept-raw">\#(escaped)</Text>"#
+        }
+
+        host.registerDynamicRoute("/device") { request in
+            lastRenderedHeader.withLock { $0 = request.accept.rawHeader }
+            return .vml(page(request.accept))
+        }
+        host.onClientProfileChanged { host, tabID, profile in
+            guard tabID != 0 else { return }
+            let accept = FyreAcceptHeader(profile)
+            let shouldReload = lastRenderedHeader.withLock { current -> Bool in
+                guard current != accept.rawHeader else { return false }
+                current = accept.rawHeader
+                return true
+            }
+            guard shouldReload else { return }
+            host.loadVML(page(accept), into: tabID, url: url, presentationHint: .replace)
+        }
+
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: url)
+        #expect(await waitUntil { session.store.root != nil })
+        #expect(session.debugDiagnostics.isEmpty, "Unexpected diagnostics: \(session.debugDiagnostics.map(\.message))")
+
+        let initialHeader = try #require(host.lastRequestAcceptHeader(for: session.id))
+        #expect(initialHeader.hasPrefix("text/swiftui+vml; target="))
+
+        var updated = session.clientProfile
+        updated.colorScheme = (updated.colorScheme == .dark) ? .light : .dark
+        updated.orientation = (updated.orientation == .portrait) ? .landscape : .portrait
+        updated.contrast = .increased
+        updated.locale = "fr-FR"
+        updated.timeZone = "Europe/Paris"
+
+        engine.setClientProfile(updated)
+
+        #expect(await waitUntil {
+            session.store.root?.descendant(withID: "accept-raw")?.textContent.contains("locale=fr-FR") == true
+        })
+        let refreshedHeader = try #require(session.store.root?.descendant(withID: "accept-raw")?.textContent)
+        #expect(refreshedHeader.contains("color-scheme=\(updated.colorScheme.rawValue)"))
+        #expect(refreshedHeader.contains("orientation=\(updated.orientation.rawValue)"))
+        #expect(refreshedHeader.contains("contrast=increased"))
+        #expect(refreshedHeader.contains("locale=fr-FR"))
+        #expect(refreshedHeader.contains(#"tz="Europe/Paris""#))
+        #expect(session.clientProfile.acceptHeaderValue.contains(#"tz="Europe/Paris""#))
+        #expect(session.debugDiagnostics.isEmpty)
+
+        await engine.shutdown()
+    }
+
     // MARK: - Live ScrollView Geometry Reporting
 
     #if os(macOS)

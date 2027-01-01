@@ -77,8 +77,9 @@ public final class HostedWindow<Content: View> {
     }
 
     /// Presses the keys of a shortcut. The app asks its windows for that before the view with the keyboard focus gets a key.
-    public func pressShortcut(_ key: KeyEquivalent) {
-        if let event = keyEvent(.keyDown, typing: String(key.character), in: window) { window.performKeyEquivalent(with: event) }
+    public func pressShortcut(_ key: KeyEquivalent, modifiers: NSEvent.ModifierFlags = []) {
+        let event = keyEvent(.keyDown, typing: String(key.character), modifiers: modifiers, in: window)
+        if let event { window.performKeyEquivalent(with: event) }
     }
 
     /// Sends one event of the keyboard as the system does: the app sees it first, and then the view with the keyboard

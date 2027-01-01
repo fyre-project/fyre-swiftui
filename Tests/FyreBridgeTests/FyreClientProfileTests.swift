@@ -49,6 +49,18 @@ struct FyreClientProfileTests {
         #expect(FyreAcceptHeader(profile) == parsed)
     }
 
+    @Test("The header names each kind of device, and how a Vision Pro shows the page", arguments: [
+        (.ios, nil), (.ipados, nil), (.macos, nil), (.tvos, nil), (.watchos, nil),
+        (.visionos, .window), (.visionos, .volume), (.visionos, .immersive),
+    ] as [(FyreTargetPlatform, FyreSpatialMode?)])
+    func eachTarget(target: FyreTargetPlatform, spatial: FyreSpatialMode?) throws {
+        let profile = FyreClientProfile(target: target, osVersion: "27.0", spatial: spatial)
+        let header = profile.acceptHeaderValue
+        #expect(header.contains("target=\(target.rawValue)"))
+        #expect(header.contains("spatial=") == (spatial != nil))
+        #expect(FyreAcceptHeader.parse(header)?.profile == profile)
+    }
+
     @Test("Accept parser handles multiple media ranges, quality weights, RTL/quoted values, and legacy alias")
     func parsesMultiRangeQualityAndLegacyAlias() throws {
         let multi = #"text/html; q=0.5, application/swiftui+vml; target=ios; q=0.7, text/swiftui+vml; target=ipados; orientation=portrait; dir=rtl; tz="America/New_York"; q=0.95"#
