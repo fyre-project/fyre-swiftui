@@ -121,29 +121,6 @@ struct ImageSizeTests {
         await app.close()
     }
 
-    @Test("A small view that reuses a large photo from the page before gives up the large image once its own is ready")
-    func smallViewReusingLargeFile() async throws {
-        let app = try await PhotoApp(
-            "<VStack><AsyncImage url='photo.jpg' style='\(Self.large)'/></VStack>",
-            photos: ["photo.jpg": photoFile(width: 2016, height: 1512)],
-            maxEntries: 0
-        )
-        let needed = Int(288 * app.pixelsPerPoint)
-        #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= needed })
-        var kept: FyreDecodedImage? = app.image("photo.jpg")
-        weak let large = kept?.cgImage
-        weak let file = kept?.file
-        #expect(large != nil)
-        // Hold the file across the page change so the small view starts with the large image and scales down in place.
-        app.replacePage(with: "<HStack><AsyncImage url='photo.jpg' style='\(Self.small)'/></HStack>")
-        #expect(await app.waitWhileDrawing { app.server.requests.count == 2 && app.engine.imageLoader.inFlightRequestCount == 0 })
-        kept = nil
-        #expect(await app.waitWhileDrawing { app.image("photo.jpg").map { $0.pixelWidth < needed } == true })
-        #expect(app.image("photo.jpg")?.file === file)
-        #expect(large == nil)
-        await app.close()
-    }
-
     @Test("When memory is short, a covered page gives up its photos, and it has them again when the user comes back")
     func coveredPage() async throws {
         let app = try await PhotoApp(

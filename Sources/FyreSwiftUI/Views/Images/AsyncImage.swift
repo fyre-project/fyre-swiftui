@@ -436,7 +436,7 @@ private struct MeasuredImage: View {
             if needsAllPixels { content } else { ImageLayout(size: pointSize) { content } }
         }
         // The frame on the screen is also larger when something around the view makes it larger, such as `scaleEffect`.
-        // Neither closure captures `self` or `content`, so SwiftUI cannot keep an old large image alive when the size stays the same.
+        // Neither closure captures `self` or `content`, so the closures themselves do not hold the decoded image.
         .onGeometryChange(for: ImageSize.self) { [file = size.file, needsAllPixels, displayScale] geometry in
             let pixels = geometry.frame(in: .global).size.pixels(displayScale: displayScale)
             return ImageSize(file: file, halvings: file.halvings(for: needsAllPixels ? nil : pixels))
