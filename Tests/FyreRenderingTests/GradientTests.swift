@@ -372,13 +372,14 @@ struct GradientTests {
         }
 
         // Foreground gradient with shadow and opacity on Text, plus MeshGradient with opacity.
+        // Use height 120 so tvOS .title text fits inside the test viewport without overflowing HStack height.
         let mesh = MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow])
         try await expectMatch("""
         <HStack spacing="12">
             <Text style="font(.title).bold().foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing).shadow(.drop(color: .black, radius: 2, x: 1, y: 1)).opacity(0.8))">Fyre</Text>
             <Rectangle style="fill(MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .green, .blue, .yellow]).shadow(.drop(radius: 3)).opacity(0.7)).padding(8)" />
         </HStack>
-        """, size: wide) {
+        """, size: CGSize(width: 320, height: 120)) {
             HStack(spacing: 12) {
                 Text("Fyre")
                     .font(.title)
